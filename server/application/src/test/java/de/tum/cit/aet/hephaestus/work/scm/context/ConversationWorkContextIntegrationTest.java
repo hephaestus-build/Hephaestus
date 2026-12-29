@@ -795,7 +795,7 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         team.setHtmlUrl(INSTANCE + "/groups/context/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         WorkspaceTeamRepositorySettings settings =
-                new WorkspaceTeamRepositorySettings(workspace, teamRepository.save(team), repository);
+                new WorkspaceTeamRepositorySettings(workspace.getId(), teamRepository.save(team), repository);
         settings.setHiddenFromContributions(true);
         teamRepositorySettings.save(settings);
     }

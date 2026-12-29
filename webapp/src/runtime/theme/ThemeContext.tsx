@@ -24,6 +24,8 @@ interface ThemeProviderProps {
 	defaultTheme?: Theme;
 	/** Off where the theme is chosen around the app, as in Storybook: no cookie is read or written. */
 	persistent?: boolean;
+	/** Apply the theme to a single example when several share a document. */
+	scope?: "document" | "subtree";
 }
 
 interface ThemeProviderState {
@@ -47,9 +49,11 @@ const ThemeProviderContext = createContext<ThemeProviderState>(NO_PROVIDER);
 export function ThemeProvider({
 	children,
 	defaultTheme = "system",
-	persistent = true,
+	scope = "document",
+	persistent: persist = true,
 	...props
 }: ThemeProviderProps) {
+	const persistent = scope === "document" && persist;
 	const [theme, setTheme] = useState<Theme>(() => {
 		if (!persistent) {
 			return defaultTheme;
@@ -69,17 +73,23 @@ export function ThemeProvider({
 		}
 	}, [persistent]);
 
+	let appliedTheme: "light" | "dark";
+	if (theme === "system") {
+		appliedTheme =
+			typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches
+				? "dark"
+				: "light";
+	} else {
+		appliedTheme = theme;
+	}
+
 	useEffect(() => {
+		if (scope === "subtree") {
+			return;
+		}
 		const root = window.document.documentElement;
 
 		root.classList.remove("light", "dark");
-
-		let appliedTheme: "light" | "dark";
-		if (theme === "system") {
-			appliedTheme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-		} else {
-			appliedTheme = theme;
-		}
 
 		root.classList.add(appliedTheme);
 
@@ -88,7 +98,7 @@ export function ThemeProvider({
 			const color = appliedTheme === "dark" ? "#0c0b0a" : "#ffffff";
 			metaThemeColor.setAttribute("content", color);
 		}
-	}, [theme]);
+	}, [scope, appliedTheme]);
 
 	const contextValue: ThemeProviderState = {
 		theme,
@@ -102,7 +112,16 @@ export function ThemeProvider({
 
 	return (
 		<ThemeProviderContext {...props} value={contextValue}>
-			{children}
+			{scope === "subtree" ? (
+				<div
+					className={`${appliedTheme} bg-background text-foreground`}
+					data-theme-scope={appliedTheme}
+				>
+					{children}
+				</div>
+			) : (
+				children
+			)}
 		</ThemeProviderContext>
 	);
 }

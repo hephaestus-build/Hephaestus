@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { type StatusDef, statusValues } from "@/components/common/status-def";
+import { type StatusDef, statusValues } from "@/components/patterns/status/status-def";
 
 import {
 	baselineDef,

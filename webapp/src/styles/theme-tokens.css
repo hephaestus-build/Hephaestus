@@ -1,14 +1,19 @@
-/* The web app, the extension and the docs share one palette, one display face and one theme scale. */
+/* Shared by the web app, the extension and the docs. */
 
 @custom-variant dark (&:is(.dark *));
 
-/* The face of the large headings. Its licence is in public/THIRD_PARTY_NOTICES/funnel-display-OFL.txt. */
+/* Only the letters in Hephaestus. See docs/contributor/brand-assets.mdx for the source and licence. */
 @font-face {
-	font-family: "Funnel Display";
-	src: url("./funnel-display.woff2") format("woff2");
-	font-weight: 300 800;
-	/* A late swap changes title widths and moves the controls next to them. */
-	font-display: optional;
+	font-family: "Hephaestus Wordmark";
+	src: url("./wordmark.woff2") format("woff2");
+	font-weight: 600;
+	font-display: swap;
+}
+
+@theme {
+	--font-wordmark: "Hephaestus Wordmark", var(--font-sans);
+	/* In the Linux browser image, system-ui resolves to a face with no bold weight. */
+	--font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, Cantarell, sans-serif;
 }
 
 /*
@@ -331,7 +336,6 @@
 	--shadow-xs: 0 1px 2px rgb(0 0 0 / 0.05);
 	--shadow-sm: var(--paper);
 	--shadow-lg: var(--raised);
-	--font-display: "Funnel Display", ui-sans-serif, system-ui, sans-serif;
 	--color-sidebar: var(--sidebar);
 	--color-sidebar-foreground: var(--sidebar-foreground);
 	--color-sidebar-primary: var(--sidebar-primary);
@@ -404,11 +408,9 @@
 	--color-group-stone-foreground: var(--group-stone-foreground);
 }
 
-/* The one hand of every large heading. The caller gives the size. */
 @utility type-display {
-	font-family: var(--font-display);
-	font-weight: 650;
-	letter-spacing: -0.03em;
+	font-weight: 600;
+	letter-spacing: -0.02em;
 	text-wrap: balance;
 }
 

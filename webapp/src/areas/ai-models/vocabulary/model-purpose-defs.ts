@@ -1,5 +1,9 @@
 import { ListChecksIcon, MessagesSquareIcon } from "lucide-react";
-import { type StatusDef, UNKNOWN_STATUS_DEF, statusValues } from "@/components/common/status-def";
+import {
+	type StatusDef,
+	UNKNOWN_STATUS_DEF,
+	statusValues,
+} from "@/components/patterns/status/status-def";
 
 import type { ModelAssignment } from "@/api/types.gen";
 

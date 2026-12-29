@@ -1,13 +1,19 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
 import { ReviewRepositoryDialog } from "./ReviewRepositoryDialog";
 
 const meta = preview.meta({
-	parameters: { docs: modalDocs },
+	parameters: { docs: isolatedDocs },
 	component: ReviewRepositoryDialog,
+	render: (args) => (
+		<DialogExample initialOpen={args.open} onClose={args.onClose}>
+			{({ open, onClose }) => <ReviewRepositoryDialog {...args} open={open} onClose={onClose} />}
+		</DialogExample>
+	),
 	args: {
 		workspaceSlug: "aet",
 		open: true,
@@ -23,7 +29,6 @@ const meta = preview.meta({
 		onClose: fn(),
 	},
 	argTypes: { repositories: { control: false } },
-	tags: ["autodocs"],
 });
 
 const openDialog = async () => {

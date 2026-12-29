@@ -1,5 +1,6 @@
-import { expect, fn } from "storybook/test";
-import preview from "#.storybook/preview";
+import { expect, fn, waitFor } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import { GetStartedPageSection } from "./GetStartedPageSection";
 
@@ -8,9 +9,10 @@ import { GetStartedPageSection } from "./GetStartedPageSection";
  * learn, in the page's flow. The account menu links here.
  */
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: GetStartedPageSection,
-	tags: ["autodocs"],
-	parameters: { layout: "fullscreen" },
+	parameters: { layout: "fullscreen", controls: { include: ["hidden"] } },
+	render: (args, { id }) => <GetStartedPageSection {...args} id={id} />,
 	args: {
 		hidden: false,
 		onShow: fn(),
@@ -44,6 +46,17 @@ export const Default = meta.story({
 			canvas.getByRole("link", { name: "Follow an example of feedback" }),
 		).toHaveAttribute("href", "#example");
 		await expect(canvas.queryByRole("button", { name: "Show it again" })).toBeNull();
+	},
+});
+
+/** The link in the account menu lands on the heading even when the page loads first. */
+export const FromAccountMenu = meta.story({
+	parameters: { docs: isolatedDocs },
+	args: { asked: true },
+	play: async ({ canvas }) => {
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Get started" })).toHaveFocus(),
+		);
 	},
 });
 

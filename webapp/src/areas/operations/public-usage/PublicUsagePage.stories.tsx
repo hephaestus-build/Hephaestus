@@ -2,9 +2,12 @@ import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PublicUsagePeriod } from "@/api/types.gen";
+import { HOME_BACK_PARENT, PageBack } from "@/components/patterns/details/PageBack";
+import { withStandardPage } from "@/stories/decorators";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
-import { PublicUsagePage, type PublicUsagePageState } from "./PublicUsagePage";
+import { PublicUsagePage, type PublicUsagePageProps } from "./PublicUsagePage";
 
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
 
@@ -46,14 +49,15 @@ const QUIET: PublicUsagePeriod = {
 	figures: {},
 };
 
-type ReadyState = Extract<PublicUsagePageState, { status: "ready" }>;
-
-/** The selector keeps its own choice here, as the route does in the address. */
-function StatefulPage(state: ReadyState) {
+function StatefulPage({ back, state }: PublicUsagePageProps) {
+	if (state.status !== "ready") {
+		return <PublicUsagePage back={back} state={state} />;
+	}
 	return (
 		<Stateful initial={state.selected}>
 			{(selected, setSelected) => (
 				<PublicUsagePage
+					back={back}
 					state={{
 						...state,
 						selected,
@@ -70,9 +74,12 @@ function StatefulPage(state: ReadyState) {
 
 const meta = preview.meta({
 	component: PublicUsagePage,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { layout: "fullscreen" },
+	decorators: [withStandardPage],
+	argTypes: { back: { control: false } },
+	tags: ["page"],
 	args: {
+		back: <PageBack parent={HOME_BACK_PARENT} />,
 		state: { status: "ready", periods: [SUMMER], selected: SUMMER.period, onSelectPeriod: fn() },
 	},
 });
@@ -114,7 +121,7 @@ export const History = meta.story({
 		// en-GB writes September short as "Sep" or "Sept", by ICU version.
 		await expect(within(feedback).getByText(/^Apr – Sept? 2025$/u)).toBeVisible();
 		await expect(within(feedback).getByText(/^Apr – Sept? 2026$/u)).toBeVisible();
-		await userEvent.click(within(feedback).getByText(/^Each half-year/u, { selector: "summary" }));
+		await userEvent.click(within(feedback).getByRole("button", { name: /^Each half-year/u }));
 		const series = canvas.getByRole("list", { name: "Practice feedback delivered by half-year" });
 		const rows = within(series).getAllByRole("listitem");
 		await expect(rows.map((row) => row.textContent)).toStrictEqual([
@@ -138,24 +145,18 @@ export const HistoryOnAPhone = meta.story({
 		if (workspaces === null) {
 			throw new Error("no workspaces figure");
 		}
-		await userEvent.click(
-			within(workspaces).getByText(/^Each half-year/u, { selector: "summary" }),
-		);
+		await userEvent.click(within(workspaces).getByRole("button", { name: /^Each half-year/u }));
 		await expect(canvas.getByRole("list", { name: "Workspaces by half-year" })).toHaveTextContent(
 			"October 2025 – March 2026at least 30",
 		);
+		await expectNoPageOverflow();
 	},
 });
 
 /** Selecting a half-year shows it; the route keeps the choice in the address. */
 export const SelectAHalfYear = meta.story({
 	args: History.input.args,
-	render: (args) =>
-		args.state.status === "ready" ? (
-			<StatefulPage {...args.state} />
-		) : (
-			<PublicUsagePage state={args.state} />
-		),
+	render: (args) => <StatefulPage {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Half-year" }));
 		await userEvent.click(await screen.findByRole("option", { name: "October 2025 – March 2026" }));
@@ -239,9 +240,18 @@ export const Failed = meta.story({
 	args: {
 		state: { pending: false, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load the figures")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Retry/u })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
+		if (args.state.status === "error") {
+			await expect(args.state.onRetry).toHaveBeenCalledTimes(1);
+		}
+	},
+});
+
+export const Retrying = meta.story({
+	args: {
+		state: { pending: true, status: "error", error: new Error("Network down"), onRetry: fn() },
 	},
 });
 
@@ -250,6 +260,7 @@ export const Unavailable = meta.story({
 	args: { state: { status: "unavailable" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This server does not publish its figures.")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Back to Home" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Read the privacy notice" })).toBeVisible();
 	},
 });

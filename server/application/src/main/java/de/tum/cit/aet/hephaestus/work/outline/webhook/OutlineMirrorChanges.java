@@ -1,14 +1,14 @@
 package de.tum.cit.aet.hephaestus.work.outline.webhook;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineChanges;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -29,28 +29,28 @@ public class OutlineMirrorChanges implements OutlineChanges {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineMirrorChanges.class);
 
-    private final OutlineDocumentSyncScheduler syncScheduler;
+    private final OutlineDocumentSyncService syncService;
     private final OutlineMirrorRetentionService retention;
 
     @Override
-    public void delete(WorkspaceConnectionRef source, OutlineDeletion deletion, EventAttempt attempt) {
+    public void delete(WorkspaceConnectionRef source, OutlineDeletion deletion, EventSteps attempt) {
         retention.applyDeletion(source, deletion, attempt);
     }
 
     @Override
-    public void refresh(DocumentGrant grant, JsonNode root, EventAttempt attempt) {
+    public void refresh(DocumentGrant grant, JsonNode root, EventSteps attempt) {
         Delivery delivery = parse(root);
         String event = delivery.event();
         OutlineEventType type = OutlineEventType.of(event).orElse(null);
         if (type == OutlineEventType.DOCUMENT) {
             if (delivery.payloadId().isBlank()) {
                 // Cannot target without a document id — fall back to the authoritative reconcile.
-                syncScheduler.syncWorkspaceNow(grant, attempt);
+                syncService.syncWorkspace(grant, attempt);
             } else {
-                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.notice(), attempt);
+                syncService.refreshDocument(grant, event, delivery.payloadId(), delivery.notice(), attempt);
             }
         } else if (type == OutlineEventType.COLLECTION) {
-            syncScheduler.refreshCollectionCatalogNow(grant, attempt);
+            syncService.refreshCollectionCatalog(grant, attempt);
         } else {
             log.debug("outline.consumer: ignoring event '{}' for workspaceId={}", event, grant.workspaceId());
         }

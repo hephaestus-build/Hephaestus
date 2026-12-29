@@ -12,10 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -442,12 +442,10 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @Test
     void shouldKnowTheCountOfAWorkspaceFromItsLastAnswer() {
-        // The end of a window is compared with the real time.
-        clock.advance(Duration.between(clock.instant(), Instant.now()));
         connect(1L, app(10L));
         assertThat(calls.limitOf(1L)).isEmpty();
         assertThat(mints).as("a look at the count mints no token").isZero();
-        Instant reset = Instant.now().plusSeconds(1800);
+        Instant reset = clock.instant().plusSeconds(1800);
         answers.add(answer(HttpStatus.OK, READ)
                 .header("X-RateLimit-Limit", "12500")
                 .header("X-RateLimit-Remaining", "4200")

@@ -2,13 +2,27 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { BrowserAssistantSection } from "./BrowserAssistantSection";
 
 const meta = preview.meta({
 	component: BrowserAssistantSection,
+	render: (args) => (
+		<Stateful initial={args.granted}>
+			{(checked, setChecked) => (
+				<BrowserAssistantSection
+					{...args}
+					granted={checked}
+					onGrantedChange={(next) => {
+						args.onGrantedChange(next);
+						setChecked(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { granted: false, onGrantedChange: fn() },
 });
 
@@ -21,6 +35,9 @@ export const Off = meta.story({
 		await expect(control).not.toBeChecked();
 		await userEvent.click(control);
 		await expect(args.onGrantedChange).toHaveBeenCalledWith(true);
+		await expect(control).toBeChecked();
+		await userEvent.click(control);
+		await expect(control).not.toBeChecked();
 	},
 });
 
@@ -32,6 +49,9 @@ export const On = meta.story({
 		await expect(control).toBeChecked();
 		await userEvent.click(control);
 		await expect(args.onGrantedChange).toHaveBeenCalledWith(false);
+		await expect(control).not.toBeChecked();
+		await userEvent.click(control);
+		await expect(control).toBeChecked();
 	},
 });
 

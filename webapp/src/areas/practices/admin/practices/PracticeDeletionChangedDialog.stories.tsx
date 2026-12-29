@@ -1,12 +1,19 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { PracticeDeletionChangedDialog } from "./PracticeDeletionChangedDialog";
 
 const meta = preview.meta({
 	component: PracticeDeletionChangedDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) =>
+				open ? <PracticeDeletionChangedDialog {...args} onClose={onClose} /> : null
+			}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: { subject: "practice", onClose: fn() },
 });
 

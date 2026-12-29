@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from "lucide-react";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type ProfileVisibility = "VISIBLE" | "HIDDEN";
 
@@ -14,16 +14,16 @@ export type ProfileVisibility = "VISIBLE" | "HIDDEN";
  */
 export const PROFILE_VISIBILITY_DEFS: StatusDefs<ProfileVisibility> = {
 	VISIBLE: {
-		label: "On practice profiles",
+		label: "On Practices pages",
 		icon: Eye,
 		badgeVariant: "outline",
-		description: "This group’s practices appear on the practice profiles that developers read.",
+		description: "This group’s practices appear on the Practices pages that developers read.",
 	},
 	HIDDEN: {
-		label: "Off practice profiles",
+		label: "Off Practices pages",
 		icon: EyeOff,
 		badgeVariant: "secondary",
 		description:
-			"Reviews still run and still record what they find. Only the display on practice profiles is off.",
+			"Reviews still run and still record what they find. Only the display on Practices pages is off.",
 	},
 };

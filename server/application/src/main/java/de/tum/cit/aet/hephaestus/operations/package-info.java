@@ -1,4 +1,4 @@
-/** Instance settings, release information, product reports and research disclosures. */
+/** The public usage page, release information, feature flags, research disclosures and product reports. */
 @org.springframework.modulith.ApplicationModule(
         displayName = "Operations",
         allowedDependencies = {
@@ -36,7 +36,6 @@
             "work::contract",
             "workspaces::context",
             "workspaces::event",
-            "workspaces::operator-statement",
             "work::spi",
             "workspaces::spi",
             "workspaces::webapp-config",

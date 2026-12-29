@@ -1,5 +1,5 @@
 import type { ReviewOverview } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 import type { ShownSum } from "@/lib/small-counts";
 
 /**

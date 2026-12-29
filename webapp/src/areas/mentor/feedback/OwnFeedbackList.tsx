@@ -1,16 +1,14 @@
 import { useState } from "react";
 
 import type { FeedbackResponseRequest, OwnFeedbackRef } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { ResponseButton, toneOf } from "@/components/common/ResponseButton";
-import { ResponseCommentBand } from "@/components/common/ResponseCommentBand";
-import { SectionLabel } from "@/components/common/SectionLabel";
-import { definitionFor, statusValues } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import { FEEDBACK_DESTINATION_DEFS } from "@/components/practice-vocabulary/feedback-destination-defs";
 import {
 	FEEDBACK_RESOLUTION_DEFS,
+	RESPONSE_TONE,
 	type KnownFeedbackResolution,
 } from "@/components/practice-vocabulary/feedback-resolution-defs";
 import {
@@ -21,13 +19,15 @@ import {
 	UNKNOWN_USEFULNESS_DEF,
 	FEEDBACK_USEFULNESS_DEFS,
 } from "@/components/practice-vocabulary/feedback-usefulness-defs";
+import { FeedbackResponseForm } from "@/components/practice-vocabulary/FeedbackResponseForm";
 import {
 	exposedFeedback,
 	isPartialDelivery,
 	partialDeliveryDescription,
 } from "@/components/practice-vocabulary/own-delivery-state-defs";
 import { Button } from "@/components/ui/button";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { InlineLink } from "@/components/ui/inline-link";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatShortDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -100,8 +100,8 @@ function CopyLinks({ feedback }: { feedback: OwnFeedbackRef }) {
 	);
 }
 
-/** The note band of each answer. Every note, a disagreement's included, is the reader's alone. */
-const NOTE_BAND: Record<KnownFeedbackResolution, { name: string; label: string }> = {
+/** The note form of each answer. Every note, a disagreement's included, is the reader's alone. */
+const RESPONSE_LABELS: Record<KnownFeedbackResolution, { name: string; label: string }> = {
 	ADDRESSED: { name: "What you changed", label: "Anything to add?" },
 	DISAGREE: { name: "Why you disagree", label: "Why do you disagree?" },
 	NOT_APPLICABLE: { name: "Why this does not apply", label: "Anything to add?" },
@@ -151,30 +151,31 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 	).label.toLowerCase();
 	return (
 		<div className="flex min-w-0 flex-col gap-2.5">
-			<SectionLabel as="span" className="font-normal">
-				Your response
-			</SectionLabel>
+			<span className="text-sm text-muted-foreground">Your response</span>
 			<div className="flex flex-wrap items-center gap-2">
 				<ToggleGroup
 					aria-label={`Your response to the feedback ${destination}`}
 					className="flex-wrap"
 					spacing={2}
 					value={shownResolution === undefined ? [] : [shownResolution]}
-					disabled={isPending}
+					variant="button"
+					pending={isPending}
 					// An answer is the person's own word about the feedback, so no page tool gives it.
 					data-agent-confirm="Changes your answer to this feedback."
 				>
 					{statusValues(FEEDBACK_RESOLUTION_DEFS).map((value) => {
 						const def = FEEDBACK_RESOLUTION_DEFS[value];
 						return (
-							<ResponseButton
+							<ToggleGroupItem
 								key={value}
-								tone={toneOf(def.badgeVariant)}
+								pressedTone={RESPONSE_TONE[def.badgeVariant]}
+								pending={isPending && shownResolution === value}
 								value={value}
 								onPressedChange={() => chooseResolution(value)}
 							>
+								<def.icon aria-hidden />
 								{def.label}
-							</ResponseButton>
+							</ToggleGroupItem>
 						);
 					})}
 				</ToggleGroup>
@@ -210,11 +211,12 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 				</p>
 			)}
 			{pendingResolution !== undefined && (
-				<ResponseCommentBand
+				<FeedbackResponseForm
 					key={pendingResolution}
-					{...NOTE_BAND[pendingResolution]}
-					placeholder="Optional: a note to yourself"
-					choice={
+					{...RESPONSE_LABELS[pendingResolution]}
+					placeholder="Private note (optional)"
+					submitLabel={pendingResolution === "DISAGREE" ? "Save disagreement" : "Save response"}
+					removal={
 						pendingResolution === "DISAGREE" &&
 						feedback.copies.length > 0 &&
 						feedback.destination === "ON_WORK"
@@ -222,19 +224,10 @@ function FeedbackResponse({ feedback, responses }: FeedbackResponseProps) {
 							: undefined
 					}
 					pending={isPending}
-					sending={isPending}
-					onSend={(comment, removeComment) => {
+					onSave={(comment, removeComment) => {
 						void record(comment.trim() || undefined, removeComment);
 					}}
-					// A disagreement holds later feedback back, so Skip only closes its draft, as on the card.
-					// Skip records the other answers without a note.
-					onSkip={() => {
-						if (pendingResolution === "DISAGREE") {
-							setPendingResolution(undefined);
-						} else {
-							void record(undefined);
-						}
-					}}
+					onCancel={() => setPendingResolution(undefined)}
 				/>
 			)}
 		</div>

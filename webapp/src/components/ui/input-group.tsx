@@ -1,6 +1,6 @@
 import { InputClear, InputGroup as Group } from "@ui-sdk/react/input";
 import { cva, type VariantProps } from "class-variance-authority";
-import { XIcon } from "lucide-react";
+import { SearchIcon, XIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "cn";
@@ -31,6 +31,7 @@ const inputGroupVariants = cva("", {
  *
  * The field comes first in the tab order. Pressing the unit or an icon focuses the field.
  * Use InputGroupClear to clear just this field and put focus back in it.
+ * For a search, use SearchInput.
  *
  * [UI SDK](https://ui-sdk.dev/docs/react/components/input)
  */
@@ -163,6 +164,27 @@ function InputGroupInput({ className, ...props }: React.ComponentProps<typeof In
 	);
 }
 
+/**
+ * A search field with a magnifier and a clear button. Name it with a label or `aria-label`.
+ * `className` and `variant` style the group. Every other prop goes to the input.
+ */
+function SearchInput({
+	className,
+	variant,
+	...props
+}: Omit<React.ComponentProps<typeof InputGroupInput>, "type"> &
+	VariantProps<typeof inputGroupVariants>) {
+	return (
+		<InputGroup variant={variant} className={className}>
+			<InputGroupAddon>
+				<SearchIcon aria-hidden />
+			</InputGroupAddon>
+			<InputGroupInput type="search" {...props} />
+			<InputGroupClear aria-label="Clear search" />
+		</InputGroup>
+	);
+}
+
 /** A growing text area that shares the frame with its actions. */
 function InputGroupTextarea({ className, ...props }: React.ComponentProps<typeof Textarea>) {
 	return (
@@ -184,4 +206,5 @@ export {
 	InputGroupInput,
 	InputGroupText,
 	InputGroupTextarea,
+	SearchInput,
 };

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -15,7 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class FeedbackPublicationContextTest extends BaseUnitTest {
     private final FeedbackPublicationRepository rows = mock(FeedbackPublicationRepository.class);
     private final FeedbackPublicationContext publication =
-            new FeedbackPublicationContext(rows, mock(FeedbackReviews.class), mock(RepeatedSummaryCheck.class));
+            new FeedbackPublicationContext(rows, mock(FeedbackReviews.class));
 
     @ParameterizedTest
     @ValueSource(strings = {"99999999999999999999", "7,9223372036854775808"})

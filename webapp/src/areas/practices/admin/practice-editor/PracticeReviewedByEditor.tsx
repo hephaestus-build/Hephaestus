@@ -1,11 +1,18 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import {
+	REVIEWED_BY_LABELS,
+	REVIEWED_BY_ORDER,
+	REVIEWED_BY_DESCRIPTIONS,
+} from "@/components/practice-vocabulary/reviewed-by-defs";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { Button } from "@/components/ui/button";
 import {
 	Field,
 	FieldContent,
 	FieldDescription,
+	FieldError,
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
@@ -18,11 +25,9 @@ import {
 	limitFieldId,
 	MAX_REASON_LENGTH,
 	PEOPLE_REASON_HINT,
-	REVIEWED_BY_DESCRIPTIONS,
 	REVIEWED_BY_FIELD_ID,
-	REVIEWED_BY_LABELS,
-	REVIEWED_BY_ORDER,
 	type ReviewedByDraft,
+	reviewerFieldId,
 } from "./reviewed-by";
 
 export interface PracticeReviewedByEditorProps {
@@ -30,7 +35,7 @@ export interface PracticeReviewedByEditorProps {
 	onChange: (value: ReviewedByDraft) => void;
 	/**
 	 * What the practice keeps, unused, while people or nobody review it, as phrases such as "the
-	 * practice script". Choosing Hephaestus again uses each of them.
+	 * repository review settings". Choosing Hephaestus again uses each of them.
 	 */
 	kept: readonly string[];
 	error?: string;
@@ -57,15 +62,9 @@ export function PracticeReviewedByEditor({
 	const addLimitButton = useRef<HTMLButtonElement>(null);
 	const reasonInvalid = hasText(error) && errorFocusId === HUMAN_REASON_FIELD_ID;
 
-	const focusLimit = (target: number | "add") => {
-		requestAnimationFrame(() => {
-			if (target === "add") {
-				addLimitButton.current?.focus();
-			} else {
-				document.getElementById(limitFieldId(target))?.focus();
-			}
-		});
-	};
+	const [added, setAdded] = useState<string>();
+	const afterRemove = useRef<HTMLElement>(null);
+	const removeRef = useFocusOnLeave(afterRemove);
 
 	return (
 		<section
@@ -74,12 +73,7 @@ export function PracticeReviewedByEditor({
 			aria-describedby={hasText(error) ? `${REVIEWED_BY_FIELD_ID}-error` : undefined}
 		>
 			<div>
-				<h2
-					id={`${REVIEWED_BY_FIELD_ID}-heading`}
-					className="text-lg font-semibold"
-					// A focus target for a form-level error, not a Tab stop.
-					tabIndex={-1}
-				>
+				<h2 id={`${REVIEWED_BY_FIELD_ID}-heading`} className="text-lg font-semibold">
 					Reviewed by
 				</h2>
 				<p className="text-sm text-muted-foreground">
@@ -91,14 +85,17 @@ export function PracticeReviewedByEditor({
 			<RadioGroup
 				id={REVIEWED_BY_FIELD_ID}
 				value={value.by}
-				onValueChange={(by) => onChange({ ...value, by })}
+				onValueChange={(by) => {
+					setAdded(undefined);
+					onChange({ ...value, by });
+				}}
 				className="gap-3"
 				aria-label="Reviewed by"
 			>
 				{REVIEWED_BY_ORDER.map((by) => (
-					<FieldLabel key={by} htmlFor={`${REVIEWED_BY_FIELD_ID}-${by}`}>
+					<FieldLabel key={by} htmlFor={reviewerFieldId(by)}>
 						<Field orientation="horizontal" disabled={disabled}>
-							<RadioGroupItem id={`${REVIEWED_BY_FIELD_ID}-${by}`} value={by} disabled={disabled} />
+							<RadioGroupItem id={reviewerFieldId(by)} value={by} disabled={disabled} />
 							<FieldContent>
 								<FieldTitle>{REVIEWED_BY_LABELS[by]}</FieldTitle>
 								<FieldDescription>{REVIEWED_BY_DESCRIPTIONS[by]}</FieldDescription>
@@ -120,6 +117,7 @@ export function PracticeReviewedByEditor({
 					<FieldLabel>Why do people review it? *</FieldLabel>
 					<Input
 						id={HUMAN_REASON_FIELD_ID}
+						ref={(control) => control?.setCustomValidity(reasonInvalid ? error : "")}
 						disabled={disabled}
 						value={value.humanReason.description}
 						onChange={(event) =>
@@ -142,49 +140,59 @@ export function PracticeReviewedByEditor({
 							captured.
 						</p>
 					</div>
-					{value.limits.map((limit, index) => {
-						const rowId = String(index);
-						return (
-							<div key={rowId} className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto]">
-								<Field>
-									<FieldLabel>
-										Description <span className="sr-only">for limit {index + 1}</span>
-									</FieldLabel>
-									<Input
-										disabled={disabled}
-										id={limitFieldId(index)}
-										value={limit.description}
-										onChange={(event) =>
-											onChange({
-												...value,
-												limits: value.limits.map((item, itemIndex) =>
-													itemIndex === index ? { description: event.target.value } : item,
-												),
-											})
-										}
-										maxLength={MAX_REASON_LENGTH}
-									/>
-								</Field>
-								<Button
-									type="button"
+					{value.limits.map((limit, index) => (
+						<div
+							key={limit.rowId}
+							className="grid gap-3 rounded-lg border p-4 sm:grid-cols-[1fr_auto]"
+						>
+							<Field>
+								<FieldLabel>
+									Description <span className="sr-only">for limit {index + 1}</span>
+								</FieldLabel>
+								<Input
 									disabled={disabled}
-									variant="ghost"
-									size="icon-sm"
-									className="self-end"
-									onClick={() => {
-										const remaining = value.limits.filter((_, itemIndex) => itemIndex !== index);
-										onChange({ ...value, limits: remaining });
-										focusLimit(
-											remaining.length === 0 ? "add" : Math.min(index, remaining.length - 1),
-										);
-									}}
-									aria-label={`Remove limit ${index + 1}`}
-								>
-									<Trash2 className="size-4" />
-								</Button>
-							</div>
-						);
-					})}
+									id={limitFieldId(index)}
+									ref={(control) =>
+										control?.setCustomValidity(
+											errorFocusId === limitFieldId(index) ? (error ?? "") : "",
+										)
+									}
+									// oxlint-disable-next-line jsx-a11y/no-autofocus -- The reader has just added this limit to fill it in.
+									autoFocus={added === limit.rowId}
+									value={limit.description}
+									onChange={(event) =>
+										onChange({
+											...value,
+											limits: value.limits.map((item, itemIndex) =>
+												itemIndex === index
+													? { rowId: item.rowId, description: event.target.value }
+													: item,
+											),
+										})
+									}
+									maxLength={MAX_REASON_LENGTH}
+								/>
+							</Field>
+							<Button
+								type="button"
+								disabled={disabled}
+								ref={removeRef}
+								variant="ghost"
+								size="icon-sm"
+								className="self-end"
+								onClick={() => {
+									const remaining = value.limits.filter((_, itemIndex) => itemIndex !== index);
+									const next = index + 1 < value.limits.length ? index + 1 : index - 1;
+									afterRemove.current =
+										next < 0 ? addLimitButton.current : document.getElementById(limitFieldId(next));
+									onChange({ ...value, limits: remaining });
+								}}
+								aria-label={`Remove limit ${index + 1}`}
+							>
+								<Trash2 className="size-4" />
+							</Button>
+						</div>
+					))}
 					<Button
 						ref={addLimitButton}
 						type="button"
@@ -192,8 +200,9 @@ export function PracticeReviewedByEditor({
 						variant="outline"
 						size="sm"
 						onClick={() => {
-							onChange({ ...value, limits: [...value.limits, { description: "" }] });
-							focusLimit(value.limits.length);
+							const rowId = crypto.randomUUID();
+							setAdded(rowId);
+							onChange({ ...value, limits: [...value.limits, { rowId, description: "" }] });
 						}}
 					>
 						<Plus className="size-4" />
@@ -202,13 +211,9 @@ export function PracticeReviewedByEditor({
 				</div>
 			)}
 			{hasText(error) && (
-				<div
-					role="alert"
-					className="text-sm font-normal text-destructive"
-					id={`${REVIEWED_BY_FIELD_ID}-error`}
-				>
+				<FieldError match role="alert" id={`${REVIEWED_BY_FIELD_ID}-error`}>
 					{error}
-				</div>
+				</FieldError>
 			)}
 		</section>
 	);

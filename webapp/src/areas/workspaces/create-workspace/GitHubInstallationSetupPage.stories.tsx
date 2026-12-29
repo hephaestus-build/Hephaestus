@@ -6,7 +6,7 @@ import { GitHubInstallationSetupPage } from "./GitHubInstallationSetupPage";
 const meta = preview.meta({
 	component: GitHubInstallationSetupPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: { state: { status: "confirm", onConfirm: fn() } },
 });
 

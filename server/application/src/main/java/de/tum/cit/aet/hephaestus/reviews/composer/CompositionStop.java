@@ -24,6 +24,8 @@ public enum CompositionStop {
     DEADLINE(true),
     /** The review's model is no longer available to the workspace. */
     MODEL_UNAVAILABLE(false),
+    /** The review never had a feedback model. */
+    NO_MODEL(false),
     /** The provider refused the request itself, such as a revoked key. */
     MODEL_REFUSED(false),
     /** The inputs exceed the model's context window. */
@@ -32,7 +34,7 @@ public enum CompositionStop {
     PUBLICATION_REFUSED(false),
     /** The model decided nothing for the destination, within its calls and after it was asked once more. */
     NO_DECISION(false),
-    /** The model-call or quiet-edit budget is spent. Posted copies stay in place. */
+    /** The model-call budget is spent. Posted copies stay in place. */
     STEP_LIMIT(false),
     /** The inputs the review was measured from are no longer retained. */
     INPUTS_GONE(false),
@@ -49,10 +51,10 @@ public enum CompositionStop {
     /** Composition failed for a reason it did not expect. */
     UNEXPECTED(true),
     /**
-     * The review is team work, and no team AI rule lets a model read it. It never says {@link #NO_AI}: no member chose
+     * The review is of a board, and board reviews are off in the workspace. It never says {@link #NO_AI}: no member chose
      * it.
      */
-    TEAM_AI_NOT_PERMITTED(false);
+    BOARD_REVIEWS_OFF(false);
 
     private final boolean passing;
 
@@ -67,11 +69,12 @@ public enum CompositionStop {
 
     /**
      * Whether a composer loop may report this cause. The others only the server observes: the attempts it counts, the
-     * routing it reads, the model it resolves and the team AI rule.
+     * routing it reads, the model it resolves and the board review switch.
      */
     public static boolean loopReported(String name) {
         return switch (name) {
-            case "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "TEAM_AI_NOT_PERMITTED" -> false;
+            case "NO_MODEL", "RETRIES_EXHAUSTED", "ROUTING_UNAVAILABLE", "MODEL_UNAVAILABLE", "BOARD_REVIEWS_OFF" ->
+                false;
             default -> Arrays.stream(values()).anyMatch(stop -> stop.name().equals(name));
         };
     }

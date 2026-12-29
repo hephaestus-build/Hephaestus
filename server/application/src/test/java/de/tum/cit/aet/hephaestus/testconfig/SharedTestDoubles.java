@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +29,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
+import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -59,6 +61,14 @@ public class SharedTestDoubles {
                 throw new AssertionError("This test context has no agent runtime to make a model call");
             return RETURNS_DEFAULTS.answer(invocation);
         });
+    }
+
+    /** No review starts, as on a server with the agent off. A test that needs a start says so, until it ends. */
+    @Bean
+    @Primary
+    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
+    ReviewStarts reviewStartsWithoutAgentRuntime() {
+        return mock(ReviewStarts.class, MockReset.after());
     }
 
     @Bean

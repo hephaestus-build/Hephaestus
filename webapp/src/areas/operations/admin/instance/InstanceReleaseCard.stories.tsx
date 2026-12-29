@@ -50,7 +50,6 @@ function ready(
 const meta = preview.meta({
 	component: InstanceReleaseCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { state: ready({}) },
 });
 

@@ -5,7 +5,7 @@ import {
 	useMutation,
 	useQuery,
 } from "@tanstack/react-query";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { combineReadFailures } from "@/lib/panel-state";
 
 import {
 	getReviewOptions,
@@ -17,7 +17,6 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { exportReviewSarif } from "@/api/sdk.gen";
 import type { ScanReportItem, ScanReportProblem } from "@/api/types.gen";
-import type { ReportListState } from "@/areas/reviews/admin/practice-reviews/report/report-list-state";
 import type {
 	ReviewReportState,
 	SarifExport,
@@ -27,10 +26,14 @@ import type { ProblemBaselineState } from "@/areas/reviews/vocabulary/scan-basel
 import type { ScanEntryStatus } from "@/areas/reviews/vocabulary/scan-entry-defs";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useRetryView } from "@/components/common/use-retry-view";
+import { useRetryView } from "@/hooks/use-retry-view";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
-import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
+import { problemIsRetryable } from "@/lib/problem-detail";
+import {
+	type PagedListState,
+	infiniteListState,
+	usePausedNextPage,
+} from "@/runtime/tanstack-query/infinite-list";
 import { nextCursorOf } from "@/runtime/tanstack-query/list-pages";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -45,34 +48,22 @@ export interface ReviewReportFilters {
 
 export interface ReviewReportData {
 	state: ReviewReportState;
-	problems: ReportListState<ScanReportProblem>;
-	files: ReportListState<ScanReportItem>;
+	problems: PagedListState<ScanReportProblem>;
+	files: PagedListState<ScanReportItem>;
 	exportSarif: SarifExport;
 }
 
 function listState<TPage extends { content: readonly TEntry[] }, TEntry>(
 	query: UseInfiniteQueryResult<InfiniteData<TPage>, unknown>,
 	pausedNextPage: boolean,
-): ReportListState<TEntry> {
-	const state = infiniteListState(
+): PagedListState<TEntry> {
+	return infiniteListState(
 		query,
 		(pages) => ({
-			entries: pages.flatMap((page) => page.content),
+			rows: pages.flatMap((page) => page.content),
 		}),
 		pausedNextPage,
 	);
-	if (state.status !== "ready") {
-		return state;
-	}
-	return {
-		status: "ready",
-		entries: state.entries,
-		hasNext: state.hasMore,
-		loadingMore: state.isLoadingMore,
-		loadMoreError: state.loadMoreError,
-		refreshFailure: state.refreshFailure,
-		onLoadMore: state.onLoadMore,
-	};
 }
 
 /**
@@ -155,7 +146,7 @@ export function useReviewReport(
 	});
 
 	const blocking = [reviewQuery, reportQuery].find(
-		(query) => query.isError && (!query.isRefetchError || !queryErrorIsRetryable(query.error)),
+		(query) => query.isError && (!query.isRefetchError || !problemIsRetryable(query.error)),
 	);
 	const failure = combineReadFailures([reviewQuery, reportQuery]);
 	let state: ReviewReportState;

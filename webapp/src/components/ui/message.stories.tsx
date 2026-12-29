@@ -20,7 +20,11 @@ const message =
 const meta = preview.meta({
 	component: Message,
 	subcomponents: { MessageGroup, MessageAvatar, MessageContent, MessageFooter, MessageHeader },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["align", "children"] } },
+	argTypes: {
+		align: { control: "inline-radio", options: ["start", "end"] },
+		children: { control: "text" },
+	},
 	decorators: [
 		(Story) => (
 			<div className="mx-auto max-w-lg">
@@ -29,8 +33,8 @@ const meta = preview.meta({
 		),
 	],
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
 	args: {
+		align: "start",
 		role: "article",
 		"aria-labelledby": "message-author",
 		children: message,
@@ -43,12 +47,12 @@ const meta = preview.meta({
 					<AvatarFallback>AD</AvatarFallback>
 				</Avatar>
 			</MessageAvatar>
+			<MessageHeader>
+				<bdi id={args["aria-labelledby"]}>Alice Developer</bdi>
+				<time dateTime="2026-11-10T14:31">2:31 pm</time>
+			</MessageHeader>
 			<MessageContent>
-				<MessageHeader>
-					<bdi id={args["aria-labelledby"]}>Alice Developer</bdi>
-					<time dateTime="2026-11-10T14:31">2:31 pm</time>
-				</MessageHeader>
-				<Bubble variant="muted">
+				<Bubble align={args.align} variant="muted">
 					<BubbleContent dir="auto" render={<p />}>
 						{children}
 					</BubbleContent>
@@ -116,21 +120,22 @@ export const RightToLeft = meta.story({
 
 /** Keep the timestamp with the outgoing message as it wraps. */
 export const Exchange = meta.story({
-	render: () => (
+	args: { align: "end", children: "I updated the example." },
+	render: ({ align, children }) => (
 		<MessageGroup>
 			<Message>
 				<MessageAvatar aria-hidden>AD</MessageAvatar>
+				<MessageHeader>Alice Developer</MessageHeader>
 				<MessageContent>
-					<MessageHeader>Alice Developer</MessageHeader>
 					<Bubble variant="muted">
 						<BubbleContent>Could you add an example to the guide?</BubbleContent>
 					</Bubble>
 				</MessageContent>
 			</Message>
-			<Message align="end">
+			<Message align={align}>
 				<MessageContent>
-					<Bubble>
-						<BubbleContent>I updated the example.</BubbleContent>
+					<Bubble align={align}>
+						<BubbleContent>{children}</BubbleContent>
 					</Bubble>
 					<MessageFooter>
 						<time dateTime="2026-11-10T14:32">2:32 pm</time>
@@ -143,6 +148,29 @@ export const Exchange = meta.story({
 
 export const DarkMode = meta.story({
 	...Exchange.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
+/** Follow-ups keep the text column and omit the repeated photo. */
+export const FollowUp = meta.story({
+	render: ({ children, align }) => (
+		<MessageGroup>
+			<Message align={align}>
+				<MessageAvatar aria-hidden>AD</MessageAvatar>
+				<MessageHeader>Alice Developer</MessageHeader>
+				<MessageContent>I updated the tests.</MessageContent>
+			</Message>
+			<Message align={align}>
+				<MessageAvatar aria-hidden />
+				<MessageContent>{children}</MessageContent>
+			</Message>
+		</MessageGroup>
+	),
+	play: async ({ canvas }) => {
+		const first = canvas.getByText("I updated the tests.").getBoundingClientRect();
+		const followUp = canvas.getByText(message).getBoundingClientRect();
+		await expect(followUp.left).toBeCloseTo(first.left, 0);
+		await expect(followUp.top).toBeGreaterThan(first.bottom);
+		await expectNoPageOverflow();
+	},
 });

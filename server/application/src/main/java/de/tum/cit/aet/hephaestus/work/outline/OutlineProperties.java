@@ -13,7 +13,7 @@ import org.springframework.boot.convert.DurationUnit;
  * <pre>{@code
  * hephaestus.integration.outline:
  *   enabled: true
- *   sync: { cron: "0 0 0/6 * * *", export-budget: 500, catch-up-delay: PT5M }
+ *   sync: { cron: "0 0 0/6 * * *", export-budget: 500 }
  *   cache: { max-size-mb: 200 }
  *   removed-document-retention: 30d
  * }</pre>
@@ -29,12 +29,11 @@ public record OutlineProperties(
         @DefaultValue Cache cache,
         @DurationUnit(HOURS) @DefaultValue("720h") Duration removedDocumentRetention) {
     /**
-     * The {@code cron} and {@code catch-up-delay} yml keys are read straight off the Environment by the
-     * {@code @Scheduled} SpEL in {@code OutlineDocumentSyncScheduler} (matching the Slack sibling), so they
-     * are deliberately not bound here — a record component would be dead config.
+     * {@code OutlineIntegrationSyncRunner} reads the {@code cron} yml key straight off the Environment, so it is
+     * deliberately not bound here — a record component would be dead config.
      *
      * @param exportBudget Most document exports that one pass over a workspace may use. A collection that runs out of
-     *                     budget stays pending, and the next catch-up pass continues it.
+     *                     budget stays pending, and the next sync of the waiting collections continues it.
      */
     public record Sync(@DefaultValue("500") int exportBudget) {}
 

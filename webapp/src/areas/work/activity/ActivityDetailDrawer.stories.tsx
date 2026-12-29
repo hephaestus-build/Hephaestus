@@ -51,12 +51,11 @@ const failed = {
 
 const meta = preview.meta({
 	component: ActivityDetailDrawer,
-	tags: ["autodocs"],
 	decorators: [withPageBehind],
 	args: {
 		stack: [],
 		onClose: fn(),
-		pageLabel: "Workspace activity",
+		pageLabel: "Work",
 		providerType: "GITHUB",
 		period: { kind: "preset", preset: "90d" },
 		owner: {

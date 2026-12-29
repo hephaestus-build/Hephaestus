@@ -26,7 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -86,7 +86,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private OutlineConnectionResolver deliveries;
 
     @Mock
-    private OutlineDocumentSyncScheduler syncScheduler;
+    private OutlineDocumentSyncService syncService;
 
     @Mock
     private OutlineMirrorRetentionService retention;
@@ -188,7 +188,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
         else when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
 
         OutlineWebhookEventHandler handler =
-                new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncScheduler, retention));
+                new OutlineWebhookEventHandler(deliveries, new OutlineMirrorChanges(syncService, retention));
 
         var message = ProviderEvents.event(
                 subject,
@@ -204,11 +204,11 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             verify(retention)
                     .applyDeletion(
                             eq(grant.ref()), eq(new OutlineDeletion(OutlineEventType.DOCUMENT, payloadId, at)), any());
-            verifyNoInteractions(syncScheduler);
+            verifyNoInteractions(syncService);
         } else if (event.startsWith("documents.")) {
             var model = payload.path("model");
-            verify(syncScheduler)
-                    .refreshDocumentNow(
+            verify(syncService)
+                    .refreshDocument(
                             eq(grant),
                             eq(event),
                             eq(payloadId),
@@ -218,7 +218,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                                     null)),
                             any());
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), any());
+            verify(syncService).refreshCollectionCatalog(eq(grant), any());
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }

@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -102,8 +103,26 @@ public class SyncJob {
     private @Nullable Instant createdAt;
 
     /**
+     * The hold of the server that runs the job: a new value at each claim, so it names the claim and not the server.
+     * Only its holder reports progress, stores a page of the job ({@link SyncRunFence}) and ends the job.
+     */
+    @Column(name = "held_by")
+    @Nullable
+    private UUID heldBy;
+
+    /** How often a server disappeared while it held the job. */
+    @Column(name = "lost", nullable = false)
+    @ColumnDefault("0")
+    private int lost;
+
+    /** Whether a source was added while the job ran. {@link SyncRuns} then asks for a read of the waiting sources. */
+    @Column(name = "again", nullable = false)
+    @ColumnDefault("false")
+    private boolean again;
+
+    /**
      * Lease heartbeat, touched every 60s by {@link SyncJobService} for every registered
-     * in-JVM handle while the job is RUNNING. NOT updated by progress calls — GitHub rate-limit
+     * in-JVM handle while the job is RUNNING. A job that goes back to wait keeps the time of that change here. NOT updated by progress calls — GitHub rate-limit
      * waits can run up to ~1h and Slack replays run for hours at a throttled rate, so progress is not
      * a reliable liveness signal.
      */

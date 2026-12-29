@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
 import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;

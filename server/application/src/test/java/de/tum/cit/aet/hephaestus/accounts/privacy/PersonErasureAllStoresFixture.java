@@ -2,14 +2,14 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,8 +34,11 @@ final class PersonErasureAllStoresFixture {
             "reply_coverage",
             "card_command",
             "resource_reader",
+            "calibration_capture",
+            "calibration_file",
             "captured_work",
-            "captured_version");
+            "captured_version",
+            "board_feedback");
     private final JdbcTemplate jdbc;
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
     private final SchemaRowSeeder rows;
@@ -385,8 +388,11 @@ final class PersonErasureAllStoresFixture {
                 workspace);
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT item_id FROM result WHERE id=? AND workspace_id=?", Long.class, person.result(), workspace));
+        var event = UUID.randomUUID();
         row(
                 "item_event",
+                "id",
+                event,
                 "workspace_id",
                 workspace,
                 "item_id",
@@ -403,6 +409,7 @@ final class PersonErasureAllStoresFixture {
                 account,
                 "evidence",
                 "{\"participants\":[{\"userId\":" + person.user() + "}],\"text\":\"" + CANARY + "\"}");
+        OccasionHistory.decide(event, "STARTED", null, null);
         row(
                 "llm_usage_event",
                 "workspace_id",
@@ -570,11 +577,7 @@ final class PersonErasureAllStoresFixture {
                 Long.class,
                 person.result(),
                 workspace));
-        seedTeamMessage(person);
-        seedTeamGuidance(person, practice, now);
-        seedPrivateReview(person, practice, now, later);
-        seedProjectTeam(person, now, later);
-        seedGrowthPoint(person);
+        seedBoardReview(person, practice, now, later);
         seedHostPairing(person);
         seedMentor(person);
         seedMentorCheckIn(person);
@@ -621,8 +624,11 @@ final class PersonErasureAllStoresFixture {
                     "state",
                     "PLANNED");
         }
+        UUID resolutionId = UUID.randomUUID();
         row(
                 "feedback_thread_resolution",
+                "id",
+                resolutionId,
                 "workspace_id",
                 workspace,
                 "item_id",
@@ -635,52 +641,69 @@ final class PersonErasureAllStoresFixture {
                 "thread-" + copyId,
                 "copy_id",
                 copyId,
-                "resolved",
+                "changed_at",
+                Timestamp.from(Instant.now()));
+        row(
+                "thread_message",
+                "id",
+                resolutionId,
+                "workspace_id",
+                workspace,
+                "wanted",
                 true,
-                "state",
-                "DONE",
+                "seen",
+                true,
                 "generation",
                 1,
                 "resolve_written",
-                false,
-                "changed_at",
-                Timestamp.from(Instant.now()));
+                false);
         // A resolution written with the person's own provider account, as a personal token does: only its actor goes.
         jdbc.query(
                         "SELECT i.provider_user_key,p.type FROM identity i JOIN identity_provider p ON p.id=i.provider_id"
                                 + " WHERE i.account_id=? AND p.type IN ('GITHUB','GITLAB') ORDER BY i.id LIMIT 1",
                         (rows, index) -> new String[] {rows.getString(1), rows.getString(2)},
                         account)
-                .forEach(identity -> row(
-                        "feedback_thread_resolution",
-                        "workspace_id",
-                        workspace,
-                        "item_id",
-                        Objects.requireNonNull(jdbc.queryForObject(
-                                "SELECT item_id FROM result WHERE id=? AND workspace_id=?",
-                                Long.class,
-                                person.result(),
-                                workspace)),
-                        "thread_ref",
-                        "thread-actor-" + account,
-                        "copy_id",
-                        copyIdOf(person.feedback(), workspace),
-                        "resolved",
-                        true,
-                        "state",
-                        "DONE",
-                        "generation",
-                        1,
-                        "actor",
-                        identity[0],
-                        "provider",
-                        identity[1],
-                        "reopens",
-                        true,
-                        "resolve_written",
-                        true,
-                        "changed_at",
-                        Timestamp.from(Instant.now())));
+                .forEach(identity -> {
+                    UUID actorThread = UUID.randomUUID();
+                    row(
+                            "feedback_thread_resolution",
+                            "id",
+                            actorThread,
+                            "workspace_id",
+                            workspace,
+                            "item_id",
+                            Objects.requireNonNull(jdbc.queryForObject(
+                                    "SELECT item_id FROM result WHERE id=? AND workspace_id=?",
+                                    Long.class,
+                                    person.result(),
+                                    workspace)),
+                            "thread_ref",
+                            "thread-actor-" + account,
+                            "copy_id",
+                            copyIdOf(person.feedback(), workspace),
+                            "changed_at",
+                            Timestamp.from(Instant.now()));
+                    row(
+                            "thread_message",
+                            "id",
+                            actorThread,
+                            "workspace_id",
+                            workspace,
+                            "wanted",
+                            true,
+                            "seen",
+                            true,
+                            "generation",
+                            1,
+                            "actor",
+                            identity[0],
+                            "provider",
+                            identity[1],
+                            "reopens",
+                            true,
+                            "resolve_written",
+                            true);
+                });
         row(
                 "feedback_decision",
                 "workspace_id",
@@ -697,77 +720,21 @@ final class PersonErasureAllStoresFixture {
                 CANARY);
     }
 
-    /** A review for the team, of the work that the person's own review read. */
-    private UUID teamReview(Subject person, UUID team) {
-        UUID review = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', ?::text, 'origin', 'REQUEST', 'event_id', NULL, 'batch_id', NULL, 'requested_by_id', NULL,
-                  'request_key', NULL, 'request_digest', NULL, 'audience', 'TEAM', 'audience_team_id', ?::text,
-                  'version_kind', 'ITEM_REVISION'))).*
-                FROM review v WHERE v.id = ?
-                """, review.toString(), team.toString(), person.review());
-        return review;
-    }
-
-    /** The person's own words in their team's discussion of a review. */
-    private void seedTeamMessage(Subject person) {
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                team,
-                person.workspace());
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                person.workspace(),
-                team,
-                person.account());
-        UUID review = teamReview(person, team);
-        UUID thread = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_thread(id, workspace_id, team_id, kind, review_id, last_seq, created_at)"
-                        + " VALUES (?, ?, ?, 'REVIEW', ?, 1, now())",
-                thread,
-                person.workspace(),
-                team,
-                review);
-        row(
-                "team_message",
-                "workspace_id",
-                person.workspace(),
-                "team_id",
-                team,
-                "thread_id",
-                thread,
-                "seq",
-                1L,
-                "kind",
-                "MEMBER",
-                "author_account_id",
-                person.account(),
-                "body",
-                CANARY + " team words",
-                "created_at",
-                Timestamp.from(Instant.now()));
-    }
-
     /**
-     * A board that the person captured for a private review, and that review with its result: a copy of the person's
-     * review that names the captured version. The result names no person, so only the review's requester finds it.
+     * A board that the person sent for a review, that review with its result, and the feedback written for the board. The
+     * review is a copy of the person's review that names the captured version. The result names no person, so only the
+     * review's requester finds it. The feedback rests on the version, so it goes with it.
      */
-    private void seedPrivateReview(Subject person, long practice, Timestamp now, Timestamp later) {
+    private void seedBoardReview(Subject person, long practice, Timestamp now, Timestamp later) {
         long workspace = person.workspace();
         long work = Objects.requireNonNull(
-                owner.queryForObject("SELECT nextval('public.submitted_work_id_seq')", Long.class));
+                owner.queryForObject("SELECT nextval('public.captured_work_id_seq')", Long.class));
         row(
                 "captured_work",
                 "id",
                 work,
                 "workspace_id",
                 workspace,
-                "account_id",
-                person.account(),
                 "kind",
                 "design.board",
                 "source_key",
@@ -810,13 +777,73 @@ final class PersonErasureAllStoresFixture {
                 Long.class,
                 workspace,
                 work));
+        UUID capture = UUID.randomUUID();
+        row(
+                "calibration_capture",
+                "id",
+                capture,
+                "workspace_id",
+                workspace,
+                "account_id",
+                person.account(),
+                "item_id",
+                item,
+                "item_version",
+                version.toString(),
+                "captured_at",
+                now,
+                "expires_at",
+                later,
+                "digest",
+                "a".repeat(64),
+                "dependencies",
+                new ObjectMapper()
+                        .writeValueAsString(Map.of(
+                                "kind",
+                                "design.board",
+                                "discussion",
+                                List.of(),
+                                "sourceRepositories",
+                                List.of(),
+                                "limitations",
+                                List.of(),
+                                "identities",
+                                List.of(),
+                                "repositories",
+                                List.of(),
+                                "roles",
+                                List.of(),
+                                "writers",
+                                List.of())),
+                "note",
+                CANARY,
+                "note_edited_at",
+                now);
+        row(
+                "calibration_file",
+                "id",
+                UUID.randomUUID(),
+                "workspace_id",
+                workspace,
+                "account_id",
+                person.account(),
+                "capture_id",
+                capture,
+                "path",
+                "INDEX.json",
+                "sha256",
+                "b".repeat(64),
+                "permissions",
+                "r--------",
+                "content",
+                CANARY.getBytes(StandardCharsets.UTF_8));
         UUID review = UUID.randomUUID();
         UUID result = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'origin', 'REQUEST', 'event_id', NULL, 'batch_id', NULL, 'request_key', NULL,
                   'request_digest', NULL, 'requested_by_id', ?::bigint, 'item_id', ?::bigint, 'item_version', ?::text,
-                  'audience', 'PERSONAL', 'audience_team_id', NULL, 'version_kind', 'SUBMITTED_VERSION'))).*
+                  'audience', 'BOARD', 'version_kind', 'SUBMITTED_VERSION'))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
                 """, review.toString(), person.account(), item, version.toString(), person.review(), workspace);
         seeded.add(new SeededRow("review", Map.of("id", review)));
@@ -848,293 +875,16 @@ final class PersonErasureAllStoresFixture {
                 person.result(),
                 workspace);
         seeded.add(new SeededRow("result", Map.of("id", result)));
-    }
-
-    /**
-     * A project team's guidance that rests on a version the person submitted: the team, its board and the version, a
-     * team review's result on it (a copy of the person's review and result, without the person, the requester or the
-     * words), its link to the team, and the guidance with a source on it.
-     */
-    private void seedTeamGuidance(Subject person, long practice, Timestamp now) {
-        long workspace = person.workspace();
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Cups', now())",
-                team,
-                workspace);
-        jdbc.update(
-                "INSERT INTO project_team_member(id, workspace_id, team_id, account_id, joined_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, now())",
-                workspace,
-                team,
-                person.account());
-        long board = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
-                        + " RETURNING id",
-                Long.class,
-                workspace,
-                team));
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id, kind, source_id) VALUES (?, 'team.board', ?) RETURNING id",
-                Long.class,
-                workspace,
-                board));
-        UUID version = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_item_version(id, workspace_id, item_id, sequence_number, submitted_by, submitted_at,"
-                        + " request_key, state, expires_at, title) VALUES (?, ?, ?, 1, ?, now(), gen_random_uuid(),"
-                        + " 'AVAILABLE', now() + interval '30 days', 'Cup return')",
-                version,
-                workspace,
-                board,
-                person.account());
-        UUID review = UUID.randomUUID();
-        UUID result = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
-                  'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'requested_by_id', NULL,
-                  'item_id', ?::bigint, 'item_version', ?::text, 'audience', 'TEAM', 'audience_team_id', ?::text,
-                  'version_kind', 'SUBMITTED_VERSION'))).*
-                FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """, review.toString(), item, version.toString(), team.toString(), person.review(), workspace);
-        jdbc.update("""
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('review_id', ?::text))).*
-                FROM review_practice p WHERE p.review_id = ? AND p.workspace_id = ? AND p.practice_id = ?
-                """, review.toString(), person.review(), workspace, practice);
-        jdbc.update("""
-                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text, 'state', 'LISTED',
-                    'result_id', NULL, 'job_id', NULL, 'staged_payload', NULL, 'staged_attempt', NULL,
-                    'detail', '{}'::jsonb))).*
-                FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ? AND m.practice_id = ?
-                """, review.toString(), item, version.toString(), person.review(), workspace, practice);
-        jdbc.update("""
-                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
-                  'id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint, 'item_version', ?::text,
-                  'person_account_id', NULL, 'outcome', 'MET', 'severity', NULL, 'summary', NULL, 'explanation', NULL,
-                  'evidence', NULL, 'example', NULL,
-                  'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
-                FROM result r WHERE r.id = ? AND r.workspace_id = ?
-                """, result.toString(), review.toString(), item, version.toString(), person.result(), workspace);
-        jdbc.update(
-                "INSERT INTO team_result(result_id, team_id, workspace_id) VALUES (?, ?, ?)", result, team, workspace);
-        UUID advice = UUID.randomUUID();
-        UUID revision = UUID.randomUUID();
-        row(
-                "team_advice",
-                "id",
-                advice,
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "practice_id",
-                practice,
-                "state",
-                "CURRENT",
-                "version",
-                1L,
-                "latest_revision",
-                1,
-                "created_at",
-                now);
-        row(
-                "team_advice_revision",
-                "id",
-                revision,
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "advice_id",
-                advice,
-                "number",
-                1,
-                "text",
-                CANARY + " team guidance",
-                "review_id",
-                review,
-                "cited_count",
-                1,
-                "source_count",
-                1,
-                "written_at",
-                now);
-        row(
-                "team_advice_source",
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "revision_id",
-                revision,
-                "result_id",
-                result,
-                "version_id",
-                version,
-                "cited",
-                true,
-                "ordinal",
-                0);
-    }
-
-    /**
-     * A project team that the person is in, and a decision that the person recorded about a version that they
-     * submitted. The decision stays after an erasure, so its note holds no canary.
-     */
-    private void seedProjectTeam(Subject person, Timestamp now, Timestamp later) {
-        long workspace = person.workspace();
-        UUID team = UUID.randomUUID();
-        row("project_team", "id", team, "workspace_id", workspace, "name", "Cups", "created_at", now);
-        row(
-                "project_team_member",
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "account_id",
-                person.account(),
-                "joined_at",
-                now);
-        String registrationId = "team-erasure-" + UUID.randomUUID();
-        LoginProviderRows.insertDisabled(jdbc, registrationId);
-        row(
-                "project_team_placement",
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "provider_registration_id",
-                registrationId,
-                "identifier",
-                CANARY,
-                "created_at",
-                now,
-                "applied_at",
-                now,
-                "applied_account_id",
-                person.account());
-        long item = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO team_item(workspace_id, team_id, kind, created_at) VALUES (?, ?, 'team.board', now())"
-                        + " RETURNING id",
-                Long.class,
-                workspace,
-                team));
-        UUID version = UUID.randomUUID();
-        // Content arrives only in the transaction of its version.
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(jdbc.getDataSource())))
-                .executeWithoutResult(status -> seedSubmittedVersion(person, item, version, now, later));
-        long practice = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT practice_id FROM result WHERE id = ? AND workspace_id = ?",
-                Long.class,
-                person.result(),
-                workspace));
-        UUID decision = UUID.randomUUID();
-        row(
-                "team_decision",
-                "id",
-                decision,
-                "workspace_id",
-                workspace,
-                "team_id",
-                team,
-                "root_id",
-                decision,
-                "version_id",
-                version,
-                "practice_id",
-                practice,
-                "problem_identity",
-                "p",
-                "state",
-                "OPEN",
-                "note",
-                "We keep it",
-                "decided_by",
-                person.account(),
-                "decided_at",
-                now);
-        row(
-                "team_join_block",
-                "id",
-                UUID.randomUUID(),
-                "workspace_id",
-                workspace,
-                "account_id",
-                person.account(),
-                "team_id",
-                team,
-                "blocked_at",
-                now);
-    }
-
-    /**
-     * A version that the person submitted, with its title, one snapshot, one element and the person's note. The work is
-     * the team's and stays after the erasure, so only the note holds the canary.
-     */
-    private void seedSubmittedVersion(Subject person, long item, UUID version, Timestamp now, Timestamp later) {
-        long workspace = person.workspace();
-        row(
-                "team_item_version",
-                "id",
-                version,
-                "workspace_id",
-                workspace,
-                "item_id",
-                item,
-                "sequence_number",
-                1,
-                "submitted_by",
-                person.account(),
-                "submitted_at",
-                now,
-                "request_key",
-                UUID.randomUUID(),
-                "state",
-                "AVAILABLE",
-                "title",
-                "Cup return",
-                "expires_at",
-                later);
-        UUID snapshot = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO team_snapshot(id, workspace_id, version_id, snapshot_key, role, entry_route, content,"
-                        + " media_type, content_sha256, source_how, limitations) VALUES (?, ?, ?, 'board', 'MAIN',"
-                        + " 'PLUGIN_CAPTURE', 'board'::bytea, 'application/json',"
-                        + " encode(sha256('board'::bytea), 'hex'), 'MEMBER_SUPPLIED', '[]')",
-                snapshot,
-                workspace,
-                version);
-        seeded.add(new SeededRow("team_snapshot", Map.of("id", snapshot)));
-        row(
-                "team_element",
-                "workspace_id",
-                workspace,
-                "snapshot_id",
-                snapshot,
-                "element_id",
-                "e1",
-                "kind",
-                "cell",
-                "label",
-                "A cell",
-                "text",
-                "A line",
-                "first_line",
-                1,
-                "last_line",
-                1);
-        row(
-                "team_context",
-                "workspace_id",
-                workspace,
-                "version_id",
-                version,
-                "text",
-                CANARY,
-                "shared_with_review",
-                false);
+        UUID boardFeedback = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO board_feedback(id, workspace_id, board_id, review_id, request_id, body, created_at)
+                VALUES (?, ?, ?, ?, gen_random_uuid(), ?, now())
+                """, boardFeedback, workspace, work, review, CANARY);
+        owner.update("""
+                INSERT INTO board_feedback_source(feedback_id, ordinal, workspace_id, version_id, cited)
+                VALUES (?, 0, ?, ?, FALSE)
+                """, boardFeedback, workspace, version);
+        seeded.add(new SeededRow("board_feedback", Map.of("id", boardFeedback)));
     }
 
     /** A pairing request that the person approved for their editor host (ADR 0175). */
@@ -1162,52 +912,18 @@ final class PersonErasureAllStoresFixture {
                 now);
     }
 
-    /** A growth point of the person in their workspace; person erasure deletes it. */
-    private void seedGrowthPoint(Subject person) {
-        row(
-                "growth_point",
-                "portable_id",
-                UUID.randomUUID(),
-                "revision",
-                1L,
-                "workspace_id",
-                person.workspace(),
-                "account_id",
-                person.account(),
-                "made_by",
-                "REVIEW",
-                "identity_key",
-                "software-engineering/say-how-to-verify",
-                "comparability_class",
-                "c1",
-                "canonical_item_key",
-                "0".repeat(64),
-                "outcome",
-                "MET",
-                "occurred_week",
-                LocalDate.of(2026, 11, 23),
-                "state",
-                "ACTIVE");
-    }
-
     /**
-     * The person's own mentor question with its request, attempt, event and answering Slack post, the person's ordering
-     * row, and a question that the person asked a project team with its request and attempt. Each attempt has a basis
-     * with one edge.
+     * The person's own mentor question with its request, attempt, event and answering Slack post, and the person's
+     * ordering row. The attempt has a basis with one edge.
      * Row-level security hides these rows from an unbound application role, so the table owner writes and reads them.
      */
     private void seedMentor(Subject person) {
         long account = person.account();
         long workspace = person.workspace();
-        UUID team = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO project_team(id, workspace_id, name, created_at) VALUES (?, ?, 'Mentor', now())",
-                team,
-                workspace);
-        UUID own = mentorSource(account, workspace, "SLACK", 7L, "PERSONAL", null, null);
-        UUID ownRequest = mentorRequest(account, own, "PERSONAL", null, null, null);
+        UUID own = mentorSource(account, workspace);
+        UUID ownRequest = mentorRequest(account, own);
         personalAnswer(account, mentorAttempt(ownRequest));
-        mentorEffect(account, workspace, ownRequest, "PERSONAL", null);
+        mentorEffect(account, workspace, ownRequest);
         mentorPlace(account, workspace, ownRequest);
         UUID event = UUID.randomUUID();
         owner.update("""
@@ -1219,30 +935,23 @@ final class PersonErasureAllStoresFixture {
         replyCoverage(account, workspace, ownRequest, CANARY + "-coverage-" + account);
         owner.update("INSERT INTO mentor_owner(account_id, created_at) VALUES (?, now())", account);
         seeded.add(new SeededRow("mentor_owner", Map.of("account_id", account)));
-        UUID review = teamReview(person, team);
-        UUID asked = mentorSource(account, workspace, "APP", null, "TEAM", team, review);
-        UUID askedRequest = mentorRequest(account, asked, "TEAM", team, workspace, review);
-        mentorAttempt(askedRequest);
-        mentorEffect(account, workspace, askedRequest, "TEAM", team);
     }
 
     /** The request's terminal effect, with the person as its route's asker. */
-    private void mentorEffect(long account, long workspace, UUID request, String ownerKind, @Nullable UUID team) {
+    private void mentorEffect(long account, long workspace, UUID request) {
         UUID effect = UUID.randomUUID();
         owner.update(
                 """
-                INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,
+                INSERT INTO mentor_effect(id, account_id, owner_kind, workspace_id, request_id,
                     request_version, effect_key, kind, audience_transport, audience_container_id, transport,
                     route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,
                     route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,
                     scope_consent_epoch, scope_authority, deadline, delivery_generation, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, 1, ?, 'ANSWER', 'APP', 'T1', 'APP', 'T1', 'T1', '1700000000.000100', 7, ?,
+                VALUES (?, ?, 'PERSONAL', ?, ?, 1, ?, 'ANSWER', 'APP', 'T1', 'APP', 'T1', 'T1', '1700000000.000100', 7, ?,
                     ?, ?, 1, 1, 1, 'PERSONAL', now() + interval '1 hour', 0, now())
                 """,
                 effect,
                 account,
-                ownerKind,
-                team,
                 workspace,
                 request,
                 "request:" + request + ":terminal",
@@ -1276,8 +985,8 @@ final class PersonErasureAllStoresFixture {
 
     /** Another person's own mentor question, with the Slack post that answers it. */
     void seedReplyCoverage(long account, long workspace, String sourceKey) {
-        UUID source = mentorSource(account, workspace, "APP", null, "PERSONAL", null, null);
-        replyCoverage(account, workspace, mentorRequest(account, source, "PERSONAL", null, null, null), sourceKey);
+        UUID source = mentorSource(account, workspace);
+        replyCoverage(account, workspace, mentorRequest(account, source), sourceKey);
     }
 
     /** The delivery that answers a mentor question. Row-level security hides it from an unbound application role. */
@@ -1289,51 +998,26 @@ final class PersonErasureAllStoresFixture {
         seeded.add(new SeededRow("reply_coverage", Map.of("workspace_id", workspace, "source_key", sourceKey)));
     }
 
-    private UUID mentorSource(
-            long account,
-            long workspace,
-            String transport,
-            @Nullable Long binding,
-            String ownerKind,
-            @Nullable UUID team,
-            @Nullable UUID review) {
+    private UUID mentorSource(long account, long workspace) {
         UUID source = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, transport, owner_kind, team_id, review_id)
-                VALUES (?, ?, ?, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE', ?, ?, ?, ?)
-                """,
-                source,
-                account,
-                binding,
-                workspace,
-                "D-" + source,
-                CANARY + "-" + source,
-                transport,
-                ownerKind,
-                team,
-                review);
+                    producer, revision, state)
+                VALUES (?, ?, 7, ?, ?, ?, 'MENTOR', '1700000000.000100', 'LIVE')
+                """, source, account, workspace, "D-" + source, CANARY + "-" + source);
         seeded.add(new SeededRow("mentor_source", Map.of("id", source)));
         return source;
     }
 
-    private UUID mentorRequest(
-            long account,
-            UUID source,
-            String ownerKind,
-            @Nullable UUID team,
-            @Nullable Long workspace,
-            @Nullable UUID review) {
+    private UUID mentorRequest(long account, UUID source) {
         UUID request = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
                     audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind, team_id,
-                    workspace_id, review_id)
+                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref)
                 VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'app-message:1', ?, ?, ?, ?)
-                """, request, account, source, ownerKind, team, workspace, review);
+                    '1700000000.000100', 'app-message:1')
+                """, request, account, source);
         seeded.add(new SeededRow("mentor_request", Map.of("id", request)));
         return request;
     }
@@ -1342,21 +1026,21 @@ final class PersonErasureAllStoresFixture {
         UUID attempt = UUID.randomUUID();
         owner.update("""
                 INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, team_id, workspace_id)
+                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
                 SELECT ?, account_id, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
-                    owner_kind, team_id, workspace_id FROM mentor_request WHERE id = ?
+                    owner_kind, board_id, workspace_id FROM mentor_request WHERE id = ?
                 """, attempt, request);
         seeded.add(new SeededRow("mentor_attempt", Map.of("id", attempt)));
         // What the attempt read: a basis with one edge, owned as the attempt is.
         owner.update("""
-                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, team_id, workspace_id, recorded_at)
-                SELECT id, account_id, owner_kind, team_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
+                INSERT INTO mentor_attempt_basis(attempt_id, account_id, owner_kind, board_id, workspace_id, recorded_at)
+                SELECT id, account_id, owner_kind, board_id, workspace_id, now() FROM mentor_attempt WHERE id = ?
                 """, attempt);
         seeded.add(new SeededRow("mentor_attempt_basis", Map.of("attempt_id", attempt)));
         owner.update("""
-                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, team_id, workspace_id,
-                    kind, ref_id, ref_revision, bounded)
-                SELECT attempt_id, 0, account_id, owner_kind, team_id, workspace_id, 'MESSAGE', ?, '1', false
+                INSERT INTO mentor_attempt_basis_edge(attempt_id, ordinal, account_id, owner_kind, board_id, workspace_id,
+                    kind, ref_id, ref_revision)
+                SELECT attempt_id, 0, account_id, owner_kind, board_id, workspace_id, 'MESSAGE', ?, '1'
                 FROM mentor_attempt_basis WHERE attempt_id = ?
                 """, CANARY, attempt);
         seeded.add(new SeededRow("mentor_attempt_basis_edge", Map.of("attempt_id", attempt, "ordinal", 0)));
@@ -1921,12 +1605,67 @@ final class PersonErasureAllStoresFixture {
                 arguments.toArray());
     }
 
+    /** A saved case with one file, about work that no erased person takes part in. */
+    UUID seedCaseOf(long account, long workspace, PersonIdentity author, ObjectMapper mapper) {
+        long item = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id",
+                Long.class,
+                workspace,
+                System.nanoTime()));
+        var none = List.of();
+        var dependencies = Map.of(
+                "kind",
+                "scm.pull_request",
+                "roles",
+                List.of(author),
+                "identities",
+                none,
+                "repositories",
+                none,
+                "writers",
+                none,
+                "discussion",
+                none,
+                "sourceRepositories",
+                none,
+                "limitations",
+                none);
+        UUID saved = UUID.randomUUID();
+        owner.update("""
+                INSERT INTO calibration_capture(id,workspace_id,account_id,item_id,item_version,captured_at,expires_at,digest,dependencies,note,note_edited_at)
+                VALUES(?,?,?,?,'version',now(),now()+interval '1 day',repeat('a',64),CAST(? AS jsonb),'kept note',now())
+                """, saved, workspace, account, item, mapper.writeValueAsString(dependencies));
+        owner.update("""
+                INSERT INTO calibration_file(id,workspace_id,account_id,capture_id,path,sha256,permissions,content)
+                VALUES(gen_random_uuid(),?,?,?,'INDEX.json',repeat('b',64),'r--------','kept')
+                """, workspace, account, saved);
+        return saved;
+    }
+
+    /** The saved cases of the account that still have their note and their file. */
+    List<@Nullable UUID> completeCasesOf(long account) {
+        return owner.queryForList("""
+                SELECT c.id FROM calibration_capture c
+                JOIN calibration_file f ON f.capture_id=c.id AND f.workspace_id=c.workspace_id
+                WHERE c.account_id=? AND c.note='kept note'
+                """, UUID.class, account);
+    }
+
     void assertNoPersonalContentOrReferences(Subject person, ObjectMapper mapper) {
         for (var row : seeded) {
             var remaining = read(row);
+            if (row.table().equals("thread_message"))
+                assertThat(remaining).as("erased thread message").isEmpty();
             if (row.table().equals("comment_placement"))
                 assertThat(remaining).as("erased comment").isEmpty();
             if (row.table().equals("agent_run")) assertThat(remaining).isEmpty();
+            if (row.table().equals("board_feedback"))
+                assertThat(remaining)
+                        .as("feedback that rests on an erased version")
+                        .isEmpty();
+            // The content of a file is binary, so the canary below does not find a kept one.
+            if (row.table().startsWith("calibration_"))
+                assertThat(remaining).as("erased %s", row.table()).isEmpty();
             if (row.table().equals("llm_usage_event")) assertThat(remaining).hasSize(1);
             // A copied identity holds only a provider identity, so no canary or reference finds a kept one.
             if (row.table().endsWith("_copied_identity"))

@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -184,8 +183,7 @@ public class GitLabSelectedMembershipProjection {
         if (sync == null) {
             return Outcome.STALE;
         }
-        Workspace workspace = sync.workspace();
-        if (!snapshots.unchanged(snapshot, workspace)) {
+        if (!snapshots.unchanged(snapshot)) {
             log.info("Skipped selected membership changes: reason=changedWhileRead, workspaceId={}", workspaceId);
             return Outcome.STALE;
         }

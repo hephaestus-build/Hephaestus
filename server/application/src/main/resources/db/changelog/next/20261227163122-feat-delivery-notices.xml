@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798372123752-1" author="hephaestus">
+        <createTable tableName="notice">
+            <column name="workspace_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="noticePK"/>
+            </column>
+            <column name="tool" type="VARCHAR(48)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="noticePK"/>
+            </column>
+            <column name="cause" type="VARCHAR(48)">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="noticePK"/>
+            </column>
+            <column name="action" type="VARCHAR(48)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="closed_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="connection_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="opened_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revision" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE public.notice
+    ADD CONSTRAINT sfk_notice_connection FOREIGN KEY (connection_id, workspace_id)
+        REFERENCES public.connection (id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT ck_notice_tool CHECK (tool IN ('GITHUB', 'GITLAB', 'SLACK', 'OUTLINE', 'FIGMA')),
+    ADD CONSTRAINT ck_notice_cause CHECK (cause IN (
+        'CREDENTIAL_UNREADABLE', 'PROVIDER_SUSPENDED', 'PROVIDER_REFUSED', 'CREDENTIAL_REFUSED',
+        'CREDENTIAL_SHARED', 'CREDENTIAL_EXPIRING', 'WEBHOOK_UNAVAILABLE', 'WEBHOOK_AT_OTHER_ADDRESS',
+        'WEBHOOK_CONNECTION_ERROR', 'WEBHOOK_HTTP_ERROR')),
+    ADD CONSTRAINT ck_notice_action CHECK (action IN (
+        'REPLACE_TOKEN', 'RECONNECT', 'RESTORE_AT_PROVIDER', 'GRANT_WEBHOOK_ACCESS', 'ASK_OPERATOR'));
+CREATE INDEX idx_notice_connection ON public.notice (connection_id, workspace_id);
+ALTER TABLE public.notice ENABLE ROW LEVEL SECURITY;
+CREATE POLICY notice_owner ON public.notice TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+        ]]></sql>
+        <rollback>
+            <dropTable tableName="notice"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -147,7 +147,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
 
     /** A private issue with a {@code /publish} that is refused, since the report has no current consent. */
     private void privateIssueToPublish() {
-        var filing = new ProductFeedbackFiling(reportId, FilingState.FILED, true, SINCE);
+        var filing = new ProductFeedbackFiling(reportId, FilingState.HANDED_OVER, true, SINCE);
         filing.setRepository(PRIVATE.fullName());
         filing.setRepositoryId(PRIVATE.id());
         filing.setRepositoryNodeId(PRIVATE.nodeId());
@@ -158,7 +158,7 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
         when(filings.lock(reportId)).thenReturn(Optional.of(filing));
         actions.add(
                 reportId,
-                ReportIssues.key(reportId),
+                IssueActionKeys.key(reportId),
                 Wanted.PRESENT,
                 ActionState.DONE,
                 reports.stored(PRIVATE_ISSUE),
@@ -203,22 +203,29 @@ class ProductFeedbackLimitTest extends BaseUnitTest {
 
     /** @param lookFirst an earlier attempt may have written, so this one reads before it writes */
     private ActionAttempt attempt(FileIssueAdapter.Wish wish, @Nullable IssuePlace place, boolean lookFirst) {
+        var marker =
+                wish instanceof FileIssueAdapter.Publish ? IssueRenderer.promotionMarker(reportId, "I_4") : reportId;
+        var action = actions.add(
+                reportId,
+                IssueActionKeys.key(marker),
+                wish instanceof FileIssueAdapter.Remove ? Wanted.GONE : Wanted.PRESENT,
+                ActionState.EXECUTING,
+                place == null ? null : reports.stored(place),
+                SINCE);
         return new ActionAttempt(
-                UUID.randomUUID(),
+                action.id(),
                 null,
                 ActionKind.FILE_ISSUE,
-                ReportIssues.key(
-                        wish instanceof FileIssueAdapter.Publish
-                                ? IssueRenderer.promotionMarker(reportId, "I_4")
-                                : reportId),
-                "key",
+                action.key(),
+                action.key(),
                 FileIssueAdapter.payload(mapper, wish),
                 1,
                 1,
                 false,
                 lookFirst,
-                place == null ? null : reports.stored(place),
+                action.place(),
                 proof -> {
+                    if (!proof.getAsBoolean()) return false;
                     writes.incrementAndGet();
                     return true;
                 },

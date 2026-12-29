@@ -37,29 +37,34 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog.Connect
                 // Names and email addresses do not prove an identity (PersonScope). Erasure includes leased events;
                 // their write steps lock the event and check its lease in the business transaction. The export
                 // lists the deliveries, not their payloads.
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
-                        "provider_event",
+                eventStore(
                         "provider_event",
                         "EXISTS (SELECT 1 FROM (" + JdbcPersonDataStore.identitiesWithOrigins()
                                 + ") i WHERE i.provider = t.provider AND i.origin = t.source_server_url AND "
                                 + namedInDelivery() + ")",
                         "id,workspace_id,provider,state,error_class,received_at,ended_at",
-                        "id",
-                        "",
-                        INBOX_ERASURE_ORDER),
+                        ""),
                 // The account that replayed a failed event. The event stays; only the attribution goes.
-                new LiveJdbcPersonDataStore(
-                        jdbc,
-                        mapper,
+                eventStore(
                         "provider_event_replay",
-                        "provider_event",
                         "t.replayed_by = :account",
                         "id,workspace_id,provider,state,replayed_at,replayed_by",
-                        "id",
-                        "replayed_by=NULL",
-                        INBOX_ERASURE_ORDER));
+                        "replayed_by=NULL"));
+    }
+
+    private PersonDataContributor eventStore(String store, String predicate, String columns, String redaction) {
+        return new LiveJdbcPersonDataStore(
+                jdbc, mapper, store, "provider_event", predicate, columns, "id", redaction, INBOX_ERASURE_ORDER) {
+            @Override
+            protected String eraseStatement(String where) {
+                // A disconnect can hold the same events. Both erasures take them in id order.
+                return """
+                        WITH locked AS MATERIALIZED (
+                            SELECT t.id FROM provider_event t WHERE %s ORDER BY t.id FOR UPDATE OF t
+                        )
+                        """.formatted(where) + super.eraseStatement("t.id IN (SELECT id FROM locked)");
+            }
+        };
     }
 
     private String namedInDelivery() {

@@ -87,12 +87,6 @@ class StoredRefusalDatabaseTest {
             VALUES(978172,978172,978170,978171,'COMMENTED',false);
             """;
 
-    private static final String REVIEW_SETUP = """
-            INSERT INTO review_setup(id,workspace_id,name,item_kind,audience,evidence_slots,enabled,created_at)
-            VALUES('00000000-0000-0000-0000-000000978031',978001,'Weekly review','scm.pull_request','OPERATIONAL','[]',
-                true,now());
-            """;
-
     private static final String MENTORING_PLAN_VERSION = """
             INSERT INTO mentoring_plan(id,workspace_id,draft,revision,audience,created_at,updated_at)
             VALUES('00000000-0000-0000-0000-000000978190',978001,'{}',1,'WORKSPACE',now(),now());
@@ -265,31 +259,10 @@ class StoredRefusalDatabaseTest {
                     instanceEmail("second"),
                     "uk_agent_action_delivery_key"),
             new Refusal(
-                    "a catalog key in the domain of the workspace's own practices",
+                    "a result that changes what it says",
                     "",
-                    practiceVersion("local/verify"),
-                    "ck_practice_version_identity"),
-            new Refusal(
-                    "a review that changes its lineage",
-                    REVIEW_SETUP,
-                    "UPDATE review SET lineage_setup_id='00000000-0000-0000-0000-000000978031' WHERE id='" + REVIEW
-                            + "'",
-                    "its lineage"),
-            new Refusal(
-                    "a result that changes its lineage",
-                    "",
-                    "UPDATE result SET lineage_setup_id=gen_random_uuid() WHERE id='" + RESULT + "'",
+                    "UPDATE result SET summary='other' WHERE id='" + RESULT + "'",
                     "result facts are immutable"),
-            new Refusal(
-                    "a result with another lineage than its review",
-                    REVIEW_SETUP,
-                    """
-                    INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                        person_account_id,lineage_setup_id,outcome,summary,coverage,recorded_at)
-                    SELECT gen_random_uuid(),workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,item_path,item_version,
-                        978007,'00000000-0000-0000-0000-000000978031',outcome,summary,coverage,recorded_at
-                    FROM result WHERE id='%s'""".formatted(RESULT),
-                    "a result takes the lineage of its review"),
             new Refusal(
                     "a GitLab review without its author",
                     GITLAB_REVIEW,
@@ -484,13 +457,6 @@ class StoredRefusalDatabaseTest {
             INSERT INTO agent_action(id,kind,lane_key,idempotency_key,delivery_key,state,payload,max_attempts,
                 created_at,updated_at,next_attempt_at, wanted, seen)
             VALUES(gen_random_uuid(),'EMAIL','%1$s','%1$s','v0:email','ADMITTED','{}',3,now(),now(),now(), 'PRESENT', 'NOTHING')""".formatted(key);
-    }
-
-    private static String practiceVersion(String identity) {
-        return """
-            INSERT INTO practice_version(id,workspace_id,practice_id,number,definition,identity_key,comparability_class)
-            SELECT 978009,workspace_id,practice_id,2,definition,'%s',comparability_class
-            FROM practice_version WHERE id=978005""".formatted(identity);
     }
 
     /**

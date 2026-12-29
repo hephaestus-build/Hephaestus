@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.JwtSigningKeyService;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +30,7 @@ import org.springframework.test.context.TestPropertySource;
     AuditedRequestCheck.class,
     StubClientMetadataSource.class,
     ReviewIntegrationData.class,
+    BoardStorageData.class,
     MeetingTransactions.class
 })
 @Tag("integration")

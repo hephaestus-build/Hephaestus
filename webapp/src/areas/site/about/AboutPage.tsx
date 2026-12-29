@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
+import type { ContributorSectionProps } from "./ContributorSection";
 
-import type { Contributor } from "@/components/common/ContributorGrid";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 
 import { AboutCallToActionSection } from "./AboutCallToActionSection";
 import { AboutHeroSection } from "./AboutHeroSection";
@@ -10,33 +11,20 @@ import type { ProjectManager } from "./ProjectManagerCard";
 
 interface AboutPageProps {
 	back?: ReactNode;
-	loading: boolean;
-	isError: boolean;
 	projectManager: ProjectManager;
-	otherContributors: Contributor[];
+	contributors: ContributorSectionProps;
 }
 
-export function AboutPage({
-	back,
-	loading,
-	isError,
-	projectManager,
-	otherContributors,
-}: AboutPageProps) {
+export function AboutPage({ back, projectManager, contributors }: AboutPageProps) {
 	return (
-		<div className="mx-auto w-full max-w-3xl space-y-10 py-4 sm:py-8">
-			<div>
+		<PageLayout width="reading">
+			<div className="space-y-4">
 				{back}
 				<AboutHeroSection />
 			</div>
 			<AboutMissionSection />
-			<AboutTeamSection
-				projectManager={projectManager}
-				contributors={otherContributors}
-				isContributorsLoading={loading}
-				isContributorsError={isError}
-			/>
+			<AboutTeamSection projectManager={projectManager} contributors={contributors} />
 			<AboutCallToActionSection />
-		</div>
+		</PageLayout>
 	);
 }

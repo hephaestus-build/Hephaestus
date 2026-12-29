@@ -102,7 +102,7 @@ public class SlackDataEraser implements ConnectionDataErasure {
     }
 
     private void eraseRows(long workspaceId) {
-        events.deleteQueuedAndHandledByProducer(workspaceId, IntegrationKind.SLACK, Producer.MENTOR.name());
+        events.deleteForDisconnect(workspaceId, IntegrationKind.SLACK, Producer.MENTOR.name());
         slackMessageRepository.deleteByWorkspaceId(workspaceId);
         slackThreadRepository.deleteByWorkspaceId(workspaceId);
         slackMonitoredChannelRepository.deleteByWorkspaceId(workspaceId);

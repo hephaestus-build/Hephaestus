@@ -12,10 +12,11 @@ import { getResponse, http, HttpResponse } from "msw";
 import { expect, test } from "./fixtures.ts";
 import { API, APP } from "./journey-cost.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
-import { handlers, NOW, onboarding, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers, onboarding } from "./screenshots/workspace.ts";
 
 const GET_STARTED_PAGE = `/w/${WORKSPACE}/onboarding`;
-const PROFILE = `/w/${WORKSPACE}/practice-profile`;
+const PROFILE = `/w/${WORKSPACE}/practices?view=yours`;
 
 /**
  * The member before their first review: no review recorded, nothing that blocks one, and so no
@@ -154,9 +155,7 @@ test("at 320 px Get started is a line in the page, and the example keeps to its 
 	const sectionHeading = section.getByRole("heading", { level: 2, name: "Get started" });
 	await expect(sectionHeading).toBeFocused();
 	await expect(sectionHeading).toBeInViewport();
-	await expect(
-		page.getByText("You chose In-house. Change it whenever you like.", { exact: true }),
-	).toBeVisible();
+	await expect(page.getByText("Current choice: In-house", { exact: true })).toBeVisible();
 	await shot(page, "320-get-started-page");
 
 	const example = section.getByRole("link", { name: "Follow an example of feedback" });

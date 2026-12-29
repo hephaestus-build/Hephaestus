@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import {
 	ACROSS_WORKSPACE,
@@ -30,8 +31,9 @@ import {
 } from "./PracticesAcrossTheWorkspacePage";
 
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: PracticesAcrossTheWorkspacePage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: { layout: "fullscreen" },
 	args: {
 		state: { status: "ready", overview: ACROSS_WORKSPACE },

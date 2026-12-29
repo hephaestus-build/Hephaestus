@@ -9,7 +9,7 @@ export interface SlackChannelPasteFieldProps {
 	value: string;
 	onChange: (value: string) => void;
 	disabled?: boolean;
-	/** The text is non-empty and does not parse to a Slack channel reference. */
+	/** The reference is malformed or the admin submitted an empty field. */
 	invalid?: boolean;
 	description?: string;
 }
@@ -45,7 +45,7 @@ export function SlackChannelPasteField({
 			</InputGroup>
 			<FieldDescription>{description}</FieldDescription>
 			{invalid && (
-				<FieldError match>
+				<FieldError match role="alert">
 					Paste a Slack channel link, mention, or ID. IDs start with C or G.
 				</FieldError>
 			)}

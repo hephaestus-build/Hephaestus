@@ -1,43 +1,60 @@
-import { expect, fn, waitFor } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, spyOn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { themeColor } from "@/stories/theme-color";
 
-import { MessageActions } from "./MessageActions";
+import { MessageActions, type MessageActionsProps } from "./MessageActions";
+
+function InteractiveActions({ vote, ...props }: MessageActionsProps) {
+	const [value, setValue] = useState(vote?.value);
+	return (
+		<MessageActions
+			{...props}
+			vote={
+				vote && {
+					value,
+					onChange: (choice) => {
+						setValue(choice ?? undefined);
+						vote.onChange(choice);
+					},
+				}
+			}
+		/>
+	);
+}
 
 const meta = preview.meta({
 	component: MessageActions,
+	render: (args) => <InteractiveActions key={args.vote?.value} {...args} />,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		subject: "Hephaestus, 10:42",
 		text: "Your team asks for pull request descriptions that explain significant decisions.",
-		onCopy: fn(),
 		vote: { value: undefined, onChange: fn() },
 		onReply: fn(),
 	},
-	decorators: [
-		(Story) => (
-			// The row reveals itself on the message's hover, so the story stands in for the message.
-			<div className="group/message">
-				<Story />
-			</div>
-		),
-	],
 });
 
-/** Under Hephaestus's message: copy, the two votes and a reply in thread, reachable from the keyboard though hidden at rest. */
+/** Copy from the keyboard, then vote on the answer and reply in a thread. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const copy = canvas.getByRole("button", { name: "Copy message (Hephaestus, 10:42)" });
-		await userEvent.tab();
-		await expect(copy).toHaveFocus();
-		await waitFor(async () => expect(copy).toBeVisible());
-		await userEvent.keyboard("{Enter}");
-		await expect(args.onCopy).toHaveBeenCalledWith(
-			"Your team asks for pull request descriptions that explain significant decisions.",
-		);
-		await userEvent.click(canvas.getByRole("button", { name: "Not helpful (Hephaestus, 10:42)" }));
+		await expect(copy).toBeVisible();
+		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+		try {
+			await userEvent.tab();
+			await expect(copy).toHaveFocus();
+			await userEvent.keyboard("{Enter}");
+			await expect(write).toHaveBeenCalledWith(args.text);
+			await waitFor(async () => expect(copy).toHaveAttribute("data-copied"));
+			await expect(copy).toHaveFocus();
+		} finally {
+			write.mockRestore();
+		}
+		const notHelpful = canvas.getByRole("button", { name: "Not helpful (Hephaestus, 10:42)" });
+		await userEvent.click(notHelpful);
+		await expect(notHelpful).toHaveAttribute("aria-pressed", "true");
 		await expect(args.vote.onChange).toHaveBeenCalledWith("NOT_HELPFUL");
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Reply in thread (Hephaestus, 10:42)" }),
@@ -46,6 +63,7 @@ export const Default = meta.story({
 	},
 });
 
+/** A selected vote stays visible until you clear it or select the other vote. */
 export const Voted = meta.story({
 	args: { vote: { value: "HELPFUL", onChange: fn() } },
 	play: async ({ args, canvas, userEvent }) => {
@@ -59,6 +77,7 @@ export const Voted = meta.story({
 		).toHaveAttribute("aria-pressed", "false");
 		await userEvent.click(helpful);
 		await expect(args.vote.onChange).toHaveBeenCalledWith(null);
+		await expect(helpful).toHaveAttribute("aria-pressed", "false");
 	},
 });
 

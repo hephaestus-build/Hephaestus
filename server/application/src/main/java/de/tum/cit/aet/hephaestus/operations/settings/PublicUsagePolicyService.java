@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     private static final Logger log = LoggerFactory.getLogger(PublicUsagePolicyService.class);
 
-    private final InstanceSettingsRepository settings;
+    private final PublicUsageChoiceRepository choices;
     private final AccountIssuanceHolds accounts;
     private final AuditLog audit;
     private final boolean configuredDefault;
@@ -42,11 +42,11 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     private volatile boolean lastKnownAllowed;
 
     PublicUsagePolicyService(
-            InstanceSettingsRepository settings,
+            PublicUsageChoiceRepository choices,
             AccountIssuanceHolds accounts,
             AuditLog audit,
             @Value("${hephaestus.public-usage.enabled:false}") boolean configuredDefault) {
-        this.settings = settings;
+        this.choices = choices;
         this.accounts = accounts;
         this.audit = audit;
         this.configuredDefault = configuredDefault;
@@ -55,7 +55,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     @Override
     @Transactional(readOnly = true)
     public PublicUsageState state() {
-        return read(settings.findById(InstanceSettings.SINGLETON_ID));
+        return read(choices.findById(PublicUsageChoice.SINGLETON_ID));
     }
 
     @Override
@@ -68,7 +68,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     void refreshLastKnownAllowed() {
         try {
             lastKnownAllowed =
-                    Optional.ofNullable(settings.readPublicUsageAllowed()).orElse(configuredDefault);
+                    Optional.ofNullable(choices.readPublicUsageAllowed()).orElse(configuredDefault);
         } catch (DataAccessException | TransactionException unavailable) {
             log.debug("Could not read whether Hephaestus in numbers is on", unavailable);
         }
@@ -77,21 +77,21 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public ReleaseGate lockForRelease() {
-        settings.lockPublicUsage();
+        choices.lockPublicUsage();
         // The row exists from here on, so the gate has a revision to compare at the end.
-        settings.insertSingletonIfMissing();
-        var row = settings.readPublicUsageSwitch().orElseThrow();
+        choices.insertSingletonIfMissing();
+        var row = choices.readPublicUsageSwitch().orElseThrow();
         return new ReleaseGate(allowed(row), row.getVersion());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean unchangedUntilCommit(ReleaseGate gate) {
-        var row = settings.readPublicUsageSwitchForShare().orElseThrow();
+        var row = choices.readPublicUsageSwitchForShare().orElseThrow();
         return gate.allowed() && allowed(row) && row.getVersion() == gate.revision();
     }
 
-    private boolean allowed(InstanceSettingsRepository.PublicUsageSwitch row) {
+    private boolean allowed(PublicUsageChoiceRepository.PublicUsageSwitch row) {
         return Optional.ofNullable(row.getPublicUsageAllowed()).orElse(configuredDefault);
     }
 
@@ -100,7 +100,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         lockActingAdmin();
         var row = lockedRow();
         row.setPublicUsageAllowed(allowed);
-        settings.saveAndFlush(row);
+        choices.saveAndFlush(row);
         record(new AdminAction.PublicUsageChanged(CurrentAccount.requireId(), allowed));
         return read(Optional.of(row));
     }
@@ -113,14 +113,14 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         var entry = PublicUsageState.entry(period, figure);
         if (!row.getPublicUsageWithdrawn().contains(entry)) {
             row.getPublicUsageWithdrawn().add(entry);
-            settings.saveAndFlush(row);
+            choices.saveAndFlush(row);
             record(new AdminAction.PublicUsageWithdrawn(
                     CurrentAccount.requireId(), period.key(), figure == null ? null : figure.name()));
         }
         return read(Optional.of(row));
     }
 
-    private PublicUsageState read(Optional<InstanceSettings> row) {
+    private PublicUsageState read(Optional<PublicUsageChoice> row) {
         return row.map(found -> PublicUsageState.of(
                         Optional.ofNullable(found.getPublicUsageAllowed()).orElse(configuredDefault),
                         found.getPublicUsageWithdrawn()))
@@ -128,7 +128,7 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     }
 
     /**
-     * Share-locks the acting admin's account before the settings row, the order in which an erasure takes them, and
+     * Share-locks the acting admin's account before the row of the choice, the order in which an erasure takes them, and
      * refuses the change unless the account is still active. A request that began before its actor's erasure then
      * writes no audit event with the erased actor's address and agent.
      */
@@ -139,12 +139,12 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     }
 
     /**
-     * The settings row under its own short write lock. A release share-locks the row only from its final check to its
+     * The row of the choice under its own short write lock. A release share-locks the row only from its final check to its
      * commit, after its count and its inserts, so an admin waits at most for that commit.
      */
-    private InstanceSettings lockedRow() {
-        settings.insertSingletonIfMissing();
-        return settings.lockById(InstanceSettings.SINGLETON_ID).orElseThrow();
+    private PublicUsageChoice lockedRow() {
+        choices.insertSingletonIfMissing();
+        return choices.lockById(PublicUsageChoice.SINGLETON_ID).orElseThrow();
     }
 
     /** Stages the audit event in this transaction; a change that cannot be audited does not commit. */

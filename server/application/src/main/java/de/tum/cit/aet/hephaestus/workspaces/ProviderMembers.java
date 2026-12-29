@@ -30,6 +30,14 @@ public interface ProviderMembers {
     record One(long userId, Optional<Role> role) implements Update {}
 
     /**
+     * The provider lists one person with this role while the workspace is paused or not connected. It lowers the role of
+     * a current member, and never adds a member or raises a role. Unlike {@link One}, it also lowers the role of a person
+     * whose provider identity is disabled: it looks up the account without creating one, and that lookup does not tell
+     * whether the identity is disabled.
+     */
+    record AtMost(long userId, Role role) implements Update {}
+
+    /**
      * Take the hold with {@link ProviderSyncLocks} first, in the same transaction. Lock the people's keys,
      * then the workspace row, then the account rows, before writing memberships.
      *

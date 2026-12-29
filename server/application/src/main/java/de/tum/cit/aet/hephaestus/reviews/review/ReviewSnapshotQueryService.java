@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -35,6 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
+    private static final TypeReference<List<WorkflowInvocation>> INVOCATIONS = new TypeReference<>() {};
+
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository assignments;
     private final ReviewPracticeQueries practices;
@@ -53,22 +56,10 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<UUID> audienceTeamId(long workspaceId, UUID reviewId) {
-        return reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
-                .filter(review -> review.getAudience() == ReviewAudience.TEAM)
-                .flatMap(review -> Optional.ofNullable(review.getAudienceTeamId()));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<AudienceFacts> audienceFacts(long workspaceId, UUID reviewId) {
         return reviews.findAudienceRow(workspaceId, reviewId)
                 .flatMap(row -> items.find(workspaceId, row.itemId())
-                        .map(item -> new AudienceFacts(
-                                row.kind(),
-                                row.origin(),
-                                item,
-                                row.audience() == ReviewAudience.TEAM ? row.audienceTeamId() : null)));
+                        .map(item -> new AudienceFacts(row.kind(), row.origin(), item)));
     }
 
     @Override
@@ -111,11 +102,17 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
                 review.getOrigin(),
                 review.getRolloutRevision(),
                 pinned(rows, versionsOf(workspaceId, rows)),
+                invocations(review),
                 eventId,
                 eventId == null
                         ? null
                         : itemRows.event(workspaceId, review.getItemId(), eventId)
                                 .evidenceExpiresAt());
+    }
+
+    private List<WorkflowInvocation> invocations(Review review) {
+        var stored = review.getChecks().path(Review.INVOCATIONS);
+        return stored.isMissingNode() ? List.of() : json.convertValue(stored, INVOCATIONS);
     }
 
     @Override
@@ -169,15 +166,12 @@ public class ReviewSnapshotQueryService implements ReviewSnapshotQuery {
         for (var assignment : rows) {
             var v = PracticeVersionFacts.pinned(
                     versionById, assignment.getPracticeId(), assignment.getPracticeVersionId());
-            if (v != null && assignment.getMethod() != null) {
-                pinned.add(new PinnedPractice(
-                        assignment.getPracticeId(),
-                        v.id(),
-                        json.convertValue(v.definition(), PracticeDefinition.class),
-                        v.reviewDigest(),
-                        assignment.getMethod(),
-                        assignment.getLevel()));
-            }
+            var method = assignment.getMethod();
+            if (v == null || method == null) continue;
+            var definition = PracticeDefinition.readable(json, v.definition());
+            if (definition == null) continue;
+            pinned.add(new PinnedPractice(
+                    assignment.getPracticeId(), v.id(), definition, v.reviewDigest(), method, assignment.getLevel()));
         }
         return List.copyOf(pinned);
     }

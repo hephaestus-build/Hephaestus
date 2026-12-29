@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.MarkRemovalScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.util.Objects;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,26 @@ public class CopyCorrectionTransactions {
     public void correction(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, String state) {
         store.lock(workspaceId, feedbackId);
         if (owns(owner)) copies.confirmCorrection(workspaceId, feedbackId, copyId, state);
+    }
+
+    /** A retraction found that the provider no longer has the comment. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void missingComment(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
+        store.lock(workspaceId, feedbackId);
+        if (!owns(owner)) return;
+        var copy = copies.lockByFeedbackId(workspaceId, feedbackId).stream()
+                .filter(c -> c.getId().equals(copyId))
+                .findFirst()
+                .orElseThrow();
+        if (copy.getRemovalAskedAt() != null) {
+            copies.confirmCorrection(workspaceId, feedbackId, copyId, FeedbackCopyState.RETRACTED.name());
+            return;
+        }
+        // A missing comment settles the earlier uncertain restore. Keep the posting receipt as prior advice.
+        if (copy.restoreUnconfirmed())
+            copies.confirmCorrection(workspaceId, feedbackId, copyId, FeedbackCopyState.POSTED.name());
+        var ref = copy.getExternalRef();
+        if (ref != null) copies.removed(workspaceId, List.of(feedbackId), List.of(ref));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -82,13 +103,6 @@ public class CopyCorrectionTransactions {
         if (owns(owner)) copies.oweRemoval(workspaceId, feedbackId, copyId);
     }
 
-    // Only a new request clears the policy refusal. The provider may still owe an earlier write its answer.
-    static boolean restoreBlocked(FeedbackCopy copy) {
-        return copy.getState() == FeedbackCopyState.RETRACTED
-                && (copy.getStopReason() != null
-                        || (copy.getLastError() != null && copy.getReadback() != FeedbackCopyReadback.TRANSIENT));
-    }
-
     /** What {@link #admitCorrection} decided for one copy. */
     public enum CorrectionAdmission {
         /** The correction's provider write may start. */
@@ -103,14 +117,10 @@ public class CopyCorrectionTransactions {
      * Admits the provider correction of one copy. The corrector calls it as the proof of the action's write fence
      * ({@link ActionAttempt.Fence#beginWrite(BooleanSupplier)}), so the action's write start commits with this decision.
      * It holds the developer's person-data write fence, which commits before the provider call. A refused hold
-     * withholds the feedback with {@code PERSON_SUPPRESSED}. A removal goes out whatever the access is now. A restore
-     * adds the copy back, so its access check comes after the waits for the developer and the feedback row. A refused
-     * restore is recorded on the copy, without changing the provider readback. Only a new request
-     * can restore it.
+     * withholds the feedback with {@code PERSON_SUPPRESSED}. A removal goes out whatever the access is now.
      */
     @Transactional
-    public CorrectionAdmission admitCorrection(
-            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, boolean restore) {
+    public CorrectionAdmission admitCorrection(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
         var recipient = feedback.developerOf(feedbackId, workspaceId);
         if (recipient.isEmpty()) return CorrectionAdmission.STOPPED;
         boolean admitted = removals.holdForAccount(recipient.get(), Removals.AccountWrite.CONTENT);
@@ -124,7 +134,9 @@ public class CopyCorrectionTransactions {
             boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
             var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
             for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
-                if ((copy.getState() == FeedbackCopyState.POSTED && (withdrawn || removed.contains(copy.getId())))
+                if ((!copy.deletedOnWork()
+                                && copy.getState() == FeedbackCopyState.POSTED
+                                && (withdrawn || removed.contains(copy.getId())))
                         || copy.needsRemoval()
                         || copy.restoreUnconfirmed())
                     copies.recordError(
@@ -136,19 +148,25 @@ public class CopyCorrectionTransactions {
                             "The correction could not start.");
             return CorrectionAdmission.STOPPED;
         }
-        if (!restore) return CorrectionAdmission.ADMITTED;
-        // A withdrawal, a mark or a removal that committed during the waits means the copy no longer asks for a
-        // restore.
-        if (visibility.withdrawn(workspaceId, feedbackId)
-                || copies.copyIdsToRemove(workspaceId, feedbackId).contains(copyId)) return CorrectionAdmission.SKIPPED;
-        var check = store.check(row);
-        if (check.allowed()) return CorrectionAdmission.ADMITTED;
-        copies.refuseRestore(
-                workspaceId,
-                feedbackId,
-                copyId,
-                Objects.requireNonNull(check.reason()).name());
-        return CorrectionAdmission.SKIPPED;
+
+        var copy = copies.findByIdAndWorkspaceId(copyId, workspaceId).orElse(null);
+        var marked = copies.incorrectCopyIds(workspaceId, feedbackId);
+        return copy != null
+                        && owesRemoval(
+                                copy,
+                                marked.contains(copyId),
+                                visibility.withdrawn(workspaceId, feedbackId),
+                                MarkRemovalScope.onlyMarked(owner))
+                ? CorrectionAdmission.ADMITTED
+                : CorrectionAdmission.SKIPPED;
+    }
+
+    static boolean owesRemoval(FeedbackCopy copy, boolean marked, boolean withdrawn, boolean onlyMarked) {
+        return !copy.deletedOnWork()
+                && (!onlyMarked || marked)
+                && (copy.needsRemoval()
+                        || ((copy.getState() == FeedbackCopyState.POSTED || copy.restoreUnconfirmed())
+                                && (marked || withdrawn || copy.getRemovalAskedAt() != null)));
     }
 
     private boolean owns(ActionAttempt owner) {

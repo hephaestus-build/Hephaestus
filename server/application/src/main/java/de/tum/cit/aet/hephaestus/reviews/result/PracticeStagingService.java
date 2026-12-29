@@ -5,14 +5,11 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewInvocationFence;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStagedPayloadRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswersDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
-import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import java.time.Clock;
 import java.time.Instant;
@@ -102,12 +99,11 @@ public class PracticeStagingService implements PracticeStagingStore {
         } else if (row.getState() != ReviewItemState.WITHHELD) throw conflict();
         row.setStagedAttempt(attempt);
         row.setAttemptedAt(clock.instant());
-        // A trial keeps the answers only beside a result that staging kept. A result that the team's rule or a refusal
-        // withheld, and a run that stopped, keep none: the answers say what the run found about the person's work.
-        if (candidate == null && evidence.has("questions")) {
-            var withoutAnswers = (ObjectNode) evidence.deepCopy();
-            withoutAnswers.remove("questions");
-            evidence = withoutAnswers;
+        if (submission.stepPath() != null) {
+            var detail = row.getDetail() == null
+                    ? json.createObjectNode()
+                    : (ObjectNode) row.getDetail().deepCopy();
+            row.setDetail(detail.put("stepPath", submission.stepPath()));
         }
         var payload = json.createObjectNode().put("digest", digest);
         payload.set("candidate", json.valueToTree(candidate));
@@ -121,14 +117,6 @@ public class PracticeStagingService implements PracticeStagingStore {
                         json.writeValueAsString(payload))
                 != 1) throw conflict();
         if (candidate != null) row.stage();
-        if (candidate != null && review.getOrigin() == ReviewOrigin.TRIAL && evidence.has("questions")) {
-            var report = review.getReport() == null
-                    ? TrialReport.empty()
-                    : json.treeToValue(review.getReport(), TrialReport.class);
-            var kept = json.treeToValue(evidence.get("questions"), QuestionAnswersDTO.class);
-            review.setReport(json.valueToTree(report.with(
-                    new TrialReport.Answers(assignment.practiceId(), assignment.itemId(), kept.answers()))));
-        }
     }
 
     @Override
@@ -166,7 +154,8 @@ public class PracticeStagingService implements PracticeStagingStore {
                         ? null
                         : json.treeToValue(payload.path("candidate"), ResultCandidate.class),
                 payload.path("evidence"),
-                row.getReason());
+                row.getReason(),
+                null);
     }
 
     private static ResponseStatusException conflict() {

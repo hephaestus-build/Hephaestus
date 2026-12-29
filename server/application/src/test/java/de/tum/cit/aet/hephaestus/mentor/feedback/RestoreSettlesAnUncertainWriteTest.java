@@ -35,7 +35,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -340,7 +340,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         assertThat(action(reconciling)).containsEntry("restore_outcome", "ABSENT");
 
         assertThat(context.getBean(RestoreCheckStore.class).lift()).isTrue();
-        var writer = mock(LineNoteWriter.class);
+        var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         when(writer.findPosted(eq(target), any()))
                 .thenReturn(List.of(new CopyReceipt(

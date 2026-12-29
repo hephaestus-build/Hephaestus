@@ -1,22 +1,23 @@
 # debt: shrink-only
-AI agent_run database-writes x1
-Practices practice database-reads x1
-Practices practice_version writes x1
-Reviews problem writes x1
-Reviews problem_lineage writes x1
-Reviews result writes x1
-Reviews result_mark writes x1
-Reviews review writes x1
-Reviews review_batch writes x1
-Reviews review_item writes x1
-Reviews review_item_copied_identity writes x1
-Reviews review_schedule writes x1
-Work slack_channel_consent_event writes x1
-Work slack_message reads x2
-Work slack_message writes x1
-Work slack_monitored_channel writes x1
-Work slack_participant_consent writes x1
-Work slack_thread reads x2
-Work slack_thread writes x2
-Work team_item database-reads x4
-Work team_item_version database-reads x4
+AI agent_run database-writes
+Connections ConnectionLocks
+Connections PayloadParsingException
+Connections RecordedConnections
+Connections SlackEventResources
+Practices practice_version writes
+Reviews problem writes
+Reviews problem_lineage writes
+Reviews result writes
+Reviews result_mark writes
+Reviews review writes
+Reviews review_batch writes
+Reviews review_item writes
+Reviews review_item_copied_identity writes
+Reviews review_schedule writes
+Work slack_channel_consent_event writes
+Work slack_message reads
+Work slack_message writes
+Work slack_monitored_channel writes
+Work slack_participant_consent writes
+Work slack_thread reads
+Work slack_thread writes

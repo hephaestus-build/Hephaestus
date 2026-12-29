@@ -1,13 +1,14 @@
 import { createFileRoute, useCanGoBack, useLocation, useRouter } from "@tanstack/react-router";
 import { useRef } from "react";
 
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	PasskeyChallengePage,
 	type PasskeyChallengeState,
 } from "@/areas/accounts/auth/PasskeyChallengePage";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { pageHead } from "@/lib/page-title";
+import { problemDetailOf } from "@/lib/problem-detail";
 import { passkeyLeaveTo, passkeyReturnTo } from "@/runtime/auth/passkey-challenge";
 
 interface VerifyPasskeySearch {
@@ -71,28 +72,28 @@ function VerifyPasskeyRoute() {
 	};
 
 	let state: PasskeyChallengeState;
-	if (section.loading) {
+	if (section.state.status === "loading") {
 		state = { status: "loading" };
-	} else if (section.status === undefined) {
+	} else if (section.state.status === "error") {
 		state = {
 			status: "error",
-			message: section.error ?? "Check your connection, then try again.",
-			onRetry: section.onRetry,
+			message: problemDetailOf(section.state.error, "Check your connection, then try again."),
+			onRetry: section.state.onRetry,
 		};
 	} else {
-		const step = section.status.credentials.length > 0 ? "confirm" : "add";
+		const step = section.state.passkeys.credentials.length > 0 ? "confirm" : "add";
 		let pending: "add" | "confirm" | undefined;
-		if (section.pending) {
+		if (section.pendingAction !== undefined) {
 			pending = section.pendingAction === "register" ? "add" : "confirm";
 		}
 		state = {
 			status: "ready",
 			step,
 			justAdded: completed === "register",
-			recovering: section.status.recoveryRequired,
+			recovering: section.state.passkeys.recoveryRequired,
 			supported: section.supported,
 			pending,
-			error: section.error,
+			error: section.operationError,
 		};
 	}
 

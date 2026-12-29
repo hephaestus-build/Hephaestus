@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { combineReadFailures } from "@/lib/panel-state";
 
 import {
 	getMemberOnboardingLinkOptionsOptions,
@@ -20,7 +21,7 @@ import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { resolveWorkspaceMembership } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/onboarding")({
-	head: workspaceAdminHead("Member onboarding"),
+	head: workspaceAdminHead(PAGE_LABELS["member-onboarding"]),
 	remountDeps: ({ params }) => params.workspaceSlug,
 	beforeLoad: async ({ context, params }) => {
 		const membership = await resolveWorkspaceMembership(context.queryClient, params.workspaceSlug);

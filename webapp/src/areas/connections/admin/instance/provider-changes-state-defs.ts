@@ -1,7 +1,7 @@
 import { CircleCheckIcon, FileQuestionIcon, HandIcon, MoveRightIcon } from "lucide-react";
 
 import type { ProviderChangesState } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Whether Hephaestus changes webhooks and tokens at the providers, and why not. */
 export const PROVIDER_CHANGES_STATE_DEFS = {

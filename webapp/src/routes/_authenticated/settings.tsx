@@ -12,9 +12,16 @@ import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
-import { combineReadFailures, readRetry } from "@/components/common/panel-state";
 import { AI_CHOICE_WORDING_VERSION } from "@/components/practice-vocabulary/data-handling-defs";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import {
+	combinePanelStates,
+	panelState,
+	queryLoadState,
+	readInFlight,
+	readRetry,
+} from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 import type { Route as RootRoute } from "@/routes/__root";
 
@@ -60,7 +67,6 @@ import type {
 	UpdateUserSettings,
 	UserSettings,
 } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording-version";
 import type { EmailPreferencesSectionProps } from "@/areas/accounts/settings/EmailPreferencesSection";
 import type { LinkedAccountsSectionProps } from "@/areas/accounts/settings/LinkedAccountsSection";
@@ -73,7 +79,7 @@ import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/Sla
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { announcePublicActivityChoice } from "@/areas/workspaces/lib/public-activity-choice";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { pageHead } from "@/lib/page-title";
@@ -146,7 +152,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
-	head: pageHead("User settings"),
+	head: pageHead(PAGE_LABELS["user-settings"]),
 	component: RouteComponent,
 });
 
@@ -160,7 +166,6 @@ function RouteComponent() {
 	const userSettingsQueryKey = getUserSettingsQueryKey();
 	const consentQuery = useQuery(getConsentStatusOptions({}));
 	const accountConsent = consentQuery.data;
-	const consentRetry = readRetry(consentQuery);
 	const navigate = useNavigate();
 	const location = useLocation();
 
@@ -334,7 +339,6 @@ function RouteComponent() {
 		});
 
 	const aiChoiceQuery = useQuery(getAccountAiChoiceOptions({}));
-	const aiChoiceRetry = readRetry(aiChoiceQuery);
 	const rereadAiChoiceUses = () => {
 		// Every workspace's setup page reads the same answer.
 		void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
@@ -507,7 +511,6 @@ function RouteComponent() {
 		slackPreferenceWorkspaceOf,
 	);
 
-	const accountsFailure = combineReadFailures([linkedIdentitiesQuery, identityProvidersQuery]);
 	const [slackContextErrors, setSlackContextErrors] = useState<ReadonlyMap<string, unknown>>(
 		new Map(),
 	);
@@ -570,10 +573,10 @@ function RouteComponent() {
 			}
 		},
 		unlinkingId: unlinkMutation.isPending ? unlinkMutation.variables.path.id : null,
-		loading: linkedIdentitiesQuery.isLoading || identityProvidersQuery.isLoading,
-		isError: accountsFailure !== undefined,
-		pending: false,
-		...accountsFailure,
+		state: combinePanelStates([
+			queryLoadState(linkedIdentitiesQuery),
+			queryLoadState(identityProvidersQuery),
+		]),
 	};
 
 	const slackProvider = identityProvidersQuery.data?.find(
@@ -629,16 +632,16 @@ function RouteComponent() {
 		},
 		personalContextPendingSlugs: slackContextPendingSlugs,
 		personalContextErrors: slackContextErrors,
-		loading:
-			linkedIdentitiesQuery.isLoading ||
-			identityProvidersQuery.isLoading ||
-			(slackAvailable && slackPreferencesQuery.isLoading),
-		isError: slackAvailable && slackPreferencesQuery.isError,
-		error: slackPreferencesQuery.error,
-		pending: slackPreferencesQuery.isFetching,
-		onRetry: () => {
-			void slackPreferencesQuery.refetch({ cancelRefetch: false });
-		},
+		state:
+			linkedIdentitiesQuery.isPending || identityProvidersQuery.isPending
+				? { status: "loading" }
+				: panelState(slackPreferencesQuery, () => ({
+						status: "ready" as const,
+						pending: readInFlight(slackPreferencesQuery),
+						onReload: () => {
+							void slackPreferencesQuery.refetch({ cancelRefetch: false });
+						},
+					})),
 	};
 
 	const sessionsQuery = useQuery(listSessionsOptions({}));
@@ -707,7 +710,6 @@ function RouteComponent() {
 	return (
 		<>
 			<SettingsPage
-				back={<PageBack parent={HOME_BACK_PARENT} />}
 				passkeys={<PasskeySettings {...passkeys} />}
 				emailPreferencesProps={emailPreferencesProps}
 				settingsError={settingsError}
@@ -736,25 +738,19 @@ function RouteComponent() {
 					organization: accountConsent?.researchOrganization ?? "",
 					participateInResearch: accountConsent?.participateInResearch ?? false,
 					onToggleResearch: handleResearchToggle,
-					loading: consentQuery.isLoading,
+					state: queryLoadState(consentQuery),
 					pending: researchConsentMutation.isPending,
-					isError: consentQuery.isError,
-					error: consentQuery.error,
-					onRetry: consentRetry.onRetry,
-					retryPending: consentRetry.pending,
 				}}
 				aiChoiceProps={{
-					choice: aiChoiceQuery.data?.choice ?? undefined,
+					state: panelState(aiChoiceQuery, ({ choice }) => ({
+						status: "ready" as const,
+						choice: choice ?? undefined,
+					})),
 					onSave: (choice) =>
 						aiChoiceMutation.mutate({
 							body: { choice, wordingVersion: AI_CHOICE_WORDING_VERSION },
 						}),
 					pending: aiChoiceMutation.isPending,
-					loading: aiChoiceQuery.isLoading,
-					isError: aiChoiceQuery.isError,
-					error: aiChoiceQuery.error,
-					onRetry: aiChoiceRetry.onRetry,
-					retryPending: aiChoiceRetry.pending,
 					personalUse: personalAiScope.control,
 				}}
 				browserAssistantProps={browserAssistantProps}
@@ -797,7 +793,7 @@ function timeZoneSectionProps(
 		zones: TIME_ZONES,
 		loading: settings === undefined,
 		pending: write.isPending,
-		error: write.isError && write.variables?.body.timeZone !== undefined,
+		saveFailed: write.isError && write.variables?.body.timeZone !== undefined,
 		onChangeTimeZone,
 	};
 }
@@ -828,12 +824,7 @@ function RecentSignInConfirmAccess({
 				}
 			}}
 			maxAgeSeconds={challenge?.maxAgeSeconds}
-			providers={confirmAccess.providers}
-			loading={confirmAccess.loading}
-			error={confirmAccess.error}
-			onRetry={confirmAccess.retry}
-			retrying={confirmAccess.retrying}
-			onSignIn={confirmAccess.signIn}
+			{...confirmAccess}
 		/>
 	);
 }

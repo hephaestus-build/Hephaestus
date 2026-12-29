@@ -73,6 +73,27 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
+    void shouldLinkOnlyTheRemainingCommentsAndOmitTheLastOneWhenGone() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
+        var feedback = feedback(result, "DELIVERED");
+        copy(result, feedback, 0, true);
+        copy(result, feedback, 1, true);
+        for (int position = 0; position < 2; position++) {
+            jdbc.sql(
+                            "UPDATE comment_placement SET seen='GONE' WHERE workspace_id=:ws AND owner_id=:feedback AND external_ref=:ref")
+                    .param("ws", result.getWorkspaceId())
+                    .param("feedback", feedback)
+                    .param("ref", "comment-" + position)
+                    .update();
+            if (position == 0)
+                assertThat(read(result).getFirst().copies())
+                        .singleElement()
+                        .satisfies(copy -> assertThat(copy.externalRef()).isEqualTo("comment-1"));
+            else assertThat(read(result)).isEmpty();
+        }
+    }
+
+    @Test
     void aWriteFenceWithoutReceiptDoesNotClaimDelivery() {
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = feedback(result, "UNCONFIRMED");
@@ -101,9 +122,9 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
     UUID feedback(Result result, String state) {
         var id = UUID.randomUUID();
         jdbc.sql("INSERT INTO"
-                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,checks,created_at)"
-                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,'DELIVERY_UNCONFIRMED','Recorded"
-                        + " feedback','{}'::jsonb,:at)")
+                        + " feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,stop_reason,body,checks,created_at,delivered_at)"
+                        + " VALUES(:id,:ws,:review,:item,(SELECT kind FROM item WHERE id=:item AND workspace_id=:ws),:developer,'ON_WORK',:state,CASE WHEN :state='UNCONFIRMED' THEN 'DELIVERY_UNCONFIRMED' END,'Recorded"
+                        + " feedback','{}'::jsonb,:at,CASE WHEN :state='DELIVERED' THEN CAST(:at AS timestamptz) END)")
                 .param("id", id)
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())

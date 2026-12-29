@@ -1,8 +1,8 @@
 import { AlertCircle } from "lucide-react";
 import type { FeedbackSettings, UpdateFeedbackSettingsRequest } from "@/api/types.gen";
 import { WORKSPACE_DELIVERY_STATUS_DEFS } from "@/areas/practices/vocabulary/workspace-delivery-status-defs";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";

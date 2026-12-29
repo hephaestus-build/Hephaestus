@@ -6,8 +6,8 @@ import {
 	DEFAULT_PRACTICE_GROUP_SORT,
 	type SortDirection,
 } from "@/areas/reviews/vocabulary/practice-group-list-order";
-import type { FilterOption } from "@/components/common/FilterToggle";
-import { statusValues } from "@/components/common/status-def";
+import type { FilterOption } from "@/components/patterns/results/FilterToggle";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import {
 	OWN_REVIEW_STATUS_DEFS,

@@ -1,0 +1,298 @@
+package de.tum.cit.aet.hephaestus.work.sync;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
+import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
+import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.sync.metrics.SyncMetrics;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.support.CronExpression;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Starts the sync jobs of each tool that names its schedule ({@link IntegrationSyncRunner#schedule}). A PENDING row is a
+ * request. Any server takes it, and another server continues it after a stop.
+ *
+ * <p>Asking and running are two steps. A request only stores the row. {@link #work} is the only place that takes one, on
+ * the threads of {@code syncRunExecutor}. A wake after the request saves the wait for the next {@link #tick}.
+ *
+ * <p>Lock order: workspace, connection, {@code sync_job}, then the rows of a page. The end of a job takes only
+ * {@code sync_job}.
+ */
+@Service
+@ConditionalOnServerRole
+public class SyncRuns {
+    static final String SERVER_LOST = "The server stopped three times during this sync.";
+
+    /** A source that waits after a job is read again after this time, so that the jobs do not follow each other. */
+    private static final Duration REST = Duration.ofMinutes(5);
+
+    private static final Logger log = LoggerFactory.getLogger(SyncRuns.class);
+
+    private final SyncJobService jobs;
+    private final SyncRunRepository rows;
+    private final SyncJobRepository jobRows;
+    private final SyncConnections connections;
+    private final SyncRequests requests;
+    private final TransactionTemplate transactions;
+    private final AsyncTaskExecutor executor;
+    private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
+    private final AtomicLong oldestWaitingSeconds = new AtomicLong();
+
+    public SyncRuns(
+            SyncJobService jobs,
+            SyncRunRepository rows,
+            SyncJobRepository jobRows,
+            SyncConnections connections,
+            SyncRequests requests,
+            TransactionTemplate transactions,
+            @Qualifier("syncRunExecutor") AsyncTaskExecutor executor,
+            List<IntegrationSyncRunner> runners,
+            MeterRegistry meters) {
+        this.jobs = jobs;
+        this.rows = rows;
+        this.jobRows = jobRows;
+        this.connections = connections;
+        this.requests = requests;
+        this.transactions = transactions;
+        this.executor = executor;
+        for (var runner : runners) {
+            runner.schedule().ifPresent(cron -> {
+                this.runners.put(runner.kind(), runner);
+                // An invalid schedule stops the start, as Spring does for a scheduled method.
+                if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
+            });
+        }
+        Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, oldestWaitingSeconds, AtomicLong::get)
+                .description(
+                        "Seconds that the oldest sync job that a server can take now has waited; 0 when none waits")
+                .register(meters);
+    }
+
+    private record Claim(SyncJobService.Started started, WorkspaceConnectionRef source) {}
+
+    /** Whether the jobs of this tool are started here. */
+    public boolean continues(IntegrationKind kind) {
+        return runners.containsKey(kind);
+    }
+
+    Set<IntegrationKind> kindsThatDoNotContinue() {
+        return Arrays.stream(IntegrationKind.values())
+                .filter(kind -> !continues(kind))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** As {@link SyncRequests#request}, and a free thread takes the job at once. */
+    public Optional<SyncJob> request(SyncJobRequest request, @Nullable ConnectionAccessRestoredEvent event) {
+        var job = requests.request(request, event);
+        wake();
+        return job;
+    }
+
+    /**
+     * Reads a new or resumed source at once, or right after the job that runs now. Call it after the commit of the
+     * source. It never fails the caller. If the request is refused, {@link #tick} finds the source, or after a failed job
+     * the next scheduled read does.
+     */
+    public void sourceAdded(long workspaceId, long connectionId, IntegrationKind kind) {
+        try {
+            Integer asked = transactions.execute(status -> rows.askAgain(workspaceId, connectionId));
+            if (asked == null || asked == 0) request(waitingSources(workspaceId, connectionId, kind), null);
+        } catch (SyncJobConflictException waiting) {
+            // That job reads its sources only when it starts, so it finds the new one.
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Sync of a new source not requested: workspaceId={}, connectionId={}, failure={}",
+                    workspaceId,
+                    connectionId,
+                    e.getClass().getSimpleName());
+        }
+    }
+
+    /** Covers a lost wake, a lost server, the schedule and the sources that still wait. */
+    @Scheduled(fixedDelay = 60, initialDelay = 10, timeUnit = TimeUnit.SECONDS)
+    @WorkspaceAgnostic("Asks for the due jobs of every workspace; each request and claim is scoped to its own")
+    public void tick() {
+        if (runners.isEmpty() || !jobs.isRunning()) return;
+        if (!Boolean.TRUE.equals(transactions.execute(status -> jobRows.maintenanceBarrierLifted()))) return;
+        takeFromLostServers();
+        Instant now = rows.databaseNow();
+        for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
+        oldestWaitingSeconds.set(rows.findWaiting(kinds()).stream()
+                .filter(waiting -> requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId()))
+                .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
+                .max()
+                .orElse(0));
+        wake();
+    }
+
+    private void takeFromLostServers() {
+        for (long jobId : rows.findLost(kinds())) {
+            // After a pause of the database, this server's own jobs can look lost until their next heartbeat.
+            if (jobs.runsHere(jobId)) continue;
+            transactions.executeWithoutResult(status -> rows.takeFromLostServer(jobId, SERVER_LOST)
+                    .ifPresent(taken -> log.warn("Sync job {} lost its server", taken)));
+        }
+    }
+
+    private void askIfDue(SyncConnections.Active connection, Instant now) {
+        long workspaceId = connection.workspaceId();
+        long connectionId = connection.connectionId();
+        try {
+            if (!requests.isWorkspaceActive(workspaceId)) return;
+            SyncJob last = rows.findFirstByWorkspaceIdAndConnectionIdOrderByCreatedAtDescIdDesc(
+                            workspaceId, connectionId)
+                    .orElse(null);
+            if (last != null && !last.getStatus().isTerminal()) return;
+            if (schedulePassed(connection, now)) {
+                requests.request(
+                        new SyncJobRequest(
+                                workspaceId,
+                                connectionId,
+                                connection.kind(),
+                                SyncJobType.RECONCILIATION,
+                                SyncJobTrigger.SCHEDULED,
+                                null),
+                        null);
+            } else if (sourcesWait(connection, last, now)) {
+                requests.request(waitingSources(workspaceId, connectionId, connection.kind()), null);
+            }
+        } catch (SyncJobConflictException
+                | SyncStateConflictException
+                | EntityNotFoundException
+                | MaintenanceInProgressException changed) {
+            // Another server asked first, or the connection cannot sync now.
+        } catch (RuntimeException e) {
+            log.warn("Sync request failed for connection {}: {}", connectionId, e.toString());
+        }
+    }
+
+    /** {@code ConnectionSync} asks for the first read, so a new connection waits for the first fire after its start. */
+    private boolean schedulePassed(SyncConnections.Active connection, Instant now) {
+        Instant last = rows.findLastFullRequest(connection.workspaceId(), connection.connectionId())
+                .orElse(connection.since());
+        String cron = runner(connection.kind()).schedule().orElseThrow();
+        Instant next = CronSchedules.nextRun(cron, last.atZone(ZoneId.systemDefault()));
+        return next != null && !next.isAfter(now);
+    }
+
+    private boolean sourcesWait(SyncConnections.Active connection, @Nullable SyncJob last, Instant now) {
+        if (last != null) {
+            if (last.isAgain() && last.getStatus() != SyncJobStatus.CANCELLED) return true;
+            Instant finishedAt = last.getFinishedAt();
+            if (last.getStatus() == SyncJobStatus.FAILED
+                    || (finishedAt != null && finishedAt.plus(REST).isAfter(now))) return false;
+        }
+        return runner(connection.kind()).sourcesWait(connection.workspaceId(), connection.connectionId());
+    }
+
+    private static SyncJobRequest waitingSources(long workspaceId, long connectionId, IntegrationKind kind) {
+        return new SyncJobRequest(
+                workspaceId, connectionId, kind, SyncJobType.RECONCILIATION, SyncJobTrigger.SYSTEM, null);
+    }
+
+    private void wake() {
+        try {
+            executor.execute(() -> {
+                try {
+                    work();
+                } catch (RuntimeException e) {
+                    log.warn("Sync jobs not taken until the next tick: {}", e.toString());
+                }
+            });
+        } catch (TaskRejectedException busy) {
+            // Each thread that works here looks for the next job when it ends one, and the tick covers the others.
+        }
+    }
+
+    private void work() {
+        // The thread can carry the log context of the request that woke it, which is of another workspace.
+        MDC.clear();
+        while (jobs.isRunning()) {
+            Claim claim = claimNext();
+            if (claim == null) return;
+            // Another thread takes the next job while this one runs.
+            wake();
+            SyncJob job = claim.started().job();
+            jobs.runClaimed(claim.started(), handle -> read(claim, handle));
+            connections.findActive(Set.of(job.getKind())).stream()
+                    .filter(connection -> connection.connectionId() == job.getConnectionId())
+                    .forEach(connection -> askIfDue(connection, rows.databaseNow()));
+        }
+    }
+
+    private void read(Claim claim, SyncExecutionHandle handle) {
+        SyncJob job = claim.started().job();
+        var runner = runner(job.getKind());
+        if (job.getType() == SyncJobType.BACKFILL) runner.backfill(claim.source(), handle);
+        else if (job.getTrigger() == SyncJobTrigger.SYSTEM) runner.readWaiting(claim.source(), handle);
+        else runner.reconcile(claim.source(), handle, job.getType());
+    }
+
+    private @Nullable Claim claimNext() {
+        for (var waiting : rows.findWaiting(kinds())) {
+            // This server can still end the body of a job that it lost.
+            if (jobs.runsHere(waiting.getId())) continue;
+            try {
+                Claim claim = transactions.execute(status -> claim(waiting));
+                if (claim != null) return claim;
+            } catch (SyncStateConflictException | EntityNotFoundException waits) {
+                // The workspace, the connection or its provider is paused. The job waits for its end.
+            } catch (RuntimeException e) {
+                log.warn("Sync job {} not taken: {}", waiting.getId(), e.toString());
+            }
+        }
+        return null;
+    }
+
+    private @Nullable Claim claim(SyncRunRepository.Waiting waiting) {
+        var source = requests.holdActiveSource(waiting.getWorkspaceId(), waiting.getConnectionId());
+        requests.refuseWhileProviderSuspends(waiting.getWorkspaceId(), waiting.getConnectionId());
+        UUID hold = UUID.randomUUID();
+        if (jobRows.markRunning(waiting.getId(), hold) == 0) return null;
+        SyncJob job = jobRows.findById(waiting.getId()).orElseThrow();
+        SyncJobHandle handle = jobs.handleOf(job);
+        handle.claimed(hold, job.getStartedAt());
+        // The previous release only marked a waiting job that an admin canceled.
+        handle.refreshCancellation(job.isCancelRequested());
+        return new Claim(new SyncJobService.Started(job, handle), source.toRef());
+    }
+
+    private IntegrationSyncRunner runner(IntegrationKind kind) {
+        return Objects.requireNonNull(runners.get(kind));
+    }
+
+    private List<String> kinds() {
+        return runners.keySet().stream().map(Enum::name).toList();
+    }
+}

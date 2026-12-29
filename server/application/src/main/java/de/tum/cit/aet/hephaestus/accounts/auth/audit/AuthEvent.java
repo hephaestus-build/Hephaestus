@@ -172,6 +172,10 @@ public class AuthEvent {
         // A change of a workspace's own AI provider connection, refused for want of a recent sign-in; the change
         // itself is on the workspace's config audit trail.
         WORKSPACE_LLM_CONNECTION_CHANGE,
+        // Refusals only. Successful replacements go to config audit, new connections to connection audit.
+        WORKSPACE_TOKEN_REPLACEMENT,
+        WORKSPACE_TOKEN_CONNECTION,
+        WORKSPACE_CREATION_WITH_TOKEN,
         // Instance LLM catalog: GLOBAL, so the workspace-scoped config trail cannot carry it.
         LLM_CONNECTION_CREATED,
         LLM_CONNECTION_UPDATED,

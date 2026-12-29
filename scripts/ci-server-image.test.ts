@@ -215,6 +215,6 @@ void test("the content of a dashboard or an alert rule starts no Kubernetes leg,
 	for (const file of tracked.filter((name) => name.startsWith(`${chart}/files/`))) {
 		assert.equal(matches("kubernetes", file), !content.includes(file), file);
 	}
-	// The values switch both off (ci-windows-selection.test.ts), and the cluster script does not switch them on.
+	// The values switch both off (ci-path-selection.test.ts), and the cluster script does not switch them on.
 	assert.doesNotMatch(readFileSync("scripts/kubernetes-cluster.ts", "utf8"), /observability/u);
 });

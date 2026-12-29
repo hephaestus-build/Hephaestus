@@ -4,7 +4,10 @@ import java.util.Set;
 
 /** Lifecycle status of a {@link SyncJob}. */
 public enum SyncJobStatus {
-    /** Row created, not yet handed to the runner body. */
+    /**
+     * A request that no server runs now. With a start time, the job waits to continue: its server stopped, or its
+     * workspace paused.
+     */
     PENDING,
     /** Runner body is executing; the job holds the one-active-slot per connection. */
     RUNNING,
@@ -12,7 +15,7 @@ public enum SyncJobStatus {
     SUCCEEDED,
     /** Completed, but a secondary phase failed or reported warnings. */
     SUCCEEDED_WITH_WARNINGS,
-    /** The runner body threw, or the job was reaped as abandoned (no heartbeat). */
+    /** The runner body threw, or no server could keep the job running (no heartbeat). */
     FAILED,
     /**
      * The runner observed {@code cancelRequested} and exited early, the connection ended, or the job never started.

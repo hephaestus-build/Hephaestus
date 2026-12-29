@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	deleteMentoringPlanMutation,
@@ -25,9 +26,9 @@ import {
 import { PlanAudienceDialog } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
 import { PlanContactDialog } from "@/areas/mentor/admin/plans/PlanContactDialog";
 import { PlanVersionDialog } from "@/areas/mentor/admin/plans/PlanVersionDialog";
-import { panelState } from "@/components/common/panel-state";
-import { PageBack } from "@/components/layout/PageBack";
+import { PageBack } from "@/components/patterns/details/PageBack";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
@@ -36,7 +37,7 @@ import { usePlanMembers, usePlanPreview } from "./-plan-reads";
 export const Route = createFileRoute(
 	"/_authenticated/w/$workspaceSlug/admin/mentoring-plans/$planId",
 )({
-	head: workspaceAdminHead("Mentoring Plan"),
+	head: workspaceAdminHead("Mentoring plan"),
 	remountDeps: ({ params }) => params,
 	component: MentoringPlanRoute,
 });
@@ -201,7 +202,7 @@ function MentoringPlanRoute() {
 					<PageBack
 						parent={{
 							path: `/w/${encodeURIComponent(workspaceSlug)}/admin/mentoring-plans`,
-							name: "Mentoring Plans",
+							name: PAGE_LABELS["mentoring-plans"],
 						}}
 					/>
 				}

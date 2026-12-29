@@ -151,3 +151,12 @@ The registry is an engineering gate and cannot establish a legal basis.
 The periodic review is the task of the controller ([source governance](../admin/dsms/item-source-governance.mdx#governance-review)).
 A release still changes or removes a decision.
 No decision of this ADR changes.
+
+## Update — 2026-12-27: a partial capture holds back no claim
+
+**Status of this update:** Accepted (coordinator, 2026-12-27).
+
+Decision 6 no longer withholds each practice for a partial capture.
+It withholds only a practice that declares the source `COMPLETE`.
+A missing or failed capture of a required source still withholds the practice.
+[ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-27-a-partial-capture-holds-back-no-claim) has the decision.

@@ -21,8 +21,6 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.guardrail.GuardrailRefusal;
-import de.tum.cit.aet.hephaestus.mentor.metrics.GuardrailCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
@@ -58,7 +56,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     /**
      * The packages that a mentoring class may depend on. A package without a trailing {@code ..} excludes its
      * subpackages, so {@code java.util} excludes {@code java.util.logging}. The mentor's existing dependencies
-     * outside these packages are counted in {@code mentoring-unapproved-types.txt}.
+     * outside these packages are listed in {@code mentoring-unapproved-types.txt}.
      */
     private static final String[] ALLOWED_PACKAGES = Stream.of(
                     "java.lang",
@@ -85,7 +83,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".practices.spi",
                     BASE_PACKAGE + ".reviews.spi",
                     BASE_PACKAGE + ".workspaces.authority.spi",
-                    BASE_PACKAGE + ".workspaces.project.spi",
                     BASE_PACKAGE + ".workspaces.spi",
                     // API schema, JSON, validation, persistence and repository declarations.
                     "com.fasterxml.jackson.annotation",
@@ -109,13 +106,7 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     "org.springframework.transaction.support",
                     "org.springframework.validation.annotation",
                     "org.springframework.web.bind.annotation",
-                    "tools.jackson.databind.node",
-                    // The copy guardrails parse and render text that nobody has sent yet.
-                    "org.commonmark.ext.gfm.tables",
-                    "org.commonmark.node",
-                    "org.commonmark.parser",
-                    "org.commonmark.renderer",
-                    "org.commonmark.renderer.markdown")
+                    "tools.jackson.databind.node")
             .toArray(String[]::new);
 
     // These packages also contain sinks or implementation details. Admit only the named types.
@@ -224,19 +215,15 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent",
             "org.springframework.transaction.event.TransactionPhase",
             "org.springframework.transaction.event.TransactionalEventListener",
-            // The shared redaction lock accepts only a closed Taker label.
-            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock",
-            "de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock$Taker",
+            // Which board reviews still wait for feedback, by id, and the kind of a refused write.
+            "de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback",
+            "org.hibernate.exception.ConstraintViolationException",
+            "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
-            "de.tum.cit.aet.hephaestus.platform.web.MentoringCopy",
-            // The copy guardrails parse and render text that nobody has sent yet.
-            "java.net.URI",
-            "java.net.URISyntaxException",
-            "java.text.BreakIterator",
-            "de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters");
+            "de.tum.cit.aet.hephaestus.platform.web.MentoringCopy");
 
     /**
      * The types of an allowed package that write a caller's value to a log or a console, that start a process whose
@@ -316,19 +303,17 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
     private static final DescribedPredicate<JavaClass> PERSON_DATA_STORE_TYPES = resideInAnyPackage(
                     "org.springframework.jdbc..",
                     BASE_PACKAGE + ".mentor.adapter.privacy",
-                    BASE_PACKAGE + ".mentor.advice",
                     BASE_PACKAGE + ".mentor.feedback",
                     BASE_PACKAGE + ".platform.runtime",
                     BASE_PACKAGE + ".reviews.model",
                     BASE_PACKAGE + ".reviews.review.report",
                     BASE_PACKAGE + ".work.api",
-                    BASE_PACKAGE + ".work.spi",
-                    BASE_PACKAGE + ".workspaces.redaction")
+                    BASE_PACKAGE + ".work.spi")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
     /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
     private static final List<Class<?>> METER_OWNERS =
-            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class, GuardrailCounts.class);
+            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
 
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
@@ -357,7 +342,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             .should(RAW_DEPENDENCY)
             .because("only a typed emitter may use a telemetry library");
 
-    // A combined ArchUnit condition removes duplicate messages and would undercount repeated dependencies.
     private static final ArchRule NO_DIRECT_WRITES = noClasses()
             .that(OWN_CODE)
             .should(ACCESS_STANDARD_STREAMS)
@@ -400,7 +384,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
         checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class, ReplyShape.class);
-        checkEmitterInputs(classes.get(GuardrailCounts.class), GuardrailRefusal.Check.class);
         checkEmitterInputs(classes.get(MentorReviewCounts.class), MentorEvent.Reason.class);
     }
 

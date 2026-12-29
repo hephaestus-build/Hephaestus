@@ -1,0 +1,16 @@
+{
+	"accepted": [
+		{
+			"load": "src/areas/reviews/review-coverage/FileCoverageTree.tsx",
+			"growthBytes": 15952,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8245",
+			"reason": "The code is not new. The team pages shared it with the practice reviews and are gone, so it has a chunk of its own now."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/settings.tsx?tsr-split=component",
+			"growthBytes": 1730,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8245",
+			"reason": "An admin now turns board reviews on or off on this page. The page loads the switch and its save code with the other settings, because a part that loads later would move the sections below it."
+		}
+	]
+}

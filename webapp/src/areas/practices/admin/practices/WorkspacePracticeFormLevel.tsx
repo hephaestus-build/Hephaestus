@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { PRACTICE_SETUP_LEVEL_LABELS } from "@/areas/practices/admin/practices/practice-search";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 
 export interface WorkspacePracticeFormLevelProps {
 	creating: boolean;

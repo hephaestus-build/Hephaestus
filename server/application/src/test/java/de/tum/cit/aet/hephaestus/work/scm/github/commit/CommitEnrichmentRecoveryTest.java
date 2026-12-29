@@ -32,9 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +40,6 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
@@ -75,9 +71,6 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     private GitHubUserProcessor userProcessor;
 
     @Mock
-    private ApplicationEventPublisher eventPublisher;
-
-    @Mock
     private GitHubGraphQlSyncCoordinator coordinator;
 
     @Mock
@@ -98,13 +91,12 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterRefusedMetadataBatches() {
         var service = metadataService();
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
         ClientGraphQlResponse unavailable = unavailableAndRetried();
-        ClientGraphQlResponse answered = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse answered = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 .thenReturn(Mono.just(unavailable))
                 .thenReturn(Mono.empty())
@@ -133,14 +125,13 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     @Test
     void shouldRecoverAfterARefusedAuthorFollowUp() {
         var service = metadataService();
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
         ClientGraphQlResponse overflowed = overflowed();
         ClientGraphQlResponse unavailable = unavailableAndRetried();
-        ClientGraphQlResponse answered = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse answered = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 // The batch is answered with a truncated author list; its follow-up is unavailable and retried,
                 // then unanswered. The next batch is unanswered too.
@@ -179,9 +170,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 coordinator,
                 exceptionClassifier,
                 userProcessor,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
-                eventPublisher,
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
         when(commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(REPO_ID))
                 .thenReturn(List.of("dev@example.com"));
         when(authorResolver.resolveByEmail(eq("dev@example.com"), any(), any())).thenReturn(null);
@@ -200,13 +189,13 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
                 .thenReturn(Mono.empty())
                 .thenReturn(Mono.just(answered));
 
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
+        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
+        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
         verify(authorResolver, never()).resolveByLogin(any(), any());
 
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
-        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L, null);
+        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
+        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
+        service.enrichCommitAuthors(REPO_ID, "owner/repo", SCOPE_ID, 1L);
 
         verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(any(), any(), any());
     }
@@ -224,7 +213,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         when(followUp.isValid()).thenReturn(true);
         when(followUp.field("repository.object.authors")).thenReturn(authors);
         ClientGraphQlResponse firstPage = overflowed();
-        ClientGraphQlResponse nextBatch = answered(commitData(Map.of("nodes", List.of(author("one@example.com")))));
+        ClientGraphQlResponse nextBatch = answered(commitData(lastPage(List.of(author("one@example.com")))));
         when(requestSpec.execute())
                 .thenReturn(Mono.just(firstPage))
                 .thenReturn(Mono.just(followUp))
@@ -239,8 +228,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     }
 
     private CommitMetadataEnrichmentService metadataServiceWithCommit() {
-        when(commitRepository.findShasWithoutContributorsByRepositoryId(REPO_ID))
-                .thenReturn(List.of(SHA));
+        when(commitRepository.findShasForMetadata(REPO_ID)).thenReturn(List.of(SHA));
         Commit commit = new Commit();
         commit.setId(42L);
         when(commitRepository.findByShaAndRepositoryId(SHA, REPO_ID)).thenReturn(Optional.of(commit));
@@ -319,8 +307,12 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
         data.put("parents", Map.of("totalCount", 1));
         data.put("authors", authors);
         data.put("committer", Map.of("name", "One", "email", "one@example.com"));
-        data.put("associatedPullRequests", Map.of("nodes", List.of()));
+        data.put("associatedPullRequests", lastPage(List.of()));
         return data;
+    }
+
+    private static Map<String, Object> lastPage(List<?> nodes) {
+        return Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false));
     }
 
     private static Map<String, Object> author(String email) {

@@ -3,22 +3,15 @@ import { CircleDollarSign } from "lucide-react";
 import type { ReactNode } from "react";
 
 import type { LlmUnmeasuredUsage, WorkspaceLlmUsageReport } from "@/api/types.gen";
-import { BudgetExhaustedAlert } from "@/areas/ai-models/admin/workspace-llm/BudgetExhaustedAlert";
 import { CAP_STATE_DEFS, type CapState } from "@/areas/ai-models/vocabulary/cap-state-defs";
 import { PURSE_DEFS, type Purse } from "@/areas/ai-models/vocabulary/purse-defs";
-import { StatTile } from "@/components/common/StatTile";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { Section } from "@/components/layout/Section";
+import { StatTile } from "@/components/patterns/metrics/StatTile";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { formatCapUsd, formatCostUsd } from "@/lib/money";
+import { BudgetExhaustedAlert } from "./BudgetExhaustedAlert";
 
 import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 import { BudgetPaceAlert } from "./BudgetPaceAlert";
@@ -222,14 +215,7 @@ export function WorkspaceUsageReport({
 
 					<Section title="By day">
 						{report.byDay.length === 0 ? (
-							<Empty variant="outlined">
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<CircleDollarSign />
-									</EmptyMedia>
-									<EmptyTitle>No daily breakdown yet</EmptyTitle>
-								</EmptyHeader>
-							</Empty>
+							<EmptyState icon={<CircleDollarSign />} title="No daily breakdown yet" />
 						) : (
 							<LlmUsageByDayTable report={report} purses={purses} />
 						)}
@@ -237,17 +223,11 @@ export function WorkspaceUsageReport({
 				</>
 			)}
 			{!hasUsage && (
-				<Empty variant="outlined">
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<CircleDollarSign />
-						</EmptyMedia>
-						<EmptyTitle>No AI usage in {formatMonthLabel(month)}</EmptyTitle>
-						<EmptyDescription>
-							Spend appears here after practice reviews or conversations use a model.
-						</EmptyDescription>
-					</EmptyHeader>
-					<EmptyContent>
+				<EmptyState
+					icon={<CircleDollarSign />}
+					title={`No AI usage in ${formatMonthLabel(month)}`}
+					description="Spend appears here after practice reviews or conversations use a model."
+					action={
 						<Link
 							to="/w/$workspaceSlug/admin/models"
 							params={{ workspaceSlug }}
@@ -255,8 +235,8 @@ export function WorkspaceUsageReport({
 						>
 							Open AI models
 						</Link>
-					</EmptyContent>
-				</Empty>
+					}
+				/>
 			)}
 
 			{hasConversion && <FxDisclosure fx={fx} isCurrentMonth={isCurrentMonth} />}

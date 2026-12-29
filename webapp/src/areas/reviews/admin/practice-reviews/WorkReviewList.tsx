@@ -5,12 +5,9 @@ import {
 	showsTimes,
 	withheldContentWords,
 } from "@/areas/reviews/vocabulary/review-content-state";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import {
 	isActiveReview,
@@ -19,11 +16,14 @@ import {
 	shownReviewStatusDef,
 } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewStatusBadge } from "@/components/practice-vocabulary/ReviewStatusBadge";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { formatCalendarDate, formatDateTime } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { reviewLevel } from "./review-levels";
-import { ReviewDayTime } from "./ReviewDayTime";
 import { ReviewListLink } from "./ReviewListLink";
 
 export interface WorkReviewListProps {
@@ -106,7 +106,7 @@ function WorkReview({ review }: { review: ReviewSummary }) {
 	const when = utcDay ? formatCalendarDate(review.createdAt) : formatDateTime(review.createdAt);
 	const origin = definitionFor(REVIEW_ORIGIN_DEFS, review.origin);
 	// Whose review it is, not what started it: most reviews that an event started are personal.
-	const name = review.audience.kind === "PERSONAL" ? "Personal review" : "Review";
+	const name = review.audience === "PERSONAL" ? "Personal review" : "Review";
 	return (
 		<>
 			<span className="flex flex-wrap items-center gap-x-2 gap-y-1">

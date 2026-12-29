@@ -2,6 +2,7 @@ import { type ComponentProps, useState } from "react";
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import {
 	OtpInput,
@@ -47,9 +48,14 @@ const shown = (canvasElement: HTMLElement) =>
 const meta = preview.meta({
 	component: OtpInput,
 	subcomponents: { OtpInputGroup, OtpInputSlot, OtpInputSeparator },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { onValueChange: fn(), onValueCommit: fn() },
+	parameters: { layout: "padded", controls: { include: ["disabled", "readOnly", "required"] } },
+	args: {
+		disabled: false,
+		readOnly: false,
+		required: false,
+		onValueChange: fn(),
+		onValueCommit: fn(),
+	},
 	render: (args) => (
 		<Field>
 			<FieldLabel>Verification code</FieldLabel>
@@ -88,14 +94,12 @@ export const Default = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "4829" },
 	globals: { theme: "dark" },
 });
 
 /** A pasted code loses its dash and fills every slot at once. */
 export const Paste = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvasElement, userEvent }) => {
 		await userEvent.tab();
 		await userEvent.paste("482-913");
@@ -109,7 +113,6 @@ export const Paste = meta.story({
 
 /** Backspace deletes the last digit. ArrowLeft selects an earlier one, and typing replaces it. */
 export const CorrectADigit = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: "4829" },
 	play: async ({ args, canvasElement, userEvent }) => {
 		await userEvent.tab();
@@ -153,9 +156,12 @@ function CheckedCode(args: ComponentProps<typeof OtpInput>) {
 			<FieldLabel>Verification code</FieldLabel>
 			<SixDigits
 				{...args}
-				readOnly={state === "checking"}
+				readOnly={args.readOnly === true || state === "checking"}
 				aria-busy={state === "checking"}
-				onValueChange={() => setState("entry")}
+				onValueChange={(code, details) => {
+					args.onValueChange?.(code, details);
+					setState("entry");
+				}}
 				onValueCommit={(code, details) => {
 					args.onValueCommit?.(code, details);
 					setState("checking");
@@ -168,14 +174,21 @@ function CheckedCode(args: ComponentProps<typeof OtpInput>) {
 					{state === "checking" ? "Checking the code…" : "We sent six digits to your email."}
 				</FieldDescription>
 			)}
-			<button type="button" className="sr-only" tabIndex={-1} onClick={() => setState("wrong")}>
-				Reject the code
-			</button>
+			<Button
+				className="self-start"
+				variant="outline"
+				size="sm"
+				disabled={state !== "checking"}
+				focusableWhenDisabled
+				onClick={() => setState("wrong")}
+			>
+				Simulate an expired code
+			</Button>
 		</Field>
 	);
 }
 
-/** The full code is checked without another press. The field keeps focus and refuses a change until the answer, and a wrong code stays for the person to compare. */
+/** Enter six digits, then simulate an expired code. The digits stay visible for comparison. */
 export const CheckOnComplete = meta.story({
 	render: (args) => <CheckedCode {...args} />,
 	play: async ({ canvas, canvasElement, userEvent }) => {
@@ -188,7 +201,9 @@ export const CheckOnComplete = meta.story({
 		await userEvent.keyboard("{Backspace}");
 		await expect(shown(canvasElement)).toEqual(["4", "8", "2", "9", "1", "3"]);
 
-		await userEvent.click(canvas.getByRole("button", { name: "Reject the code" }));
+		await userEvent.tab();
+		await expect(canvas.getByRole("button", { name: "Simulate an expired code" })).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
 		await expect(input).toHaveAccessibleDescription("That code has expired. Request a new one.");
 		await userEvent.tab({ shift: true });
 		await userEvent.keyboard("{End}{Backspace}");

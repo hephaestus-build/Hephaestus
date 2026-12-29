@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.async;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.task.TaskExecutionAutoConfiguration;
@@ -51,35 +50,24 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
-    /** Adds the authors of commits to Activity once they are known. When it is full, the producer runs the task itself. */
-    @Bean(name = "activityExecutor")
-    public ThreadPoolTaskExecutor activityExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(2);
-        executor.setQueueCapacity(500);
-        executor.setThreadNamePrefix("activity-");
-        executor.setRejectedExecutionHandler((task, pool) -> {
-            if (pool.isShutdown()) {
-                log.error("Activity recording rejected during executor shutdown");
-                throw new RejectedExecutionException("Activity executor is shut down");
-            }
-            task.run();
-        });
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(30);
-        return executor;
-    }
-
     /** Long-running provider reconciliations must not queue behind or starve ordinary async work. */
     @Bean(name = "syncJobExecutor")
     public AsyncTaskExecutor syncJobExecutor() {
+        return syncExecutor("sync-job-");
+    }
+
+    /** The jobs that continue after a restart. Their scheduled reads must not refuse a manual sync of another tool. */
+    @Bean(name = "syncRunExecutor")
+    public AsyncTaskExecutor syncRunExecutor() {
+        return syncExecutor("sync-run-");
+    }
+
+    private static AsyncTaskExecutor syncExecutor(String threadNamePrefix) {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(4);
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(0);
-        executor.setThreadNamePrefix("sync-job-");
+        executor.setThreadNamePrefix(threadNamePrefix);
         executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
         // SyncJobService (a lifecycle phase above) records cooperative cancellation first; runners
         // observe it and unwind on their own. shutdownNow is the backstop that bounds context close

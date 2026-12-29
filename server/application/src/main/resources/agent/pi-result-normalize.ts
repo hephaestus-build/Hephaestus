@@ -104,12 +104,9 @@ export interface CitationSources {
 	headRevision: string | null;
 	treeSourceFile?: string;
 	/** Set for a session without read tools: a refusal of its citation names no read. */
-	briefOnly?: true;
 }
 
 /** How a session without read tools repairs a citation. */
-export const CITE_THE_BRIEF =
-	"Cite a record by the path in its heading in the brief, or a changed file by its path in the diff, with the line numbers and the exact text shown there.";
 
 export interface CitationRepairs {
 	sources?: CitationSources;
@@ -509,12 +506,6 @@ export function normalizeCitation(
 		}
 		return normalizedCitationFields(fields, which, repairs);
 	} catch (error) {
-		if (repairs.sources?.briefOnly) {
-			throw new Error(
-				`${error instanceof Error ? error.message : String(error)}. ${CITE_THE_BRIEF}`,
-				{ cause: error },
-			);
-		}
 		const fields = isRecord(raw) ? raw : {};
 		let path = trimmedText(fields.path) || trimmedText(fields.sourcePath);
 		const line = citedLine(fields.startLine);
@@ -758,31 +749,10 @@ function describeAvailableSources(sourceKinds: ReadonlySet<string>): string {
 	return sourceKinds.size === 0 ? "(none)" : [...sourceKinds].toSorted().join(", ");
 }
 
-/** The checkout has its own rule: a search of it can still run to the end. A could-not-determine result claims nothing. */
-function requireWholeSources(
-	submission: NormalizedSubmission,
-	consulted: Iterable<string>,
-	partialSourceKinds: ReadonlySet<string>,
-): void {
-	if (submission.outcome === "COULD_NOT_DETERMINE") {
-		return;
-	}
-	for (const sourceKind of consulted) {
-		if (sourceKind !== TREE_SOURCE && partialSourceKinds.has(sourceKind)) {
-			throw new Error(
-				`consulted source '${sourceKind}' was captured only in part, so it cannot show that something ` +
-					"is absent. Remove it from consulted and keep only what its cited lines show, or record " +
-					"COULD_NOT_DETERMINE with what would settle it",
-			);
-		}
-	}
-}
-
 export function validateSearchScope(
 	submission: NormalizedSubmission,
 	exhaustiveSourceKinds: ReadonlySet<string>,
 	availableSourceKinds: ReadonlySet<string>,
-	partialSourceKinds: ReadonlySet<string> = new Set(),
 ): void {
 	const { search } = submission.evidence;
 	if (!search) {
@@ -805,7 +775,6 @@ export function validateSearchScope(
 			);
 		}
 	}
-	requireWholeSources(submission, consulted, partialSourceKinds);
 	const unsearched = [...exhaustiveSourceKinds]
 		.filter((sourceKind) => !consulted.has(sourceKind))
 		.toSorted();
@@ -821,7 +790,6 @@ export function validateSearchScope(
 export function validateInapplicabilityScope(
 	submission: NormalizedSubmission,
 	availableSourceKinds: ReadonlySet<string>,
-	partialSourceKinds: ReadonlySet<string> = new Set(),
 ): void {
 	if (submission.outcome !== "DOES_NOT_APPLY") {
 		return;
@@ -838,7 +806,6 @@ export function validateInapplicabilityScope(
 			);
 		}
 	}
-	requireWholeSources(submission, inapplicability.consulted, partialSourceKinds);
 }
 
 export const CONVERSATION_THREAD = "context/conversation_thread.json";
@@ -875,11 +842,7 @@ const MISMATCH_EXCERPT_CHARS = 160;
 const NO_QUOTE = "the citation has no quote; quote the cited text verbatim";
 
 /** An example uses captured bytes, never invented replacement evidence. */
-export function citationCorrectionExample(
-	citation: Citation,
-	content: string | null,
-	briefOnly = false,
-): string {
+export function citationCorrectionExample(citation: Citation, content: string | null): string {
 	let example: Citation | undefined;
 	if (content !== null && citation.sourceKind === DIFF_SOURCE) {
 		const lines = annotatedDiff(content);
@@ -917,9 +880,6 @@ export function citationCorrectionExample(
 	}
 	if (example !== undefined && example.quote.length <= CANDIDATE_LIMITS.quoteChars) {
 		return `Corrected citation example: ${JSON.stringify(example)}. Use this text only if it supports your claim.`;
-	}
-	if (briefOnly) {
-		return `${CITE_THE_BRIEF} Remove the claim if no text in the brief supports it.`;
 	}
 	const root =
 		citation.sourceKind === TREE_SOURCE

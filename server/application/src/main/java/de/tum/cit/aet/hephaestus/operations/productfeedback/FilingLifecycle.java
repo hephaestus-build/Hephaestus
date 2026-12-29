@@ -35,8 +35,6 @@ final class FilingLifecycle {
         FILING_CLAIMED,
         /** No earlier write reached GitHub, so the report takes the ordinary path again. */
         FILING_REQUEUED,
-        /** The issue exists. */
-        FILED,
         /** No destination takes it, or filing is paused: it stays saved for the admins. */
         SAVED,
         /** Filing failed for good; it waits in Needs action. */
@@ -50,9 +48,7 @@ final class FilingLifecycle {
         /** An admin moved a saved report, and a model drafts it. */
         MOVED_DRAFTED,
         /** An admin moved a saved report whose author was not told about a model, so none reads it. */
-        MOVED_UNDRAFTED,
-        /** The reporter withdrew a public issue, or a maintainer promoted a private one: the same issue state, a new route. */
-        ROUTE_CHANGED_ON_GITHUB
+        MOVED_UNDRAFTED
     }
 
     /**
@@ -103,25 +99,22 @@ final class FilingLifecycle {
         allow(FilingState.ANSWERED, Event.ROUTED_TO_FILE, FilingState.QUEUED);
         allow(FilingState.HELD, Event.EDITED, FilingState.DRAFT_QUEUED);
         allow(FilingState.HELD, Event.KEPT_PRIVATE, FilingState.QUEUED);
-        allow(FilingState.FILING, Event.FILING_REQUEUED, FilingState.QUEUED);
-        allow(FilingState.FILING, Event.FILED, FilingState.FILED);
-        // A FILING row may have written, so it only reconciles. It never reroutes or saves: that would skip an issue.
+        allow(FilingState.HANDED_OVER, Event.FILING_REQUEUED, FilingState.QUEUED);
+        // A handed-over report may have written, so it only reconciles. It never reroutes or saves: that would skip an
+        // issue.
         for (FilingState from : EnumSet.of(FilingState.HELD, FilingState.QUEUED)) {
             allow(from, Event.REROUTED_PRIVATE, FilingState.QUEUED);
             allow(from, Event.SAVED, FilingState.SAVED);
+            allow(from, Event.FILING_CLAIMED, FilingState.HANDED_OVER);
         }
-        for (FilingState from : EnumSet.of(FilingState.HELD, FilingState.QUEUED)) {
-            allow(from, Event.FILING_CLAIMED, FilingState.FILING);
-        }
-        for (FilingState from : EnumSet.of(FilingState.HELD, FilingState.QUEUED, FilingState.FILING)) {
+        for (FilingState from : EnumSet.of(FilingState.HELD, FilingState.QUEUED, FilingState.HANDED_OVER)) {
             allow(from, Event.STOPPED, FilingState.STOPPED);
         }
-        allow(FilingState.STOPPED, Event.RETRIED_RECONCILE, FilingState.FILING);
+        allow(FilingState.STOPPED, Event.RETRIED_RECONCILE, FilingState.HANDED_OVER);
         allow(FilingState.STOPPED, Event.RETRIED_DRAFT, FilingState.DRAFT_QUEUED);
         allow(FilingState.STOPPED, Event.RETRIED_ROUTE, FilingState.ANSWERED);
         allow(FilingState.SAVED, Event.MOVED_DRAFTED, FilingState.DRAFT_QUEUED);
         allow(FilingState.SAVED, Event.MOVED_UNDRAFTED, FilingState.ANSWERED);
-        allow(FilingState.FILED, Event.ROUTE_CHANGED_ON_GITHUB, FilingState.FILED);
     }
 
     static Optional<FilingState> next(FilingState from, Event event) {
@@ -132,7 +125,7 @@ final class FilingLifecycle {
         return Set.copyOf(TABLE.getOrDefault(from, Map.of()).keySet());
     }
 
-    /** What a reporter sees. A new state fails to compile here until it has a meaning, and no caller maps one itself. */
+    /** The report's own status until Delivery has an issue or a possible publication to show. */
     static FilingDTOs.ReportState reporterState(FilingState state, @Nullable FilingRoute route) {
         return switch (state) {
             case DRAFT_QUEUED, DRAFTING, DRAFT_WAITING, ANSWERED -> FilingDTOs.ReportState.DRAFTING;
@@ -140,8 +133,7 @@ final class FilingLifecycle {
             // A report bound for the admins can wait here behind the hourly limit, and it is not going to GitHub.
             case QUEUED ->
                 route == FilingRoute.ADMINS ? FilingDTOs.ReportState.SAVED_FOR_ADMINS : FilingDTOs.ReportState.FILING;
-            case FILING -> FilingDTOs.ReportState.FILING;
-            case FILED -> FilingDTOs.ReportState.FILED;
+            case HANDED_OVER -> FilingDTOs.ReportState.FILING;
             case SAVED -> FilingDTOs.ReportState.SAVED_FOR_ADMINS;
             case STOPPED -> FilingDTOs.ReportState.STOPPED;
         };
@@ -151,7 +143,7 @@ final class FilingLifecycle {
     static boolean waitsForAdmin(FilingState state) {
         return switch (state) {
             case SAVED, STOPPED -> true;
-            case DRAFT_QUEUED, DRAFTING, DRAFT_WAITING, ANSWERED, HELD, QUEUED, FILING, FILED -> false;
+            case DRAFT_QUEUED, DRAFTING, DRAFT_WAITING, ANSWERED, HELD, QUEUED, HANDED_OVER -> false;
         };
     }
 }

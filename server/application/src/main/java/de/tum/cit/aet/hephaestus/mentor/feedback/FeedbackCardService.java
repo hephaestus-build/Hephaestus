@@ -217,8 +217,10 @@ public class FeedbackCardService {
                             && row.getDestination() == FeedbackDestination.PRACTICE_PAGE
                             && CARDED.contains(row.getState()))
                     .forEach(row -> pages.put(row.getId(), row));
-        var sameWork =
-                pages.values().stream().map(Feedback::getReviewId).distinct().toArray(UUID[]::new);
+        var sameWork = pages.values().stream()
+                .map(Feedback::getReviewedItemId)
+                .distinct()
+                .toArray(Long[]::new);
         if (sameWork.length > 0 || withLiveCopies)
             feedback.findPracticePageOnTheSameWork(workspaceId, developerId, sameWork, withLiveCopies)
                     .forEach(row -> pages.putIfAbsent(row.getId(), row));
@@ -231,11 +233,12 @@ public class FeedbackCardService {
                 replaced.isEmpty() ? Set.<UUID>of() : Set.copyOf(feedback.findKeptForItsAnswer(workspaceId, replaced));
         var reviewIds =
                 pages.values().stream().map(Feedback::getReviewId).distinct().toList();
-        // A practice-page feedback names no item: its review does.
-        var itemIds = feedback.findReviewItems(workspaceId, reviewIds).stream()
-                .collect(Collectors.toMap(
-                        FeedbackRepository.ReviewItem::getReviewId, FeedbackRepository.ReviewItem::getItemId));
-        var references = items.referenced(workspaceId, itemIds.values());
+        var references = items.referenced(
+                workspaceId,
+                pages.values().stream()
+                        .map(Feedback::getReviewedItemId)
+                        .distinct()
+                        .toList());
         var onWork = walk.onWork(workspaceId, reviewIds, developerId);
         var current = walk.current(workspaceId, developerId, onWork.values());
         var rows = new HashMap<UUID, Feedback>();
@@ -256,8 +259,7 @@ public class FeedbackCardService {
             // Another feedback of the same work is the card of its copy, or the caller did not ask for a current one.
             if ((!readers.reading().contains(page.getId()) && !updatedLater)
                     || (!isReplaced && !asked.contains(page.getId()))) continue;
-            Long itemId = itemIds.get(page.getReviewId());
-            if (itemId == null) continue;
+            long itemId = page.getReviewedItemId();
             var item = references.get(itemId);
             if (item == null || !walk.takesCopy(item.ref().kind())) continue;
             carded.put(

@@ -24,10 +24,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
@@ -66,11 +68,34 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ExternalDelivery> ownAnswers(long accountId) {
+    public List<ExternalDelivery> answersForErasure(@Nullable Long accountId, List<ExternalDelivery> copies) {
+        var posted = new ArrayList<JsonNode>();
+        if (accountId != null) posted.addAll(json(entries.findOwnPostedAnswers(accountId)));
+        // A selected feedback copy can name an answer in a teammate's DM.
+        var questions = new TreeMap<Long, List<UUID>>();
+        for (var copy : copies)
+            questions
+                    .computeIfAbsent(copy.workspaceId(), _ -> new ArrayList<>())
+                    .add(SlackReplyDeletion.questionOf(copy.locator()));
+        var selected = Set.copyOf(copies);
+        questions.forEach((workspace, ids) -> json(entries.findPostedAnswers(workspace, ids)).stream()
+                .filter(row -> selected.contains(delivery(row)))
+                .forEach(posted::add));
+        var unlinked = accountId == null ? List.<JsonNode>of() : json(entries.findOwnUnlinkedAnswers(accountId));
+        return Stream.concat(copies.stream(), answers(posted, unlinked, actions).stream())
+                .distinct()
+                .toList();
+    }
+
+    static List<ExternalDelivery> answers(List<JsonNode> posted, List<JsonNode> unlinked, AgentActions actions) {
+        var recorded = posted.stream()
+                .filter(row ->
+                        row.path("recorded").asBoolean() && row.path("after").isString());
+        var candidates = Stream.concat(unlinked.stream(), recorded).toList();
         return Stream.concat(
-                        json(entries.findOwnPostedAnswers(accountId)).stream()
-                                .map(ConversationSlackReplyLocators::delivery),
-                        unconfirmed(json(entries.findOwnUnlinkedAnswers(accountId)), actions).stream())
+                        posted.stream().map(ConversationSlackReplyLocators::delivery),
+                        unconfirmed(candidates, actions).stream())
+                .distinct()
                 .toList();
     }
 
@@ -79,15 +104,15 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
     }
 
     /**
-     * One line for each DM with answers that Slack may hold without having confirmed them, from {@link ConversationEntryRepository#UNLINKED} rows.
+     * One line for each DM with answers that Slack may hold without having confirmed them, including a possible earlier post.
      * A first post can still confirm delivery. List an earlier possible write even while a retry or restore check runs.
      * Earlier versions could end an unconfirmed post as failed or cancelled. Keep it on the list if its outcome
-     * is unknown. A redaction or retention can remove the outbox row, so a missing row also counts.
+     * is unknown. Without a receipt, a missing outbox row also counts.
      */
-    static List<ExternalDelivery> unconfirmed(List<JsonNode> unlinked, AgentActions actions) {
+    private static List<ExternalDelivery> unconfirmed(List<JsonNode> candidates, AgentActions actions) {
         record Dm(long workspaceId, String name) {}
         var questions = new TreeMap<Long, Map<String, JsonNode>>();
-        for (var row : unlinked)
+        for (var row : candidates)
             questions
                     .computeIfAbsent(row.path("workspaceId").asLong(), _ -> new LinkedHashMap<>())
                     .put(
@@ -100,8 +125,11 @@ class ConversationSlackReplyLocators implements PersonConversationReplies {
             var sends = actions.byKeys(workspace, rows.keySet());
             rows.forEach((key, row) -> {
                 var send = sends.get(key);
-                // A reply that is taken back may be in Slack until Slack confirms that it is gone.
-                boolean possible = send == null
+                // A receipt or a removal settles one post. Only the action records permission for a second post.
+                boolean repeated = send != null && send.answerRepeated();
+                if (row.has("ts") && !repeated) return;
+                boolean possible = repeated
+                        || send == null
                         || (send.wanted() == Wanted.GONE
                                 ? send.state() != ActionState.DONE
                                 : switch (send.state()) {

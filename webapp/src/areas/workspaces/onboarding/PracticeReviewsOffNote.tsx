@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 
 export interface PracticeReviewsOffNoteProps {
 	workspaceName: string;
@@ -21,7 +21,7 @@ export function PracticeReviewsOffNote({
 	return (
 		<p className="text-sm text-muted-foreground">
 			Practice reviews are off in {workspaceName}, so members get no practice feedback. To set them
-			up, open <InlineLink render={settingsLink}>Workspace settings</InlineLink>.
+			up, open <InlineLink render={settingsLink}>Settings</InlineLink>.
 		</p>
 	);
 }

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.ReviewablePractices;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -28,9 +28,6 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * The refusals of the people of a result's work: the developer whom the result is about, and anyone who keeps a part of
@@ -43,8 +40,7 @@ import tools.jackson.databind.ObjectMapper;
 class ResultWorkRefusals {
     private final List<ItemSourceAccess> access;
     private final SourceSuppressions sources;
-    private final ReviewPracticeQueries practices;
-    private final ObjectMapper mapper;
+    private final ReviewablePractices practices;
 
     /** What tells which part of its work a result could read. */
     interface SourceReads {
@@ -110,12 +106,24 @@ class ResultWorkRefusals {
         return developerId == null || accountPermits(developerId, audience, reads);
     }
 
-    private static boolean accountPermits(long accountId, SourceReadAudience audience, Reads reads) {
+    // Only processing by or for AI honours the AI choice; every source owner reads the same audience.
+    static boolean refusesAi(SourceReadAudience audience, @Nullable AiChoice choice) {
+        return audience == SourceReadAudience.PROCESSING && choice == AiChoice.NO_AI;
+    }
+
+    /** The developer whom the result is about, if any. */
+    static Set<Long> developers(ResultFacts result) {
+        var developerId = result.developerId();
+        return developerId == null ? Set.of() : Set.of(developerId);
+    }
+
+    /** {@link #developerPermits} of one person. */
+    static boolean accountPermits(long accountId, SourceReadAudience audience, Reads reads) {
         var found = reads.account(accountId);
         if (found.isEmpty() || reads.accountSuppressed(accountId)) return false;
         var account = found.orElseThrow();
         return (account.status() == Account.Status.ACTIVE || account.status() == Account.Status.UNCLAIMED)
-                && !ResultSourceAuthorization.refusesAi(audience, account.aiChoice());
+                && !refusesAi(audience, account.aiChoice());
     }
 
     /**
@@ -138,9 +146,23 @@ class ResultWorkRefusals {
         if (found.isEmpty()) return true;
         var owner = found.orElseThrow();
         // Nobody refuses any part of most work, and the practice is then not read.
-        if (!reads.partlyWithheld(owner, item.orElseThrow(), audience)
-                && !recordWithholds(custody, owner, item.orElseThrow(), audience, reads)) return false;
+        if (!withholdsPart(owner, item.orElseThrow(), custody, audience, reads)) return false;
         return couldReadPart(owner, result, named, reads);
+    }
+
+    /**
+     * Whether some people keep a part of {@code item} from {@code audience}, for a copy that does not tell which part it
+     * read: it counts as one that read the part. The people are those of {@link #readsWithheldPart}.
+     */
+    boolean withholdsPart(ItemRef item, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
+        return owner(item)
+                .map(owner -> withholdsPart(owner, item, custody, audience, reads))
+                .orElse(true);
+    }
+
+    private static boolean withholdsPart(
+            ItemSourceAccess owner, ItemRef item, HistoryCustody custody, SourceReadAudience audience, Reads reads) {
+        return reads.partlyWithheld(owner, item, audience) || recordWithholds(custody, owner, item, audience, reads);
     }
 
     /**
@@ -206,27 +228,19 @@ class ResultWorkRefusals {
         return Optional.of(new Named(consulted, cited));
     }
 
-    /**
-     * The sources that each found practice version among {@code versionIds} declares, and so could read: the agent's
-     * read tools refuse any other. A version whose definition cannot be read maps to empty; a missing one is absent.
-     */
+    /** The sources each readable version declares. Callers treat an absent version as unknown. */
     Map<Long, Optional<Set<SourceKind>>> declaredSources(long workspaceId, Collection<Long> versionIds) {
         Map<Long, Optional<Set<SourceKind>>> declared = new HashMap<>();
-        practices
-                .versions(workspaceId, Set.copyOf(versionIds))
-                .forEach((id, version) -> declared.put(id, sourcesOf(version.definition())));
-        return declared;
-    }
-
-    private Optional<Set<SourceKind>> sourcesOf(JsonNode recorded) {
-        try {
-            var definition = mapper.treeToValue(recorded, PracticeDefinition.class);
-            var reads = new ArrayList<>(definition.reads().sources());
-            var scan = definition.scan();
+        practices.contents(workspaceId, Set.copyOf(versionIds)).forEach((id, version) -> {
+            var reads = new ArrayList<>(version.reads().sources());
+            var scan = version.scan();
             if (scan != null) reads.addAll(scan.reads().sources());
-            return Optional.of(reads.stream().map(read -> read.source()).collect(Collectors.toSet()));
-        } catch (JacksonException | IllegalArgumentException unreadable) {
-            return Optional.empty();
-        }
+            declared.put(
+                    id,
+                    Optional.of(reads.stream()
+                            .map(read -> new SourceKind(read.source()))
+                            .collect(Collectors.toSet())));
+        });
+        return declared;
     }
 }

@@ -207,10 +207,12 @@ class PullRequestContentSourceIntegrationTest extends BaseIntegrationTest {
             thread.setResolvedBy(reviewer);
             thread.setResolvedAt(at("11:00"));
             threadRepository.saveAndFlush(thread);
+            thread.addComment(persistComment(pull, thread, reviewer, null, "Check the boundary.", at("10:00")));
             var open = persistThread(pull);
             open.setState(PullRequestReviewThread.State.UNRESOLVED);
             open.setPath("src/Open.java");
             threadRepository.saveAndFlush(open);
+            open.addComment(persistComment(pull, open, reviewer, null, "Add a test.", at("10:30")));
             var review = new PullRequestReview();
             review.setProviderId(Objects.requireNonNull(provider.getId()));
             review.setNativeId(nextNativeId());

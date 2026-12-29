@@ -7,7 +7,7 @@ import {
 import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
 import type { AdminLlmModelSaveBody } from "@/areas/ai-models/lib/admin-llm-model-save";
 import type { FieldErrors, LlmModelFormField } from "@/areas/ai-models/lib/llm-form-validation";
-import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -138,8 +138,8 @@ function AdminLlmModelFormDialogContent({
 				<DialogHeader>
 					<DialogTitle>{isEdit ? "Edit model" : "Add model"}</DialogTitle>
 					<DialogDescription>
-						Name the model and declare how it handles data. Workspaces and developers see the
-						declaration as a badge.
+						Name the model and specify how it handles data. People see this information when they
+						choose a model.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -181,8 +181,7 @@ function AdminLlmModelFormDialogContent({
 									/>
 									{sharedWorkspaceIds.length === 0 && (
 										<FieldDescription>
-											No workspace can use this model yet. This is safe for staging. Manage access
-											from the model table when it is ready.
+											No workspace has access yet. You can grant access from the models table.
 										</FieldDescription>
 									)}
 								</Field>

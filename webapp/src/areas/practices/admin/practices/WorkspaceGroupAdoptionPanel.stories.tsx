@@ -1,11 +1,12 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import storybookPreview, { modalDocs } from "#.storybook/preview";
+import storybookPreview, { isolatedDocs } from "#.storybook/preview";
 
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import type {
 	GroupAdoptionPreview,
 	PracticeAdoptionPreview,
 } from "@/areas/practices/admin/practices/catalog-adoption";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
 import { expectSettledVisible, settledDrawerPanel } from "@/stories/overlay";
@@ -46,7 +47,7 @@ const preview: GroupAdoptionPreview = {
 		{ slug: "clear-context", action: "BLOCKED" },
 	],
 	practices: [
-		practice,
+		{ ...practice, workflowPackage: handOffWorkflow },
 		{
 			...practice,
 			slug: "focused-changes",
@@ -69,7 +70,7 @@ const ready = (
 
 const meta = storybookPreview.meta({
 	component: WorkspaceGroupAdoptionPanel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	args: {
 		state: ready(),
@@ -87,13 +88,16 @@ const meta = storybookPreview.meta({
 			{(level) => <WorkspaceGroupAdoptionPanel {...args} {...level} />}
 		</InLevelStack>
 	),
-	tags: ["autodocs"],
 });
 
 export const MixedOutcomes = meta.story({
 	play: async ({ args }) => {
 		const confirm = await screen.findByRole("button", { name: "Add 1 practice" });
 		await expectSettledVisible(confirm);
+		await expect(
+			screen.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(screen.getAllByText(/Catalog workflow · Standard/u)).toHaveLength(2);
 		await expect(screen.getByText("Adds")).toBeVisible();
 		await expect(screen.getByText("Already here")).toBeVisible();
 		await expect(screen.getByText("Blocked")).toBeVisible();

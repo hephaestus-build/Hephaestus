@@ -1,5 +1,7 @@
 import { ClipboardCheckIcon } from "lucide-react";
 import { Fragment } from "react";
+import { Section } from "@/components/patterns/page/Section";
+import { PracticeTextPill } from "@/components/practice-vocabulary/PracticePill";
 
 import { cn } from "cn";
 import type { GroupRef, PracticeGroupStanding, PracticeStanding } from "@/api/types.gen";
@@ -13,9 +15,8 @@ import {
 } from "@/areas/reviews/vocabulary/PracticeTable";
 import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-counts";
 import { StandingCountsList } from "@/areas/reviews/vocabulary/StandingCountsList";
-import { InfoTip } from "@/components/common/InfoTip";
-import type { LoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import type { FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import {
 	GROUP_COLORS_NOTE,
@@ -29,6 +30,7 @@ import {
 } from "@/components/practice-vocabulary/practice-group-text";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
+import type { LoadState } from "@/lib/panel-state";
 
 import { FoldedPractices, FoldedStandingCell } from "./FoldedPractices";
 import { groupHasNoStandingYet, groupNoStandingYetReason } from "./practice-folds";
@@ -54,6 +56,7 @@ export interface AllPracticeGroupsTableProps {
 	 * with no standing yet, so the reader can still open them.
 	 */
 	emptyGroups?: GroupRef[];
+	unassigned?: PracticeStanding[];
 }
 
 interface GroupRowProps {
@@ -200,6 +203,7 @@ export function AllPracticeGroupsTable({
 	onOpenPractice,
 	state,
 	emptyGroups = NO_GROUPS,
+	unassigned,
 }: AllPracticeGroupsTableProps) {
 	if (state.status === "error") {
 		return (
@@ -252,6 +256,24 @@ export function AllPracticeGroupsTable({
 		</FoldedPractices>
 	);
 
+	const unassignedPractices =
+		state.status !== "loading" && unassigned && unassigned.length > 0 ? (
+			<Section title="Unassigned">
+				<ul className="flex flex-wrap gap-2">
+					{unassigned.map((practice) => (
+						<li key={practice.slug} className="max-w-full">
+							<PracticeTextPill
+								name={practice.name}
+								onOpen={onOpenPractice && (() => onOpenPractice(practice.slug))}
+							/>
+						</li>
+					))}
+				</ul>
+			</Section>
+		) : null;
+	if (unassignedPractices && groups.length + emptyGroups.length === 0) {
+		return unassignedPractices;
+	}
 	return (
 		<div className="flex flex-col gap-2">
 			<PracticeTable
@@ -264,7 +286,11 @@ export function AllPracticeGroupsTable({
 				rows={shown}
 				rowKey={(group) => group.slug}
 				renderRow={(group) => renderGroupRow(group)}
-				empty={onlyFolded ? null : { icon: <ClipboardCheckIcon />, ...NO_PRACTICE_GROUPS }}
+				empty={
+					onlyFolded || unassignedPractices !== null
+						? null
+						: { icon: <ClipboardCheckIcon />, ...NO_PRACTICE_GROUPS }
+				}
 				loading={state.status === "loading"}
 				loadingRow={loadingRow}
 				sections={(columns) => (state.status === "loading" ? undefined : fold(columns))}
@@ -275,6 +301,7 @@ export function AllPracticeGroupsTable({
 					{GROUP_COLORS_NOTE}
 				</p>
 			)}
+			{unassignedPractices}
 		</div>
 	);
 }

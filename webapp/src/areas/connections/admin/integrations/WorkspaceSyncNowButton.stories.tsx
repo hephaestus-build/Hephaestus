@@ -31,7 +31,6 @@ const runningBackfill: SyncJob = { ...runningJob, id: 2, type: "BACKFILL" };
 const meta = preview.meta({
 	component: WorkspaceSyncNowButton,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { onClick: fn() },
 	argTypes: {
 		triggeringType: {
@@ -88,6 +87,18 @@ export const ActiveJob = meta.story({
 			"true",
 		);
 		canvas.getByText("Reconciliation in progress");
+	},
+});
+
+/** The server stopped during the sync, so nobody reads now. Another server continues the same job. */
+export const WaitingToContinue = meta.story({
+	args: { activeJob: { ...runningJob, status: "PENDING", startedAt: minutesBefore(5) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: /waiting to continue/iu })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		canvas.getByText("Reconciliation waiting to continue");
 	},
 });
 

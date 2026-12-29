@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ShieldCheck, ShieldOff, Users } from "lucide-react";
+import { ShieldCheck, ShieldOff } from "lucide-react";
 import {
 	useDeferredValue,
 	useEffect,
@@ -10,6 +10,8 @@ import {
 	useState,
 } from "react";
 import { z } from "zod";
+import { accountStatusLabel } from "@/components/patterns/access/account-status";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
 import {
@@ -19,24 +21,24 @@ import {
 	adminUpdateUserStatusMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminAccountView } from "@/api/types.gen";
-import {
-	accountStatusLabel,
-	APP_ROLE_LABELS,
-	type AppRole,
-} from "@/areas/accounts/admin/users/account-labels";
+import { APP_ROLE_LABELS, type AppRole } from "@/areas/accounts/admin/users/account-labels";
 import { AccountStatusDialog } from "@/areas/accounts/admin/users/AccountStatusDialog";
 import { AdminUsersTable } from "@/areas/accounts/admin/users/AdminUsersTable";
 import { ChangeRoleDialog } from "@/areas/accounts/admin/users/ChangeRoleDialog";
 import { ForceSignOutDialog } from "@/areas/accounts/admin/users/ForceSignOutDialog";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	problemIsRetryable,
+	problemDetailOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
@@ -46,7 +48,7 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 const PAGE_SIZE = 25;
 
 export const Route = createFileRoute("/_authenticated/admin/users")({
-	head: instanceAdminHead("Users"),
+	head: instanceAdminHead(PAGE_LABELS.users),
 	validateSearch: z.object({ q: z.string().max(200).optional().catch(undefined) }),
 	component: AdminUsersPage,
 });
@@ -102,7 +104,7 @@ function AdminUsersPage() {
 	// them. Clearing the targets, rather than hiding them, keeps a later read from bringing them back.
 	if (
 		list.status === "error" &&
-		!queryErrorIsRetryable(list.error) &&
+		!problemIsRetryable(list.error) &&
 		(roleTarget !== null || signOutTarget !== null || statusDialog !== null)
 	) {
 		setRoleTarget(null);
@@ -247,22 +249,17 @@ function AdminUsersPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<Users />}
-				title="Users"
-				description="Manage application accounts, roles, sessions, blocks, and support access."
+				title={PAGE_LABELS.users}
+				description="Change instance roles, end sessions, or block sign-in. Workspace roles stay the same."
 			/>
 
-			<InputGroup className="w-full sm:max-w-sm">
+			<div className="w-full sm:max-w-sm">
 				<Label htmlFor="admin-users-search" className="sr-only">
 					Search users
 				</Label>
-				<InputGroupAddon>
-					<Users aria-hidden />
-				</InputGroupAddon>
-				<InputGroupInput
+				<SearchInput
 					id="admin-users-search"
-					type="search"
-					placeholder="Search by name, email, role, or status…"
+					placeholder="Name, email, ID, role, or status…"
 					value={search}
 					onChange={(event) => {
 						void navigate({
@@ -272,20 +269,14 @@ function AdminUsersPage() {
 						});
 					}}
 				/>
-			</InputGroup>
+			</div>
 
 			<AdminUsersTable
 				users={filteredUsers}
-				loading={list.status === "loading"}
-				loadFailure={list.status === "error" ? list : undefined}
+				state={list}
 				hasSearch={term !== ""}
 				totalLoaded={allUsers.length}
 				currentUserId={currentUserId}
-				hasNextPage={loaded?.hasMore ?? false}
-				isFetchingNextPage={loaded?.isLoadingMore ?? false}
-				loadMoreError={loaded?.loadMoreError}
-				refreshFailure={loaded?.refreshFailure}
-				onLoadMore={() => loaded?.onLoadMore()}
 				onChangeRole={(user) => {
 					updateRole.reset();
 					setRoleTarget({ user });
@@ -323,12 +314,7 @@ function AdminUsersPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 
 			<ForceSignOutDialog

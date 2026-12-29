@@ -1,7 +1,8 @@
 import { CircleStopIcon, FolderGitIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -14,14 +15,7 @@ import {
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import {
 	InputGroup,
@@ -33,9 +27,7 @@ import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/componen
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 interface RepositoryItem {
 	nameWithOwner: string;
@@ -73,13 +65,13 @@ function RepositoryRow({
 	repo,
 	provider,
 	providerLabel,
-	isRemoving,
+	pending,
 	onRemove,
 }: {
 	repo: RepositoryItem;
 	provider: ScmProvider | undefined;
 	providerLabel: string;
-	isRemoving: boolean;
+	pending: boolean;
 	onRemove: (nameWithOwner: string) => void;
 }) {
 	const [open, setOpen] = useState(false);
@@ -99,7 +91,14 @@ function RepositoryRow({
 				</ItemTitle>
 			</ItemContent>
 			<ItemActions>
-				<AlertDialog open={open} onOpenChange={setOpen}>
+				<AlertDialog
+					open={open}
+					onOpenChange={(next) => {
+						if (next || !pending) {
+							setOpen(next);
+						}
+					}}
+				>
 					<AlertDialogTrigger
 						render={
 							<Button
@@ -119,13 +118,13 @@ function RepositoryRow({
 							</AlertDialogDescription>
 						</AlertDialogHeader>
 						<AlertDialogFooter>
-							<AlertDialogCancel disabled={isRemoving}>Cancel</AlertDialogCancel>
+							<AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
 							<AlertDialogAction
-								pending={isRemoving}
+								pending={pending}
 								variant={keepsWork ? "default" : "destructive"}
 								onClick={handleRemove}
 							>
-								{isRemoving ? "Stopping…" : "Stop monitoring"}
+								{pending ? "Stopping…" : "Stop monitoring"}
 							</AlertDialogAction>
 						</AlertDialogFooter>
 					</AlertDialogContent>
@@ -139,40 +138,29 @@ interface WorkspaceRepositoriesSettingsProps {
 	repositories: RepositoryItem[];
 	provider?: ScmProvider;
 	providerLabel?: string;
-	loading: boolean;
-	error: unknown;
-	/** Reading the repositories again failed; the repositories last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
-	addRepositoryError: unknown;
-	isAddingRepository: boolean;
-	isRemovingRepository: boolean;
+	state: RetainedReadState;
+	addState: { status: "idle" | "pending" } | { status: "error"; error: unknown };
+	removingRepository?: string;
 	/** Resolves to whether the repository was added; the entered path stays for a retry until it was. */
 	onAddRepository: (nameWithOwner: string) => Promise<boolean>;
 	onRemoveRepository: (nameWithOwner: string) => void;
-	onRetry?: () => void;
-	pending: boolean;
 }
 
 export function WorkspaceRepositoriesSettings({
 	repositories,
 	provider,
 	providerLabel = "GitHub or GitLab",
-	loading,
-	error,
-	refreshFailure,
-	addRepositoryError,
-	isAddingRepository,
-	isRemovingRepository,
+	state,
+	addState,
+	removingRepository,
 	onAddRepository,
 	onRemoveRepository,
-	onRetry,
-	pending,
 }: WorkspaceRepositoriesSettingsProps) {
 	const [repositoryInput, setRepositoryInput] = useState("");
 	const isValidInput = repositoryInput.includes("/");
 
 	const handleAddRepository = async () => {
-		if (!isValidInput || isAddingRepository) {
+		if (!isValidInput || addState.status === "pending") {
 			return;
 		}
 		const submitted = repositoryInput;
@@ -183,13 +171,13 @@ export function WorkspaceRepositoriesSettings({
 	};
 
 	const hasRepositories = repositories.length > 0;
-	const failed = error != null;
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	// Add is offered beside a list that reads, even an empty one. The path typed into it stays while
 	// the list cannot be read, for when it reads again.
-	const canAdd = !loading && !failed;
+	const canAdd = state.status === "ready";
 
 	let list: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		list = (
 			<ItemGroup>
 				{Array.from({ length: 3 }, (_, index) => (
@@ -204,13 +192,13 @@ export function WorkspaceRepositoriesSettings({
 				))}
 			</ItemGroup>
 		);
-	} else if (failed) {
+	} else if (state.status === "error") {
 		list = (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load the monitored repositories"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	} else if (hasRepositories) {
@@ -223,7 +211,7 @@ export function WorkspaceRepositoriesSettings({
 							repo={repo}
 							provider={provider}
 							providerLabel={providerLabel}
-							isRemoving={isRemovingRepository}
+							pending={removingRepository === repo.nameWithOwner}
 							onRemove={onRemoveRepository}
 						/>
 					))}
@@ -232,17 +220,12 @@ export function WorkspaceRepositoriesSettings({
 		);
 	} else {
 		list = (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<FolderGitIcon />
-					</EmptyMedia>
-					<EmptyTitle>No repositories monitored yet</EmptyTitle>
-					<EmptyDescription>
-						Add a repository below to start monitoring it for practice reviews.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<FolderGitIcon />}
+				title="No repositories monitored yet"
+				description="Add a repository below to start monitoring it for practice reviews."
+			/>
 		);
 	}
 
@@ -250,7 +233,7 @@ export function WorkspaceRepositoriesSettings({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading>Manage repositories</WorkspaceIntegrationCardHeading>
+					<CardTitle render={<h2>Manage repositories</h2>} />
 					<CardDescription>
 						Add or remove the repositories that Hephaestus watches for practice reviews and
 						conversations. The sync table above shows how recently each one synced.
@@ -273,20 +256,20 @@ export function WorkspaceRepositoriesSettings({
 								void handleAddRepository();
 							}}
 						>
-							<Field invalid={Boolean(addRepositoryError)}>
+							<Field invalid={addState.status === "error"}>
 								<FieldLabel>Add a repository</FieldLabel>
 								<InputGroup>
 									<InputGroupInput
 										value={repositoryInput}
 										onChange={(e) => setRepositoryInput(e.target.value)}
-										disabled={isAddingRepository}
+										disabled={addState.status === "pending"}
 										autoComplete="off"
 									/>
 									<InputGroupAddon align="inline-end">
 										<InputGroupButton
 											type="submit"
 											variant="default"
-											disabled={!isValidInput || isAddingRepository}
+											disabled={!isValidInput || addState.status === "pending"}
 										>
 											Add repository
 										</InputGroupButton>
@@ -295,8 +278,8 @@ export function WorkspaceRepositoriesSettings({
 								<FieldDescription>
 									Enter the repository as <code>owner/name</code>.
 								</FieldDescription>
-								{addRepositoryError != null && (
-									<FieldError match>{problemDetailOf(addRepositoryError)}</FieldError>
+								{addState.status === "error" && (
+									<FieldError match>{problemDetailOf(addState.error)}</FieldError>
 								)}
 							</Field>
 						</form>

@@ -10,13 +10,8 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityAutomationRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityPersonWriteAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceContext;
-import java.util.Objects;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,9 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 class ActivityAutomationService {
     private final ActivityAutomationRepository automation;
     private final WorkspaceQueries workspaces;
-
-    @PersistenceContext
-    private @Nullable EntityManager entityManager;
 
     private final ActivityScmFacts scm;
     private final ActivityPeopleQueryRepository people;
@@ -41,7 +33,7 @@ class ActivityAutomationService {
         if (!admission.holdActor(userId)) {
             throw new EntityNotFoundException("Contributor", userId);
         }
-        var workspace = workspaces
+        var _ = workspaces
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
         boolean visible = people.canClassify(workspaceId, userId);
@@ -55,8 +47,7 @@ class ActivityAutomationService {
         }
         if (treatAsAutomation) {
             var classification = new ActivityAutomation();
-            classification.setWorkspace(
-                    Objects.requireNonNull(entityManager).getReference(Workspace.class, workspace.id()));
+            classification.setId(id);
             classification.setUser(scm.userReference(userId));
             automation.save(classification);
         } else {

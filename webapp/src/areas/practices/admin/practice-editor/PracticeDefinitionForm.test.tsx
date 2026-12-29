@@ -13,10 +13,6 @@ import {
 	type PracticeDefinitionSubmission,
 } from "./PracticeDefinitionForm";
 
-vi.mock("@/components/common/CodeEditor", () => ({
-	CodeEditor: () => <div />,
-}));
-
 type Submit = (value: PracticeDefinitionSubmission) => void | Promise<void>;
 
 async function renderCreateForm(onSubmit: Submit) {
@@ -132,13 +128,13 @@ describe("the definition an edit submits", () => {
 });
 
 describe("Reviewed by", () => {
-	it("keeps the read sources, script and scan with Nobody, so choosing Hephaestus again restores them", async () => {
+	it("keeps the read sources and scan with Nobody and leaves the old script out of the save", async () => {
 		const onSubmit = vi.fn<Submit>();
 		const value = practiceValueOf({ script: "export default 1;", scan: mockScan });
 		await renderEditForm(onSubmit, value);
 		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
 		screen.getByText(
-			"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+			"Hephaestus keeps the read sources and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -146,7 +142,7 @@ describe("Reviewed by", () => {
 		expect(saved).toMatchObject({
 			reviewedBy: { by: "NOBODY", humanReason: null },
 			reads: value.definition.reads,
-			script: "export default 1;",
+			script: null,
 			scan: mockScan,
 		});
 	});
@@ -279,6 +275,19 @@ describe("the identifier a practice is created under", () => {
  * a guard released on it races that navigation and asks to discard a save that just succeeded.
  */
 describe("the unsaved-changes guard around a save", () => {
+	it("keeps the draft on a field link and guards a change of drawer on the same page", async () => {
+		const { router } = await renderCreateForm(vi.fn());
+		fireEvent.change(nameField(), { target: { value: "A draft" } });
+		const { pathname } = router.state.location;
+		await act(async () => router.history.push(`${pathname}#practice-name`));
+		await waitFor(() => expect(router.state.location.hash).toBe("practice-name"));
+		expect(screen.queryByRole("alertdialog")).toBeNull();
+		expect(nameField().value).toBe("A draft");
+
+		await act(async () => router.history.push(`${pathname}?panel=another`));
+		await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" });
+	});
+
 	it("stays out of the way of a caller navigating after a successful save", async () => {
 		const saved = deferred<undefined>();
 		const { router } = await renderCreateForm(async () => saved.promise);
@@ -486,32 +495,10 @@ describe("a change that is undone", () => {
 	});
 });
 
-describe("the practice script section", () => {
-	it("waits closed as the built-in review, and links its guide", async () => {
-		await renderCreateForm(vi.fn());
-		const section = screen.getByRole("button", { name: /^Script/u });
-		expect(section.getAttribute("aria-expanded")).toBe("false");
-		screen.getByText(/^Built-in\./u);
-		fireEvent.click(section);
-
-		const guide = await screen.findByRole("link", { name: /^Write a practice script/u });
-		// A test build is not a release, so it reads the docs of the next release.
-		expect(guide.getAttribute("href")).toBe(
-			"https://docs.hephaestus.build/next/admin/practice-scripts",
-		);
-	});
-
-	it("opens with the script a practice already has", async () => {
-		await renderEditForm(vi.fn(), practiceValueOf({ script: "export default 1;" }));
-		const section = screen.getByRole("button", { name: /^Script/u });
-		expect(section.getAttribute("aria-expanded")).toBe("true");
-	});
-
-	it("is not offered while people review the practice", async () => {
-		await renderEditForm(vi.fn());
-		fireEvent.click(screen.getByRole("radio", { name: /^People/u }));
-		expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
-	});
+it("offers no script editor when creating a practice", async () => {
+	await renderCreateForm(vi.fn());
+	expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+	expect(screen.queryByRole("link", { name: /Write a practice script/u })).toBeNull();
 });
 
 describe("the long text fields of the practice", () => {

@@ -11,7 +11,6 @@ import { RouteError } from "./RouteError";
 const meta = preview.meta({
 	component: RouteError,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	args: { error: new Error("render failed") },
 });
 

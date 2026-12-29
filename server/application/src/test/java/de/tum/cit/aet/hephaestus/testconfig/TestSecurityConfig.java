@@ -99,6 +99,9 @@ public class TestSecurityConfig {
                         .expiresAt(Instant.now().plusSeconds(3600))
                         .build();
             }
+            if (token.startsWith("mock-jwt-stale-member-")) {
+                return numericSubject(token, token.substring("mock-jwt-stale-member-".length()), Instant.EPOCH);
+            }
             if (token.startsWith("mock-jwt-stale-admin-")) {
                 return numericSubject(
                         token, token.substring("mock-jwt-stale-admin-".length()), Instant.EPOCH, "app_admin");

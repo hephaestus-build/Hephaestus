@@ -1,46 +1,86 @@
-import { type UseQueryResult, useQuery } from "@tanstack/react-query";
-import { getConnectionSyncStatusOptions } from "@/api/@tanstack/react-query.gen";
-import { syncPollInterval } from "@/areas/connections/admin/integrations/sync-format";
-import { readRetry } from "@/components/common/panel-state";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+
+import {
+	getConnectionSyncStatusOptions,
+	getIntegrationCatalogQueryKey,
+	getOutlineApiKeyStatusQueryKey,
+	getRepositoriesToMonitorQueryKey,
+	getSlackScopesQueryKey,
+	getStoppedGitLabProjectsQueryKey,
+	getWorkspaceQueryKey,
+	listConnectionSyncJobsQueryKey,
+	listConnectionSyncResourcesQueryKey,
+	listFailedEventsQueryKey,
+	listOutlineCollectionsQueryKey,
+	listQueryKey,
+	listSlackChannelCandidatesQueryKey,
+	listSlackChannelsQueryKey,
+} from "@/api/@tanstack/react-query.gen";
+import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-/**
- * A sync read as its table shows it. A retryable failed refresh keeps the rows this key last read,
- * with the failure beside them. A refusal, or a read that never succeeded, shows no rows.
- */
-export function syncRead<TData>(query: UseQueryResult<TData, unknown>) {
-	if (query.isRefetchError && queryErrorIsRetryable(query.error)) {
-		const refreshFailure: RefreshFailure = {
-			error: query.error,
-
-			...readRetry(query),
-		};
-		return { data: query.data, isError: false, refreshFailure };
-	}
-	return {
-		data: query.isError ? undefined : query.data,
-		isError: query.isError,
-		refreshFailure: undefined,
-	};
+/** The reads that the result of a sync can change, by the id of their generated operation. */
+function readsOfSyncResult(workspaceSlug: string): ReadonlySet<string> {
+	const path = { workspaceSlug };
+	const connectionPath = { workspaceSlug, connectionId: 0 };
+	return new Set(
+		[
+			getIntegrationCatalogQueryKey({ path }),
+			getWorkspaceQueryKey({ path }),
+			listQueryKey({ path }),
+			listFailedEventsQueryKey({ path }),
+			listOutlineCollectionsQueryKey({ path }),
+			getOutlineApiKeyStatusQueryKey({ path }),
+			getSlackScopesQueryKey({ path }),
+			listSlackChannelsQueryKey({ path }),
+			listSlackChannelCandidatesQueryKey({ path }),
+			getRepositoriesToMonitorQueryKey({ path }),
+			getStoppedGitLabProjectsQueryKey({ path }),
+			listConnectionSyncJobsQueryKey({ path: connectionPath }),
+			listConnectionSyncResourcesQueryKey({ path: connectionPath }),
+		].map(([key]) => key._id),
+	);
 }
 
-/** The overview and the detail page share one read, including what happens when access changes. */
-export function useConnectionSyncStatus(
-	workspaceSlug: string,
-	connectionId: number | undefined,
-	livePushUnavailable: boolean,
-) {
+/**
+ * The overview and the detail page share one read, including what happens when access changes and
+ * when a sync ends.
+ */
+export function useConnectionSyncStatus(workspaceSlug: string, connectionId: number | undefined) {
+	const queryClient = useQueryClient();
 	const options = getConnectionSyncStatusOptions({
 		path: { workspaceSlug, connectionId: connectionId ?? -1 },
 	});
 	const statusQuery = useQuery({
 		...options,
 		enabled: connectionId != null,
-		refetchInterval: (query) =>
-			syncPollInterval(query.state.data?.activeJob != null, livePushUnavailable),
+		refetchInterval: ({ state }) => syncPollInterval(state.data?.activeJob != null),
 	});
 	useQueryReadRefusal(options.queryKey, statusQuery.isError, statusQuery.error);
-	return { statusQuery, status: connectionId == null ? undefined : syncRead(statusQuery).data };
+	const status = connectionId == null ? undefined : retainedRead(statusQuery).data;
+
+	const statusConnectionId = status?.connectionId;
+	const lastJobId = status?.lastJob?.id;
+	const lastSeen = useRef<{ connectionId: number; lastJobId: number | undefined }>(undefined);
+	useEffect(() => {
+		// A loading or refused status does not say that a sync ended.
+		if (statusConnectionId === undefined) {
+			return;
+		}
+		const before = lastSeen.current;
+		lastSeen.current = { connectionId: statusConnectionId, lastJobId };
+		// Each end moves the last job, also of a sync that started and ended between two reads.
+		if (
+			before?.connectionId === statusConnectionId &&
+			lastJobId !== undefined &&
+			before.lastJobId !== lastJobId
+		) {
+			void invalidateWorkspaceReads(queryClient, workspaceSlug, readsOfSyncResult(workspaceSlug));
+		}
+	}, [queryClient, workspaceSlug, statusConnectionId, lastJobId]);
+
+	return { statusQuery, status };
 }

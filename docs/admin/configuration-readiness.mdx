@@ -101,7 +101,7 @@ Slack and Outline only link accounts, so they do not satisfy this check.
 Set `config.figma.oauthClientId` in the Helm values.
 Add `FIGMA_OAUTH_CLIENT_SECRET` to the release Secret and upgrade the release.
 
-In **Instance administration** under **Login providers**, copy the redirect URI for Figma.
+In **Instance administration** under **Sign-in providers**, copy the redirect URI for Figma.
 Register that URI in the Figma app with the scopes `current_user:read`, `file_content:read`, and `file_versions:read`.
 If two instances use the same app, register the URI from each instance.
 Only the instance app signs people in.
@@ -111,7 +111,7 @@ To let people create an account when they first sign in with Figma, set `config.
 This setting applies only to Figma.
 Setting it back to `false` keeps sign-in available to connected accounts.
 
-After the first start, edit the credentials or disable the provider in **Login providers**.
+After the first start, edit the credentials or disable the provider in **Sign-in providers**.
 If you disable the provider, Hephaestus keeps the connections. People who use only Figma cannot sign in until you enable it again.
 You cannot disable or delete the last enabled sign-in provider.
 A Figma provider counts as a sign-in provider while account creation is on, or while an active account has connected Figma.
@@ -122,7 +122,7 @@ These actions require a sign-in from the last few minutes:
 
 - Change an account's role.
 - Force an account out of all its sessions.
-- Change a login provider.
+- Change a sign-in provider.
 - Register an LLM connection.
 - Link an identity.
 

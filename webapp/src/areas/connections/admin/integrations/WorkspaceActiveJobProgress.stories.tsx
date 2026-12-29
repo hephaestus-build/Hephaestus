@@ -1,3 +1,5 @@
+import { expect } from "storybook/test";
+
 import preview from "#.storybook/preview";
 
 import type { SyncJob } from "@/api/types.gen";
@@ -22,7 +24,6 @@ const base: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceActiveJobProgress,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 /** No active job — the component renders nothing rather than an empty bar. */
@@ -46,6 +47,25 @@ export const IndeterminateNoStep = meta.story({
 /** A total of 0 must not render a 0/0 "complete" bar — it stays indeterminate. */
 export const ZeroTotal = meta.story({
 	args: { job: { ...base, itemsProcessed: 0, itemsTotal: 0 } },
+});
+
+/** The server stopped during the sync. Nothing moves until a server continues it, so there is no bar and no spinner. */
+export const WaitingToContinue = meta.story({
+	args: {
+		job: {
+			...base,
+			status: "PENDING",
+			startedAt: minutesBefore(5),
+			itemsProcessed: 4,
+			itemsTotal: 12,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Reconciliation stopped and will continue by itself."),
+		).toBeVisible();
+		await expect(canvas.queryByRole("progressbar")).not.toBeInTheDocument();
+	},
 });
 
 /** A long phase label truncates rather than pushing the layout. */

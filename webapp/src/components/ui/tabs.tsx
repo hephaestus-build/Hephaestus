@@ -9,6 +9,8 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type { ComponentProps, ReactNode } from "react";
 
 import { cn } from "cn";
+import { FOCUS_RING } from "@/components/ui/focus";
+import { partClass } from "@/components/ui/part-class";
 
 /**
  * **Use it** for related views of the same subject, such as a review summary and its files.
@@ -25,26 +27,23 @@ function Tabs<Value extends string>({
 	className,
 	orientation = "horizontal",
 	...props
-}: Omit<ComponentProps<typeof TabsPrimitive<Value>>, "className"> & { className?: string }) {
+}: ComponentProps<typeof TabsPrimitive<Value>>) {
 	return (
 		<TabsPrimitive
 			orientation={orientation}
-			className={cn(
-				"group/tabs flex min-w-0 gap-2 data-[orientation=horizontal]:flex-col",
-				className,
-			)}
+			className={partClass("flex min-w-0 gap-2 data-horizontal:flex-col", className)}
 			{...props}
 		/>
 	);
 }
 
 const tabsListVariants = cva(
-	"group/tabs-list relative inline-flex w-fit max-w-full items-stretch justify-center rounded-lg p-0.75 text-muted-foreground group-data-[orientation=horizontal]/tabs:min-h-8 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
+	"group/tabs-list relative inline-flex w-fit max-w-full items-stretch text-muted-foreground data-vertical:h-fit data-vertical:flex-col",
 	{
 		variants: {
 			variant: {
-				default: "bg-muted",
-				line: "gap-1 bg-transparent",
+				default: "justify-center rounded-lg bg-muted p-0.75 data-horizontal:min-h-8",
+				line: "gap-y-1 data-horizontal:flex-wrap data-horizontal:gap-x-4 data-vertical:p-0.75",
 			},
 		},
 		defaultVariants: {
@@ -59,19 +58,19 @@ function TabsList({
 	variant = "default",
 	children,
 	...props
-}: Omit<ComponentProps<typeof TabsListPrimitive>, "className" | "children"> &
-	VariantProps<typeof tabsListVariants> & { className?: string; children?: ReactNode }) {
+}: Omit<ComponentProps<typeof TabsListPrimitive>, "children"> &
+	VariantProps<typeof tabsListVariants> & { children?: ReactNode }) {
 	return (
 		<TabsListPrimitive
 			data-variant={variant}
-			className={cn(tabsListVariants({ variant }), className)}
+			className={partClass(tabsListVariants({ variant }), className)}
 			{...props}
 		>
 			<TabsIndicator
 				className={cn(
 					"pointer-events-none absolute top-0 left-0 h-(--active-tab-height) w-(--active-tab-width) translate-x-(--active-tab-left) translate-y-(--active-tab-top) duration-150 ease-enter not-data-visible:hidden group-has-[:focus-visible]/tabs-list:transition-none data-[activation-direction=none]:transition-none motion-safe:transition-[translate,width,height]",
 					variant === "line"
-						? "after:absolute after:rounded-full after:bg-highlight data-horizontal:after:inset-x-0 data-horizontal:after:-bottom-1 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
+						? "after:absolute after:rounded-full after:bg-highlight data-horizontal:after:inset-x-0 data-horizontal:after:bottom-0 data-horizontal:after:h-0.5 data-vertical:after:inset-y-0 data-vertical:after:-end-1 data-vertical:after:w-0.5"
 						: "rounded-md bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-input/50 dark:ring-foreground/10",
 				)}
 			/>
@@ -81,20 +80,15 @@ function TabsList({
 }
 
 /** Selects the panel with the same value. */
-function TabsTrigger({
-	className,
-	...props
-}: Omit<ComponentProps<typeof TabsTab>, "className" | "children"> & {
-	className?: string;
-	children?: ReactNode;
-}) {
+function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsTab>) {
 	return (
 		<TabsTab
-			// `aria-disabled:`, never `disabled:`: a disabled tab stays focusable, as the tabs pattern asks,
-			// so it carries `aria-disabled` and never the native attribute — a `disabled:` rule compiles
-			// to `&:disabled` and matches nothing.
-			className={cn(
-				"relative inline-flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium wrap-anywhere text-muted-foreground transition-colors group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring has-data-[icon=inline-end]:pe-1 has-data-[icon=inline-start]:ps-1 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[selected]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+			className={partClass(
+				cn(
+					"relative inline-flex min-w-0 flex-auto items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium wrap-anywhere text-muted-foreground transition-colors hover:text-foreground focus-visible:border-ring has-data-[icon=inline-end]:pe-1 has-data-[icon=inline-start]:ps-1 data-[selected]:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-vertical:w-full data-vertical:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+					"group-data-[variant=line]/tabs-list:data-[selected]:font-semibold group-data-[variant=line]/tabs-list:data-horizontal:max-w-full group-data-[variant=line]/tabs-list:data-horizontal:flex-none group-data-[variant=line]/tabs-list:data-horizontal:px-0 group-data-[variant=line]/tabs-list:data-horizontal:pt-0 group-data-[variant=line]/tabs-list:data-horizontal:pb-2",
+					FOCUS_RING,
+				),
 				className,
 			)}
 			{...props}
@@ -103,16 +97,10 @@ function TabsTrigger({
 }
 
 /** Shows the selected view and takes its name from its tab. */
-function TabsContent({
-	className,
-	...props
-}: Omit<ComponentProps<typeof TabsPanel>, "className"> & { className?: string }) {
+function TabsContent({ className, ...props }: ComponentProps<typeof TabsPanel>) {
 	return (
 		<TabsPanel
-			className={cn(
-				"min-w-0 flex-1 rounded-lg text-sm focus-visible:ring-3 focus-visible:ring-focus-halo focus-visible:outline-1 focus-visible:outline-ring",
-				className,
-			)}
+			className={partClass(cn("min-w-0 flex-1 rounded-lg text-sm", FOCUS_RING), className)}
 			{...props}
 		/>
 	);

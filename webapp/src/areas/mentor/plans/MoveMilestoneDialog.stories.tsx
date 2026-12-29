@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { ownPlanWith, OWN_PLAN } from "./fixtures";
 import { MoveMilestoneDialog } from "./MoveMilestoneDialog";
@@ -10,8 +11,14 @@ const [movedDemo] = milestonesOf(ownPlanWith({ daysLater: 3, date: "2027-01-25" 
 
 const meta = preview.meta({
 	component: MoveMilestoneDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<MoveMilestoneDialog {...args} milestone={open ? args.milestone : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: {
 		milestone: firstDemo ?? null,
 		pending: false,

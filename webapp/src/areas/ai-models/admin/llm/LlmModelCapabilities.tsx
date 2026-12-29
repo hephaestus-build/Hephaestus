@@ -1,5 +1,8 @@
+import { CircleAlertIcon } from "lucide-react";
+
 import type { ToolChoiceTestState } from "@/areas/ai-models/lib/llm-tool-choice-test";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { Alert, AlertDescription, AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldLegend, FieldSet } from "@/components/ui/field";
 
@@ -19,14 +22,17 @@ export function LlmModelCapabilities({ supported, test, onProbe }: LlmModelCapab
 	return (
 		<FieldSet>
 			<FieldLegend variant="label">Tool choice</FieldLegend>
-			<p className="text-sm" role="status">
-				{label}
-			</p>
-			{test.status === "failed" && (
-				<div role="alert" className="text-sm font-normal text-destructive">
-					{test.message}
-				</div>
-			)}
+			<AlertRegion>
+				<p className="text-sm">{label}</p>
+			</AlertRegion>
+			<AlertRegion priority="assertive">
+				{test.status === "failed" && (
+					<Alert variant="destructive">
+						<CircleAlertIcon aria-hidden />
+						<AlertDescription>{test.message}</AlertDescription>
+					</Alert>
+				)}
+			</AlertRegion>
 			<FieldDescription>
 				Tests whether reviews can require a tool call. Hephaestus also tests a model when you add
 				it, turn it on or change its key. Each test sends two short requests that your provider can

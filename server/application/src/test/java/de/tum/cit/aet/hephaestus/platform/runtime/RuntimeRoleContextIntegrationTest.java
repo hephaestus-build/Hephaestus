@@ -248,10 +248,8 @@ class RuntimeRoleContextIntegrationTest {
     private static final List<String> LISTENERS = List.of(
             "de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications",
             "de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications",
-            "de.tum.cit.aet.hephaestus.reviews.review.live.ReviewProgressNotifications",
             "de.tum.cit.aet.hephaestus.aimodels.proxy.LlmPoolNotifications",
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications",
-            "de.tum.cit.aet.hephaestus.work.sync.push.SyncPushService");
+            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunNotifications");
 
     /**
      * While the server holds its entire configured pool, the pool's connections are all live and every other session

@@ -30,7 +30,7 @@ public final class DefinitionTestFixtures {
                 null,
                 AboutRole.AUTHOR,
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("scm.pull-request.core"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
@@ -42,27 +42,7 @@ public final class DefinitionTestFixtures {
                         "The description explains the purpose.",
                         "You explain each change.",
                         null,
-                        null),
-                null);
-    }
-
-    /** A practice for a submitted team board: a member requests its review, so it names no event and no person. */
-    public static PracticeDefinition teamBoard() {
-        return new PracticeDefinition(
-                "Show the decision path",
-                new ReviewOn(List.of(), Map.of()),
-                null,
-                null,
-                new PracticeReads(
-                        "3.2.0",
-                        List.of(new PracticeReadSource(new SourceKind("team.work.elements"), ReadNeed.REQUIRED))),
-                new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
-                "Each decision on the board names the step that leads to it.",
-                null,
-                null,
-                false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                        null));
     }
 
     /** A practice for a board that a member captured for a private review: it names no event and no person. */
@@ -73,15 +53,14 @@ public final class DefinitionTestFixtures {
                 null,
                 null,
                 new PracticeReads(
-                        "3.2.0",
+                        "3.3.0",
                         List.of(new PracticeReadSource(new SourceKind("design.work.elements"), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 "Each decision on the board names the step that leads to it.",
                 null,
                 null,
                 false,
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
     }
 
     /**
@@ -100,8 +79,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     public static PracticeDefinition rename(PracticeDefinition original, String name) {
@@ -124,8 +102,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     public static PracticeDefinition definition(ItemKind kind, String name, String criteria, @Nullable String script) {
@@ -147,14 +124,13 @@ public final class DefinitionTestFixtures {
                 new ReviewOn(List.of(new ItemEventName(kind.value() + "." + event)), Map.of()),
                 null,
                 kind.value().equals("scm.file") || kind.value().equals("scm.repository") ? null : AboutRole.AUTHOR,
-                new PracticeReads("3.2.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
+                new PracticeReads("3.3.0", List.of(new PracticeReadSource(new SourceKind(source), ReadNeed.REQUIRED))),
                 new ReviewedBy(ReviewedByKind.HEPHAESTUS, null, List.of()),
                 criteria,
                 script,
                 null,
                 kind.value().equals("scm.pull_request"),
-                new PracticeGuidance(null, null, null, null, null),
-                null);
+                new PracticeGuidance(null, null, null, null, null));
     }
 
     private static @Nullable ScanDefinition scanOn(@Nullable ScanDefinition scan, String contract) {
@@ -174,17 +150,16 @@ public final class DefinitionTestFixtures {
                 original.reviewOn(),
                 original.appliesWhen(),
                 original.about(),
-                new PracticeReads("3.2.0", original.reads().sources()),
+                new PracticeReads("3.3.0", original.reads().sources()),
                 original.reviewedBy(),
                 original.criteria(),
                 original.script(),
-                scanOn(original.scan(), "3.2.0"),
+                scanOn(original.scan(), "3.3.0"),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
-    /** The definition as an instance saved it before source contract 3.2.0: the same sources, the predecessor pin. */
+    /** The definition as an instance saved it before source contract 3.3.0: the same sources, the predecessor pin. */
     public static PracticeDefinition onPredecessorContract(PracticeDefinition original) {
         return new PracticeDefinition(
                 original.name(),
@@ -197,8 +172,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 scanOn(original.scan(), "3.0.0"),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     public static PracticeDefinition withAbout(PracticeDefinition original, @Nullable AboutRole about) {
@@ -213,8 +187,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     public static PracticeDefinition withReviewOn(PracticeDefinition original, ReviewOn reviewOn) {
@@ -229,8 +202,7 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
     public static PracticeDefinition withLineNotes(PracticeDefinition original, boolean lineNotes) {
@@ -245,12 +217,10 @@ public final class DefinitionTestFixtures {
                 original.script(),
                 original.scan(),
                 lineNotes,
-                original.guidance(),
-                original.questions());
+                original.guidance());
     }
 
-    public static PracticeDefinition withQuestions(
-            PracticeDefinition original, @Nullable List<PracticeQuestion> questions) {
+    public static PracticeDefinition withScript(PracticeDefinition original, String script) {
         return new PracticeDefinition(
                 original.name(),
                 original.reviewOn(),
@@ -259,10 +229,24 @@ public final class DefinitionTestFixtures {
                 original.reads(),
                 original.reviewedBy(),
                 original.criteria(),
-                original.script(),
+                script,
                 original.scan(),
                 original.lineNotes(),
-                original.guidance(),
-                questions);
+                original.guidance());
+    }
+
+    /** A package that checks the practices {@code names-issue} and {@code verify}. */
+    public static Map<String, String> workflowFiles(String prompt, String kind) {
+        var part = "{\"itemKind\":\"" + kind + "\",\"modelPurposes\":%s}";
+        return Map.of(
+                "workflow.json",
+                "{\"format\":\"hephaestus.workflow/1\",\"name\":\"Hand-off\",\"runsTogether\":true,"
+                        + "\"steps\":[{\"name\":\"read-linked-issue\",\"kind\":\"READ\",\"label\":\"Reading the linked issue\"}],"
+                        + "\"practices\":{\"names-issue\":" + part.formatted("[\"check\"]") + ",\"verify\":"
+                        + part.formatted("[]") + "}}",
+                "workflow.ts",
+                "export {};\n",
+                "prompts/check.md",
+                prompt);
     }
 }

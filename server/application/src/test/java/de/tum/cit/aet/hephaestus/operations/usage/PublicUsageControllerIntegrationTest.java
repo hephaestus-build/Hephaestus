@@ -150,7 +150,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldSayAStoredWithdrawalIsUnreadableAndStillLetTheAdminTurnThePageOff() {
         turn(true);
         try {
-            jdbc.update("UPDATE instance_settings SET public_usage_withdrawn = '[\"2025-04/NO_SUCH_FIGURE\"]'::jsonb"
+            jdbc.update("UPDATE public_usage_policy SET public_usage_withdrawn = '[\"2025-04/NO_SUCH_FIGURE\"]'::jsonb"
                     + " WHERE id = 1");
 
             webTestClient
@@ -195,10 +195,10 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
 
             // The database takes only text as a withdrawal.
             assertThatThrownBy(() -> jdbc.update(
-                            "UPDATE instance_settings SET public_usage_withdrawn = '[null]'::jsonb WHERE id = 1"))
+                            "UPDATE public_usage_policy SET public_usage_withdrawn = '[null]'::jsonb WHERE id = 1"))
                     .isInstanceOf(DataIntegrityViolationException.class);
         } finally {
-            jdbc.update("UPDATE instance_settings SET public_usage_withdrawn = '[]'::jsonb WHERE id = 1");
+            jdbc.update("UPDATE public_usage_policy SET public_usage_withdrawn = '[]'::jsonb WHERE id = 1");
         }
     }
 
@@ -512,7 +512,7 @@ class PublicUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isBadRequest()
                 .expectBody(Void.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM instance_settings WHERE public_usage_withdrawn <> '[]'::jsonb",
+                        "SELECT count(*) FROM public_usage_policy WHERE public_usage_withdrawn <> '[]'::jsonb",
                         Long.class))
                 .isZero();
         assertThat(auditEventsSince(boundary, "PUBLIC_USAGE_CHANGED", "PUBLIC_USAGE_WITHDRAWN"))

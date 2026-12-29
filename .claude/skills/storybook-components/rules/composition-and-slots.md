@@ -108,7 +108,7 @@ A stability contract, not a configuration knob: a screen that needs one margin h
 component. `React.ComponentProps<"div">` (or of the primitive being wrapped), minus the props you own,
 is the type. Exempt from the two-call-site rule.
 
-**Scope.** `webapp/src/components/ui/**`, plus the shared atoms in `webapp/src/components/common/`
+**Scope.** `webapp/src/components/ui/**`, plus the shared atoms in `webapp/src/components/patterns/`
 and `webapp/src/components/practice-vocabulary/`. **Not** page shells — the rule is deliberately
 narrow, and most of the tree sits outside it. Carbon, the source, says
 
@@ -126,7 +126,7 @@ the DOM"*
 That argument has no force for a component with one in-repo caller.
 <https://github.com/carbon-design-system/carbon/blob/main/docs/style.md>
 
-Copy `webapp/src/components/common/StatusBadge.tsx`.
+Copy `webapp/src/components/patterns/status/StatusBadge.tsx`.
 
 ## 7. Before you build anything, read `webapp/src/components/ui/`
 

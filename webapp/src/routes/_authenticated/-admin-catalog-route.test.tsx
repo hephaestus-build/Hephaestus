@@ -11,12 +11,13 @@ import type {
 	CatalogGroup,
 	CatalogPractice,
 	CatalogPracticeInput,
-	PracticeReleaseProposal,
+	CatalogPracticeRelease,
 } from "@/api/types.gen";
 import {
 	catalogGroup,
 	catalogPractice,
 	catalogPracticeDefinition,
+	handOffWorkflow,
 } from "@/areas/practices/admin/catalog/fixtures";
 import { mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
@@ -39,15 +40,26 @@ const delivery = catalogGroup({ slug: "delivery", position: 1, name: "Delivery" 
 const definition = catalogPracticeDefinition({ criteria: "Our own criteria" });
 const savedPractice = catalogPractice({ groupSlug: "packaging", definition });
 
-const release: PracticeReleaseProposal = {
+const release: CatalogPracticeRelease = {
 	currentVersionId: null,
+	currentPackage: null,
+	offeredPackage: null,
+	eligibleWorkspaceCount: 0,
 	practiceSlug: savedPractice.slug,
 	base: { ...definition, criteria: "Earlier criteria" },
 	current: definition,
 	offered: { ...definition, criteria: "The definition Hephaestus ships now" },
 	offeredDigest: "offered-digest",
 	etag: "release-tag",
-	fields: [{ field: "CRITERIA", offeredChanged: true, changedLocally: true, conflict: true }],
+	fields: [
+		{
+			field: "CRITERIA",
+			offeredChanged: true,
+			changedLocally: true,
+			suggestion: "CURRENT",
+			conflict: true,
+		},
+	],
 };
 
 function mockCatalog({
@@ -216,9 +228,11 @@ describe("instance catalog routes", () => {
 			"kind",
 			"position",
 			"slug",
+			"workflow",
 		]);
 		expect(body.slug).toBe("explain-the-change");
 		expect(body.position).toBeNull();
+		expect(body.workflow).toBeNull();
 		expect(body.definition).toMatchObject({
 			name: "Explain the change",
 			criteria: "The description says why the change is needed.",
@@ -261,6 +275,7 @@ describe("instance catalog routes", () => {
 		expect(ifMatch).toBe('"tag-1"');
 		expect(body).toStrictEqual({
 			kind: guided.kind,
+			workflow: null,
 			groupSlug: "packaging",
 			position: null,
 			definition: { ...guided.definition, name: "Say what changed, and why" },
@@ -635,40 +650,51 @@ describe("instance catalog routes", () => {
 		expect(body).toStrictEqual({ excluded: true });
 	});
 
-	it("excludes a practice at once and includes it again on Undo", async () => {
-		mockCatalog({ practices: [savedPractice] });
-		const writes: { ifMatch: string | null; body: unknown }[] = [];
-		const responses = [
-			{ ...savedPractice, etag: "tag-2", excluded: true, offered: false },
-			{ ...savedPractice, etag: "tag-3" },
-		];
-		server.use(
-			http.patch(`${PRACTICE_PATH}/status`, async ({ request }) => {
-				const body = await request.json();
-				writes.push({ ifMatch: request.headers.get("if-match"), body });
-				return HttpResponse.json(responses.shift());
-			}),
-		);
-		const user = userEvent.setup();
-		renderRouteAt("/admin/catalog");
+	it.each([
+		{ offered: true, blockedReason: null, notice: "Practice included for workspaces" },
+		{
+			offered: false,
+			blockedReason: "Replace the script first.",
+			notice: "Replace the script first.",
+		},
+	])(
+		"excludes a practice and reports the saved availability on Undo ($offered)",
+		async ({ offered, blockedReason, notice }) => {
+			mockCatalog({ practices: [savedPractice] });
+			const writes: { ifMatch: string | null; body: unknown }[] = [];
+			const responses = [
+				{ ...savedPractice, etag: "tag-2", excluded: true, offered: false },
+				{ ...savedPractice, etag: "tag-3", offered, blockedReason },
+			];
+			server.use(
+				http.patch(`${PRACTICE_PATH}/status`, async ({ request }) => {
+					const body = await request.json();
+					writes.push({ ifMatch: request.headers.get("if-match"), body });
+					return HttpResponse.json(responses.shift());
+				}),
+			);
+			const user = userEvent.setup();
+			renderRouteAt("/admin/catalog");
 
-		await user.click(
-			await screen.findByRole(
-				"switch",
-				{ name: `Include ${definition.name} for workspaces` },
-				ROUTE_RENDER_WAIT,
-			),
-		);
-		await screen.findByText("Practice excluded from workspaces");
-		expect(screen.queryByRole("alertdialog")).toBeNull();
-		await user.click(screen.getByRole("button", { name: "Undo" }));
+			await user.click(
+				await screen.findByRole(
+					"switch",
+					{ name: `Include ${definition.name} for workspaces` },
+					ROUTE_RENDER_WAIT,
+				),
+			);
+			await screen.findByText("Practice excluded from workspaces");
+			expect(screen.queryByRole("alertdialog")).toBeNull();
+			await user.click(screen.getByRole("button", { name: "Undo" }));
 
-		await screen.findByText("Practice included for workspaces");
-		expect(writes).toStrictEqual([
-			{ ifMatch: '"tag-1"', body: { excluded: true } },
-			{ ifMatch: '"tag-2"', body: { excluded: false } },
-		]);
-	});
+			await screen.findByText(notice);
+			expect(Boolean(screen.queryByText("Practice included for workspaces"))).toBe(offered);
+			expect(writes).toStrictEqual([
+				{ ifMatch: '"tag-1"', body: { excluded: true } },
+				{ ifMatch: '"tag-2"', body: { excluded: false } },
+			]);
+		},
+	);
 
 	it("reports an Undo that fails after the admin left the catalog", async () => {
 		mockCatalog({ practices: [savedPractice] });
@@ -745,6 +771,8 @@ describe("instance catalog routes", () => {
 		const customized = {
 			...savedPractice,
 			state: "EDITED_HERE",
+			workflowPackage: { ...handOffWorkflow, name: "Our workflow", steps: ["Check our template"] },
+			shippedWorkflowPackage: handOffWorkflow,
 			shipped: catalogPracticeDefinition({ criteria: "The Hephaestus criteria" }),
 		} satisfies CatalogPractice;
 		mockCatalog({ practices: [customized] });
@@ -757,12 +785,17 @@ describe("instance catalog routes", () => {
 					...customized,
 					state: "FROM_HEPHAESTUS",
 					definition: customized.shipped,
+					workflowPackage: customized.shippedWorkflowPackage,
 					etag: "tag-2",
 				});
 			}),
 		);
 		renderRouteAt("/admin/catalog?detail=practice-edit:describe-what-and-why");
 
+		await screen.findByText("Our workflow · Check our template", {}, ROUTE_RENDER_WAIT);
+		fireEvent.click(screen.getByRole("button", { name: "View Hephaestus default" }));
+		await screen.findByText("Issue handoff · Read the description → Check the issue link");
+		expect(screen.queryByText("Built-in")).toBeNull();
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Restore Hephaestus default" }, ROUTE_RENDER_WAIT),
 		);
@@ -817,42 +850,99 @@ describe("instance catalog routes", () => {
 		screen.getByText("Conflict");
 	});
 
-	it("accepts a selected field with the reviewed release tag", async () => {
-		const waiting = {
-			...savedPractice,
-			state: "UPDATE_WAITING",
-			changeKind: "REVIEW",
-		} satisfies CatalogPractice;
-		mockCatalog({ practices: [waiting] });
-		servePractice(waiting);
-		let ifMatch: string | null = null;
-		let body: unknown;
-		server.use(
-			http.get(`${PRACTICE_PATH}/release`, () => HttpResponse.json(release)),
-			http.put(`${PRACTICE_PATH}/release`, async ({ request }) => {
-				ifMatch = request.headers.get("if-match");
-				body = await request.json();
-				return HttpResponse.json({
-					...savedPractice,
-					definition: release.offered,
-					state: "EDITED_HERE",
-					etag: "tag-2",
+	const newPackage = {
+		before: null,
+		after: { key: "hand-off", practiceKey: "names-issue", version: null },
+		added: ["workflow.ts"],
+		changed: [],
+		removed: [],
+	};
+	it.each([
+		{
+			packageChanges: null,
+			offeredPackage: null,
+			workflowChoice: "CURRENT",
+			warnings: 0,
+			choose: () => {
+				expect(
+					screen.queryByRole("radiogroup", { name: "Which workflow should check the practice?" }),
+				).toBeNull();
+			},
+		},
+		{
+			packageChanges: newPackage,
+			offeredPackage: handOffWorkflow,
+			workflowChoice: "OFFERED",
+			warnings: 1,
+			choose: () => {
+				screen.getByRole("radio", {
+					name: /Proposed · Issue handoff · Read the description → Check the issue link/u,
+					checked: true,
 				});
-			}),
-		);
-		renderRouteAt("/admin/catalog?detail=practice-edit:describe-what-and-why");
+			},
+		},
+		{
+			packageChanges: newPackage,
+			offeredPackage: handOffWorkflow,
+			workflowChoice: "CURRENT",
+			warnings: 0,
+			choose: () => {
+				fireEvent.click(screen.getByRole("radio", { name: "Current · Standard" }));
+			},
+		},
+	])(
+		"accepts the reviewed fields with $workflowChoice workflow and $warnings package warnings",
+		async ({ packageChanges, offeredPackage, workflowChoice, warnings, choose }) => {
+			const waiting = {
+				...savedPractice,
+				state: "UPDATE_WAITING",
+				changeKind: "REVIEW",
+			} satisfies CatalogPractice;
+			mockCatalog({ practices: [waiting] });
+			servePractice(waiting);
+			let ifMatch: string | null = null;
+			let body: unknown;
+			server.use(
+				http.get(`${PRACTICE_PATH}/release`, () =>
+					HttpResponse.json({
+						...release,
+						offeredPackage,
+						packageChanges,
+					} satisfies CatalogPracticeRelease),
+				),
+				http.put(`${PRACTICE_PATH}/release`, async ({ request }) => {
+					ifMatch = request.headers.get("if-match");
+					body = await request.json();
+					return HttpResponse.json({
+						...savedPractice,
+						definition: release.offered,
+						state: "EDITED_HERE",
+						etag: "tag-2",
+					});
+				}),
+			);
+			renderRouteAt("/admin/catalog?detail=practice-edit:describe-what-and-why");
 
-		const radioGroup = await screen.findByRole(
-			"radiogroup",
-			{ name: "Use a version for Review criteria" },
-			ROUTE_RENDER_WAIT,
-		);
-		fireEvent.click(within(radioGroup).getByRole("radio", { name: "Proposed" }));
-		fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
+			const radioGroup = await screen.findByRole(
+				"radiogroup",
+				{ name: "Use a version for Review criteria" },
+				ROUTE_RENDER_WAIT,
+			);
+			choose();
+			expect(screen.queryAllByText("Accepting changes the workflow package")).toHaveLength(
+				warnings,
+			);
+			expect(screen.queryAllByText(/hand-off · names-issue/u)).toHaveLength(warnings);
+			fireEvent.click(within(radioGroup).getByRole("radio", { name: "Proposed" }));
+			fireEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
 
-		await waitFor(() => expect(ifMatch).toBe('"release-tag"'));
-		expect(body).toStrictEqual({ choices: { CRITERIA: "OFFERED" } });
-	});
+			await waitFor(() => expect(ifMatch).toBe('"release-tag"'));
+			expect(body).toStrictEqual({
+				choices: { CRITERIA: "OFFERED" },
+				workflowChoice,
+			});
+		},
+	);
 
 	it("refreshes the practice when a release decision is stale", async () => {
 		const waiting = { ...savedPractice, state: "UPDATE_WAITING" } satisfies CatalogPractice;

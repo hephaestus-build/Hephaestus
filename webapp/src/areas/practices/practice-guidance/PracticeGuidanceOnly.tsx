@@ -1,4 +1,5 @@
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { REVIEWED_BY_DESCRIPTIONS } from "@/components/practice-vocabulary/reviewed-by-defs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemStatusOf } from "@/lib/problem-detail";
 
@@ -11,8 +12,6 @@ export interface PracticeGuidanceOnlyProps {
 	guidance: PracticeGuidanceState;
 }
 
-const GUIDANCE_ONLY = "This practice offers guidance without automated review.";
-
 /**
  * A practice with no standing for the reader, shown from its words and guidance alone: what it is
  * and why it matters, while that loads, or why it cannot be shown.
@@ -21,7 +20,7 @@ export function PracticeGuidanceOnly({ words, guidance }: PracticeGuidanceOnlyPr
 	if (guidance.status === "ready") {
 		return (
 			<>
-				<p className="max-w-2xl text-sm">{GUIDANCE_ONLY}</p>
+				<p className="max-w-2xl text-sm">{REVIEWED_BY_DESCRIPTIONS.NOBODY}</p>
 				<PracticeGuidance words={words} guidance={guidance} />
 			</>
 		);

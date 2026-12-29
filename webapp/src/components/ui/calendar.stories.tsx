@@ -6,10 +6,27 @@ import { Calendar, CalendarMonth, CalendarNavigation } from "./calendar";
 const meta = preview.meta({
 	component: Calendar,
 	subcomponents: { CalendarNavigation, CalendarMonth },
-	parameters: { layout: "centered" },
-	tags: ["autodocs"],
+	parameters: {
+		layout: "centered",
+		controls: {
+			include: ["locale", "weekStartsOn", "fixedWeeks", "showOutsideDays", "disabled", "readOnly"],
+		},
+	},
+	argTypes: {
+		locale: { control: "select", options: ["en-GB", "en-US", "de-DE", "fr-FR"] },
+		weekStartsOn: {
+			control: { type: "inline-radio", labels: { 0: "Sunday", 1: "Monday", 6: "Saturday" } },
+			options: [0, 1, 6],
+		},
+	},
 	args: {
 		mode: "range",
+		locale: "en-GB",
+		weekStartsOn: 0,
+		fixedWeeks: false,
+		showOutsideDays: true,
+		disabled: false,
+		readOnly: false,
 		today: "2026-07-15",
 		onAnchorChange: fn(),
 		onValueChange: fn(),
@@ -22,6 +39,7 @@ const meta = preview.meta({
 	),
 });
 
+/** Pick a start and end date. Press Escape after the first pick to start over. */
 export const KeyboardNavigation = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const grid = canvas.getByRole("grid", { name: "July 2026" });
@@ -122,7 +140,6 @@ export const Unavailable = meta.story({
 
 /** A completed range keeps a visible focus outline on the selected endpoint. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: ["2026-07-13", "2026-07-17"] },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {

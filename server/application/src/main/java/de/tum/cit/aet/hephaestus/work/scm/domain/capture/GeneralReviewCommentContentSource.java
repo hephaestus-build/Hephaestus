@@ -16,8 +16,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
+import de.tum.cit.aet.hephaestus.work.spi.DiscussionEntries.Kind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -132,6 +134,7 @@ public class GeneralReviewCommentContentSource {
                 String body = comment == null ? null : comment.getBody();
                 return body == null
                         || body.isBlank()
+                        || ReviewCommand.matches(body)
                         || (comment.getNativeId() != null && postedComments.contains(comment.getNativeId()));
             });
             comments.sort(
@@ -161,6 +164,7 @@ public class GeneralReviewCommentContentSource {
 
     private ObjectNode toComment(IssueComment c, String body) {
         ObjectNode node = objectMapper.createObjectNode();
+        CapturedReferences.include(Kind.ISSUE_COMMENT, c.getNativeId());
         node.put("nativeId", c.getNativeId());
         String author = login(c.getAuthor());
         if (author != null) {

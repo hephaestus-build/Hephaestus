@@ -134,9 +134,9 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 							</Field>
 						))}
 						{missingKeys && (
-							<div role="alert" className="text-sm font-normal text-destructive">
+							<FieldError match role="alert">
 								Choose at least one participant.
-							</div>
+							</FieldError>
 						)}
 					</FieldSet>
 				) : (
@@ -174,9 +174,9 @@ function AttestationForm(props: InstanceResearchAttestationDialogProps) {
 							))}
 						</RadioGroup>
 						{missingClosure && (
-							<div role="alert" className="text-sm font-normal text-destructive">
+							<FieldError match role="alert">
 								Choose what happened to every copy.
-							</div>
+							</FieldError>
 						)}
 					</FieldSet>
 				)}

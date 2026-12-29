@@ -187,6 +187,20 @@ export const TIME_ZONES: readonly string[] = [
 	...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC"),
 ];
 
+/** An IANA time zone id in words: "America/New York". */
+export function timeZoneLabel(timeZone: string): string {
+	return timeZone.replaceAll("_", " ");
+}
+
+/** A time zone's distance from UTC at `date`, such as "GMT-5" for New York in winter and "GMT-4" in summer. */
+export function timeZoneOffset(timeZone: string, date: Date): string {
+	const parts = new Intl.DateTimeFormat(DATE_LOCALE, {
+		timeZone,
+		timeZoneName: "shortOffset",
+	}).formatToParts(date);
+	return parts.find(({ type }) => type === "timeZoneName")?.value ?? "";
+}
+
 /**
  * A moment as a clock in `timeZone` shows it, such as "Monday, 7 December 2026 at 09:00": when a
  * plan step runs in the time zone of the plan.

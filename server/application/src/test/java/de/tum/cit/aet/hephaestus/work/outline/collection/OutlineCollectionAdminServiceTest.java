@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -37,21 +38,20 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatu
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.task.support.TaskExecutorAdapter;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -88,12 +88,26 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     private OutlineApiClient outlineApiClient;
 
     @Mock
-    private OutlineDocumentSyncScheduler syncScheduler;
+    private SyncRuns syncRuns;
 
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
+
+    private boolean inTransaction;
+
+    private final TransactionOperations transactions = new TransactionOperations() {
+        @Override
+        public <T extends @Nullable Object> T execute(TransactionCallback<T> action) {
+            inTransaction = true;
+            try {
+                return TransactionOperations.withoutTransaction().execute(action);
+            } finally {
+                inTransaction = false;
+            }
+        }
+    };
 
     private OutlineCollectionAdminService service() {
         lenient().when(locks.share(WS, REF.connection())).thenReturn(true);
@@ -112,13 +126,12 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         return new OutlineCollectionAdminService(
                 access,
                 locks,
-                TransactionOperations.withoutTransaction(),
+                transactions,
                 collectionRepository,
                 documentRepository,
                 documentErasure,
                 OutlineClientFixture.content(access, outlineApiClient),
-                syncScheduler,
-                new TaskExecutorAdapter(Runnable::run),
+                syncRuns,
                 eventPublisher,
                 journal);
     }
@@ -172,7 +185,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(saved.getValue().getIcon()).isEqualTo("ruler");
         assertThat(saved.getValue().getDescription()).isEqualTo("Design team docs");
 
-        verify(syncScheduler).syncCollectionNow(REF, COLLECTION_ID);
+        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
     }
 
     @Test
@@ -187,7 +200,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID)).isInstanceOf(ConnectionEndedException.class);
         verify(collectionRepository, never()).save(any());
-        verifyNoInteractions(syncScheduler);
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -206,7 +219,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThat(workspaces.tokenReads()).isZero();
         verify(outlineApiClient, never()).listCollections(anyString(), anyString(), any(PageReader.class));
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -219,7 +232,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.register(WS, COLLECTION_ID))
                 .isInstanceOf(UnknownOutlineCollectionException.class);
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verifyNoInteractions(syncRuns);
     }
 
     @Test
@@ -259,42 +272,27 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
-        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verifyNoInteractions(syncRuns);
     }
 
+    /** The job reads the collection in its own transaction, so it must not start before the resume is committed. */
     @Test
-    void resume_resetsSyncStatusToPending_andDefersTheKickToAfterCommit() {
-        // updateState is transactional and the sync it kicks runs in its OWN transaction. Calling the sync
-        // inline would let it read the row before the ENABLED write commits — it would see PAUSED, no-op, and
-        // the collection would stay frozen. The kick must therefore be an event, not a call.
+    void shouldAskForASyncOnlyAfterTheResumeIsCommitted() {
         OutlineCollectionAdminService service = service();
         when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
+        doAnswer(call -> {
+                    assertThat(inTransaction).isFalse();
+                    return null;
+                })
+                .when(syncRuns)
+                .sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.ENABLED);
 
         assertThat(dto.state()).isEqualTo(MirrorState.ENABLED);
         assertThat(dto.syncStatus()).isEqualTo(SyncStatus.PENDING);
-        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
-        verify(eventPublisher)
-                .publishEvent(new OutlineCollectionAdminService.OutlineCollectionResumedEvent(REF, COLLECTION_ID));
-    }
-
-    @Test
-    void resumeEvent_isConsumedAfterCommit_andThenKicksTheTargetedSync() throws NoSuchMethodException {
-        OutlineCollectionAdminService service = service();
-
-        service.onCollectionResumed(
-                new OutlineCollectionAdminService.OutlineCollectionResumedEvent(REF, COLLECTION_ID));
-
-        verify(syncScheduler).syncCollectionNow(REF, COLLECTION_ID);
-        // Pin the AFTER_COMMIT phase, not just that an event exists — the phase is what defers the kick past commit.
-        TransactionalEventListener listener = OutlineCollectionAdminService.class
-                .getDeclaredMethod(
-                        "onCollectionResumed", OutlineCollectionAdminService.OutlineCollectionResumedEvent.class)
-                .getAnnotation(TransactionalEventListener.class);
-        assertThat(listener).isNotNull();
-        assertThat(listener.phase()).isEqualTo(TransactionPhase.AFTER_COMMIT);
+        verify(syncRuns).sourceAdded(WS, CONNECTION_ID, IntegrationKind.OUTLINE);
     }
 
     @Test
@@ -307,7 +305,7 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
 
         assertThat(dto.state()).isEqualTo(MirrorState.PAUSED);
         verify(collectionRepository, never()).save(any());
-        verify(syncScheduler, never()).syncCollectionNow(any(), anyString());
+        verifyNoInteractions(syncRuns);
         verify(eventPublisher, never()).publishEvent(any(Object.class));
     }
 

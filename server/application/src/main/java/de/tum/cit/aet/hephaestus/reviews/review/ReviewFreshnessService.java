@@ -70,7 +70,8 @@ public class ReviewFreshnessService implements ReviewFreshness {
     @Transactional(readOnly = true)
     public PracticeStartCheck startCurrentness(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElseThrow();
-        if (review.getKind() == ReviewKind.SCAN) return PracticeStartCheck.current();
+        // A saved trial checked its own immutable bytes at preparation. ReviewPermission checks its access.
+        if (review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return PracticeStartCheck.current();
         var assignment = practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()
@@ -137,7 +138,7 @@ public class ReviewFreshnessService implements ReviewFreshness {
     @Override
     public void syncSources(long workspaceId, ReviewAssignmentId id) {
         var review = reviews.findByIdAndWorkspaceId(id.reviewId(), workspaceId).orElse(null);
-        if (review == null || review.getKind() == ReviewKind.SCAN) return;
+        if (review == null || review.getKind() == ReviewKind.SCAN || review.isSavedTrial()) return;
         practices.findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(workspaceId, id.reviewId()).stream()
                 .filter(row -> row.getPracticeId() == id.practiceId())
                 .findFirst()

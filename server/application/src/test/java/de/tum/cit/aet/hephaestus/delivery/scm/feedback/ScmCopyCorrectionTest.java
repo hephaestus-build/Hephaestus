@@ -11,20 +11,18 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCorrectionTestFixture;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyForm;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -117,7 +115,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
         var target = ScmFeedbackFixtures.target(
                 new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
         var note = ScmFeedbackFixtures.workNote(
-                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "removed-copy");
+                new CommentAnchor("src/A.java", 3, 3, CommentAnchor.Side.NEW), "Original words", "removed-copy");
         var lookedUp = mock(ClientGraphQlResponse.class);
         when(lookedUp.getErrors()).thenReturn(List.of());
         field(
@@ -153,54 +151,6 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                 .allSatisfy(document -> assertThat(document).contains(Objects.requireNonNull(mutation)));
     }
 
-    @Test
-    void shouldWriteAWithdrawnGitHubNoteBackInPlaceWithItsOriginalWords() {
-        var client = mock(HttpGraphQlClient.class);
-        var writer = writer(IntegrationKind.GITHUB, client);
-        var read = mock(GraphQlClient.RequestSpec.class);
-        var write = mock(GraphQlClient.RequestSpec.class);
-        when(client.document(anyString())).thenReturn(read, write);
-        when(read.variable(anyString(), any())).thenReturn(read);
-        when(write.variable(anyString(), any())).thenReturn(write);
-        var target = ScmFeedbackFixtures.target(
-                new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1, null, 1L), "owner/repo#42", "a".repeat(40));
-        var note = ScmFeedbackFixtures.workNote(
-                new FeedbackAnchor("src/A.java", 3, 3, CitationSide.NEW), "Original words", "restored-copy");
-        UUID copyId = note.copyId();
-        String original = ScmFeedbackFixtures.formatter()
-                        .footer(target.item())
-                        .appendLineNotePrompt(PostedText.of("Original words"))
-                + "\n" + note.writeMarker();
-        var lookedUp = mock(ClientGraphQlResponse.class);
-        when(lookedUp.getErrors()).thenReturn(List.of());
-        field(
-                lookedUp,
-                "node",
-                Map.of(
-                        "__typename",
-                        "PullRequestReviewComment",
-                        "id",
-                        "copy-1",
-                        "body",
-                        ScmFeedbackFormatter.withdrawnCopyBody(original),
-                        "viewerDidAuthor",
-                        true));
-        when(read.execute()).thenReturn(Mono.just(lookedUp));
-        var updated = mock(ClientGraphQlResponse.class);
-        when(updated.getErrors()).thenReturn(List.of());
-        field(updated, "updatePullRequestReviewComment.pullRequestReviewComment.id", "copy-1");
-        field(updated, "updatePullRequestReviewComment.pullRequestReviewComment.url", "https://example.test/copy-1");
-        when(write.execute()).thenReturn(Mono.just(updated));
-        var receipt = new CopyReceipt(copyId, CopyDisposition.POSTED, "copy-1", null, true, CopyForm.LINE_NOTE);
-
-        assertThat(writer.restore(target, List.of(new LineNoteWriter.RetractedNote(receipt, note))))
-                .singleElement()
-                .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.EDITED));
-        var body = ArgumentCaptor.forClass(Object.class);
-        verify(write).variable(eq("body"), body.capture());
-        assertThat(body.getValue()).isEqualTo(original);
-    }
-
     @ParameterizedTest
     @EnumSource(
             value = IntegrationKind.class,
@@ -221,7 +171,7 @@ class ScmCopyCorrectionTest extends BaseUnitTest {
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.TRANSIENT));
     }
 
-    private LineNoteWriter writer(IntegrationKind kind, HttpGraphQlClient client) {
+    private InlineCommentWriter writer(IntegrationKind kind, HttpGraphQlClient client) {
         assertThat(kind).isEqualTo(IntegrationKind.GITHUB);
         return GitHubCorrectionTestFixture.writer(client);
     }

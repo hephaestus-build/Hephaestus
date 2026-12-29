@@ -1,6 +1,7 @@
 import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import { expectAmountRejected } from "@/stories/budget-amount-field";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -19,8 +20,8 @@ const EUR: Fx = {
 
 const meta = preview.meta({
 	component: BudgetAmountDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(BudgetAmountDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		title: "Set monthly cap",

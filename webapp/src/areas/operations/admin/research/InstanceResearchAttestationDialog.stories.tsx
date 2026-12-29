@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import { InstanceResearchAttestationDialog } from "./InstanceResearchAttestationDialog";
 
@@ -10,8 +11,8 @@ const SECOND_KEY = "p_zyxwvutsrqponmlkjihgfedcb";
 // type-check against that branch of the union.
 const meta = preview.meta({
 	component: InstanceResearchAttestationDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(InstanceResearchAttestationDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -29,6 +30,7 @@ export const RemovalNeedsAStatement = meta.story({
 		await waitFor(async () =>
 			expect(dialog.getByRole("checkbox", { name: SECOND_KEY })).toBeVisible(),
 		);
+		await userEvent.click(dialog.getByRole("checkbox", { name: FIRST_KEY }));
 		await userEvent.click(dialog.getByRole("checkbox", { name: SECOND_KEY }));
 		await userEvent.click(dialog.getByRole("button", { name: "Record removal" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();
@@ -38,6 +40,12 @@ export const RemovalNeedsAStatement = meta.story({
 			).toHaveAccessibleDescription("Confirm this before you record it."),
 		);
 
+		await expect(
+			dialog.getByText("Choose at least one participant.", { selector: "[role=alert]" }),
+		).toBeVisible();
+
+		await userEvent.click(dialog.getByRole("checkbox", { name: FIRST_KEY }));
+		await expect(dialog.queryByText("Choose at least one participant.")).toBeNull();
 		await userEvent.click(dialog.getByRole("checkbox", { name: /The research team confirmed/u }));
 		await userEvent.click(dialog.getByRole("button", { name: "Record removal" }));
 		await expect(args.onConfirm).toHaveBeenCalledWith([FIRST_KEY]);
@@ -59,7 +67,9 @@ export const ClosureCoversOwedRemovals = meta.story({
 		await userEvent.click(dialog.getByRole("button", { name: "Close dataset" }));
 		await expect(args.onConfirm).not.toHaveBeenCalled();
 		await waitFor(async () =>
-			expect(dialog.getByText("Choose what happened to every copy.")).toBeVisible(),
+			expect(
+				dialog.getByText("Choose what happened to every copy.", { selector: "[role=alert]" }),
+			).toBeVisible(),
 		);
 
 		await userEvent.click(dialog.getByRole("radio", { name: "Every copy was anonymized" }));

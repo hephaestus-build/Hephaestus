@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
@@ -15,12 +14,10 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewEngines;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
@@ -55,8 +52,6 @@ public class ReviewRunKind implements RunOwner {
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
     static final int WITHHOLD_ATTEMPTS = 3;
 
-    private static final Duration COMPOSITION_CLOSE_WINDOW = Duration.ofMinutes(1);
-
     static final String LOST_AT_LIMIT = "The attempt's holder was lost, and the retry limit is reached.";
 
     static final String RETRIES_EXHAUSTED =
@@ -67,19 +62,17 @@ public class ReviewRunKind implements RunOwner {
 
     static final String PRACTICES_DISABLED = "Practice reviews were turned off while the review ran, so it stopped.";
 
-    static final String TEAM_AI_NOT_PERMITTED =
-            "AI review of team work was turned off while the review ran, so it stopped.";
+    static final String BOARD_REVIEWS_OFF = "Board reviews were turned off while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
-    private final AgentCapacityProperties capacity;
     private final PracticeReviewProperties properties;
     private final ReviewJobAssignments assignments;
     private final AttemptCopyReceipts receipts;
     private final ReviewStart reviewStart;
-    private final ReviewFeedbackRepairs repairs;
+    private final ReviewEngines engines;
     private final MeterRegistry meters;
     private final Meter.MeterProvider<Counter> compositionUnconfirmed;
     private final ApplicationEventPublisher events;
@@ -89,24 +82,22 @@ public class ReviewRunKind implements RunOwner {
     ReviewRunKind(
             ReviewJobRepository jobs,
             AgentRuns runs,
-            AgentCapacityProperties capacity,
             PracticeReviewProperties properties,
             ReviewJobAssignments assignments,
             AttemptCopyReceipts receipts,
             ReviewStart reviewStart,
-            ReviewFeedbackRepairs repairs,
+            ReviewEngines engines,
             MeterRegistry meters,
             ApplicationEventPublisher events,
             ReviewJobLifecycleService lifecycle,
             ReviewPermission permission) {
         this.jobs = jobs;
         this.runs = runs;
-        this.capacity = capacity;
         this.properties = properties;
         this.assignments = assignments;
         this.receipts = receipts;
         this.reviewStart = reviewStart;
-        this.repairs = repairs;
+        this.engines = engines;
         this.meters = meters;
         this.events = events;
         this.lifecycle = lifecycle;
@@ -135,6 +126,13 @@ public class ReviewRunKind implements RunOwner {
     @Transactional(propagation = Propagation.MANDATORY)
     public Answer mayGoHeld(AgentRunRef run) {
         return permission.askHeld(run).answer();
+    }
+
+    /** Checked before the claim loads the plan or asks anything that can hold the review. */
+    boolean rejectOtherEngine(ReviewJob job, AgentRunFence fence) {
+        var check = engines.check(job.getWorkspaceId(), job.getReviewId());
+        if (check == ReviewEngines.Check.BUSY) runs.defer(fence, AgentRuns.Deferral.LOCKED);
+        return check != ReviewEngines.Check.SAME;
     }
 
     /** The claim epoch of a review attempt ({@link ReviewAttemptNumber}). */
@@ -181,7 +179,7 @@ public class ReviewRunKind implements RunOwner {
      */
     @Override
     public int retries() {
-        return capacity.reviewRetries() + WITHHOLD_ATTEMPTS;
+        return runs.capacity().reviewRetries() + WITHHOLD_ATTEMPTS;
     }
 
     /** The copy fence, then the review, then its job, as every recovery, claim and admission takes them. */
@@ -215,7 +213,7 @@ public class ReviewRunKind implements RunOwner {
         // The lost lease spends one retry, which the run counts once the reaper writes it.
         int spent = spentAttempts(job) + 1;
         if (!ResultAdmissionService.isAdmitted(job)
-                && spent > capacity.reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
+                && spent > runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0)) {
             jobs.transitionStatusOwnedBy(
                     job.getId(), ReviewJobStatus.FAILED, Instant.now(), LOST_AT_LIMIT, lost.runId(), job.getAttempt());
             log.info("Review attempt lost its lease at the retry limit, so the review fails: jobId={}", job.getId());
@@ -238,8 +236,8 @@ public class ReviewRunKind implements RunOwner {
                 || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
         var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
                 ? RefusalOutcome.PRACTICES_DISABLED
-                : cause == ServingAnswer.EndReason.TEAM_AI_OFF
-                        ? RefusalOutcome.TEAM_AI_NOT_PERMITTED
+                : cause == ServingAnswer.EndReason.BOARD_REVIEWS_OFF
+                        ? RefusalOutcome.BOARD_REVIEWS_OFF
                         : RefusalOutcome.AUTHORITY_CHANGED;
         // Settlement reads the outcome: the review stops for it, and its admitted results stay.
         jobs.failForAuthority(
@@ -249,14 +247,11 @@ public class ReviewRunKind implements RunOwner {
                 Instant.now(),
                 switch (outcome) {
                     case PRACTICES_DISABLED -> PRACTICES_DISABLED;
-                    case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
+                    case BOARD_REVIEWS_OFF -> BOARD_REVIEWS_OFF;
                     default -> AUTHORITY_CHANGED;
                 },
                 outcome);
-        // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
-        // repair was for stops waiting for it.
-        if (job.getProcessingStatus() == ProcessingStatus.DONE)
-            repairs.stop(job.getWorkspaceId(), job.getReviewId(), outcome.name());
+        jobs.clearSteps(job.getWorkspaceId(), new UUID[] {job.getReviewId()});
         log.info("Review run ended because it may no longer go on: jobId={}, outcome={}", job.getId(), outcome);
     }
 
@@ -415,7 +410,6 @@ public class ReviewRunKind implements RunOwner {
                         Instant.now(),
                         RefusalOutcome.PROVIDER_UNAVAILABLE)
                 == 0) return false;
-        repairs.stop(job.getWorkspaceId(), job.getReviewId(), CompositionStop.PROVIDER.name());
         ReviewJobTerminal.endRun(runs, fence, ReviewJobStatus.FAILED);
         events.publishEvent(new CompositionAttemptEnded(job.getWorkspaceId(), jobId));
         log.warn("The model provider stayed unavailable past the review's outage window: jobId={}", jobId);
@@ -474,11 +468,6 @@ public class ReviewRunKind implements RunOwner {
         return new Continued(next);
     }
 
-    /** The work deadline shared by the model, composer and provider readback, before the driver's abort. */
-    public static Instant compositionWorkDeadline(Instant runDeadline) {
-        return runDeadline.minus(COMPOSITION_CLOSE_WINDOW);
-    }
-
     /**
      * Starts a composition's window at its first claim, so the time that its run waited in the queue does not count
      * against its work. A later claim of the same run keeps the window: a deadline never moves later. A composition run
@@ -487,9 +476,7 @@ public class ReviewRunKind implements RunOwner {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void startCompositionWindow(AgentRunLease lease) {
-        runs.limit(
-                lease.fence(),
-                lease.leasedAt().plus(properties.compositionTimeout()).plus(COMPOSITION_CLOSE_WINDOW));
+        runs.limit(lease.fence(), properties.compositionRunDeadline(lease.leasedAt()));
     }
 
     /**
@@ -498,7 +485,7 @@ public class ReviewRunKind implements RunOwner {
      */
     boolean mayRetry(ReviewJob job) {
         if (ResultAdmissionService.isAdmitted(job)) return false;
-        return spentAttempts(job) < capacity.reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
+        return spentAttempts(job) < runs.capacity().reviewRetries() + (assignments.hasStaged(job) ? 1 : 0);
     }
 
     /**
@@ -507,7 +494,7 @@ public class ReviewRunKind implements RunOwner {
      * it has open.
      */
     boolean retriesExhausted(ReviewJob job, boolean staged) {
-        int limit = capacity.reviewRetries();
+        int limit = runs.capacity().reviewRetries();
         int spent = spentAttempts(job);
         return ResultAdmissionService.isAdmitted(job)
                 ? spent >= limit + WITHHOLD_ATTEMPTS

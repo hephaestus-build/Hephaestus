@@ -1,21 +1,20 @@
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { statusValues } from "@/components/common/status-def";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import {
 	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { TimeInput } from "@/components/ui/time-input";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { type MilestoneRow, type MomentRow, newMoment } from "./plan-form";
 import type { PlacedProblems } from "./plan-problems";
@@ -148,11 +147,12 @@ function MomentFields({
 					)}
 					<Field invalid={timeProblem !== undefined}>
 						<FieldLabel>Time</FieldLabel>
-						<Input
-							id={`${id}.time`}
-							type="time"
-							value={moment.time}
-							onChange={(event) => onChange({ ...moment, time: event.target.value })}
+						<TimeInput
+							firstSegmentId={`${id}.time`}
+							// The preview and the versions of a plan show its times on this clock.
+							hourCycle={24}
+							value={moment.time || null}
+							onValueChange={(time) => onChange({ ...moment, time: time ?? "" })}
 						/>
 						<PlanFieldProblem>{timeProblem}</PlanFieldProblem>
 					</Field>
@@ -186,13 +186,7 @@ function WeekdayField({ id, moment, problems, focusOnMount, onChange }: MomentFi
 				<SelectTrigger className="w-full" autoFocus={focusOnMount}>
 					<SelectValue placeholder="Choose a day" />
 				</SelectTrigger>
-				<SelectContent aria-label="Day">
-					{WEEKDAY_OPTIONS.map((option) => (
-						<SelectItem key={option.value} value={option.value}>
-							{option.label}
-						</SelectItem>
-					))}
-				</SelectContent>
+				<SelectContent aria-label="Day" />
 			</Select>
 			<PlanFieldProblem>{problem}</PlanFieldProblem>
 		</Field>
@@ -230,13 +224,7 @@ function AroundMilestoneFields({
 							placeholder={options.length === 0 ? "Add a milestone first" : "Choose a milestone"}
 						/>
 					</SelectTrigger>
-					<SelectContent aria-label="Milestone">
-						{options.map((option) => (
-							<SelectItem key={option.value} value={option.value}>
-								{option.label}
-							</SelectItem>
-						))}
-					</SelectContent>
+					<SelectContent aria-label="Milestone" />
 				</Select>
 				<PlanFieldProblem>{milestoneProblem}</PlanFieldProblem>
 			</Field>
@@ -251,13 +239,7 @@ function AroundMilestoneFields({
 					<SelectTrigger className="w-full">
 						<SelectValue />
 					</SelectTrigger>
-					<SelectContent aria-label="Before or after">
-						{SIDE_OPTIONS.map((option) => (
-							<SelectItem key={option.value} value={option.value}>
-								{option.label}
-							</SelectItem>
-						))}
-					</SelectContent>
+					<SelectContent aria-label="Before or after" />
 				</Select>
 			</Field>
 			{moment.side !== "ON" && (

@@ -76,36 +76,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{id}",
 		"access": "internal"
 	},
@@ -174,6 +144,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -206,23 +180,11 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions/{messageId}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/slack/me/personal-context",
 		"access": "internal"
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/status/erasure",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamId}/members/me",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
 		"access": "internal"
 	},
 	{
@@ -465,10 +427,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /host/teams",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /identity-providers",
 		"access": "public",
 		"callers": [
@@ -556,10 +514,6 @@
 	},
 	{
 		"operation": "GET /user/exports/{id}/download",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/features",
 		"access": "internal"
 	},
 	{
@@ -667,15 +621,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/me/open-work",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work/list",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		"access": "internal"
 	},
 	{
@@ -721,28 +675,6 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}",
 		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/config-audit",
@@ -801,18 +733,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamId}/latest-review",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/failed-events",
 		"access": "public",
 		"callers": [
@@ -821,6 +741,14 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/feedback-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/host/boards/{boardKey}/reviews/{reviewId}",
 		"access": "internal"
 	},
 	{
@@ -865,6 +793,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/model-assignments",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/notices",
 		"access": "internal"
 	},
 	{
@@ -937,6 +869,14 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-settings",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/cases",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practice-trials/comparisons/{comparisonId}",
 		"access": "internal"
 	},
 	{
@@ -1159,6 +1099,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/steps/{stepId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		"access": "internal"
 	},
@@ -1191,6 +1139,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/{practiceSlug}/workflow",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/public-activity",
 		"access": "public",
 		"callers": [
@@ -1207,22 +1159,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/repositories/stopped",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/compare",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/reviews/{reviewId}/results",
 		"access": "internal"
 	},
 	{
@@ -1254,39 +1190,15 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/mine",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews/{reviewId}/coverage",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/versions/{versionId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/teams",
 		"access": "internal"
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/users",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work-options",
 		"access": "internal"
 	},
 	{
@@ -1530,6 +1442,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /admin/practice-catalog/practices/{slug}/preview",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /admin/product-feedback/cleanups/{cleanupId}/confirm",
 		"access": "internal"
 	},
@@ -1694,14 +1610,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /team-project-joins/{workspaceSlug}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /team-project-joins/{workspaceSlug}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /user/exports",
 		"access": "internal"
 	},
@@ -1766,18 +1674,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/join-link",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/review-setup",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections",
 		"access": "public",
 		"callers": [
@@ -1802,18 +1698,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/previews",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/reviews",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/host/teams/{teamProjectId}/submissions",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/failed-events/{id}/replays",
@@ -1855,6 +1739,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/publish",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-groups",
 		"access": "internal"
 	},
@@ -1863,7 +1751,23 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/cases",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/comparisons",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practice-trials/comparisons/plan",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/releases/{slug}/preview",
 		"access": "internal"
 	},
 	{
@@ -1911,6 +1815,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "POST /workspaces/{workspaceSlug}/practices/{practiceSlug}/use",
+		"access": "internal"
+	},
+	{
 		"operation": "POST /workspaces/{workspaceSlug}/product-feedback",
 		"access": "internal"
 	},
@@ -1919,19 +1827,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/reviews/{reviewId}/discussion/questions",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/slack/channels",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
 	},
 	{
@@ -2087,24 +1983,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-projects/{teamId}/members/{accountId}",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-projects/{teamProjectId}/work-end",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/team-work/retention",
-		"access": "public",
-		"callers": [
-			"operator"
-		]
-	},
-	{
 		"operation": "PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token",
 		"access": "public",
 		"callers": [
@@ -2208,14 +2086,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/latest-review",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/host/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/host/previews",
 		"access": "internal"
 	},
@@ -2225,6 +2095,18 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/host/reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/my-reviews/{reviewId}/steps",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note",
 		"access": "internal"
 	}
 ]

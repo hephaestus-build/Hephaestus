@@ -188,7 +188,7 @@ describe("usePracticePageFeedback", () => {
 		expect(written).toHaveLength(1);
 		expect(result.current.ratingProps(feedbackId)).toMatchObject({
 			usefulness: "HELPFUL",
-			openBand: "comment",
+			openForm: "comment",
 			pending: true,
 		});
 		reread.resolve();
@@ -285,7 +285,7 @@ describe("usePracticePageFeedback", () => {
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));
 
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendComment?.("  Already do this  ");
+			result.current.ratingProps(feedbackId).onSaveNote?.("  Already do this  ");
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
@@ -295,7 +295,7 @@ describe("usePracticePageFeedback", () => {
 		});
 	});
 
-	it("opens no note band for a rating while a disagreement stands, so the reason stays the comment", async () => {
+	it("opens no note form for a rating while a disagreement stands, so the reason stays the comment", async () => {
 		const { result, written } = renderFeedback({
 			usefulness: "HELPFUL",
 			resolution: "DISAGREE",
@@ -316,23 +316,23 @@ describe("usePracticePageFeedback", () => {
 				comment: "The rename was its own PR",
 			},
 		});
-		expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined();
+		expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined();
 	});
 
-	it("opens the disagreement band on Disagree and writes the disagreement with its reason on Send", async () => {
+	it("opens the disagreement form on Disagree and writes the disagreement with its reason on Send", async () => {
 		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));
 
 		act(() => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
 		});
-		expect(result.current.ratingProps(feedbackId).openBand).toBe("disagreement");
+		expect(result.current.ratingProps(feedbackId).openForm).toBe("disagreement");
 		expect(written).toHaveLength(0);
 
 		act(() => {
 			result.current
 				.ratingProps(feedbackId)
-				.onSendDisagreement?.("  #17 already split it  ", false);
+				.onSaveDisagreement?.("  #17 already split it  ", false);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
@@ -340,7 +340,7 @@ describe("usePracticePageFeedback", () => {
 			method: "PUT",
 			body: { usefulness: "HELPFUL", resolution: "DISAGREE", comment: "#17 already split it" },
 		});
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined());
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
 	});
 
 	it("keeps the note open when it does not save, and closes it once it does", async () => {
@@ -361,7 +361,7 @@ describe("usePracticePageFeedback", () => {
 			act(() => {
 				result.current
 					.ratingProps(feedbackId)
-					.onSendDisagreement?.("The rename was separate.", false);
+					.onSaveDisagreement?.("The rename was separate.", false);
 			});
 		act(() => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
@@ -370,10 +370,10 @@ describe("usePracticePageFeedback", () => {
 		send();
 		await waitFor(() => expect(failures).toBe(1));
 		await waitFor(() => expect(result.current.ratingProps(feedbackId).pending).toBe(false));
-		expect(result.current.ratingProps(feedbackId).openBand).toBe("disagreement");
+		expect(result.current.ratingProps(feedbackId).openForm).toBe("disagreement");
 
 		send();
-		await waitFor(() => expect(result.current.ratingProps(feedbackId).openBand).toBeUndefined());
+		await waitFor(() => expect(result.current.ratingProps(feedbackId).openForm).toBeUndefined());
 		expect(written).toHaveLength(1);
 	});
 
@@ -401,8 +401,8 @@ describe("usePracticePageFeedback", () => {
 			result.current.ratingProps("another-card").onDisagree?.();
 		});
 
-		expect(result.current.ratingProps(feedbackId).openBand).toBe("disagreement");
-		expect(result.current.ratingProps("another-card").openBand).toBe("disagreement");
+		expect(result.current.ratingProps(feedbackId).openForm).toBe("disagreement");
+		expect(result.current.ratingProps("another-card").openForm).toBe("disagreement");
 	});
 
 	it("writes a disagreement with no reason that also removes the comment", async () => {
@@ -413,7 +413,7 @@ describe("usePracticePageFeedback", () => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
 		});
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ", true);
+			result.current.ratingProps(feedbackId).onSaveDisagreement?.("   ", true);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));

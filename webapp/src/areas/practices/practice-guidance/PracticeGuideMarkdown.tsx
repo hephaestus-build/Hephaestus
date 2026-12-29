@@ -4,7 +4,7 @@ import {
 	UNTRUSTED_MARKDOWN_PROSE,
 	UntrustedMarkdown,
 	type UntrustedMarkdownImage,
-} from "@/components/common/UntrustedMarkdown";
+} from "@/components/patterns/content/UntrustedMarkdown";
 
 import { guideFigure } from "./practice-svg";
 import { PRACTICE_VISUAL_WIDTH, PracticeVisual } from "./PracticeVisual";

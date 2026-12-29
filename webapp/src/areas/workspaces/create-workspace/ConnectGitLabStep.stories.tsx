@@ -26,12 +26,11 @@ const meta = preview.meta({
 	decorators: [
 		withWizardState({ step: 1, serverUrl }),
 		(Story) => (
-			<div className="w-96">
+			<div className="w-96 max-w-full">
 				<Story />
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 });
 
 /** Empty initial state — no token entered yet. */

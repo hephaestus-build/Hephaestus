@@ -66,8 +66,8 @@ public sealed interface Candidate
 
     /**
      * The candidate with {@code words} applied to each text that the session wrote about the work. A quote of the work
-     * and a quote of the practice's criteria stay exact, because they are compared with their source. So do paths and
-     * the coverage.
+     * stays exact, because it is compared with the work. A quote of the practice's criteria, the paths and the coverage
+     * stay as they are too.
      */
     default Candidate withWords(UnaryOperator<String> words) {
         return with(UnaryOperator.identity(), words);

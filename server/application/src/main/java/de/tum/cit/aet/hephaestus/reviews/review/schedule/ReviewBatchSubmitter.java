@@ -79,8 +79,6 @@ public class ReviewBatchSubmitter {
                             ? new SubmissionOutcome.Deferred()
                             : new SubmissionOutcome.Skipped(ineligibleReason(refusal.eventReason()));
                 case TRIAL_ACTIVE -> throw new IllegalStateException("Only a trial counts the active trials", refusal);
-                case SETUP_UNAVAILABLE, SETUP_UNSUPPORTED ->
-                    throw new IllegalStateException("A batch review has no review setup", refusal);
                 case MEMBER_AI_DECLINED, REQUESTER_QUOTA_EXHAUSTED ->
                     throw new IllegalStateException("A batch review has no requester", refusal);
             };

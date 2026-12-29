@@ -2,13 +2,12 @@ import { MoreHorizontal } from "lucide-react";
 
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
 import {
-	type ActionTriggerRef,
 	type CatalogEntryMoveActions,
 	type CatalogMoveActions,
 	SortableCatalogTree,
 	UNASSIGNED_CATALOG_BUCKET,
 } from "@/areas/practices/admin/practice-editor/SortableCatalogTree";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -128,11 +127,11 @@ export function CatalogTree({
 				/>
 			)}
 			renderGroupMeta={(group) => <CatalogEntryBadges status={group} kind="group" />}
-			renderGroupActions={(group, move, actionTriggerRef) => (
+			renderGroupActions={(group, move) => (
 				<GroupActions
 					group={group}
 					move={move}
-					actionTriggerRef={actionTriggerRef}
+
 					pending={pendingGroupSlugs.has(group.slug)}
 					disabled={writePending}
 					onStatusChange={onGroupStatusChange}
@@ -140,12 +139,12 @@ export function CatalogTree({
 				/>
 			)}
 			renderEntryContent={(entry) => <PracticeDetails entry={entry} />}
-			renderEntryActions={(entry, move, actionTriggerRef) => (
+			renderEntryActions={(entry, move) => (
 				<PracticeActions
 					entry={entry}
 					groups={groups}
 					move={move}
-					actionTriggerRef={actionTriggerRef}
+
 					pending={pendingPracticeSlugs.has(entry.slug)}
 					disabled={writePending}
 					onStatusChange={onPracticeStatusChange}
@@ -164,7 +163,7 @@ export function CatalogTree({
 function GroupActions({
 	group,
 	move,
-	actionTriggerRef,
+
 	pending,
 	disabled,
 	onStatusChange,
@@ -172,7 +171,7 @@ function GroupActions({
 }: {
 	group: CatalogGroup;
 	move: CatalogMoveActions;
-	actionTriggerRef: ActionTriggerRef;
+
 	pending: boolean;
 	disabled: boolean;
 	onStatusChange: (group: CatalogGroup, offered: boolean) => void;
@@ -202,7 +201,7 @@ function GroupActions({
 				<DropdownMenuTrigger
 					render={
 						<Button
-							ref={actionTriggerRef}
+							ref={move.triggerRef}
 							variant="ghost"
 							size="icon-sm"
 							disabled={disabled}
@@ -213,7 +212,7 @@ function GroupActions({
 					}
 				/>
 				{/* Outside the row: `CatalogMoveActions` says why. */}
-				<DropdownMenuContent align="end" container={document.body}>
+				<DropdownMenuContent align="end" container={document.body} finalFocus={move.finalFocus}>
 					<DropdownMenuItem render={<DetailStackLink entry={catalogGroupLevel(group.slug)} />}>
 						Edit group
 					</DropdownMenuItem>
@@ -261,7 +260,10 @@ function PracticeDetails({ entry }: { entry: TreePractice }) {
 			<ItemDescription className="flex flex-wrap items-center gap-1.5">
 				<span>{itemKindLabel(practice.kind)}</span>
 				{reviewedBy !== undefined && <Badge variant="outline">{reviewedBy}</Badge>}
-				{parentUnavailable && (
+				{hasText(practice.blockedReason) && (
+					<span className="wrap-anywhere">{practice.blockedReason}</span>
+				)}
+				{!hasText(practice.blockedReason) && parentUnavailable && (
 					<Badge variant="outline">
 						{hasText(entry.missingGroupSlug)
 							? "Group no longer exists"
@@ -278,7 +280,7 @@ function PracticeActions({
 	entry,
 	groups,
 	move,
-	actionTriggerRef,
+
 	pending,
 	disabled,
 	onStatusChange,
@@ -286,7 +288,7 @@ function PracticeActions({
 	entry: TreePractice;
 	groups: readonly CatalogGroup[];
 	move: CatalogEntryMoveActions;
-	actionTriggerRef: ActionTriggerRef;
+
 	pending: boolean;
 	disabled: boolean;
 	onStatusChange: (practice: CatalogPractice, offered: boolean) => void;
@@ -311,24 +313,26 @@ function PracticeActions({
 	return (
 		<>
 			<SavingStatus name={entry.name} pending={pending} />
-			<Switch
-				className="hidden sm:inline-flex"
-				checked={practice.offered}
-				// The switch shows the saved choice, as the group's does.
-				onCheckedChange={(offered, details) => {
-					details.cancel();
-					onStatusChange(practice, offered);
-				}}
-				disabled={disabled || parentUnavailable}
-				aria-busy={pending}
-				aria-label={switchLabel}
-				data-agent-confirm={`Includes or excludes ${entry.name} in the catalog of every workspace.`}
-			/>
+			{!hasText(practice.blockedReason) && (
+				<Switch
+					className="hidden sm:inline-flex"
+					checked={practice.offered}
+					// The switch shows the saved choice, as the group's does.
+					onCheckedChange={(offered, details) => {
+						details.cancel();
+						onStatusChange(practice, offered);
+					}}
+					disabled={disabled || parentUnavailable}
+					aria-busy={pending}
+					aria-label={switchLabel}
+					data-agent-confirm={`Includes or excludes ${entry.name} in the catalog of every workspace.`}
+				/>
+			)}
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={
 						<Button
-							ref={actionTriggerRef}
+							ref={move.triggerRef}
 							variant="ghost"
 							size="icon-sm"
 							disabled={disabled}
@@ -339,7 +343,7 @@ function PracticeActions({
 					}
 				/>
 				{/* Outside the row: `CatalogMoveActions` says why. */}
-				<DropdownMenuContent align="end" container={document.body}>
+				<DropdownMenuContent align="end" container={document.body} finalFocus={move.finalFocus}>
 					<DropdownMenuItem
 						render={<DetailStackLink entry={catalogPracticeLevel(practice.slug)} />}
 					>
@@ -392,7 +396,7 @@ function PracticeActions({
 							disabled={missingGroup}
 							onSelect={() => onStatusChange(practice, true)}
 						>
-							{includeLabel}
+							{hasText(practice.blockedReason) ? "Remove exclusion" : includeLabel}
 						</DropdownMenuItem>
 					) : (
 						<DropdownMenuItem

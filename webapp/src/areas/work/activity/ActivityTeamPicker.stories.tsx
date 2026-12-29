@@ -3,13 +3,27 @@ import preview from "#.storybook/preview";
 
 import { TEAMS } from "@/stories/activity-story-data";
 import { settledPopup } from "@/stories/overlay";
+import { Stateful } from "@/stories/stateful";
 
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
 
 const meta = preview.meta({
 	component: ActivityTeamPicker,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<Stateful key={args.value} initial={args.value}>
+			{(value, setValue) => (
+				<ActivityTeamPicker
+					{...args}
+					value={value}
+					onChange={(team) => {
+						setValue(team);
+						args.onChange(team);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	args: { teams: TEAMS, value: undefined, onChange: fn() },
 });
 
@@ -24,6 +38,9 @@ export const Default = meta.story({
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
 		await expect(args.onChange).toHaveBeenCalledWith("payments");
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Platform / Payments",
+		);
 	},
 });
 
@@ -33,6 +50,7 @@ export const OneTeam = meta.story({
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		await userEvent.click(within(await settledPopup()).getByRole("option", { name: "Everyone" }));
 		await expect(args.onChange).toHaveBeenCalledWith(undefined);
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("Everyone");
 	},
 });
 

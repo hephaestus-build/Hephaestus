@@ -86,7 +86,7 @@ export function ReviewOnEditor({
 								<div key={band.phase} role="group" aria-labelledby={headingId}>
 									<p
 										id={headingId}
-										className="mb-1.5 pl-1 text-2xs font-medium tracking-wide text-muted-foreground uppercase"
+										className="mb-1.5 pl-1 text-xs font-medium tracking-wide text-muted-foreground uppercase"
 									>
 										{PHASE_LABEL[band.phase]}
 									</p>
@@ -236,7 +236,7 @@ function EventNode({
 				{option.label}
 			</span>
 			{def.repeats && (
-				<span className="text-2xs leading-none text-muted-foreground">every time</span>
+				<span className="text-xs leading-none text-muted-foreground">every time</span>
 			)}
 		</label>
 	);

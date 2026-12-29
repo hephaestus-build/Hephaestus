@@ -38,13 +38,12 @@ export function ProviderChoiceSkeleton() {
 				{[0, 1].map((index) => (
 					<Card key={index} className="h-full">
 						<CardHeader>
-							<div className="mb-1 flex h-7 items-center gap-3">
+							<div className="flex h-6 items-center gap-2">
 								<Skeleton className="size-6" />
 								<Skeleton className="h-5 w-20" />
 							</div>
 							<div>
-								{/* The GitHub card's words run to three lines in a half-width card, and the grid gives both cards the tallest. */}
-								{["w-full", "w-full", "w-3/5"].map((width, line) => (
+								{["w-full", "w-3/4"].map((width, line) => (
 									<div key={line} className="flex h-5 items-center">
 										<Skeleton className={cn("h-4", width)} />
 									</div>
@@ -58,28 +57,28 @@ export function ProviderChoiceSkeleton() {
 	);
 }
 
-/** The GitHub install action while it loads: the full-width link button that replaces it. */
+/** GitHub setup instructions and the button that opens the installation page. */
 export function InstallActionSkeleton() {
 	return (
 		<WhileLoading label="Loading the GitHub App link…">
-			<Skeleton className="h-8 w-full" />
+			<div className="space-y-6">
+				<div className="space-y-2">
+					<Skeleton className="h-5 w-3/4" />
+					<Skeleton className="h-5 w-1/2" />
+					<Skeleton className="h-5 w-full" />
+				</div>
+				<Skeleton className="h-9 w-48 max-w-full" />
+			</div>
 		</WhileLoading>
 	);
 }
 
-/**
- * The GitLab wizard's body while it loads, in the shape of its first step: the heading and description, the
- * progress indicator, then the instance and token fields above the validate button. Checking which
- * accounts are linked decides what follows, so no step's own words stand in for it.
- */
+/** The fields depend on the linked account, so the first step stands in until the server answers. */
 export function GitLabWizardSkeleton() {
 	return (
 		<WhileLoading label="Loading the GitLab setup…">
-			<div>
-				<div className="mb-6 space-y-1.5">
-					<Skeleton className="h-8 w-64 max-w-full" />
-					<Skeleton className="h-5 w-full max-w-md" />
-				</div>
+			<div className="space-y-6">
+				<Skeleton className="h-5 w-full max-w-md" />
 				<div className="flex items-center gap-2">
 					{[0, 1, 2].map((index) => (
 						<div key={index} className="flex items-center gap-2">
@@ -89,18 +88,18 @@ export function GitLabWizardSkeleton() {
 						</div>
 					))}
 				</div>
-				<div className="mt-6 flex flex-col gap-4">
+				<div className="flex flex-col gap-4">
 					<div className="flex flex-col gap-2">
 						<Skeleton className="h-5 w-28" />
-						<Skeleton className="h-8 w-full" />
+						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-5 w-3/4" />
 					</div>
 					<div className="flex flex-col gap-2">
 						<Skeleton className="h-5 w-24" />
-						<Skeleton className="h-8 w-full" />
+						<Skeleton className="h-9 w-full" />
 						<Skeleton className="h-10 w-full" />
 					</div>
-					<Skeleton className="h-8 w-full" />
+					<Skeleton className="h-9 w-full" />
 				</div>
 			</div>
 		</WhileLoading>

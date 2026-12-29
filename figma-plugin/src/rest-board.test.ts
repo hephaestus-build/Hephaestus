@@ -105,6 +105,12 @@ await test("a table whose cells form no full grid is refused", () => {
 	assert.throws(() => restNode(restTable([{ id: "a", type: "TABLE_CELL" }])), {
 		message: "Table 1:2: a cell has no box",
 	});
+	assert.throws(() => restNode(restTable([{ id: "a" }])), {
+		message: "table (1:2)/0: a node needs an id and a type",
+	});
+	assert.throws(() => restNode(restTable([{ id: "a", type: "TABLE_CELL", children: {} }])), {
+		message: "table (1:2)/0 (a): children is not a list",
+	});
 	assert.throws(() => restBoard({ document: { children: [] } }), {
 		message: "The file needs exactly one page",
 	});

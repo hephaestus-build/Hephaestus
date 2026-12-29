@@ -1,12 +1,17 @@
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
 import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceMcpClientGrantsSection } from "./WorkspaceMcpClientGrantsSection";
 
-import { WorkspaceSettingsPage, type WorkspaceSettingsPageProps } from "./WorkspaceSettingsPage";
+import {
+	WorkspaceSettingsHeader,
+	WorkspaceSettingsPage,
+	type WorkspaceSettingsPageProps,
+} from "./WorkspaceSettingsPage";
 
 const publicActivity = {
 	workspaceName: "AET",
@@ -41,10 +46,17 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 1440] },
 	},
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	render: (args) => (
+		<PageLayout>
+			<WorkspaceSettingsHeader />
+			<WorkspaceSettingsPage {...args} />
+		</PageLayout>
+	),
+	tags: ["page"],
 	args: {
 		workspaceSlug: "ase",
 		practicesEnabled: true,
+		boardReviews: { status: "ready", enabled: false, pending: false, onChange: fn() },
 		publicActivity,
 		hiddenPeople,
 		dangerZone: {
@@ -54,12 +66,8 @@ const meta = preview.meta({
 			confirmation: {
 				open: false,
 				onOpenChange: fn(),
-				providers: [],
-				loading: false,
-				error: false,
+				state: { status: "ready" as const, providers: [] },
 				onSignIn: fn(),
-				retrying: false,
-				onRetry: fn(),
 			},
 		},
 	},
@@ -88,9 +96,12 @@ export const HiddenPeople = meta.story({
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
 		await expect(capabilities.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/settings#hidden-people-heading",
+			"/w/ase/admin/settings#hidden-people",
 		);
-		const hidden = within(canvas.getByRole("region", { name: "Hidden people" }));
+		const section = canvas.getByRole("region", { name: "Hidden people" });
+		const target = section.closest("#hidden-people");
+		await expect(target).toHaveAttribute("tabindex", "-1");
+		const hidden = within(section);
 		await expect(hidden.getByText("Ada Lovelace")).toBeVisible();
 		await expect(hidden.getByRole("button", { name: "Show again" })).toBeEnabled();
 	},
@@ -100,7 +111,72 @@ export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
 		const capabilities = within(canvas.getByRole("region", { name: "Capabilities" }));
-		await expect(capabilities.getByText(/^Off\./u)).toBeVisible();
+		await expect(capabilities.getByText("Off")).toBeVisible();
+	},
+});
+
+const enableBoardReviews = fn();
+
+export const BoardReviewsOff = meta.story({
+	args: {
+		boardReviews: { status: "ready", enabled: false, pending: false, onChange: enableBoardReviews },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).not.toBeChecked();
+		await userEvent.click(control);
+		await expect(enableBoardReviews).toHaveBeenCalledWith(true);
+	},
+});
+
+const disableBoardReviews = fn();
+
+export const BoardReviewsOn = meta.story({
+	args: {
+		boardReviews: { status: "ready", enabled: true, pending: false, onChange: disableBoardReviews },
+	},
+	play: async ({ canvas, userEvent }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).toBeChecked();
+		await userEvent.click(control);
+		await expect(disableBoardReviews).toHaveBeenCalledWith(false);
+	},
+});
+
+export const BoardReviewsSaving = meta.story({
+	args: { boardReviews: { status: "ready", enabled: true, pending: true, onChange: fn() } },
+	play: async ({ canvas }) => {
+		const control = canvas.getByRole("switch", { name: "Enable board reviews" });
+		await expect(control).toBeChecked();
+		await expect(control).toHaveAttribute("aria-busy", "true");
+	},
+});
+
+export const BoardReviewsLoading = meta.story({
+	args: { boardReviews: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Board reviews" })).toBeVisible();
+		await expect(
+			canvas.queryByRole("switch", { name: "Enable board reviews" }),
+		).not.toBeInTheDocument();
+	},
+});
+
+const retryBoardReviews = fn();
+
+export const BoardReviewsUnavailable = meta.story({
+	args: {
+		boardReviews: {
+			status: "error",
+			error: { status: 503, title: "Service unavailable" },
+			pending: false,
+			onRetry: retryBoardReviews,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("button", { name: "Retry (board reviews)" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry (board reviews)" }));
+		await expect(retryBoardReviews).toHaveBeenCalledOnce();
 	},
 });
 
@@ -109,7 +185,7 @@ export const WithConnectedMcpClients = meta.story({
 	args: {
 		mcpClients: (
 			<WorkspaceMcpClientGrantsSection
-				pending={false}
+				state={{ status: "ready" }}
 				grants={[
 					{
 						id: "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b",
@@ -123,7 +199,6 @@ export const WithConnectedMcpClients = meta.story({
 						expiresAt: daysAfter(4),
 					},
 				]}
-				onRetry={fn()}
 				onRevoke={fn()}
 			/>
 		),

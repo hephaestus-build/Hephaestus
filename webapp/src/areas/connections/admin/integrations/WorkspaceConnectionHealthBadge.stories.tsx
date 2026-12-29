@@ -6,29 +6,24 @@ import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge
 /**
  * The single rendering of a connection's derived health. Word + colour (never colour alone), with
  * `role="status"`/`aria-live` so a transition is announced. A running job supersedes a stale
- * last-failed health via `isSyncing`, so the badge reads "Syncing" rather than a misleading "Failed".
+ * last-failed health, so the badge reads "Syncing" rather than a misleading "Failed".
  * The wire enum (`HEALTHY`/`DEGRADED`/…) is never shown — only the humanised label, and "Healthy"
  * only once a sync has succeeded.
  */
 const meta = preview.meta({
 	component: WorkspaceConnectionHealthBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
-	args: { health: "HEALTHY", synced: true, isSyncing: false },
+	args: { health: "HEALTHY", synced: true },
 	argTypes: {
 		health: {
 			control: "select",
-			options: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED"],
+			options: ["HEALTHY", "DEGRADED", "FAILED", "DISCONNECTED", "SYNCING"],
 			description: "Derived connection health from the unified sync status.",
 		},
 		synced: {
 			control: "boolean",
 			description:
 				"Whether a sync has ever succeeded. Before one, a healthy connection reads “Not synced yet”.",
-		},
-		isSyncing: {
-			control: "boolean",
-			description: "A running job overrides the health label with “Syncing”.",
 		},
 	},
 });
@@ -66,12 +61,9 @@ export const Disconnected = meta.story({
 	},
 });
 
-/**
- * The documented override: a live job wins over a stale FAILED health, so the badge reads
- * "Syncing" — the wire health is not what the admin sees while a run is in flight.
- */
+/** A running sync has a neutral badge until the provider reports a result. */
 export const Syncing = meta.story({
-	args: { health: "FAILED", isSyncing: true },
+	args: { health: "SYNCING" },
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("status");
 		await expect(badge).toHaveTextContent("Syncing");
@@ -81,7 +73,7 @@ export const Syncing = meta.story({
 });
 
 export const AnnouncedByHeader = meta.story({
-	args: { isSyncing: true, announce: false },
+	args: { health: "SYNCING", announce: false },
 	play: async ({ canvas }) => {
 		const badge = canvas.getByRole("status", { name: "Connection health: Syncing" });
 		await expect(badge).toBeVisible();

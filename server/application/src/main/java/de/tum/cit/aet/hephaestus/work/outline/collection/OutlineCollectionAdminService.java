@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.collection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.NativeId;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -21,8 +22,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatu
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
-import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineSyncDispatch;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRuns;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -36,15 +36,10 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionOperations;
 
 /**
@@ -76,8 +71,7 @@ public class OutlineCollectionAdminService {
     private final OutlineDocumentRepository documentRepository;
     private final OutlineDocumentErasure documentErasure;
     private final OutlineContentClient outlineApiClient;
-    private final OutlineDocumentSyncScheduler syncScheduler;
-    private final AsyncTaskExecutor taskExecutor;
+    private final SyncRuns syncRuns;
     private final ApplicationEventPublisher eventPublisher;
 
     private final PrivacyJournal journal;
@@ -90,8 +84,7 @@ public class OutlineCollectionAdminService {
             OutlineDocumentRepository documentRepository,
             OutlineDocumentErasure documentErasure,
             OutlineContentClient outlineApiClient,
-            OutlineDocumentSyncScheduler syncScheduler,
-            @Qualifier("applicationTaskExecutor") AsyncTaskExecutor taskExecutor,
+            SyncRuns syncRuns,
             ApplicationEventPublisher eventPublisher,
             PrivacyJournal journal) {
         this.journal = journal;
@@ -102,16 +95,12 @@ public class OutlineCollectionAdminService {
         this.documentRepository = documentRepository;
         this.documentErasure = documentErasure;
         this.outlineApiClient = outlineApiClient;
-        this.syncScheduler = syncScheduler;
-        this.taskExecutor = taskExecutor;
+        this.syncRuns = syncRuns;
         this.eventPublisher = eventPublisher;
     }
 
     /** Whether a registration created the row (201) or hit an existing one (idempotent 200). */
     public record RegistrationOutcome(boolean created, OutlineCollectionDTO collection) {}
-
-    /** Consumed only after {@link #updateState} commits, so the sync it kicks can observe the ENABLED row. */
-    record OutlineCollectionResumedEvent(DocumentGrant grant, String collectionId) {}
 
     /** The registered collections of the workspace's install, ordered by registration time. */
     public List<OutlineCollectionDTO> listCollections(long workspaceId) {
@@ -150,8 +139,7 @@ public class OutlineCollectionAdminService {
      * Registers a collection for mirroring. Idempotent on the natural key: an existing row is
      * returned as-is. A new id is verified against the live {@code collections.list} (unknown →
      * {@link UnknownOutlineCollectionException}, 422), its catalog fields are captured server-side,
-     * the row lands {@code ENABLED + PENDING}, and a targeted recency-first sync is kicked off the
-     * request thread.
+     * the row lands {@code ENABLED + PENDING}, and a sync of the waiting collections is asked for.
      */
     public RegistrationOutcome register(long workspaceId, String collectionId) {
         DocumentGrant grant = access.require(workspaceId);
@@ -184,49 +172,44 @@ public class OutlineCollectionAdminService {
             return collectionRepository.save(row);
         }));
 
-        kickCollectionSync(grant, collectionId);
+        syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
         return new RegistrationOutcome(true, OutlineCollectionDTO.from(saved, 0L));
     }
 
     /**
      * Moves a mirrored collection to the target state ({@code ENABLED ⇄ PAUSED}). Requesting the
-     * current state is an idempotent no-op. Resuming resets the sync status to {@code PENDING} —
-     * a frozen collection drifted while paused, so the catch-up tick must reconverge it — and kicks
-     * a targeted sync off the request thread. A collection that Outline deleted has no way back
+     * current state is an idempotent no-op. Resuming resets the sync status to {@code PENDING} and
+     * clears the error — a frozen collection drifted while paused — and asks for a sync once that is
+     * committed. A collection that Outline deleted has no way back
      * ({@link UnknownOutlineCollectionException}, 422).
-     *
-     * <p>The kick is <em>published</em>, not called: this method is transactional, and the sync it triggers
-     * runs asynchronously in its own transaction. Calling it inline let the sync read the row before the
-     * ENABLED write committed — it would see PAUSED, no-op, and the collection would sit frozen until the
-     * catch-up tick happened to notice. {@link #onCollectionResumed} runs the kick after commit instead.
      */
-    @Transactional
     public OutlineCollectionDTO updateState(long workspaceId, String collectionId, MirrorState targetState) {
         DocumentGrant grant = access.require(workspaceId);
+        StateChange change =
+                Objects.requireNonNull(transactions.execute(status -> changeState(grant, collectionId, targetState)));
+        if (change.resumed()) syncRuns.sourceAdded(workspaceId, grant.connectionId(), IntegrationKind.OUTLINE);
+        return change.collection();
+    }
+
+    private record StateChange(OutlineCollectionDTO collection, boolean resumed) {}
+
+    private StateChange changeState(DocumentGrant grant, String collectionId, MirrorState targetState) {
         OutlineCollection row = requireRegistered(grant, collectionId);
         if (row.getState() == MirrorState.DELETED) throw new UnknownOutlineCollectionException(collectionId);
-        if (row.getState() != targetState) {
+        boolean changes = row.getState() != targetState;
+        boolean resumes = changes && targetState == MirrorState.ENABLED;
+        if (changes) {
             row.setState(targetState);
-            if (targetState == MirrorState.ENABLED) {
+            if (resumes) {
                 row.setSyncStatus(SyncStatus.PENDING);
-                eventPublisher.publishEvent(new OutlineCollectionResumedEvent(grant, collectionId));
+                row.setLastSyncError(null);
             } else {
                 // A running Hephaestus turn may hold the collection's documents in its context folder.
-                eventPublisher.publishEvent(new AgentContextChangedEvent(workspaceId));
+                eventPublisher.publishEvent(new AgentContextChangedEvent(grant.workspaceId()));
             }
             row = collectionRepository.save(row);
         }
-        return toDto(grant, row);
-    }
-
-    /**
-     * Kicks the resumed collection's targeted sync once {@link #updateState}'s transaction has committed,
-     * so the async pass is guaranteed to read the ENABLED + PENDING row it is meant to converge.
-     */
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
-    public void onCollectionResumed(OutlineCollectionResumedEvent event) {
-        kickCollectionSync(event.grant(), event.collectionId());
+        return new StateChange(toDto(grant, row), resumes);
     }
 
     /**
@@ -297,32 +280,6 @@ public class OutlineCollectionAdminService {
             counts.put((String) rowCount[0], (Long) rowCount[1]);
         }
         return counts;
-    }
-
-    /**
-     * Fires the targeted single-collection sync off the request thread through the shared
-     * {@link OutlineSyncDispatch}. Routed through the {@link OutlineDocumentSyncScheduler} pass-through
-     * so the executor thread (which carries no request tenancy scope) crosses the
-     * {@code @WorkspaceAgnostic} bypass hop. Deliberately unguarded, unlike
-     * {@code OutlineConnectionAdminService.syncNow}: both call sites (a fresh registration, a
-     * PAUSED→ENABLED resume) are themselves idempotent/state-gated, so there is no human-repeatable
-     * double-click path that would pile up concurrent kicks for the same collection.
-     *
-     * <p>Both call sites reach here only once the row they created/resumed is durably committed —
-     * {@link #register} is non-transactional (its {@code save} commits on its own), and the resume goes
-     * through {@link #onCollectionResumed}'s after-commit hop.
-     */
-    private void kickCollectionSync(DocumentGrant grant, String collectionId) {
-        OutlineSyncDispatch.fireAndForget(
-                taskExecutor,
-                () -> syncScheduler.syncCollectionNow(grant, collectionId),
-                e ->
-                        // The registration/resume already succeeded; the catch-up tick retries a failed kick.
-                        log.warn(
-                                "outline.admin: targeted sync kick failed for workspaceId={}, collectionId={}: {}",
-                                grant.workspaceId(),
-                                collectionId,
-                                e.toString()));
     }
 
     private static @Nullable String truncateDescription(@Nullable String description) {

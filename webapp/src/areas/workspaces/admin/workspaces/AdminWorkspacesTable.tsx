@@ -9,16 +9,20 @@ import {
 	UserRoundPlus,
 	XIcon,
 } from "lucide-react";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	definitionFor,
+	type StatusDef,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -30,15 +34,11 @@ import { asDate, formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { FEWER_THAN_SMALLEST } from "@/lib/small-counts";
 import { hasText } from "@/lib/text";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 export interface AdminWorkspacesTableProps {
 	workspaces: AdminWorkspaceView[];
-	loading: boolean;
-	/** The list could not be read: a refusal, or a first read that failed. No workspace is listed. */
-	loadFailure?: ReadRetry & { error: unknown };
-	/** Reading the list again failed; the workspaces last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
+	state: RetainedReadState;
 	hasSearch: boolean;
 	/** Opens the appointment of an owner for an active or closed workspace that has none. */
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
@@ -122,23 +122,22 @@ function WorkspacesTableHeader() {
  */
 export function AdminWorkspacesTable({
 	workspaces,
-	loading,
-	loadFailure,
-	refreshFailure,
+	state,
 	hasSearch,
 	onAppointOwner,
 }: AdminWorkspacesTableProps) {
-	if (loadFailure !== undefined) {
-		return <QueryErrorAlert title="We could not load workspaces" {...loadFailure} />;
+	if (state.status === "error") {
+		return <QueryErrorAlert title="We could not load workspaces" {...state} />;
 	}
-	if (loading) {
+	if (state.status === "loading") {
 		return (
-			<Table bordered aria-label="Workspaces">
+			<Table bordered aria-busy aria-label="Workspaces">
 				<WorkspacesTableHeader />
-				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
+				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
 	}
+	const { refreshFailure } = state;
 	const refreshAlert = refreshFailure !== undefined && (
 		<QueryErrorAlert title="These workspaces may be out of date" {...refreshFailure} />
 	);
@@ -211,9 +210,7 @@ export function AdminWorkspacesTable({
 									<Badge variant="warning">No active owner</Badge>
 								)}
 							</TableCell>
-							<TableCell numeric className="text-right">
-								{ws.memberCount ?? FEWER_THAN_SMALLEST}
-							</TableCell>
+							<TableCell numeric>{ws.memberCount ?? FEWER_THAN_SMALLEST}</TableCell>
 							<TableCell className="text-sm whitespace-nowrap text-muted-foreground">
 								{formatCreatedAt(ws.createdAt)}
 							</TableCell>

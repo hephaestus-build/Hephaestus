@@ -10,9 +10,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabSubjectParser;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.manifest.GitLabManifest;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
@@ -50,11 +50,11 @@ class GitLabManifestContractTest extends ScmManifestContractTest {
     }
 
     @Override
-    Summary summary(ScmFeedbackTargetResolver targets, HttpGraphQlClient client) {
+    Summary summary(ScmCommentTargetResolver targets, HttpGraphQlClient client) {
         var graphQl = mock(GitLabCalls.Access.class);
         when(graphQl.graphQl(any(), any())).thenReturn(client);
         return new Summary(
                 ScriptedGitLabNotes.summaryWriter(graphQl, mock(OutboundEgressGuard.class), targets),
-                new SummaryHandle("gid://gitlab/Note/789", null));
+                new SummaryReceipt("gid://gitlab/Note/789", null));
     }
 }

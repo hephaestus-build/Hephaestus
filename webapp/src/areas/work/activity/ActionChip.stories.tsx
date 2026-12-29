@@ -11,9 +11,9 @@ import { ActionChips } from "./ActionChip";
  * display of one pull request's row, where a merge or an approval reads by its label.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActionChips,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		providerType: "GITHUB",
 		display: "count",

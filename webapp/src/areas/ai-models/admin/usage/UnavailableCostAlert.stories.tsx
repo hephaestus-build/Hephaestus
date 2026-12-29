@@ -7,7 +7,6 @@ import { UnavailableCostAlert } from "./UnavailableCostAlert";
 const meta = preview.meta({
 	component: UnavailableCostAlert,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		uses: 42,
 		children:

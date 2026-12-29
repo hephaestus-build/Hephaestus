@@ -27,19 +27,25 @@ type Reasons = Readonly<Record<string, readonly string[]>>;
 export const WITHOUT_A_ROW: Reasons = {
 	"It needs an agent, and none runs on this server.": [
 		"agent_action",
+		"board_feedback",
+		"board_feedback_source",
 		"composer_transcript_part",
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
-		"growth_point",
+		"thread_message",
 		"llm_usage_event",
+		"mentor_attempt",
 		"mentor_attempt_basis",
 		"mentor_attempt_basis_edge",
+		"mentor_board_owner",
 		"mentor_effect",
 		"mentor_event",
 		"mentor_message",
 		"mentor_owner",
 		"mentor_place",
+		"mentor_request",
+		"mentor_source",
 		"person_evidence_copy",
 		"problem_lineage",
 		"reply_coverage",
@@ -47,8 +53,7 @@ export const WITHOUT_A_ROW: Reasons = {
 		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
-		"team_advice_revision",
-		"team_context",
+		"review_step",
 		"work_copy_generation",
 	],
 	"It needs a complete sync, and the stand-in for GitLab sends single events only.": [
@@ -66,7 +71,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"pull_request_review_comment",
 		"pull_request_review_thread",
 		"repository_collaborator",
-		"resource_reader",
 	],
 	"It needs GitHub, Slack or Outline.": [
 		"github_installation",
@@ -85,20 +89,18 @@ export const WITHOUT_A_ROW: Reasons = {
 		"client_sign_in_handoff",
 		"connection_audit",
 		"instance_llm_settings",
-		"instance_settings",
 		"mcp_client_grant",
 		"mentor_contact_settings",
 		"oauth_state_nonce",
+		"operator_statement",
 		"passkey_credential",
 		"passkey_recovery_code",
 		"product_feedback_destination",
-		"project_team_placement",
 		"research_disclosure",
 		"research_disclosure_subject",
 		"result_mark",
 		"silent_mode",
 		"support_share",
-		"team_join_block",
 		"workspace_onboarding_settings",
 	],
 	"Only an earlier release wrote it: FeedbackDecisionErasureIntegrationTest.": [
@@ -129,11 +131,6 @@ export const UNREADABLE: Reasons = {
 		"review_attempt_input.content",
 	],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
-	"It is the work that a team handed in, and this one names nobody.": [
-		"team_snapshot.content",
-		"team_snapshot.normalized",
-		"team_snapshot.preview",
-	],
 };
 
 /** What stays of a removed person, as `text: schema.table.column`, below the reason. */
@@ -144,8 +141,5 @@ export const KEPT: Reasons = {
 	"The server reads it to keep out what the provider sends about the person later.": [
 		"number: public.identity_restriction.provider_user_key",
 		'number: public."user".native_id',
-	],
-	"The note belongs to the team, and no longer says who wrote it.": [
-		"note: public.team_decision.note",
 	],
 };

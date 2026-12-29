@@ -20,10 +20,18 @@ public class WaitingConnectionReads {
     private final ConnectionSync sync;
 
     public List<ConnectionAccessRestoredEvent> of(long workspaceId) {
-        return jdbc.queryForList("""
+        return jdbc
+                .queryForList(
+                        """
                         SELECT serialized_event FROM event_publication WHERE event_type = ? AND completion_date IS NULL
+                        AND listener_id LIKE ?
                         AND (serialized_event::jsonb ->> 'workspaceId')::bigint = ? ORDER BY publication_date
-                        """, String.class, ConnectionAccessRestoredEvent.class.getName(), workspaceId).stream()
+                        """,
+                        String.class,
+                        ConnectionAccessRestoredEvent.class.getName(),
+                        ConnectionSync.class.getName() + ".on(%",
+                        workspaceId)
+                .stream()
                 .map(event ->
                         serializer.deserialize(Objects.requireNonNull(event), ConnectionAccessRestoredEvent.class))
                 .toList();

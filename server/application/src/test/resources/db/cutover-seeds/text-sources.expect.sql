@@ -15,4 +15,12 @@ BEGIN
         WHERE workspace_id=976801 AND basis_id='00000000-0000-0000-0000-000000976860')
     THEN RAISE EXCEPTION 'The feedback and answer must keep their sources';
     END IF;
+    IF EXISTS (
+        SELECT FROM text_source WHERE workspace_id=976801
+          AND (practice_id,review_id,review_audience) IS DISTINCT FROM
+              (CASE WHEN feedback_id IS NOT NULL THEN 976804 END,
+               CASE WHEN feedback_id IS NOT NULL THEN CAST('00000000-0000-0000-0000-000000976811' AS uuid) END,
+               CASE WHEN feedback_id IS NOT NULL THEN 'PERSONAL' END))
+    THEN RAISE EXCEPTION 'Only the source of the feedback must name the practice and the review of its result';
+    END IF;
 END $$;

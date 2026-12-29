@@ -25,7 +25,8 @@ const ready: WorkspaceSetupFacts = {
 };
 
 const fresh: WorkspaceSetupFacts = {
-	repositories: { status: "not-connected" },
+	sources: [],
+	repositories: { status: "unknown" },
 	practiceReviews: { status: "off" },
 	practices: { status: "known", chosen: 0 },
 	reviewModel: { status: "known", serves: false },
@@ -54,8 +55,7 @@ function rowOf(link: HTMLElement): HTMLElement {
 const meta = preview.meta({
 	component: WorkspaceSetupSummary,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
-	parameters: { chromatic: { viewports: [320, 1440] } },
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: { workspaceSlug: "ase", state: { status: "ready", facts: ready } },
 });
 
@@ -84,19 +84,19 @@ export const Default = meta.story({
 export const FreshWorkspace = meta.story({
 	args: { state: { status: "ready", facts: fresh } },
 	play: async ({ canvas }) => {
-		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
+		await expect(rowOf(canvas.getByRole("link", { name: "Work sources" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText(/^Not connected\./u)).toBeVisible();
-		await expect(canvas.getByText("None chosen. Choose practices from the catalog.")).toBeVisible();
+		await expect(canvas.getByText(/^Connect a source/u)).toBeVisible();
+		await expect(canvas.getByText("None chosen. Add practices from the catalog.")).toBeVisible();
 		await expect(
-			canvas.getByText("No review model is ready, so no review can start."),
+			canvas.getByText("Only practices that need no model can run until a review model is ready."),
 		).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review recent work" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review?section=past-work",
 		);
-		await expect(canvas.getByText(/Hephaestus never starts it by itself\./u)).toBeVisible();
+		await expect(canvas.getByText(/Only an admin can start/u)).toBeVisible();
 	},
 });
 
@@ -110,7 +110,7 @@ export const WaitingForFirstSync = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("Waiting for the first sync. Work appears after it."),
+			canvas.getByText("Waiting for the first sync. Work appears when it finishes."),
 		).toBeVisible();
 		await expect(canvas.queryByText(/^Syncing/u)).toBeNull();
 	},
@@ -145,7 +145,9 @@ export const ReviewsOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText("Off. Members get no practice reviews.")).toBeVisible();
+		await expect(
+			canvas.getByText("Off. Turn on practice reviews to review members’ work."),
+		).toBeVisible();
 	},
 });
 
@@ -164,7 +166,7 @@ export const OnRequestOnly = meta.story({
 	},
 });
 
-/** Reviews are on, but no review model is ready, so none can start. */
+/** Reviews are on, but no review model is ready. */
 export const NoReviewModel = meta.story({
 	args: {
 		state: {
@@ -177,7 +179,7 @@ export const NoReviewModel = meta.story({
 			"To do",
 		);
 		await expect(
-			canvas.getByText("No review model is ready, so no review can start."),
+			canvas.getByText("Only practices that need no model can run until a review model is ready."),
 		).toBeVisible();
 	},
 });
@@ -205,7 +207,7 @@ export const MixedFeedbackModes = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Copies on the work are on.",
+				"Automatic for 2 practices, off for 1 practice and on request for 6 practices. Hephaestus posts copies on the work.",
 			),
 		).toBeVisible();
 	},
@@ -219,7 +221,9 @@ export const ConnectedWithoutRepositories = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Repositories" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText("Connected, but no repository is added yet.")).toBeVisible();
+		await expect(
+			canvas.getByText("Connected. Add a repository to start syncing work."),
+		).toBeVisible();
 	},
 });
 
@@ -235,7 +239,7 @@ export const NoReviewTrigger = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Practice reviews" }))).toHaveTextContent(
 			"To do",
 		);
-		await expect(canvas.getByText(/^On, but nothing starts a review\./u)).toBeVisible();
+		await expect(canvas.getByText(/^No review trigger is active\./u)).toBeVisible();
 	},
 });
 
@@ -263,7 +267,7 @@ export const FeedbackOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/^Off\. Off stops feedback/u)).toBeVisible();
+		await expect(canvas.getByText(/^Off\. Reviews still record observations/u)).toBeVisible();
 	},
 });
 
@@ -293,7 +297,7 @@ export const FeedbackAutomatic = meta.story({
 		);
 		await expect(
 			canvas.getByText(
-				"Automatic. Feedback reaches practice pages and conversations. A copy appears on the work only while Post on the work is on. Copies on the work are on.",
+				"Automatic. Feedback reaches practice pages and conversations. Hephaestus posts copies on the work.",
 			),
 		).toBeVisible();
 	},
@@ -323,7 +327,7 @@ export const FeedbackAutomaticWorkCopyOff = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Feedback mode" }))).toHaveTextContent(
 			"Done",
 		);
-		await expect(canvas.getByText(/so nothing is posted there\.$/u)).toBeVisible();
+		await expect(canvas.getByText(/posts no copies on the work\.$/u)).toBeVisible();
 	},
 });
 
@@ -335,7 +339,7 @@ export const UnknownRow = meta.story({
 		await expect(rowOf(canvas.getByRole("link", { name: "Review model" }))).toHaveTextContent(
 			"Unknown",
 		);
-		await expect(canvas.getByText("We could not read this.")).toBeVisible();
+		await expect(canvas.getByText("We could not check the status.")).toBeVisible();
 		await expect(canvas.getAllByText("Done")).toHaveLength(5);
 	},
 });
@@ -374,5 +378,39 @@ export const RetryPending = meta.story({
 			"aria-disabled",
 			"true",
 		);
+	},
+});
+
+export const DocumentsAndChannels = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			facts: {
+				...ready,
+				sources: [
+					{
+						provider: "OUTLINE",
+						active: true,
+						usable: true,
+						selected: true,
+						ready: true,
+						failed: false,
+					},
+					{
+						provider: "SLACK",
+						active: true,
+						usable: false,
+						selected: true,
+						ready: false,
+						failed: true,
+					},
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Outline is ready for reviews.")).toBeVisible();
+		await expect(canvas.getByText(/^Reconnect Slack/u)).toBeVisible();
+		await expect(canvas.queryByText("Repositories")).not.toBeInTheDocument();
 	},
 });

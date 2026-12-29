@@ -1,26 +1,26 @@
-import { MilestoneIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import type {
 	MentoringPlan,
 	MentoringPlanDocument,
 	MentoringPlanVersionSummary,
 } from "@/api/types.gen";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { FormErrorSummary } from "@/components/common/FormErrorSummary";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { FormErrorSummary } from "@/components/patterns/forms/FormErrorSummary";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { formatDate } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 import { type PlacedProblems, placeProblems } from "./plan-problems";
@@ -66,8 +66,8 @@ export function MentoringPlanPage({ back, state }: MentoringPlanPageProps) {
 		return <PlanEditor key={state.plan.id} back={back} {...ready} />;
 	}
 	return (
-		<PageLayout className="max-w-4xl">
-			<PageHeader back={back} icon={<MilestoneIcon />} title="Mentoring Plan" />
+		<PageLayout width="focused">
+			<PageHeader back={back} title="Mentoring plan" />
 			{state.status === "loading" ? (
 				<div role="region" aria-label="Loading the plan" aria-busy="true" className="space-y-6">
 					<Skeleton className="h-48 w-full" />
@@ -108,14 +108,13 @@ function PlanEditor({
 	const guard = useUnsavedChanges({ isDirty: draft.changed });
 	const [deleting, setDeleting] = useState<MentoringPlan | null>(null);
 	return (
-		<PageLayout className="max-w-4xl space-y-10">
+		<PageLayout width="focused">
 			{guard.dialog}
 			<PageHeader
 				back={back}
-				icon={<MilestoneIcon />}
 				title={hasText(plan.draft.name) ? plan.draft.name : PLAN_WITHOUT_NAME}
 				description={stateText(plan)}
-				actions={<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />}
+				status={<StatusBadge def={definitionFor(PLAN_STATUS_DEFS, plan.status)} />}
 			/>
 			<PlanDraftForm
 				id={id}
@@ -138,7 +137,7 @@ function PlanEditor({
 			</Section>
 			<Section
 				title="Who the plan is for"
-				description="The people are not part of the draft. A change counts at once, also while the plan is published."
+				description="Changes to who can see this plan take effect immediately."
 				actions={
 					<Button
 						variant="outline"
@@ -155,7 +154,7 @@ function PlanEditor({
 			</Section>
 			<Section
 				title="Person to ask"
-				description="Everybody who sees the plan sees this person’s name. While the plan is published, the person sees that they are named and can take their name off. A change counts at once."
+				description="Everyone with access sees the contact’s name. Changes take effect immediately."
 				actions={
 					<Button
 						variant="outline"
@@ -169,7 +168,7 @@ function PlanEditor({
 				}
 			>
 				<p data-agent-hidden className="text-sm wrap-anywhere">
-					{plan.contact?.name ?? "Nobody is named."}
+					{plan.contact?.name ?? "No contact selected."}
 				</p>
 			</Section>
 			<PublishSection
@@ -186,7 +185,7 @@ function PlanEditor({
 			</Section>
 			<Section
 				title="Delete this plan"
-				description="Deletes the draft, every published version, the list of people and what they changed for themselves. You cannot undo it."
+				description="Deleting a plan also deletes each member’s progress."
 			>
 				<Button
 					variant="destructive-outline"
@@ -208,8 +207,8 @@ function PlanEditor({
 				}
 				description={
 					plan.status === "PUBLISHED"
-						? "The plan stops at once for everybody it is for. Its draft, its published versions, its list of people and what they changed for themselves are deleted. You cannot undo this. To keep them, withdraw the plan instead."
-						: "Its draft, its published versions, its list of people and what they changed for themselves are deleted. You cannot undo this."
+						? "This immediately deletes all versions, the draft, the member list and personal progress and dates. You cannot undo this. Withdraw the plan to hide it without losing this data."
+						: "This deletes all versions, the draft, the member list and personal progress and dates. You cannot undo this."
 				}
 				confirmLabel="Delete plan"
 				onConfirm={({ revision }) => guard.track(onDelete(revision))}
@@ -226,8 +225,8 @@ function stateText({ status, publishedVersion, unpublishedChanges }: MentoringPl
 	}
 	if (status === "WITHDRAWN" || publishedVersion == null) {
 		return unpublishedChanges
-			? "This plan is withdrawn and counts for nobody. The draft has changes since its newest version."
-			: "This plan is withdrawn and counts for nobody.";
+			? "Members cannot see this plan. The draft has unpublished changes."
+			: "Members cannot see this plan until you publish it again.";
 	}
 	return unpublishedChanges
 		? `Version ${publishedVersion} is published. The draft has changes that are not published.`
@@ -236,10 +235,10 @@ function stateText({ status, publishedVersion, unpublishedChanges }: MentoringPl
 
 function PlanPeople({ plan: { audience, people } }: { plan: MentoringPlan }) {
 	if (audience === "WORKSPACE") {
-		return <p className="text-sm">The whole workspace, also members who join later.</p>;
+		return <p className="text-sm">Everyone in this workspace, including future members.</p>;
 	}
 	if (people.length === 0) {
-		return <p className="text-sm">Named people, but nobody is named yet.</p>;
+		return <p className="text-sm">No members selected.</p>;
 	}
 	return (
 		<div className="space-y-2">
@@ -260,7 +259,7 @@ function PlanPeople({ plan: { audience, people } }: { plan: MentoringPlan }) {
 /** Why the plan cannot be published now, or nothing. */
 function publishBlock(plan: MentoringPlan, changed: boolean): string | undefined {
 	if (changed) {
-		return "Save the draft first. Only a saved draft can be published.";
+		return "Save the draft first.";
 	}
 	if (plan.problems.length > 0) {
 		return "Fix the problems of the draft first.";
@@ -314,7 +313,7 @@ function PublishSection({
 			/>
 			{problems.other.length > 0 && (
 				<Alert variant="destructive">
-					<AlertTitle>The draft has a problem that no field here shows</AlertTitle>
+					<AlertTitle>Check the draft before publishing</AlertTitle>
 					<AlertDescription>
 						<ul className="list-inside list-disc">
 							{problems.other.map((message, index) => (
@@ -325,14 +324,15 @@ function PublishSection({
 				</Alert>
 			)}
 			<p className="max-w-2xl text-sm">
-				Publishing contacts nobody: Hephaestus sends no message about it. The people of the plan see
-				it under Your Mentoring Plans. You do not see what they change there for themselves.
+				Hephaestus does not notify members when you publish. They can open the plan under{" "}
+				<strong>{PAGE_LABELS["your-mentoring-plans"]}</strong>. Their progress and date changes stay
+				private.
 			</p>
 			{published && (
 				<p className="max-w-2xl text-sm">
 					{unpublishedChanges
-						? "After you withdraw the plan, it counts for nobody. To bring it back, publish it again. That publishes the draft with its changes as the next version."
-						: "After you withdraw the plan, it counts for nobody. To bring it back, publish it again."}
+						? "Withdrawing hides the plan. Publishing again shares the latest draft, including your changes."
+						: "Withdrawing hides the plan until you publish it again."}
 				</p>
 			)}
 			<div className="flex flex-wrap items-center gap-3">
@@ -343,7 +343,7 @@ function PublishSection({
 						disabled={block !== undefined || pendingWrite !== undefined}
 						focusableWhenDisabled
 						aria-describedby={block === undefined ? undefined : `${id}-publish-block`}
-						data-agent-confirm="Publishes the saved draft of this plan for the people it is for. It contacts nobody."
+						data-agent-confirm="Publishes the saved draft without notifying members."
 						onClick={onPublish}
 					>
 						{pendingWrite === "publish" ? "Publishing…" : label}
@@ -356,7 +356,7 @@ function PublishSection({
 						pending={pendingWrite === "withdraw"}
 						disabled={pendingWrite !== undefined}
 						focusableWhenDisabled
-						data-agent-confirm="Withdraws this published plan. It then counts for nobody until it is published again."
+						data-agent-confirm="Hides the plan from members until you publish it again."
 						onClick={onWithdraw}
 					>
 						{pendingWrite === "withdraw" ? "Withdrawing…" : "Withdraw plan"}

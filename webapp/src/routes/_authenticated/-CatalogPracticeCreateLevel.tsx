@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { combineReadFailures } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -11,13 +11,13 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
-import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useRetryView } from "@/components/common/use-retry-view";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { useRetryView } from "@/hooks/use-retry-view";
+import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface CatalogPracticeCreateLevelProps {
@@ -44,9 +44,9 @@ export function CatalogPracticeCreateLevel({
 	);
 	const readFailure = combineReadFailures(
 		[catalogQuery, definitionOptionsQuery],
-		(problem) => !queryErrorIsRetryable(problem),
+		(problem) => !problemIsRetryable(problem),
 	);
-	const refused = readFailure !== undefined && !queryErrorIsRetryable(readFailure.error);
+	const refused = readFailure !== undefined && !problemIsRetryable(readFailure.error);
 	const { view: editor, failure } = useRetryView(
 		undefined,
 		!refused && catalogQuery.data !== undefined && definitionOptionsQuery.data !== undefined
@@ -73,7 +73,7 @@ export function CatalogPracticeCreateLevel({
 				mode="create"
 				cancel={<LevelCancel />}
 				groups={editor.groups.map(({ slug, name }) => ({ slug, name }))}
-				pending={createPractice.isPending}
+				pending={createPractice.isPending ? "save" : undefined}
 				definitionOptions={editor.definitionOptions}
 				refreshAlert={
 					failure === undefined ? undefined : (
@@ -86,7 +86,9 @@ export function CatalogPracticeCreateLevel({
 					)
 				}
 				onSubmit={({ slug, kind, groupSlug, definition }) =>
-					createPractice.mutate({ body: { slug, kind, groupSlug, definition, position: null } })
+					createPractice.mutate({
+						body: { slug, kind, groupSlug, definition, workflow: null, position: null },
+					})
 				}
 			/>
 		);

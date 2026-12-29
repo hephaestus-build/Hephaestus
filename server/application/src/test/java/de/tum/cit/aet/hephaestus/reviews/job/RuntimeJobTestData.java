@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
-import de.tum.cit.aet.hephaestus.reviews.review.NoSetupAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.DefaultAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -49,6 +49,10 @@ public final class RuntimeJobTestData {
 
     /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
     public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
+        return readyReport(itemKind, decidedAt, "test-practice");
+    }
+
+    static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt, String practiceSlug) {
         var contract = new SourceContractVersion("3.2.0");
         var check = new SourceReadinessCheck(
                 new SourceKind("scm.pull-request.core"), contract, decidedAt, decidedAt, true, List.of());
@@ -58,8 +62,7 @@ public final class RuntimeJobTestData {
                 itemKind,
                 decidedAt,
                 decidedAt,
-                List.of(new AutomatedReviewReadinessDecision(
-                        "test-practice", decidedAt, true, List.of(), List.of(check))),
+                List.of(new AutomatedReviewReadinessDecision(practiceSlug, decidedAt, true, List.of(), List.of(check))),
                 Map.of());
     }
 
@@ -251,7 +254,7 @@ public final class RuntimeJobTestData {
                 itemKind,
                 kind.name(),
                 ReviewVersionKind.of(kind).name(),
-                NoSetupAudience.of(kind).name(),
+                DefaultAudience.of(kind).name(),
                 scan ? BigDecimal.TEN : null);
         return itemId;
     }

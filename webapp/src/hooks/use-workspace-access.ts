@@ -2,8 +2,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMatch } from "@tanstack/react-router";
 
 import { getWorkspaceOptions, listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
-import { failedReadInFlight } from "@/components/common/panel-state";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { combinePanelStates, failedReadInFlight } from "@/lib/panel-state";
+import { problemIsRetryable } from "@/lib/problem-detail";
+import { hasText } from "@/lib/text";
+import {
+	retainedReadFailure,
+	type RetainedReadState,
+} from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { accountName, workspaceIdentity } from "@/lib/account-name";
@@ -48,7 +53,7 @@ export function useWorkspaceAccess() {
 	);
 	const administrationWorkspace =
 		administrationTarget !== undefined &&
-		(!administrationQuery.isError || queryErrorIsRetryable(administrationQuery.error))
+		(!administrationQuery.isError || problemIsRetryable(administrationQuery.error))
 			? administrationQuery.data
 			: undefined;
 
@@ -112,4 +117,28 @@ export function useWorkspaceAccess() {
 			}
 		},
 	};
+}
+
+/** Access errors take priority. One press retries the failed reads, including a failed refresh. */
+export function workspaceAdminState(
+	access: ReturnType<typeof useWorkspaceAccess>,
+	read: RetainedReadState,
+): RetainedReadState {
+	const hasWorkspace = hasText(access.adminWorkspaceSlug);
+	if (access.error !== undefined) {
+		const failure = hasWorkspace ? retainedReadFailure(read) : undefined;
+		const accessFailure = {
+			status: "error" as const,
+			error: access.error,
+			pending: access.retryPending,
+			onRetry: access.refetch,
+		};
+		return failure === undefined
+			? accessFailure
+			: combinePanelStates([accessFailure, { ...failure, status: "error" }]);
+	}
+	if (!hasWorkspace || (access.isLoading && read.status !== "error")) {
+		return { status: "loading" };
+	}
+	return read;
 }

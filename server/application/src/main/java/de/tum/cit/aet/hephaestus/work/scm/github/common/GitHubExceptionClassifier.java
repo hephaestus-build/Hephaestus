@@ -118,7 +118,7 @@ public class GitHubExceptionClassifier {
             counters.put(
                     category,
                     Counter.builder(GitHubMetrics.GITHUB_SYNC_ERRORS_TOTAL)
-                            .description("Total GitHub sync errors by category")
+                            .description("GitHub sync operations that failed on the last attempt, by category")
                             .tag("category", category.name().toLowerCase(Locale.ROOT))
                             .register(meterRegistry));
         }
@@ -126,7 +126,6 @@ public class GitHubExceptionClassifier {
 
     /**
      * Classifies an exception and returns the category.
-     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return the error category
@@ -137,14 +136,12 @@ public class GitHubExceptionClassifier {
 
     /**
      * Classifies an exception with full details including rate limit reset time.
-     * Also counts it, except for a limit, which the client counts.
      *
      * @param e the exception to classify
      * @return classification result with category and additional details
      */
     public ClassificationResult classifyWithDetails(@Nullable Throwable e) {
         ClassificationResult result = doClassify(e);
-        count(result.category());
 
         if (log.isDebugEnabled()) {
             log.debug(
@@ -174,7 +171,6 @@ public class GitHubExceptionClassifier {
                     "Unclassified GitHub GraphQL error: errors={}",
                     response.getErrors().size());
         }
-        count(result.category());
         return result;
     }
 
@@ -228,7 +224,7 @@ public class GitHubExceptionClassifier {
 
         // UnexpectedRollbackException is transient — typically caused by a nested
         // transaction that was rolled back (e.g., deadlock in a sub-transaction)
-        if (cause instanceof UnexpectedRollbackException) {
+        if (e instanceof UnexpectedRollbackException || cause instanceof UnexpectedRollbackException) {
             return ClassificationResult.of(
                     Category.RETRYABLE, "Transaction rollback detected - will retry: " + type(cause));
         }
@@ -373,7 +369,15 @@ public class GitHubExceptionClassifier {
         return className.contains("GraphQlTransportException");
     }
 
-    private void count(Category category) {
+    /** For a catch that ends the operation. Retry decisions use {@link #classifyWithDetails} instead. */
+    public ClassificationResult recordFailure(Throwable failure) {
+        var result = classifyWithDetails(failure);
+        recordFailure(result.category());
+        return result;
+    }
+
+    /** Call once when the operation stops, after the last attempt. The client counts rate limits. */
+    public void recordFailure(Category category) {
         Counter counter = counters.get(category);
         if (counter != null) counter.increment();
     }

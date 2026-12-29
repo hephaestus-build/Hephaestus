@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -69,9 +70,11 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
 
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
-                .handle(event, TestEventAttempt.receivedAt(storedAt.toInstant()));
+        TestEventAttempt.handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                event,
+                TestEventAttempt.receivedAt(storedAt.toInstant()));
 
         verify(prProcessor)
                 .process(
@@ -118,6 +121,9 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
     }
 
     private void handle(GitHubPullRequestReviewThreadEventDTO event, ProcessingContext context) throws Exception {
+        var pr = new PullRequest();
+        pr.setId(5L);
+        when(prProcessor.process(eq(event.pullRequest()), any())).thenReturn(pr);
         when(contextFactory.forWebhookEvent(event)).thenReturn(Optional.of(context));
         doAnswer(invocation -> {
                     invocation.<Consumer<TransactionStatus>>getArgument(0).accept(mock(TransactionStatus.class));
@@ -125,8 +131,10 @@ class GitHubPullRequestReviewThreadEventHandlerTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        new GitHubPullRequestReviewThreadEventHandler(
-                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate)
-                .handle(event, TestEventAttempt.receivedAt(Instant.parse("2025-11-05T12:14:02Z")));
+        TestEventAttempt.handle(
+                new GitHubPullRequestReviewThreadEventHandler(
+                        contextFactory, prProcessor, threadProcessor, userProcessor, transactionTemplate),
+                event,
+                TestEventAttempt.receivedAt(Instant.parse("2025-11-05T12:14:02Z")));
     }
 }

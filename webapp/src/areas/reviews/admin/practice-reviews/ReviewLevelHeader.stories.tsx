@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withPageBehind } from "@/stories/decorators";
 import { InLevelStack } from "@/stories/level-stack";
@@ -14,9 +14,8 @@ import { ReviewLevelHeader } from "./ReviewLevelHeader";
  */
 const meta = preview.meta({
 	component: ReviewLevelHeader,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
 	args: {
 		path: { behind: [{ label: "Practice reviews", depth: 0 }], onClose: fn() },
 		kind: "result",

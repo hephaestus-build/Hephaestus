@@ -1,7 +1,7 @@
 import { CircleCheckIcon, MailQuestionIcon, MailXIcon } from "lucide-react";
 
 import type { LastEmailResult } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export const LAST_EMAIL_RESULT_DEFS: StatusDefs<LastEmailResult> = {
 	SENT: {

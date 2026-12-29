@@ -83,53 +83,6 @@ public class GitHubPullRequestReviewCommentProcessor {
     }
 
     /**
-     * Process a GitHub review comment DTO and persist it as a PullRequestReviewComment entity.
-     * <p>
-     * This overload requires the parent PR to already exist in the database.
-     * For webhook processing where the parent might not exist, use
-     * {@link #processCreatedWithParentCreation(GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO, GitHubPullRequestDTO, ProcessingContext)} instead.
-     *
-     * @param dto the GitHub review comment DTO
-     * @param repositoryId the database ID of the repository
-     * @param prNumber the pull request number within the repository
-     * @param context processing context with scope information
-     * @return the created comment, or the stored one, unchanged, if the mirror already holds it, or null if processing
-     *     failed
-     */
-    @Transactional
-    public @Nullable PullRequestReviewComment processCreated(
-            GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
-            long repositoryId,
-            int prNumber,
-            @NonNull ProcessingContext context) {
-        if (dto == null || dto.id() == null) {
-            log.warn("Skipped review comment processing: reason=nullOrMissingId");
-            return null;
-        }
-
-        var stored = commentRepository
-                .findByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
-                .orElse(null);
-        if (stored != null) {
-            log.debug("Skipped comment creation: reason=alreadyExists, commentId={}", dto.id());
-            return stored;
-        }
-
-        PullRequest pr =
-                prRepository.findByRepositoryIdAndNumber(repositoryId, prNumber).orElse(null);
-        if (pr == null) {
-            log.warn(
-                    "Skipped comment creation: reason=prNotFound, repositoryId={}, prNumber={}, commentId={}",
-                    repositoryId,
-                    prNumber,
-                    dto.id());
-            return null;
-        }
-
-        return processCreatedInternal(dto, pr, context);
-    }
-
-    /**
      * Process a GitHub review comment DTO and persist it as a PullRequestReviewComment entity,
      * creating a minimal parent PR entity if it doesn't exist.
      * <p>
@@ -202,7 +155,20 @@ public class GitHubPullRequestReviewCommentProcessor {
             }
         }
 
-        return processCreatedInternal(dto, pr, context);
+        return processCreatedInternal(dto, pr, null, context);
+    }
+
+    /** GraphQL supplies the thread even when the comment no longer names a parent. */
+    @Transactional
+    public @Nullable PullRequestReviewComment processCreated(
+            GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
+            PullRequest pr,
+            PullRequestReviewThread thread,
+            ProcessingContext context) {
+        return commentRepository
+                .findByNativeIdAndProviderId(
+                        Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()))
+                .orElseGet(() -> processCreatedInternal(dto, pr, thread, context));
     }
 
     /**
@@ -211,13 +177,14 @@ public class GitHubPullRequestReviewCommentProcessor {
     private @Nullable PullRequestReviewComment processCreatedInternal(
             GitHubPullRequestReviewCommentEventDTO.GitHubReviewCommentDTO dto,
             PullRequest pr,
+            @Nullable PullRequestReviewThread syncedThread,
             @NonNull ProcessingContext context) {
         long repositoryId = Objects.requireNonNull(context.repository()).getId();
         if (deletedItems.contains(repositoryId, DeletedItemKind.REVIEW_COMMENT, Objects.requireNonNull(dto.id()))) {
             log.debug("Skipped review comment: reason=deletedOnGitHub, commentId={}", dto.id());
             return null;
         }
-        PullRequestReviewThread thread = resolveThread(dto, pr);
+        PullRequestReviewThread thread = syncedThread != null ? syncedThread : resolveThread(dto, pr);
         PullRequestReviewComment comment = createComment(dto, pr, thread);
 
         PullRequestReviewComment saved = commentRepository.save(comment);
@@ -269,7 +236,7 @@ public class GitHubPullRequestReviewCommentProcessor {
 
     /** Deletes the comment and remembers its ID, so no later delivery stores the comment again. */
     @Transactional
-    public void processDeleted(Long commentId, Long prId, @NonNull ProcessingContext context) {
+    public void processDeleted(Long commentId, Long prId, @Nullable String nodeId, @NonNull ProcessingContext context) {
         deletedItems.add(
                 Objects.requireNonNull(context.repository()).getId(),
                 DeletedItemKind.REVIEW_COMMENT,
@@ -278,7 +245,7 @@ public class GitHubPullRequestReviewCommentProcessor {
                 commentId, Objects.requireNonNull(context.providerId()));
         if (deleted > 0) {
             eventPublisher.publishEvent(
-                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, EventContext.from(context)));
+                    new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, EventContext.from(context)));
             log.debug("Deleted review comment: commentId={}", commentId);
         }
     }

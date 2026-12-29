@@ -5,12 +5,12 @@ import {
 	getFeedbackModeRollupOptions,
 	getIntegrationCatalogOptions,
 	getWorkspaceOptions,
+	getWorkspaceSetupOptions,
 	listModelAssignmentsOptions,
 	listPracticesOptions,
 	listReviewsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { Workspace } from "@/api/types.gen";
-import { reviewModelServes } from "@/areas/practices/admin/practices/review/review-readiness";
 import {
 	type FirstReviewFact,
 	type PracticeReviewsFact,
@@ -21,7 +21,8 @@ import {
 	type WorkspaceSetupFacts,
 } from "@/areas/workspaces/admin/settings/workspace-setup";
 import type { WorkspaceSetupSummaryState } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
-import { combineReadFailures } from "@/components/common/panel-state";
+import { reviewModelServes } from "@/components/practice-vocabulary/review-readiness";
+import { combineReadFailures } from "@/lib/panel-state";
 
 /** A read that is in, or failed: either way its row can say something. A read never enabled is pending. */
 function settled(query: UseQueryResult<unknown, unknown>): boolean {
@@ -71,21 +72,30 @@ export function useWorkspaceSetup(
 	const workspaceQuery = useQuery({ ...getWorkspaceOptions({ path }), enabled });
 	const catalogQuery = useQuery({ ...getIntegrationCatalogOptions({ path }), enabled });
 	const workspace = fresh(workspaceQuery);
-	const catalog = fresh(catalogQuery);
-	// The source-control connection: GitLab for a GitLab workspace, GitHub for every other.
-	const scmKind = workspace && (workspace.kind === "GITLAB" ? "GITLAB" : "GITHUB");
-	const entry = catalog?.find((candidate) => candidate.kind === scmKind);
-	const connectionId = entry?.connectionState === "ACTIVE" ? entry.connectionId : undefined;
-	// The sync stream lives under Integrations only, so these pages poll while the first sync is
-	// waiting or running, and stop once the fact settles.
+
+	const setupQuery = useQuery({
+		...getWorkspaceSetupOptions({ path }),
+		enabled,
+		refetchInterval: (query) =>
+			query.state.data?.sources?.some(
+				(source) => source.usable && source.selected && !source.ready && !source.failed,
+			) === true
+				? SETUP_SYNC_POLL_MS
+				: false,
+	});
+	const connectionId = fresh(catalogQuery)?.find(
+		(candidate) =>
+			(candidate.kind === "GITHUB" || candidate.kind === "GITLAB") &&
+			candidate.connectionState === "ACTIVE",
+	)?.connectionId;
+	// These pages poll while the first sync is waiting or running, and stop once the fact settles.
 	const statusQuery = useQuery({
 		...getConnectionSyncStatusOptions({
 			path: { workspaceSlug, connectionId: connectionId ?? -1 },
 		}),
 		enabled: enabled && connectionId !== undefined,
 		refetchInterval: (query) =>
-			query.state.data !== undefined &&
-			inFlight(repositoriesFact(catalog, scmKind, query.state.data))
+			query.state.data !== undefined && inFlight(repositoriesFact(query.state.data))
 				? SETUP_SYNC_POLL_MS
 				: false,
 	});
@@ -103,6 +113,7 @@ export function useWorkspaceSetup(
 	const queries: UseQueryResult<unknown, unknown>[] = [
 		workspaceQuery,
 		catalogQuery,
+		setupQuery,
 		...(connectionId === undefined ? [] : [statusQuery]),
 		practicesQuery,
 		bindingsQuery,
@@ -133,7 +144,8 @@ export function useWorkspaceSetup(
 	const practices = fresh(practicesQuery);
 	const rollup = fresh(rollupQuery);
 	const facts: WorkspaceSetupFacts = {
-		repositories: repositoriesFact(catalog, scmKind, fresh(statusQuery)),
+		sources: fresh(setupQuery)?.sources,
+		repositories: repositoriesFact(fresh(statusQuery)),
 		practiceReviews: practiceReviewsFact(workspace),
 		practices:
 			practices === undefined

@@ -796,7 +796,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /** What {@code ConversationSlackReplyLocators.delivery} reads of a {@link #POSTED} row: the recorded DM of the post, else the conversation's. */
     String POSTED_ROW = "jsonb_build_object('workspaceId',t.workspace_id,'ts',t.slack_ts,'question',q.id,"
-            + "'main',m.id,'team',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
+            + "'after',q.slack_ts,'main',m.id,'team',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
             + " THEN m.slack_team_id ELSE q.slack_post_team_id END,"
             + "'channel',CASE WHEN q.slack_post_team_id IS NULL OR q.slack_post_channel_id IS NULL"
             + " THEN m.slack_channel_id ELSE q.slack_post_channel_id END,"
@@ -826,6 +826,14 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     @WorkspaceAgnostic("A person's erasure lists the person's own Slack answers in every workspace")
     @Query(value = "SELECT " + POSTED_ROW + " FROM " + POSTED + OWN_ROWS, nativeQuery = true)
     List<String> findOwnPostedAnswers(@Param("account") long accountId);
+
+    /** The posted answers to the questions that selected feedback copies name. */
+    @Query(
+            value = "SELECT " + POSTED_ROW + " FROM " + POSTED
+                    + " WHERE t.workspace_id = :workspaceId AND q.id IN (:questions)",
+            nativeQuery = true)
+    List<String> findPostedAnswers(
+            @Param("workspaceId") long workspaceId, @Param("questions") Collection<UUID> questions);
 
     /** The account's {@link #UNLINKED} answers in every workspace, each as the JSON text {@link #UNLINKED_ROW}. */
     @WorkspaceAgnostic("A person's erasure lists the person's own Slack answers in every workspace")

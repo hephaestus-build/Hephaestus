@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import type { SlackMonitoredChannel } from "@/api/types.gen";
 
@@ -24,8 +25,18 @@ const active: SlackMonitoredChannel = {
  */
 const meta = preview.meta({
 	component: RemoveChannelAlertDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<RemoveChannelAlertDialog
+					{...args}
+					channel={open ? args.channel : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		channel: active,
 		onOpenChange: fn(),

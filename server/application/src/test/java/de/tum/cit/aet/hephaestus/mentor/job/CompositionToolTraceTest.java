@@ -60,15 +60,19 @@ class CompositionToolTraceTest {
         var page = FeedbackDestination.PRACTICE_PAGE;
         var first = new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true);
         var second = new PrivateSources(Set.of(), Set.of(UUID.randomUUID()), false);
-        assertThat(trace.sources(identity, page)).isNull();
-        trace.recordSources(identity, page, first);
-        trace.recordSources(identity, page, first);
-        trace.recordSources(identity, page, second);
+        assertThat(trace.sources(identity, page, null)).isNull();
+        trace.recordSources(identity, page, null, first);
+        trace.recordSources(identity, page, null, first);
+        trace.recordSources(identity, page, null, second);
         assertThat(tools).hasSize(2);
-        assertThat(trace.sources(identity, page)).isEqualTo(first.union(second));
+        assertThat(trace.sources(identity, page, null)).isEqualTo(first.union(second));
         assertThat(trace.decisions(identity)).isEmpty();
-        assertThat(trace.sources(identity, FeedbackDestination.CONVERSATION)).isNull();
-        assertThat(trace.sources(next, page)).isNull();
+        assertThat(trace.sources(identity, FeedbackDestination.CONVERSATION, null))
+                .isNull();
+        assertThat(trace.sources(next, page, null)).isNull();
+        trace.recordSources(identity, page, "another", second);
+        assertThat(trace.sources(identity, page, "another")).isEqualTo(second);
+        assertThat(trace.sources(identity, page, "unknown")).isNull();
     }
 
     @Test
@@ -80,7 +84,7 @@ class CompositionToolTraceTest {
         var check = new CompositionToolTrace.Decision(page, "draft", mapper.createObjectNode(), false, null);
         var publish = new CompositionToolTrace.Decision(page, "draft", null, true, null);
         trace.record(identity, "check", "check_package", mapper.createObjectNode(), "checked", check);
-        trace.recordSources(identity, page, new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true));
+        trace.recordSources(identity, page, null, new PrivateSources(Set.of(UUID.randomUUID()), Set.of(), true));
         trace.record(identity, "publish", "publish_package", mapper.createObjectNode(), "accepted", publish);
 
         assertThat(tools).hasSize(3);

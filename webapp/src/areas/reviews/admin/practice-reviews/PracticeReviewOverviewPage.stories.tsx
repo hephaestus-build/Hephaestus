@@ -2,9 +2,9 @@ import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ReviewOverview } from "@/api/types.gen";
-import { ReviewReadinessBanner } from "@/areas/practices/admin/practices/review/ReviewReadinessBanner";
 import type { ReviewRange } from "@/areas/reviews/admin/practice-reviews/review-range";
-import { forgetSectionFold } from "@/components/layout/section-folds";
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
+import { ReviewReadinessBanner } from "@/components/practice-vocabulary/ReviewReadinessBanner";
 import { Button } from "@/components/ui/button";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -42,7 +42,7 @@ const meta = preview.meta({
 	component: PracticeReviewOverviewPage,
 	parameters: { layout: "fullscreen" },
 	decorators: [withWidePage, withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		workspaceSlug: "demo",
 		range: "30d",
@@ -172,14 +172,10 @@ export const Default = meta.story({
 		await expect(canvas.queryByText(/recorded nothing/u)).not.toBeInTheDocument();
 
 		// The range belongs to the whole page: the practices' sentence follows it.
-		canvas.getByText(
-			"How the reviews judged each practice in the last 30 days, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
+		canvas.getByText("Practice outcomes in the last 30 days. Personal reviews are excluded.");
 		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("90d");
-		canvas.getByText(
-			"How the reviews judged each practice in the last 90 days, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
+		canvas.getByText("Practice outcomes in the last 90 days. Personal reviews are excluded.");
 	},
 });
 
@@ -200,14 +196,10 @@ export const Today = meta.story({
 			"aria-checked",
 			"true",
 		);
-		canvas.getByText(
-			"How the reviews judged each practice today, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
+		canvas.getByText("Practice outcomes today. Personal reviews are excluded.");
 		await userEvent.click(canvas.getByRole("radio", { name: "7 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("7d");
-		canvas.getByText(
-			"How the reviews judged each practice in the last 7 days, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
+		canvas.getByText("Practice outcomes in the last 7 days. Personal reviews are excluded.");
 	},
 });
 
@@ -227,9 +219,7 @@ export const AllTime = meta.story({
 			"true",
 		);
 		await expect(canvas.queryByText(/previous/u)).not.toBeInTheDocument();
-		canvas.getByText(
-			"How the reviews judged each practice over all time, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
+		canvas.getByText("Practice outcomes over all time. Personal reviews are excluded.");
 		const delivered = new URL(
 			canvas.getByRole<HTMLAnchorElement>("link", { name: "14 delivered" }).href,
 		);
@@ -279,12 +269,17 @@ const COURSE_DAY: ReviewOverview = {
 };
 
 /**
- * Reviews cannot run, so the page says so first; the route passes the banner only while something
+ * The review model is unavailable, so the page says so first; the route passes the banner only while something
  * stops them, so a working workspace is not told so on every visit.
  */
 export const NeedsAttention = meta.story({
 	args: {
-		banner: <ReviewReadinessBanner readiness={{ enabled: true, model: { status: "ready" } }} />,
+		banner: (
+			<ReviewReadinessBanner
+				workspaceSlug="demo"
+				readiness={{ enabled: true, model: { status: "ready" } }}
+			/>
+		),
 		queue: {
 			status: "ready",
 			queue: { ...busyReviewQueue, waiting: 14, oldestWaitingSince: minutesBefore(42) },
@@ -301,7 +296,7 @@ export const NeedsAttention = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const banner = canvas.getByText("Reviews cannot start");
+		const banner = canvas.getByText("No review model is ready");
 		await expect(precedes(banner, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
 		canvas.getByText("Mostly does not apply");
 	},

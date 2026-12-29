@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.reviews.spi.ScriptStopReason;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -45,7 +44,6 @@ class WorkReasonCatalogTest {
         var currentReviewReasons = EnumSet.complementOf(
                 EnumSet.of(ReviewStopReason.LEGACY_FAILURE, ReviewStopReason.LEGACY_SCOPE_UNKNOWN));
         for (var reason : currentReviewReasons) registered.add(WorkReason.valueOf(reason.name()));
-        register(registered, ScriptStopReason.values());
         register(registered, FeedbackStopReason.values());
         register(registered, CandidateRefusal.values());
         for (var reason : FeedbackThreadStopReason.values()) registered.add(reason.workReason());
@@ -56,10 +54,10 @@ class WorkReasonCatalogTest {
         // Only these producer decisions can withhold feedback for a team at the seal.
         register(
                 registered,
-                FeedbackProducerReason.TEAM_MENTORING_OFF,
+                FeedbackProducerReason.BOARD_REVIEWS_OFF,
                 FeedbackProducerReason.NOT_REQUESTED,
-                FeedbackProducerReason.NO_CURRENT_TEAM,
-                FeedbackProducerReason.TEAM_AI_NOT_PERMITTED,
+                FeedbackProducerReason.NO_CURRENT_BOARD,
+                FeedbackProducerReason.BOARD_REVIEWS_OFF,
                 FeedbackProducerReason.EVENT_MISMATCH);
 
         assertThat(registered).isEqualTo(EnumSet.allOf(WorkReason.class));
@@ -71,7 +69,7 @@ class WorkReasonCatalogTest {
 
     @Test
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
-        assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
+        assertThat(WorkReason.BOARD_REVIEWS_OFF.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DIVERTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())

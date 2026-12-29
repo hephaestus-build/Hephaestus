@@ -309,6 +309,56 @@ export function committedOrderProblem(
 	].join("\n");
 }
 
+/**
+ * The order problem inside an integration branch, without main: each migration of the branch must sort after the files
+ * that the branch had when this name came in. It reads the whole first-parent history, so it needs no earlier run.
+ */
+export function branchHistoryProblem(head: string, cwd: string): string | undefined {
+	const mainRef = "refs/remotes/origin/main";
+	git(cwd, "fetch", "--no-tags", "--quiet", "origin", `+refs/heads/main:${mainRef}`);
+	const nextAt = (revision: string) =>
+		changelogsAt(cwd, revision, NEXT_CHANGELOG_DIRECTORY).filter((file) => file.endsWith(".xml"));
+	// Every name that main ever added, so also a file that it has removed since.
+	const fromMain = new Set(
+		git(
+			cwd,
+			"log",
+			"--no-renames",
+			"--diff-filter=A",
+			"--name-only",
+			"--format=",
+			mainRef,
+			"--",
+			`${NEXT_CHANGELOG_DIRECTORY}/`,
+		),
+	);
+	const own = new Set(nextAt(head).filter((file) => !fromMain.has(file)));
+	const problems: string[] = [];
+	for (const commit of git(cwd, "rev-list", "--first-parent", head, "--not", mainRef)) {
+		if (own.size === 0) {
+			break;
+		}
+		const before = nextAt(`${commit}^1`);
+		const known = new Set(before);
+		const newest =
+			before
+				.map((file) => path.posix.basename(file))
+				.toSorted()
+				.at(-1) ?? "";
+		for (const file of nextAt(commit)) {
+			// The newest commit that added the name counts, so a rename repairs the order.
+			if (!known.has(file) && own.delete(file) && path.posix.basename(file) <= newest) {
+				problems.push(
+					`${path.posix.basename(file)} came in with ${commit.slice(0, 10)} and must sort after ${newest}, which the branch had before it.`,
+				);
+			}
+		}
+	}
+	// A file whose origin the history does not show has no proven order.
+	problems.push(...[...own].map((file) => `No commit of the branch adds ${file}.`));
+	return problems.length === 0 ? undefined : problems.join("\n");
+}
+
 /** The base's `next/` files, and the tracked or untracked ones the base does not have. */
 export function migrations(
 	base: string,
@@ -503,10 +553,22 @@ function main(): void {
 			base: { type: "string", default: "origin/main" },
 			check: { type: "boolean" },
 			from: { type: "string" },
+			branch: { type: "string" },
 		},
 	});
 	const { base } = values;
 	const cwd = git(process.cwd(), "rev-parse", "--show-toplevel")[0] ?? process.cwd();
+	if (values.branch !== undefined) {
+		if (values.check !== true) {
+			throw new Error("--branch requires --check.");
+		}
+		console.log("Migration order: compared inside the branch, not with origin/main.");
+		const problem = branchHistoryProblem(values.branch, cwd);
+		if (problem !== undefined) {
+			throw new Error(problem);
+		}
+		return;
+	}
 	if (values.from !== undefined) {
 		if (values.check !== true) {
 			throw new Error("--from requires --check.");

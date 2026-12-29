@@ -1,4 +1,6 @@
+import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { WizardStepIndicator } from "./WizardStepIndicator";
 
@@ -9,7 +11,6 @@ import { WizardStepIndicator } from "./WizardStepIndicator";
  */
 const meta = preview.meta({
 	component: WizardStepIndicator,
-	tags: ["autodocs"],
 	parameters: {
 		layout: "centered",
 		docs: {
@@ -28,7 +29,7 @@ const meta = preview.meta({
 	},
 	decorators: [
 		(Story) => (
-			<div className="w-80 p-4">
+			<div className="max-w-full">
 				<Story />
 			</div>
 		),
@@ -47,6 +48,12 @@ export const Step1Connect = meta.story({
  */
 export const Step2SelectGroup = meta.story({
 	args: { currentStep: 2 },
+	play: async ({ canvas }) => {
+		const progress = within(canvas.getByRole("list", { name: "Setup progress" }));
+		await expect(progress.getByRole("listitem", { current: "step" })).toHaveTextContent(
+			"Step 2: Select group",
+		);
+	},
 });
 
 /**
@@ -54,4 +61,12 @@ export const Step2SelectGroup = meta.story({
  */
 export const Step3Configure = meta.story({
 	args: { currentStep: 3 },
+});
+
+export const OnAPhone = meta.story({
+	...Step2SelectGroup.input,
+	globals: { viewport: { value: "reflow" } },
+	play: async () => {
+		await expectNoPageOverflow();
+	},
 });

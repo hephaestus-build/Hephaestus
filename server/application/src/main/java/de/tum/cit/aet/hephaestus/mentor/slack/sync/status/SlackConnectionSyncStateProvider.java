@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -80,6 +80,7 @@ public class SlackConnectionSyncStateProvider implements ConnectionSyncStateProv
         return monitoredChannelRepository
                 .findByWorkspaceIdAndConsentStateNot(ref.workspaceId(), ConsentState.REVOKED)
                 .stream()
+                .filter(channel -> channel.getSlackTeamId().equals(ref.providerAccountId()))
                 .map(SlackConnectionSyncStateProvider::toResourceState)
                 .toList();
     }

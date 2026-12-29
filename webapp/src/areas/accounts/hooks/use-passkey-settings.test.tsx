@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
@@ -95,6 +95,13 @@ function setup() {
 	return renderHook(() => usePasskeySettings(), { wrapper: Wrapper });
 }
 
+function loadedPasskeys(state: ReturnType<typeof usePasskeySettings>["section"]["state"]) {
+	if (state.status !== "ready") {
+		throw new Error("Expected passkeys to be loaded.");
+	}
+	return state.passkeys;
+}
+
 describe("usePasskeySettings", () => {
 	it("registers a credential without starting a second browser ceremony", async () => {
 		let registrations = 0;
@@ -115,14 +122,14 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.loading).toBe(false));
+		await waitFor(() => expect(result.current.section.state.status).toBe("ready"));
 		act(() => result.current.section.onRegister("Security key"));
 		await waitFor(() => expect(registrations).toBe(1));
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
 		expect(create).toHaveBeenCalledOnce();
 		expect(ceremonyLocked).toBe(false);
 		expect(get).not.toHaveBeenCalled();
-		expect(result.current.section.error).toBeUndefined();
+		expect(result.current.section.operationError).toBeUndefined();
 	});
 	it("names a passkey added without a name by the date it was added", async () => {
 		let registration: unknown;
@@ -136,7 +143,7 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.loading).toBe(false));
+		await waitFor(() => expect(result.current.section.state.status).toBe("ready"));
 		act(() => result.current.section.onRegister("  "));
 		await waitFor(() => expect(result.current.completed).toBe("register"));
 		expect(registration).toHaveProperty("label", expect.stringMatching(/^Passkey added \S/u));
@@ -159,15 +166,15 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.loading).toBe(false));
+		await waitFor(() => expect(result.current.section.state.status).toBe("ready"));
 		expect(get).not.toHaveBeenCalled();
 		act(() => result.current.section.onVerify());
 		await waitFor(() => expect(verifications).toBe(1));
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
 		expect(get).toHaveBeenCalledOnce();
 		expect(ceremonyLocked).toBe(false);
 		expect(create).not.toHaveBeenCalled();
-		expect(result.current.section.error).toBeUndefined();
+		expect(result.current.section.operationError).toBeUndefined();
 	});
 	it("reads an expired confirmation again and reports a later verification failure", async () => {
 		let fresh = true;
@@ -203,15 +210,15 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.status?.verified).toBe(true));
+		await waitFor(() => expect(loadedPasskeys(result.current.section.state).verified).toBe(true));
 		act(() => result.current.section.onRemove("two"));
 		await waitFor(() =>
-			expect(result.current.section.error).toBe(
+			expect(result.current.section.operationError).toBe(
 				"Your passkey confirmation has expired. Verify your passkey again, then retry.",
 			),
 		);
-		await waitFor(() => expect(result.current.section.status?.verified).toBe(false));
-		expect(result.current.section.status?.credentials).toHaveLength(2);
+		await waitFor(() => expect(loadedPasskeys(result.current.section.state).verified).toBe(false));
+		expect(loadedPasskeys(result.current.section.state).credentials).toHaveLength(2);
 		expect(result.current.confirmation.open).toBe(false);
 
 		// The failed mutation stays recorded while verification options are requested. A newer
@@ -231,11 +238,13 @@ describe("usePasskeySettings", () => {
 		);
 		act(() => result.current.section.onVerify());
 		await waitFor(() =>
-			expect(result.current.section.error).toBe("Passkey verification is temporarily unavailable."),
+			expect(result.current.section.operationError).toBe(
+				"Passkey verification is temporarily unavailable.",
+			),
 		);
 		expect(get).not.toHaveBeenCalled();
 		expect(verifications).toBe(0);
-		expect(result.current.section.status?.verified).toBe(false);
+		expect(loadedPasskeys(result.current.section.state).verified).toBe(false);
 	});
 	it("does not show invalid recovery codes after removing the last key and enrolling again", async () => {
 		const codes = ["synthetic-recovery-code"];
@@ -271,16 +280,20 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.status?.credentials).toHaveLength(1));
+		await waitFor(() =>
+			expect(loadedPasskeys(result.current.section.state).credentials).toHaveLength(1),
+		);
 		act(() => result.current.section.onCreateRecoveryCodes());
 		await waitFor(() => expect(result.current.section.recoveryCodes).toStrictEqual(codes));
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
 		act(() => result.current.section.onRemove("one"));
-		await waitFor(() => expect(result.current.section.status?.credentials).toHaveLength(0));
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
+		await waitFor(() =>
+			expect(loadedPasskeys(result.current.section.state).credentials).toHaveLength(0),
+		);
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
 		act(() => result.current.section.onRegister("Phone"));
 		await waitFor(() => expect(result.current.completed).toBe("register"));
-		expect(result.current.section.status?.credentials).toStrictEqual([
+		expect(loadedPasskeys(result.current.section.state).credentials).toStrictEqual([
 			{ id: "new", label: "Phone" },
 		]);
 		expect(result.current.section.recoveryCodes).toBeUndefined();
@@ -310,18 +323,56 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.status?.credentials).toHaveLength(1));
+		await waitFor(() =>
+			expect(loadedPasskeys(result.current.section.state).credentials).toHaveLength(1),
+		);
 		act(() => result.current.section.onCreateRecoveryCodes());
 		await waitFor(() => expect(result.current.section.recoveryCodes).toStrictEqual(codes));
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
 		act(() => result.current.section.onRemove("one"));
 		await waitFor(() =>
-			expect(result.current.section.error).toBe("Personal protection is still on."),
+			expect(result.current.section.operationError).toBe("Personal protection is still on."),
 		);
-		await waitFor(() => expect(result.current.section.pending).toBe(false));
-		expect(result.current.section.status?.credentials).toStrictEqual(status.credentials);
+		await waitFor(() => expect(result.current.section.pendingAction).toBeUndefined());
+		expect(loadedPasskeys(result.current.section.state).credentials).toStrictEqual(
+			status.credentials,
+		);
 		expect(result.current.section.recoveryCodes).toStrictEqual(codes);
 		expect(removals).toBe(1);
+	});
+	it("keeps new codes through a failed refresh without treating the read as a failed operation", async () => {
+		const codes = ["synthetic-recovery-code"];
+		server.use(
+			http.get("*/user/passkeys", () =>
+				HttpResponse.json({
+					assuranceEnforced: true,
+					protectionEnabled: false,
+					recoveryRequired: false,
+					instanceAdminRequired: true,
+					workspaceAdminRequired: false,
+					verified: true,
+					credentials: [{ id: "one", label: "Laptop" }],
+				}),
+			),
+			http.post("*/user/passkeys/recovery-codes", () => HttpResponse.json({ codes })),
+		);
+		const { result } = setup();
+		await waitFor(() => expect(result.current.section.state.status).toBe("ready"));
+		server.use(
+			http.get("*/user/passkeys", () => HttpResponse.json({ status: 503 }, { status: 503 })),
+		);
+		act(() => result.current.section.onCreateRecoveryCodes());
+		await waitFor(() => expect(result.current.completed).toBe("codes"));
+		const { state, operationError, recoveryCodes } = result.current.section;
+		assert(state.status === "error", "Expected the refresh to fail.");
+		expect(operationError).toBeUndefined();
+		expect(recoveryCodes).toStrictEqual(codes);
+		server.use(
+			http.get("*/user/passkeys", () => HttpResponse.json({ status: 403 }, { status: 403 })),
+		);
+		act(state.onRetry);
+		await waitFor(() => expect(result.current.section.recoveryCodes).toBeUndefined());
+		expect(result.current.section.state.status).toBe("error");
 	});
 	it("ends a canceled browser ceremony without sending a verification", async () => {
 		let verifications = 0;
@@ -336,10 +387,10 @@ describe("usePasskeySettings", () => {
 			}),
 		);
 		const { result } = setup();
-		await waitFor(() => expect(result.current.section.loading).toBe(false));
+		await waitFor(() => expect(result.current.section.state.status).toBe("ready"));
 		act(() => result.current.section.onVerify());
-		await waitFor(() => expect(result.current.section.error).toBeDefined());
-		expect(result.current.section.pending).toBe(false);
+		await waitFor(() => expect(result.current.section.operationError).toBeDefined());
+		expect(result.current.section.pendingAction).toBeUndefined();
 		expect(verifications).toBe(0);
 	});
 });

@@ -10,6 +10,7 @@ import { Card } from "~/components/common/Card";
 import { Notice } from "~/components/common/Notice";
 import { AccountSummary } from "~/components/options/AccountSummary";
 import { ConsentPrompt } from "~/components/options/ConsentPrompt";
+import { ExtensionTooOldNotice } from "~/components/options/ExtensionTooOldNotice";
 import { InstanceCard } from "~/components/options/InstanceCard";
 import { OptionsFooter } from "~/components/options/OptionsFooter";
 import { ServerTooOldNotice } from "~/components/options/ServerTooOldNotice";
@@ -271,11 +272,9 @@ function SignedIn({
 				title="Sites"
 				description={
 					<>
-						Practice reviews appear only on the sites you allow. On those sites, the extension sends
-						{instance.host} the address of each pull request, merge request or issue you open, to
-						find its practice review. On a list, it sends only the address of the row whose
-						Hephaestus button you select. It never sends the page’s content. To stop, remove the
-						site.
+						Practice reviews appear only on the sites you allow. When you open a pull request, merge
+						request or issue, the extension sends its address to {instance.host} to find its
+						practice review. It never sends the page’s content. To stop, remove the site.
 					</>
 				}
 			>
@@ -347,6 +346,14 @@ function Connected({ state, instance }: { state: AppState; instance: InstanceSum
 				</>
 			);
 		}
+		case "extension-too-old": {
+			return (
+				<>
+					<ExtensionTooOldNotice instanceHost={instance.host} {...session} />
+					<InstanceSection instance={instance} />
+				</>
+			);
+		}
 		case "server-too-old": {
 			return (
 				<>
@@ -382,7 +389,8 @@ function Connected({ state, instance }: { state: AppState; instance: InstanceSum
 
 function manifestVersion(): string | undefined {
 	try {
-		return browser.runtime.getManifest().version;
+		const manifest = browser.runtime.getManifest();
+		return manifest.version_name ?? manifest.version;
 	} catch {
 		return undefined;
 	}

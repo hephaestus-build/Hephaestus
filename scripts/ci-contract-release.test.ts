@@ -80,14 +80,7 @@ void describe("ci-contract: release", () => {
 
 	void test("every shipped-code quality leg admits owned source into the release generator", async () => {
 		const tasks = await loadTasks();
-		for (const leg of [
-			"quality",
-			"ci:server",
-			"ci:tooling",
-			"ci:webapp",
-			"ci:extension",
-			"ci:windows",
-		]) {
+		for (const leg of ["quality", "ci:server", "ci:tooling", "ci:webapp", "ci:extension"]) {
 			assert.ok(
 				taskClosure(tasks, [leg]).has("gate:owned-code"),
 				`${leg} must check shipped owned code`,

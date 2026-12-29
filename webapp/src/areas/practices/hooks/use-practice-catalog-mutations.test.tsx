@@ -16,12 +16,9 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type * as ReactQueryGen from "@/api/@tanstack/react-query.gen";
 import type { Practice } from "@/api/types.gen";
-import {
-	chosenFeedbackMode,
-	mockGroups,
-	mockPractice,
-} from "@/areas/practices/admin/practices/fixtures";
+import { mockGroups, mockPractice } from "@/areas/practices/admin/practices/fixtures";
 import { toast } from "@/lib/toast";
+import { chosenFeedbackMode } from "@/mocks/fixtures/practice";
 import { deferred } from "@/test/async";
 
 import { usePracticeCatalogMutations } from "./use-practice-catalog-mutations";

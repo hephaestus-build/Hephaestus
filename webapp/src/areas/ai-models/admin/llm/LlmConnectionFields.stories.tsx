@@ -16,7 +16,6 @@ import {
 const meta = preview.meta({
 	component: LlmConnectionFields,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		value: connectionFieldsValueOf(null),
 		onChange: fn(),
@@ -123,13 +122,24 @@ export const EditReadOnlyApi = meta.story({
 		await expect(api).toHaveValue("Chat Completions API");
 		await expectGenuinelyDisabled(api);
 		await expect(
-			canvas.getByText("Endpoint, API and authentication cannot change. Add a connection instead."),
+			canvas.getByText(
+				"Endpoint, API and authentication cannot change. Add another provider instead.",
+			),
 		).toBeVisible();
 		await expectGenuinelyDisabled(canvas.getByLabelText("Base URL"));
 		await expect(canvas.getByLabelText("API key")).toHaveAttribute(
 			"placeholder",
 			"Key ends in ab12",
 		);
+		const remove = canvas.getByRole("checkbox", { name: "Remove stored API key" });
+		await userEvent.type(canvas.getByLabelText("API key"), "draft-key");
+		await userEvent.click(canvas.getByRole("button", { name: "Show API key" }));
+		await expect(canvas.getByLabelText("API key")).toHaveAttribute("type", "text");
+		await userEvent.click(remove);
+		await expectGenuinelyDisabled(canvas.getByRole("button", { name: "Show API key" }));
+		await userEvent.click(remove);
+		await expect(canvas.getByLabelText("API key")).toHaveValue("");
+		await expect(canvas.getByLabelText("API key")).toHaveAttribute("type", "password");
 	},
 });
 

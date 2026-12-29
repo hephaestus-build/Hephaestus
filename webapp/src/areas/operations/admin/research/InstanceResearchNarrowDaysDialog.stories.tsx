@@ -1,14 +1,15 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectSettledVisible, expectDismissed } from "@/stories/overlay";
 
 import { InstanceResearchNarrowDaysDialog } from "./InstanceResearchNarrowDaysDialog";
 
 const meta = preview.meta({
 	component: InstanceResearchNarrowDaysDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(InstanceResearchNarrowDaysDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -27,7 +28,9 @@ export const NeedsAChoiceAndAStatement = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await expectSettledVisible(dialog.getByText(/Intro Course: 1\s*–\s*7 June 2026/u));
 		await userEvent.click(dialog.getByRole("button", { name: "Change days" }));
-		await expect(dialog.getByText("Choose which days stay reserved.")).toBeVisible();
+		await expect(
+			dialog.getByText("Choose which days stay reserved.", { selector: "[role=alert]" }),
+		).toBeVisible();
 		await expect(
 			dialog.getByRole("checkbox", { name: /No missing export of this workspace/u }),
 		).toHaveAccessibleDescription("Confirm this before you change the days.");
@@ -66,13 +69,16 @@ export const NoFirstDay = meta.story({
 		await expect(dialog.getByText("Choose days from 1970 on.")).toBeVisible();
 		await userEvent.click(dialog.getByText("Last day (UTC)"));
 		await userEvent.keyboard("06022026");
-		await userEvent.click(dialog.getByRole("button", { name: "Change days" }));
-		await expect(args.onNarrow).toHaveBeenLastCalledWith([{ lastDay: "2026-06-02" }]);
-
 		await userEvent.click(unknown);
 		await userEvent.click(dialog.getByRole("button", { name: "Change days" }));
 		await expect(dialog.getByText("Enter the first day as a full date.")).toBeVisible();
+		await expect(args.onNarrow).not.toHaveBeenCalled();
+
+		await userEvent.click(unknown);
+		await userEvent.click(dialog.getByRole("button", { name: "Change days" }));
+		await expect(args.onNarrow).toHaveBeenCalledWith([{ lastDay: "2026-06-02" }]);
 		await expect(args.onNarrow).toHaveBeenCalledOnce();
+		await expectDismissed("dialog");
 	},
 });
 

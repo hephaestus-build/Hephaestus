@@ -1,3 +1,4 @@
+import { Section } from "@/components/patterns/page/Section";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 
@@ -15,28 +16,14 @@ export function PracticeFeedbackSection({
 	pending = false,
 }: PracticeFeedbackSectionProps) {
 	return (
-		<section
-			id="practice-feedback"
-			className="scroll-mt-20 space-y-4"
-			aria-labelledby="practice-feedback-heading"
-		>
-			<div className="space-y-1">
-				<h2 id="practice-feedback-heading" className="type-display text-xl">
-					Practice feedback
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Hephaestus reviews work you author against the practices that your workspace admins chose.
-					A review can post AI-generated feedback on that work. You can turn it off below.
-				</p>
-			</div>
-
+		<Section title="Practice feedback" size="lg" id="practice-feedback" className="scroll-mt-20">
 			<Field orientation="horizontal">
 				<FieldContent>
 					<FieldLabel>Comments on your work</FieldLabel>
 					<FieldDescription>
-						Turn this off to stop new comments on pull requests and merge requests you author.
-						Reviews still run. Your Practice profile and your conversation with Hephaestus still get
-						your feedback. This choice applies in every workspace.
+						Let Hephaestus post AI-generated feedback on your pull requests and merge requests in
+						all workspaces. Turning this off stops new comments. It does not turn off reviews or
+						private feedback.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
@@ -52,6 +39,6 @@ export function PracticeFeedbackSection({
 					data-agent-confirm="Turns comments from Hephaestus on your pull requests and merge requests on or off in every workspace."
 				/>
 			</Field>
-		</section>
+		</Section>
 	);
 }

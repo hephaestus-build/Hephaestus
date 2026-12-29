@@ -1,5 +1,5 @@
 import type { ReviewRef, ReviewResultCounts } from "@/api/types.gen";
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 
 /** What a review saw of the reader's work: its status and how its practices came out. */

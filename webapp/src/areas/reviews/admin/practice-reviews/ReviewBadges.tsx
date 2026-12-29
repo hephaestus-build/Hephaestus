@@ -1,7 +1,7 @@
 import type { ReviewResult } from "@/api/types.gen";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";

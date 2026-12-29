@@ -55,11 +55,15 @@ AvailableLlmModelDTO.per1mInputUsd
 AvailableLlmModelDTO.per1mOutputUsd
 BackfillSummaryDTO.percent
 Basis.practiceVersionId  # identifier
+BegunStep.output  # what the program of the same review stored for this step
 Capabilities.protocolVersion
 Capabilities.resultByteBudget
 Capabilities.workspaceByteBudget
 CatalogGroupDTO.position
+CatalogOfferPreviewDTO.eligibleWorkspaceCount  # active team workspaces with a copy of the practice
 CatalogPracticeDTO.position
+CatalogPracticeReleaseDTO.eligibleWorkspaceCount  # active team workspaces with a copy of the practice
+ComparisonPlanDTO.estimatedCost
 ConfigAuditActorRefDTO.id  # identifier
 ConfigAuditEntryViewDTO.actingAccountId  # identifier
 ConfigAuditEntryViewDTO.actorAccountId  # identifier
@@ -135,20 +139,13 @@ GitHubInstallationDTO.installationId  # identifier
 GitLabGroupDTO.id  # identifier
 GitLabTokenValidationResponseDTO.userId  # identifier
 GitLabProjectDTO.id  # identifier
+HiddenContributorDTO.id  # identifier
+HostCaptureLimitationDTO.count  # capture elements affected by the limitation
 HostCoverage.failedReads
 HostCoverage.reads
 HostCoverage.truncatedReads
-HostLatestReviewDTO.itemId  # identifier
 HostPairingController.redeem()  # opaque: a session, or the answer that approval is pending
 HostPracticeChoiceDTO.practiceId  # identifier
-HostReviewDTO.itemId  # identifier
-HostReviewDTO.sequence  # version number
-HostReviewSummaryDTO.sequence  # version number
-HostSubmissionLimitationDTO.count  # capture elements affected by the limitation
-HostSubmittedVersionDTO.itemId  # identifier
-HostSubmittedVersionDTO.sequence  # version number
-HostTeamItemDTO.itemId  # identifier
-HostTeamItemDTO.newestSequence  # version number
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -235,6 +232,7 @@ OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
 OwnMilestoneDTO.daysLater  # the reader's own change
 OwnerDTO.connectionId  # identifier
+PackageRef.version  # workflow package version number
 PersonDataProviderDTO.id  # identifier
 PersonDataScopeDTO.accountId  # identifier
 PersonalAiSettingsDTO.cloudModelId  # identifier
@@ -254,13 +252,11 @@ PracticeReviewScopeSummaryDTO.estimateWindowDays
 PracticeReviewScopeSummaryDTO.monitoredRepositories
 PracticeReviewScopeSummaryDTO.recentReviewVolume
 PracticeReviewScopeSummaryDTO.selectedRepositories
-PracticeScriptRunDTO.attempt
-PracticeScriptRunDTO.durationMs
-PracticeScriptRunDTO.reviewModelCalls
 PracticeVersionDTO.number
 PracticesAcrossWorkspaceTilesDTO.yourPractices  # the reader's own practices
 PrivateProgressDTO.conversationDeliveries  # the reader's own deliveries
 PrivateProgressDTO.practicePageDeliveries  # the reader's own deliveries
+PublishedPracticeVersionDTO.versionNumber
 ProblemChangesDTO.absent
 ProblemChangesDTO.added
 ProblemChangesDTO.unchanged
@@ -324,7 +320,6 @@ RestoreHoldRaisedDTO.marked  # outbox sends
 RestoreOutcomeCountDTO.sends
 ResultDetailDTO.practiceVersionNumber
 ReusedScanReportItemDTO.problemCount
-ReviewAnchorDTO.versionNumber  # the version's position in its team item
 ReviewBatchDTO.estimatedItems
 ReviewBatchDTO.failedCount
 ReviewBatchDTO.skippedCount
@@ -398,6 +393,8 @@ ReviewStatusCountsDTO.failed
 ReviewStatusCountsDTO.partial
 ReviewStatusCountsDTO.queued
 ReviewStatusCountsDTO.running
+ReviewStepDTO.attempt
+ReviewStepDetailDTO.output  # opaque: what one step of the program gave back
 ReviewSummaryDTO.activeJobCount
 ReviewSummaryDTO.jobCount
 ReviewTabCountsDTO.feedback
@@ -452,7 +449,6 @@ SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
-SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
@@ -468,17 +464,15 @@ SyncResourceStateDTO.upstreamCount
 TeamInfoDTO.id  # identifier
 TeamInfoDTO.parentId  # identifier
 TeamInfoDTO.repoPermissionCount  # repositories
-TeamLeftOutDTO.count  # parts of a captured version that the capture left out, such as images
-TeamProjectMemberDTO.accountId  # identifier
 TeamRefDTO.id  # identifier
-TeamReviewSetupDTO.practiceIds  # identifiers
 TeamSummaryDTO.id  # identifier
 TeamSummaryDTO.parentId  # identifier
-TeamVersionDTO.itemId  # identifier
-TeamVersionDTO.number  # the number of a version in its team item
 Tool.parameters  # opaque: a tool parameter schema
 TrendSupportDTO.bundleSize
 TrendSupportDTO.calendarSpanDays
+Test.cost  # the cost of a comparison trial
+Test.elapsedSeconds  # the duration of a comparison trial
+Test.version  # the version number in a comparison
 TrendSupportDTO.comparablePractices
 TrendSupportDTO.credibilityThreshold
 TrendSupportDTO.currentOpportunities
@@ -489,15 +483,15 @@ TrendSupportDTO.previousOpportunities
 TrendSupportDTO.reviewedWork
 TrendSupportDTO.ropeHalfWidth
 TrendSupportDTO.standingWork
-TrialAnswerCitationDTO.endLine
-TrialAnswerCitationDTO.startLine
 TrialCitationDTO.endLine
 TrialCitationDTO.startLine
 TrialDTO.practiceVersionNumber
 UserInfoDTO.id  # identifier
 UserTeamsDTO.id  # identifier
+Version.version  # the version number in the plan of a comparison
 WebhookController.ingest()  # opaque: a webhook acknowledgement
 WellKnownController.jwks()  # opaque: public signing keys
+WorkflowPackageDTO.version
 WorkItemDTO.id  # identifier
 WorkItemDTO.number
 WorkspaceDTO.id  # identifier
@@ -524,9 +518,3 @@ WorkspaceOnboardingSettingsDTO.revision
 WorkspaceTileDTO.yours  # the reader's own figure
 WorsenedBasis.base
 WorsenedBasis.head
-TeamEntryDTO.seq  # the position of a message in its discussion
-TeamAnchorDTO.versionSequence  # the number of a version in its team item
-TeamAnswerUseDTO.decisions  # sources of a message, counted by kind; no people
-TeamAnswerUseDTO.messages  # sources of a message, counted by kind; no people
-TeamAnswerUseDTO.observations  # sources of a message, counted by kind; no people
-TeamAuthorDTO.accountId  # identifier of the account that wrote a message; no count of people

@@ -1,6 +1,9 @@
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from "lucide-react";
 import { type ComponentProps, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { firstNonBlank, hasText } from "@/lib/text";
 
 // Chrome's rule on every browser: an overflowing wrapper is a Tab stop only when nothing inside it
@@ -17,9 +20,11 @@ const FOCUSABLE =
  * **Not for** a list of independent summaries. Use Item.
  *
  * Use scoped headers. Mark quantities as numeric for aligned digits. A scrolling table with no controls
- * gets a keyboard stop while it overflows. Interactive cells keep their own stops.
- * For sorting, use TanStack Table with `dataTableFeatures` and `DataTableHeader`.
- * Keep the same table markup for static data.
+ * gets a keyboard stop while it overflows. The edges fade where more columns are available.
+ * Keyboard focus clears the fade so the outline and cell contents remain visible.
+ * Pass `sort` to a column heading to keep the direction and button in sync. For TanStack Table,
+ * use `DataTableHeader` and `DataTableCells` to apply the column definitions to both.
+ * Keep the heading visible while rows load. Set `aria-busy` on the table and use `TableSkeleton`.
  *
  * [WAI tables](https://www.w3.org/WAI/tutorials/tables/)
  */
@@ -80,9 +85,12 @@ function Table({
 			data-slot="table-container"
 			data-overflowing={overflowing ? "" : undefined}
 			className={cn(
-				"relative w-full min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"relative w-full min-w-0 overflow-x-auto [--scroll-fade-size:1.5rem] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring supports-[animation-timeline:scroll()]:data-overflowing:not-focus-within:scroll-fade-x",
 				bordered &&
 					"rounded-lg border bg-card text-card-foreground [&>table>thead:not(.sticky)]:bg-muted/50",
+				// A pinned heading is opaque, so it repeats the header tint over its own fill.
+				bordered &&
+					"[&>table>thead:not(.sticky)_th.sticky]:bg-linear-to-r [&>table>thead:not(.sticky)_th.sticky]:from-muted/50 [&>table>thead:not(.sticky)_th.sticky]:to-muted/50",
 				containerClassName,
 			)}
 			role={named ? "group" : undefined}
@@ -138,6 +146,72 @@ function TableBody({ className, ...props }: ComponentProps<"tbody">) {
 	);
 }
 
+/** Use the same visibility and alignment as the corresponding data column. */
+export interface TableSkeletonColumn {
+	/** A width utility, or null for an empty cell. */
+	width: string | null;
+	className?: string;
+	/** Align the placeholder with the end of the column. */
+	numeric?: boolean;
+}
+
+/** One placeholder body under the actual headers. Use a separate body for rows already loaded. */
+function TableSkeleton({
+	columns,
+	rows = 5,
+	lines = 1,
+	continues = false,
+}: {
+	/** One width per column. Pass null for a blank cell or an object for responsive and numeric columns. */
+	columns: readonly (string | null | TableSkeletonColumn)[];
+	/** Number of placeholder rows. Defaults to five. */
+	rows?: number;
+	/** Use two lines for a title and its details. */
+	lines?: 1 | 2;
+	/** Append to visible records without changing the existing column widths. */
+	continues?: boolean;
+}) {
+	return (
+		<TableBody aria-hidden className={continues ? "border-t" : undefined}>
+			{Array.from({ length: rows }, (_, index) => (
+				<TableRow key={index} variant="static" data-loading-row="">
+					{columns.map((column, cellIndex) => {
+						const { width, className, numeric } =
+							typeof column === "object" && column !== null ? column : { width: column };
+						return (
+							<TableCell key={cellIndex} className={className}>
+								{hasText(width) && (
+									<div
+										className={cn(
+											// A zero intrinsic width keeps placeholders from widening loaded columns.
+											continues && "w-0 min-w-full overflow-hidden",
+											lines === 2 && "space-y-2 py-1",
+										)}
+									>
+										<Skeleton
+											className={cn(
+												lines === 2 ? "h-4" : "h-5",
+												width,
+												numeric === true && "ms-auto",
+												continues && "max-w-full",
+											)}
+										/>
+										{lines === 2 && (
+											<Skeleton
+												className={cn("h-3 w-full max-w-24", numeric === true && "ms-auto")}
+											/>
+										)}
+									</div>
+								)}
+							</TableCell>
+						);
+					})}
+				</TableRow>
+			))}
+		</TableBody>
+	);
+}
+
 /** A summary row group, such as a total. */
 function TableFooter({
 	className,
@@ -175,7 +249,7 @@ function TableRow({
 			data-variant={variant}
 			data-divider={divider}
 			className={cn(
-				"data-[state=selected]:bg-muted data-[variant=default]:hover:bg-muted/50 motion-safe:transition-colors motion-safe:duration-100",
+				"data-[variant=default]:hover:bg-muted/50 motion-safe:transition-colors motion-safe:duration-100",
 				"data-[divider=after]:border-b data-[divider=before]:border-t data-[divider=both]:border-y",
 				"data-[variant=highlighted]:bg-highlight-wash",
 				className,
@@ -185,30 +259,69 @@ function TableRow({
 	);
 }
 
-/** Tabular figures, so a column lines up and a changing value does not shift its neighbours; alignment stays the caller's layout. */
 interface NumericCell {
-	/** Align digits without changing the horizontal placement of the cell. */
+	/** End-aligned tabular figures. Set it on the heading and its cells, so the label ends where the digits do. */
 	numeric?: boolean;
 }
+
+const directions = {
+	asc: { ariaSort: "ascending", Icon: ArrowUpIcon },
+	desc: { ariaSort: "descending", Icon: ArrowDownIcon },
+	none: { ariaSort: "none", Icon: ChevronsUpDownIcon },
+} as const;
 
 /** Use column or row scope to associate the heading with its cells. */
 function TableHead({
 	className,
 	numeric,
 	variant = "default",
+	children,
+	sort,
 	...props
-}: ComponentProps<"th"> & NumericCell & { variant?: "default" | "body" }) {
+}: ComponentProps<"th"> &
+	NumericCell & {
+		variant?: "default" | "body";
+		/** Omit for a static heading. Set direction to false for an inactive sort button. */
+		sort?: { direction: "asc" | "desc" | false; onToggle: () => void };
+	}) {
+	const { ariaSort, Icon } = directions[sort && sort.direction !== false ? sort.direction : "none"];
 	return (
 		<th
 			data-slot="table-head"
+			aria-sort={sort ? ariaSort : undefined}
 			className={cn(
 				"h-10 px-(--cell-inset) text-start align-middle font-medium whitespace-nowrap text-muted-foreground [&:has([role=checkbox])]:pe-0",
-				numeric === true && "tabular-nums",
+				numeric === true && "text-end tabular-nums",
 				variant === "body" && "h-auto py-2.5 align-top whitespace-normal text-foreground",
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{sort ? (
+				<Button
+					size="sm"
+					variant="ghost"
+					onClick={sort.onToggle}
+					className={cn(
+						"-mx-1 px-1",
+						numeric === true && "flex-row-reverse",
+						sort.direction !== false && "text-foreground",
+					)}
+				>
+					{children}
+					<Icon
+						aria-hidden
+						className={
+							sort.direction === false
+								? "opacity-50 group-hover/button:opacity-80"
+								: "text-highlight"
+						}
+					/>
+				</Button>
+			) : (
+				children
+			)}
+		</th>
 	);
 }
 
@@ -219,7 +332,7 @@ function TableCell({ className, numeric, ...props }: ComponentProps<"td"> & Nume
 			data-slot="table-cell"
 			className={cn(
 				"px-(--cell-inset) py-2.5 align-middle whitespace-nowrap [&:has([role=checkbox])]:pe-0",
-				numeric === true && "tabular-nums",
+				numeric === true && "text-end tabular-nums",
 				className,
 			)}
 			{...props}
@@ -238,4 +351,14 @@ function TableCaption({ className, ...props }: ComponentProps<"caption">) {
 	);
 }
 
-export { Table, TableBody, TableCaption, TableCell, TableFooter, TableHead, TableHeader, TableRow };
+export {
+	Table,
+	TableBody,
+	TableCaption,
+	TableCell,
+	TableFooter,
+	TableHead,
+	TableHeader,
+	TableRow,
+	TableSkeleton,
+};

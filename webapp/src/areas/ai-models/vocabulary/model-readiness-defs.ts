@@ -1,7 +1,7 @@
 import { CircleDollarSignIcon, CircleOffIcon, GaugeIcon, LockIcon, UnplugIcon } from "lucide-react";
 
 import type { LlmModel } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Whether a registered model can run now, or the first reason it cannot. The server decides it for both consoles. */
 export type ModelReadiness = LlmModel["readiness"];
@@ -20,10 +20,10 @@ export const MODEL_READINESS_DEFS: StatusDefs<ModelNotReady> = {
 		description: "Turned off, so nothing new runs on it until it is turned on again.",
 	},
 	CONNECTION_OFF: {
-		label: "Connection off",
+		label: "Provider off",
 		icon: UnplugIcon,
 		badgeVariant: "secondary",
-		description: "Its connection is turned off, so nothing new runs on this model.",
+		description: "Its provider is turned off, so nothing new runs on this model.",
 	},
 	PRICE_MISSING: {
 		label: "Price missing",

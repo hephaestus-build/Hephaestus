@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -36,15 +35,6 @@ public class WorkspaceTeamLabelFilter {
     private Id id = new Id();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("workspaceId")
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_workspace_team_label_filter_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("teamId")
     @JoinColumn(
             name = "team_id",
@@ -62,11 +52,10 @@ public class WorkspaceTeamLabelFilter {
     @ToString.Exclude
     private Label label;
 
-    public WorkspaceTeamLabelFilter(Workspace workspace, Team team, Label label) {
-        this.workspace = workspace;
+    public WorkspaceTeamLabelFilter(long workspaceId, Team team, Label label) {
         this.team = team;
         this.label = label;
-        this.id = new Id(workspace.getId(), team.getId(), label.getId());
+        this.id = new Id(workspaceId, team.getId(), label.getId());
     }
 
     @Embeddable

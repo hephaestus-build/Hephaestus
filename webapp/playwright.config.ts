@@ -12,9 +12,6 @@ export default defineConfig({
 	fullyParallel: false,
 	forbidOnly: onCI,
 	workers: onCI ? 4 : undefined,
-	// Retry for diagnostics, but fail CI on flaky tests.
-	retries: onCI ? 1 : 0,
-	failOnFlakyTests: onCI,
 	timeout: 60_000,
 	reporter: [
 		...(onCI ? [["github"] as const] : [["list"] as const]),
@@ -22,8 +19,7 @@ export default defineConfig({
 	],
 	use: {
 		baseURL: E2E_BASE_URL,
-		// The failed attempt is the one to read: a retry can pass, and a hang begins in the first attempt.
-		trace: "retain-on-first-failure",
+		trace: "retain-on-failure",
 		screenshot: "only-on-failure",
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

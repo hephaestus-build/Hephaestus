@@ -22,7 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * current version, and the database checks that reference only at commit.
  */
 class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final List<String> TABLES = List.of("practice_version", "practice", "practice_group");
+    private static final List<String> TABLES =
+            List.of("practice_version_use", "practice_version", "practice", "practice_group");
 
     @Autowired
     PracticeWorkspacePurgeContributor purge;
@@ -92,7 +93,7 @@ class PracticeWorkspacePurgeContributorIntegrationTest extends AbstractWorkspace
         var created = createWorkspace("purge-" + suffix, "Purge", "purge-org-" + suffix, AccountType.ORG, owner);
         long workspace = Objects.requireNonNull(created.getId());
         var group = new PracticeGroup();
-        group.setWorkspace(created);
+        group.setWorkspaceId(created.getId());
         group.setSlug("purge-group");
         group.setName("Purge group");
         groups.saveAndFlush(group);

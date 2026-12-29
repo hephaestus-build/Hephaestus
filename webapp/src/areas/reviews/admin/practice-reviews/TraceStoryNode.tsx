@@ -4,6 +4,7 @@ import { createContext, type ReactElement, type ReactNode, use } from "react";
 import { cn } from "cn";
 import type { ReviewDetail, ReviewLineage } from "@/api/types.gen";
 import type { ReviewOrigin } from "@/components/practice-vocabulary/review-origin-defs";
+import { CurrentListItem } from "@/components/ui/current-list";
 
 import type { NumberedById, NumberedResult } from "./lineage-chain";
 import type { RailItem } from "./lineage-story";
@@ -16,6 +17,7 @@ import type { TraceFilter } from "./trace-filter";
 
 /** What every step of the trace reads from the story it is drawn in. */
 export interface StoryContext {
+	reveal: (control: HTMLElement | null) => void;
 	here: TraceNode | undefined;
 	/** The record a step opens, or undefined where it opens none. */
 	recordOf: (node: TraceNode) => RecordRef | undefined;
@@ -91,7 +93,7 @@ export function StoryNode({
 			<button
 				type="button"
 				data-step-control
-				aria-current={here ? "step" : undefined}
+				ref={here ? context.reveal : undefined}
 				title="Open its sheet"
 				onClick={() => {
 					open(record);
@@ -114,12 +116,7 @@ export function StoryNode({
 				)}
 			</button>
 		) : (
-			<div
-				data-step-control
-				tabIndex={-1}
-				aria-current={here ? "step" : undefined}
-				className={card}
-			>
+			<div data-step-control tabIndex={-1} ref={here ? context.reveal : undefined} className={card}>
 				{children}
 			</div>
 		);
@@ -128,7 +125,7 @@ export function StoryNode({
 	return (
 		<div data-step-key={key} data-lineage-node={key} data-here={here} className="min-w-0">
 			{here && <HereMarker inset={row} />}
-			{body}
+			<CurrentListItem itemId={key} render={body} />
 			{after}
 			{facts !== null && (
 				<div

@@ -45,16 +45,14 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     @Override
     public PersonDataSelection select(PersonScope person) {
         if (deletion.getIfAvailable() == null) return new PersonDataSelection(List.of());
-        Long account = person.accountId();
-        var own = account == null ? List.<ExternalDelivery>of() : replies.ownAnswers(account);
-        return new PersonDataSelection(Stream.of(
+        var messages = Stream.concat(
                         copies.deletableSlackReplies(copies.select(person)).stream(),
-                        places.deletableSlackReplies(places.select(person)).stream(),
-                        own.stream()
-                                .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
-                                        || SlackReplyDeletion.listsUnconfirmed(answer.locator())))
-                .flatMap(stream -> stream)
+                        places.deletableSlackReplies(places.select(person)).stream())
                 .distinct()
+                .toList();
+        return new PersonDataSelection(replies.answersForErasure(person.accountId(), messages).stream()
+                .filter(answer -> SlackReplyDeletion.namesMessage(answer.locator())
+                        || SlackReplyDeletion.listsUnconfirmed(answer.locator()))
                 .map(reply -> new PersonDataSelection.RowKey(
                         Map.of("workspace_id", Long.toString(reply.workspaceId()), "locator", reply.locator())))
                 .toList());

@@ -1,4 +1,4 @@
-import { useBlocker } from "@tanstack/react-router";
+import { deepEqual, useBlocker } from "@tanstack/react-router";
 import { useState } from "react";
 
 import {
@@ -35,8 +35,8 @@ export interface UseUnsavedChangesOptions {
  * The latch is the subtle part: `isPending` drops before the caller navigates, so releasing on it
  * alone races the post-save navigation and asks the reader to discard work they just saved.
  *
- * Blocks *every* navigation, which is what makes Cancel work on a guarded drawer level — leaving
- * one is a navigation. See `webapp/DESIGN.md` § Guarded levels for the trap on the other side.
+ * A field link changes the fragment and keeps the editor open. A drawer can close by changing
+ * only the search parameters. See `webapp/DESIGN.md` § Guarded levels.
  */
 export function useUnsavedChanges({
 	isDirty,
@@ -46,7 +46,8 @@ export function useUnsavedChanges({
 	const [saving, setSaving] = useState(false);
 	const guarded = isDirty && !saving;
 	const blocker = useBlocker({
-		shouldBlockFn: () => guarded,
+		shouldBlockFn: ({ current, next }) =>
+			guarded && (current.pathname !== next.pathname || !deepEqual(current.search, next.search)),
 		enableBeforeUnload: guarded,
 		disabled: !guarded || disabled,
 		withResolver: true,

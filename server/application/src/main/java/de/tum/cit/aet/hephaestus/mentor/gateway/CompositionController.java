@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.gateway;
 
-import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.ReadsContext;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -28,6 +28,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -39,14 +40,13 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.JsonNode;
 
 /**
  * The feedback composer's routes of a {@code review_compose} run (ADR 0079, ADR 0069): the next session, each tool
- * call, the stop of the review on the work, and the close. {@link CompositionSessions} renders and checks everything and
+ * call and the close. {@link CompositionSessions} renders and checks everything and
  * keeps what each call decided, and {@link CompositionClosing} closes what the composition left open, so the composer
  * loop in the sandbox holds no provider token and no state that a guardrail depends on. Every write is fenced on the
  * run's current lease in its own transaction; a stale claim answers
@@ -100,14 +100,20 @@ public class CompositionController {
             finished.addAll(request.finished());
             var deadline = notAfter(composing);
             boolean last = closing.lastAttempt(composing.identity());
-            return sessions.next(composing.job(), composing.identity(), finished)
+            var keys = request.finishedSessions();
+            var nextSession = keys == null
+                    ? sessions.next(composing.job(), composing.identity(), finished)
+                    : sessions.next(composing.job(), composing.identity(), finished, keys);
+            return nextSession
                     .map(next -> switch (next) {
                         case CompositionSessions.Session session -> {
-                            transcript.issued(run.fence(), session);
-                            yield ResponseEntity.ok(new NextAnswer(session, null, deadline, last));
+                            if (session.scope() != null && keys == null)
+                                throw new ResponseStatusException(HttpStatus.CONFLICT, "SESSION_KEY_REQUIRED");
+                            var sessionId = transcript.issued(run.fence(), session);
+                            yield ResponseEntity.ok(new NextAnswer(session, null, deadline, last, sessionId));
                         }
                         case CompositionSessions.Unavailable unavailable ->
-                            ResponseEntity.ok(new NextAnswer(null, unavailable.cause(), deadline, last));
+                            ResponseEntity.ok(new NextAnswer(null, unavailable.cause(), deadline, last, null));
                     })
                     .orElseGet(() -> ResponseEntity.noContent().build());
         });
@@ -124,13 +130,17 @@ public class CompositionController {
             SandboxRun run, @PathVariable String name, @Valid @RequestBody ToolRequest request) {
         return fenced(run, prepared -> {
             var composing = prepared.composing();
+            String key = request.destination().name();
+            var scope = request.scope();
+            var id = request.sessionId();
+            if (scope != null || id != null) {
+                if (scope == null || id == null || !transcript.issuedTo(run.fence(), id, key, scope))
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MODEL_TOOL_CALL");
+                key = id;
+            }
             if (prepared.decision().withheld()
-                    || !transcript.useCall(
-                            run.fence(), request.destination().name(), request.callId(), name, request.arguments()))
+                    || !transcript.useCall(run.fence(), key, request.callId(), name, request.arguments()))
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "NOT_A_MODEL_TOOL_CALL");
-            // The server never waits for a readback past the run's own end.
-            Instant bound = notAfter(composing);
-            Instant deadline = request.deadline().isBefore(bound) ? request.deadline() : bound;
             var result = sessions.tool(
                     composing.job(),
                     composing.identity(),
@@ -140,20 +150,9 @@ public class CompositionController {
                             name,
                             request.arguments(),
                             request.publicationContext(),
-                            deadline));
-            transcript.answered(run.fence(), request.destination().name(), request.callId(), result.text());
+                            scope));
+            transcript.answered(run.fence(), key, request.callId(), result.text());
             return result;
-        });
-    }
-
-    @PostMapping("/stop")
-    @ReadsContext
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void stop(SandboxRun run, @Valid @RequestBody StopRequest request) {
-        fenced(run, prepared -> {
-            if (!prepared.decision().withheld())
-                sessions.stop(prepared.composing().job(), request.reason());
-            return true;
         });
     }
 
@@ -168,7 +167,11 @@ public class CompositionController {
             if (prepared.decision().withheld())
                 return new CloseAnswer(prepared.decision().handedOn());
             var composing = prepared.composing();
-            return new CloseAnswer(closing.close(composing.job(), composing.identity(), request.stops()));
+            var scoped = request.sessionStops();
+            return new CloseAnswer(
+                    scoped == null
+                            ? closing.close(composing.job(), composing.identity(), request.stops())
+                            : closing.close(composing.job(), composing.identity(), request.stops(), scoped));
         });
     }
 
@@ -186,14 +189,20 @@ public class CompositionController {
 
     /** The deadline that this composition run's first claim set. */
     private static Instant notAfter(ResultAdmissionService.Composing composing) {
-        return ReviewRunKind.compositionWorkDeadline(
+        return PracticeReviewProperties.compositionWorkDeadline(
                 Objects.requireNonNull(composing.deadline(), "A composition run has a deadline"));
     }
 
     /** @param finished the destinations whose sessions the composition already ended */
-    public record NextRequest(List<FeedbackDestination> finished) {
+    public record NextRequest(
+            List<FeedbackDestination> finished, @Nullable Set<String> finishedSessions) {
+        public NextRequest(List<FeedbackDestination> finished) {
+            this(finished, null);
+        }
+
         public NextRequest {
             finished = List.copyOf(finished);
+            if (finishedSessions != null) finishedSessions = Set.copyOf(finishedSessions);
         }
     }
 
@@ -207,7 +216,8 @@ public class CompositionController {
             CompositionSessions.@Nullable Session session,
             @Nullable CompositionStop unavailable,
             Instant deadline,
-            boolean lastAttempt) {}
+            boolean lastAttempt,
+            @Nullable String sessionId) {}
 
     /**
      * One tool call of a composer session, as the model wrote it. The route checks it against the run's recorded model
@@ -215,30 +225,29 @@ public class CompositionController {
      * composition's tool trace and its prepared rows.
      *
      * @param publicationContext the session's public history, as the session gave it
-     * @param deadline the composition's deadline
      */
     public record ToolRequest(
             FeedbackDestination destination,
             @NotBlank @Size(max = 256) String callId,
             JsonNode arguments,
             @Nullable String publicationContext,
-            Instant deadline) {}
-
-    /**
-     * Why the review on the work stopped.
-     *
-     * @param reason a cause the composer loop observes, or {@code COMPLETE} when its accepted publication needs no edit
-     */
-    public record StopRequest(String reason) {
-        public StopRequest {
-            if (!"COMPLETE".equals(reason) && !CompositionStop.loopReported(reason))
-                throw new IllegalArgumentException("Not a stop the composer loop reports");
-        }
-    }
+            @Nullable @Size(max = 64) String scope,
+            @Nullable @Size(max = 64) String sessionId) {}
 
     /** @param stops the cause each destination stopped with, as the loop observed it; the server records the reason */
-    public record CloseRequest(Map<FeedbackDestination, CompositionStop> stops) {
+    public record CloseRequest(
+            Map<FeedbackDestination, CompositionStop> stops,
+            @Nullable Map<String, CompositionStop> sessionStops) {
+        public CloseRequest(Map<FeedbackDestination, CompositionStop> stops) {
+            this(stops, null);
+        }
+
         public CloseRequest {
+            if (sessionStops != null) {
+                sessionStops = Map.copyOf(sessionStops);
+                if (sessionStops.values().stream().anyMatch(stop -> !CompositionStop.loopReported(stop.name())))
+                    throw new IllegalArgumentException("Not a stop the composer loop reports");
+            }
             stops = Map.copyOf(stops);
             if (stops.values().stream().anyMatch(stop -> !CompositionStop.loopReported(stop.name())))
                 throw new IllegalArgumentException("Not a stop the composer loop reports");

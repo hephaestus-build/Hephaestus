@@ -107,20 +107,41 @@ final class ListedCopies {
             PersonScope scope) {
         if (request.getSelectedAgainAt() == null)
             return Objects.requireNonNullElse(recorded(mapper, request), List.of());
-        var frozenReplies = frozen.get(SlackReplyDeletion.STORE);
-        Set<PersonDataContributor.ExternalDelivery> lines = frozenReplies == null
-                ? Set.of()
-                : frozenReplies.rows().stream()
-                        .map(row -> new PersonDataContributor.ExternalDelivery(
-                                Long.parseLong(
-                                        Objects.requireNonNull(row.columns().get("workspace_id"))),
-                                SlackReplyRows.locator(row)))
-                        .collect(Collectors.toSet());
+        var lines = frozenLines(frozen);
         return PersonDataService.Snapshot.deliveries(
                         listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer))
                 .stream()
                 .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
                 .toList();
+    }
+
+    /**
+     * The copies of the rebuilt selection that are new for a request without a record: each one that the frozen rows
+     * did not list, and each line of unconfirmed answers that only the rebuilt rows of the reply store hold. The frozen
+     * rows of other stores give such a line too, as it is now, so they do not say that an earlier listing had it.
+     */
+    static List<PersonDataContributor.ExternalDelivery> added(
+            List<PersonDataContributor.ExternalDelivery> shown,
+            Map<String, PersonDataSelection> frozen,
+            List<PersonDataContributor.ExternalDelivery> listed,
+            Map<String, PersonDataSelection> rebuilt) {
+        var earlier = frozenLines(frozen);
+        var now = frozenLines(rebuilt);
+        return listed.stream()
+                .filter(copy -> !shown.contains(copy) || (now.contains(copy) && !earlier.contains(copy)))
+                .toList();
+    }
+
+    /** The lines of unconfirmed answers that the reply store froze. It selects none while Slack is off on this server. */
+    private static Set<PersonDataContributor.ExternalDelivery> frozenLines(Map<String, PersonDataSelection> selected) {
+        var replies = selected.get(SlackReplyDeletion.STORE);
+        if (replies == null) return Set.of();
+        return replies.rows().stream()
+                .filter(row -> SlackReplyRows.unconfirmedDm(row) != null)
+                .map(row -> new PersonDataContributor.ExternalDelivery(
+                        Long.parseLong(Objects.requireNonNull(row.columns().get("workspace_id"))),
+                        SlackReplyRows.locator(row)))
+                .collect(Collectors.toSet());
     }
 
     /**

@@ -14,7 +14,7 @@ const openAi: WorkspaceLlmConnection = {
 	displayName: "My OpenAI account",
 	authMode: "BEARER",
 	apiProtocol: "openai-responses",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	baseUrl: "https://api.openai.com/v1",
 	enabled: true,
 	hasApiKey: true,
@@ -62,7 +62,6 @@ const meta = preview.meta({
 	component: WorkspaceLlmProviderPanel,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", connections: [openAi, onPrem], models: [gpt] },
 		registrationAllowed: true,
@@ -89,12 +88,9 @@ export const Default = meta.story({
 		await expect(chat.getByRole("table", { name: "Models on My OpenAI account" })).toBeVisible();
 		const onPremProvider = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(onPremProvider.getByText("Chat Completions API")).toBeVisible();
-		await expect(onPremProvider.getByText(", for Practice reviews and Ask Hephaestus")).toHaveClass(
-			"sr-only",
-		);
 		await expect(
 			onPremProvider.getByRole("cell", {
-				name: "No models yet. Add a model to use this provider.",
+				name: "This provider has no models yet.",
 			}),
 		).toBeVisible();
 		await expect(
@@ -147,7 +143,7 @@ export const ProviderOff = meta.story({
 	play: async ({ canvas }) => {
 		const off = within(canvas.getByRole("region", { name: "My OpenAI account" }));
 		await expect(off.getByText("Off")).toBeVisible();
-		await expect(off.getByRole("cell", { name: "Connection off" })).toBeVisible();
+		await expect(off.getByRole("cell", { name: "Provider off" })).toBeVisible();
 		await expect(off.queryByText("Ready")).toBeNull();
 		const on = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
 		await expect(on.queryByText("Off")).toBeNull();
@@ -193,6 +189,19 @@ export const RegistrationBlocked = meta.story({
 		await expect(canvas.queryByRole("button", { name: "Add provider" })).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /^Add model/u })).toBeNull();
 		await expect(canvas.getByRole("button", { name: "Edit My OpenAI account" })).toBeEnabled();
+		await expect(canvas.queryByText(/Add a model/u)).toBeNull();
+	},
+});
+
+export const EmptyRegistrationBlocked = meta.story({
+	args: { registrationAllowed: false, state: { status: "ready", connections: [], models: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No workspace providers")).toBeVisible();
+		await expect(
+			canvas.getByText("Ask an instance admin to allow new providers and models."),
+		).toBeVisible();
+		await expect(canvas.queryByText("Connect your own provider")).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "Add provider" })).toBeNull();
 	},
 });
 

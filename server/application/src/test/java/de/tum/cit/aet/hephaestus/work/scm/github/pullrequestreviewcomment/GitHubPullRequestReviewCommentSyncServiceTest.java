@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewcomment;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -64,7 +64,8 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         var stored = storedThread(null);
         var root = new PullRequestReviewComment();
         root.setThread(stored);
-        when(comments.processCreated(any(), anyLong(), anyInt(), any())).thenReturn(root);
+        when(comments.processCreated(any(), any(PullRequest.class), any(PullRequestReviewThread.class), any()))
+                .thenReturn(root);
 
         service.processThread(read("PRRT_kwDOQNWqEc5hJ2Ab", true), pullRequest(), 1L, SyncResult.Status.COMPLETED);
 
@@ -112,6 +113,9 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         thread.setNativeId(ROOT_COMMENT_ID);
         if (nodeId != null) thread.setNodeId(nodeId);
         thread.setState(PullRequestReviewThread.State.UNRESOLVED);
+        when(threads.findNativeIdByNodeOrComments(
+                        eq(PROVIDER_ID), eq(5L), any(), eq(List.of(ROOT_COMMENT_ID)), eq(ROOT_COMMENT_ID)))
+                .thenReturn(Optional.of(ROOT_COMMENT_ID));
         when(threads.findByNativeIdAndProviderId(ROOT_COMMENT_ID, PROVIDER_ID)).thenReturn(Optional.of(thread));
         return thread;
     }
@@ -123,6 +127,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         repository.setId(3L);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         var pullRequest = new PullRequest();
+        pullRequest.setId(5L);
         pullRequest.setRepository(repository);
         pullRequest.setNumber(1);
         return pullRequest;

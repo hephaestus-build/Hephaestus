@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
@@ -220,8 +221,8 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @WithMentorUser
-    void anyAuthenticatedUserCanCreateWorkspace() {
-        persistUser("mentor");
+    void shouldCreateAWorkspaceWithATokenOnlyAfterARecentSignIn() {
+        long creator = accountId(persistUser("mentor"));
 
         var request = new CreateWorkspaceRequestDTO(
                 "mentor-space",
@@ -234,6 +235,10 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 null,
                 null);
 
+        assertCredentialRefusal(
+                webTestClient.post().uri("/workspaces").bodyValue(request), creator, "WORKSPACE_CREATION_WITH_TOKEN");
+        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isEmpty();
+
         webTestClient
                 .post()
                 .uri("/workspaces")
@@ -245,7 +250,45 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .isCreated()
                 .expectBody(Void.class);
 
-        assertThat(workspaceRepository.findByWorkspaceSlug("mentor-space")).isPresent();
+        Workspace created =
+                workspaceRepository.findByWorkspaceSlug("mentor-space").orElseThrow();
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_account_id FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'USER'",
+                        Long.class,
+                        created.getId()))
+                .containsExactly(creator);
+    }
+
+    /** The architecture test sees that the handler asks for the passkey, not that it asks before it writes. */
+    @Test
+    @WithMentorUser
+    void shouldWriteNothingWhenWorkspaceCreationStillNeedsAPasskey() {
+        long creator = accountId(persistUser("mentor"));
+        setPasskeyProtection(creator, true);
+
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isForbidden()
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PASSKEY_REQUIRED.uri().toString());
+
+        // A connection and a membership each reference their workspace, so without it neither exists.
+        assertThat(workspaceRepository.findByWorkspaceSlug("passkey-space")).isEmpty();
+
+        // The passkey was the only thing missing: the same request is accepted without the protection.
+        setPasskeyProtection(creator, false);
+        createGitHubWorkspace("passkey-space", "passkey-org", "ghp_dummy_token_for_test", null)
+                .expectStatus()
+                .isCreated()
+                .expectBody(Void.class);
+    }
+
+    private void setPasskeyProtection(long accountId, boolean enabled) {
+        var account = accountRepository.findById(accountId).orElseThrow();
+        account.setPasskeyProtectionEnabled(enabled);
+        accountRepository.saveAndFlush(account);
     }
 
     /** A workspace that starts with a token GitHub refuses would never sync, and nobody would know why. */
@@ -429,7 +472,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         RepositoryToMonitor repository = new RepositoryToMonitor();
         repository.setNativeId(12345L);
-        repository.setNameWithOwner("acme/demo-repo");
+        repository.setNameWithOwner("acme/unsynced-repo");
         repository.setWorkspaceId(workspaceAlpha.getId());
         repositoryToMonitorRepository.save(repository);
 
@@ -444,7 +487,19 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .returnResult()
                 .getResponseBody();
         assertThat(alphaRepositories).isNotNull();
-        assertThat(alphaRepositories).containsExactly("acme/demo-repo");
+        assertThat(alphaRepositories).containsExactly("acme/unsynced-repo");
+        User member = persistUser("repository-list-member");
+        ensureMembership(workspaceAlpha, member, Membership.WorkspaceRole.MEMBER);
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/repositories", workspaceAlpha.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(0);
 
         String[] betaRepositories = webTestClient
                 .get()
@@ -464,7 +519,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceBeta.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -476,7 +531,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .uri(
                         "/workspaces/{workspaceSlug}/repositories?nameWithOwner={nameWithOwner}",
                         workspaceAlpha.getWorkspaceSlug(),
-                        "acme/demo-repo")
+                        "acme/unsynced-repo")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -590,6 +645,14 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .filter(login -> !"admin".equals(login))
                 .toList();
         assertThat(alphaLogins).containsExactlyInAnyOrder(ownerAlpha.getLogin(), contributor.getLogin());
+        webTestClient
+                .get()
+                .uri("/workspaces/{workspaceSlug}/users", workspaceAlpha.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(contributor)))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
 
         List<UserTeamsDTO> betaUsers = webTestClient
                 .get()
@@ -818,7 +881,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "practicesEnabled",
                         "practiceReviewEventEnabled",
                         "practiceReviewRequestEnabled",
-                        "teamMentorEnabled");
+                        "boardReviewsEnabled");
     }
 
     @Test
@@ -1516,7 +1579,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(dto.practicesEnabled()).isFalse();
         assertThat(dto.practiceReviewEventEnabled()).isTrue();
         assertThat(dto.practiceReviewRequestEnabled()).isTrue();
-        assertThat(dto.teamMentorEnabled()).isFalse();
+        assertThat(dto.boardReviewsEnabled()).isFalse();
     }
 
     @Test
@@ -1543,7 +1606,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(patchResponse.practicesEnabled()).isTrue();
         assertThat(patchResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(patchResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(patchResponse.teamMentorEnabled()).isTrue();
+        assertThat(patchResponse.boardReviewsEnabled()).isTrue();
 
         WorkspaceDTO getResponse = webTestClient
                 .get()
@@ -1560,7 +1623,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(getResponse.practicesEnabled()).isTrue();
         assertThat(getResponse.practiceReviewEventEnabled()).isFalse();
         assertThat(getResponse.practiceReviewRequestEnabled()).isFalse();
-        assertThat(getResponse.teamMentorEnabled()).isTrue();
+        assertThat(getResponse.boardReviewsEnabled()).isTrue();
     }
 
     @Test
@@ -1606,7 +1669,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(afterSecond.practicesEnabled()).isTrue();
         assertThat(afterSecond.practiceReviewEventEnabled()).isFalse();
         assertThat(afterSecond.practiceReviewRequestEnabled()).isTrue();
-        assertThat(afterSecond.teamMentorEnabled()).isTrue();
+        assertThat(afterSecond.boardReviewsEnabled()).isTrue();
     }
 
     @Test

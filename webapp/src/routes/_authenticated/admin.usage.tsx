@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
-import { CircleDollarSign } from "lucide-react";
 import { useRef, useState } from "react";
 import { z } from "zod";
-import { panelState } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { panelState } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -26,9 +26,9 @@ import {
 	usageSearchSchema,
 } from "@/areas/ai-models/admin/usage/usage-search";
 import { canStepForwardFrom, isCurrentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
-import { useNow } from "@/components/common/use-now";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { useNow } from "@/hooks/use-now";
 import { instanceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
@@ -46,7 +46,7 @@ const instanceUsageSearchSchema = usageSearchSchema.extend({
 const DEFAULT_VIEW: AdminInstanceUsageView = { q: "", sort: "sharedSpend", desc: true, page: 0 };
 
 export const Route = createFileRoute("/_authenticated/admin/usage")({
-	head: instanceAdminHead("AI usage"),
+	head: instanceAdminHead(PAGE_LABELS["instance-ai-usage"]),
 	component: AdminInstanceUsagePage,
 	validateSearch: instanceUsageSearchSchema,
 	search: { middlewares: [retainSearchParams(USAGE_SEARCH_PARAMS)] },
@@ -124,8 +124,7 @@ function AdminInstanceUsagePage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<CircleDollarSign />}
-				title="AI usage"
+				title={PAGE_LABELS["instance-ai-usage"]}
 				description="Review model usage and workspace budgets for this instance."
 				actions={
 					<MonthNavigator

@@ -72,9 +72,9 @@ class IssueRemoval {
     ActionResult remove(ActionAttempt attempt, UUID report) {
         boolean fenced = false;
         try {
-            var search = new Search(report, attempt.id(), ReportIssues.marker(attempt.idempotencyKey()));
+            var search = new Search(report, attempt.id(), IssueActionKeys.marker(attempt.idempotencyKey()));
             var place = Objects.requireNonNull(reports.place(attempt.readbackRef()), "A removal has a place");
-            if (place.repositoryId() == null) {
+            if (place.repositoryId() == null || place.installationId() == null) {
                 var reached = reach(place).orElse(null);
                 if (reached == null) {
                     // Without the repository, no read can prove the issue absent, so the removal waits. At its end, an
@@ -117,7 +117,7 @@ class IssueRemoval {
                             .filter(ProductFeedbackIssues.Repository::isPrivate)
                             .orElse(null)
                     : null;
-            if (target != null && (attempt.writeStarted() || attempt.lookFirst())) {
+            if (target != null) {
                 // An earlier attempt, or the reporter's own move, may have moved the issue. Its marker is still in it.
                 var moved = findIn(target, search, place);
                 if (moved != null) {
@@ -142,6 +142,11 @@ class IssueRemoval {
                         "Product feedback removal scrubbed a public issue it could not move: actionId={}",
                         attempt.id());
             }
+            // The edit removed the marker. Confirm the close by the node that the action kept before that edit.
+            String node = place.node();
+            if (node == null) return new ActionResult.Failed(ActionStopReason.RECIPIENT_UNAVAILABLE);
+            if (updates.states(List.of(node)).stream().noneMatch(state -> node.equals(state.nodeId()) && !state.open()))
+                return again(attempt, true);
             meters.step("cleanup", "ok");
             return new ActionResult.Done(null);
         } catch (ProductFeedbackIssues.Refused refused) {
@@ -176,9 +181,9 @@ class IssueRemoval {
      * too, because no read can tell the two apart.
      */
     CheckResult check(ActionCheck check, UUID report) {
-        var search = new Search(report, check.id(), ReportIssues.marker(check.idempotencyKey()));
+        var search = new Search(report, check.id(), IssueActionKeys.marker(check.idempotencyKey()));
         var place = Objects.requireNonNull(reports.place(check.readbackRef()), "A removal has a place");
-        if (place.repositoryId() == null) {
+        if (place.repositoryId() == null || place.installationId() == null) {
             var reached = reach(place).orElse(null);
             // An unreachable repository proves nothing.
             if (reached == null) return new CheckResult.Unknown();
@@ -210,7 +215,7 @@ class IssueRemoval {
     private void endSearchForThis(Search search, IssuePlace place) {
         if (!search.marker().equals(search.report())) return;
         reports.others(search.report(), search.actionId()).stream()
-                .filter(action -> action.key().equals(ReportIssues.key(search.report())) && action.endedAt() == null)
+                .filter(action -> action.key().equals(IssueActionKeys.key(search.report())) && action.endedAt() == null)
                 .findFirst()
                 .filter(waiting -> byMarker(place.home(), search.report(), place)
                         .filter(first -> Objects.equals(first.number(), place.number()))
@@ -276,12 +281,13 @@ class IssueRemoval {
         }
     }
 
-    /** The repository of a place that has only its name. The name of the private destination must still lead there. */
+    /** A known repository ID must still match when the installation ID is missing. */
     private Optional<ProductFeedbackIssues.Repository> reach(IssuePlace place) {
         var destination = destinations.current();
-        return place.repository().equalsIgnoreCase(destination.getPrivateRepository())
+        var reached = place.repository().equalsIgnoreCase(destination.getPrivateRepository())
                 ? destination.reachPrivateRepository(issues)
                 : issues.repository(place.repository());
+        return reached.filter(repository -> place.repositoryId() == null || place.repositoryId() == repository.id());
     }
 
     /** A removal that ended leaves a step, unless a complete search showed that nothing is left for it. */
@@ -325,7 +331,7 @@ class IssueRemoval {
                 place.repository(),
                 place.number(),
                 place.url(),
-                IssueRenderer.markerText(ReportIssues.marker(action.key())),
+                IssueRenderer.markerText(IssueActionKeys.marker(action.key())),
                 action.createdAt(),
                 Objects.requireNonNull(action.endedAt()));
     }

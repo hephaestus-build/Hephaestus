@@ -2,11 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
@@ -26,9 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Component
 public class GitHubPullRequestReviewThreadEventHandler
-        implements ProviderEventHandler<GitHubPullRequestReviewThreadEventDTO> {
-    private static final EventTypeKey KEY = new EventTypeKey(
-            IntegrationKind.GITHUB, "repository." + GitHubEventType.PULL_REQUEST_REVIEW_THREAD.getValue());
+        extends WorkEventHandling<GitHubPullRequestReviewThreadEventDTO> {
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestReviewThreadEventHandler.class);
 
@@ -52,21 +48,25 @@ public class GitHubPullRequestReviewThreadEventHandler
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubPullRequestReviewThreadEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.pull_request_review_thread";
+    }
+
+    @Override
+    protected Class<GitHubPullRequestReviewThreadEventDTO> payloadType() {
         return GitHubPullRequestReviewThreadEventDTO.class;
     }
 
     /** The payload's pull request carries review requests, which are dated by when Hephaestus received them. */
     @Override
-    public void handle(GitHubPullRequestReviewThreadEventDTO event, EventAttempt attempt) {
+    protected void handlePayload(Event delivery, GitHubPullRequestReviewThreadEventDTO event, EventSteps attempt) {
         transactionTemplate.executeWithoutResult(status -> {
-            if (attempt.claim("github.review_thread.event"))
-                handle(event, attempt.stored().receivedAt());
+            if (attempt.claim("github.review_thread.event")) handle(event, delivery.receivedAt());
         });
     }
 
@@ -79,15 +79,11 @@ public class GitHubPullRequestReviewThreadEventHandler
             return;
         }
 
-        // Thread ID is the first comment's database ID (see
-        // GitHubPullRequestReviewCommentSyncService)
-        Long threadId = threadDto.getFirstCommentId();
-
         log.debug(
-                "Received pull_request_review_thread event: action={}, prNumber={}, threadId={}, repoName={}",
+                "Received pull_request_review_thread event: action={}, prNumber={}, nodeId={}, repoName={}",
                 event.action(),
                 prDto.number(),
-                threadId,
+                threadDto.nodeId(),
                 event.repository() != null ? sanitizeForLog(event.repository().fullName()) : "unknown");
 
         ProcessingContext context = contextFactory
@@ -99,7 +95,15 @@ public class GitHubPullRequestReviewThreadEventHandler
         }
 
         // Ensure PR exists
-        prProcessor.process(prDto, context);
+        var pullRequest = prProcessor.process(prDto, context);
+        if (pullRequest == null) return;
+        if (threadDto.getFirstCommentId() == null) {
+            log.warn(
+                    "Skipped pull_request_review_thread event: reason=noCommentsInThread, action={}, prNumber={}",
+                    event.action(),
+                    prDto.number());
+            return;
+        }
 
         // The sender resolved or reopened the thread, not the pull request. A listener tells Hephaestus's own change
         // from a person's by it. An event without a sender, or a context without its provider, names no actor, so the
@@ -116,18 +120,6 @@ public class GitHubPullRequestReviewThreadEventHandler
         // Delegate thread state changes to processor
         switch (event.actionType()) {
             case GitHubEventAction.PullRequestReviewThread.RESOLVED -> {
-                // Thread ID is derived from the first comment. If no comments exist, we cannot
-                // process.
-                if (threadId == null) {
-                    log.warn(
-                            "Skipped pull_request_review_thread event: reason=noCommentsInThread, action={}, prNumber={}, repoName={}",
-                            event.action(),
-                            prDto.number(),
-                            event.repository() != null
-                                    ? sanitizeForLog(event.repository().fullName())
-                                    : "unknown");
-                    return;
-                }
                 // The payload's top-level updated_at dates the act and orders it against the thread's other resolve and
                 // unresolve events; a redelivery repeats it. The pull request's updated_at does not move on a
                 // resolution, so it only stands in for the resolution time when the payload carries no date.
@@ -135,29 +127,17 @@ public class GitHubPullRequestReviewThreadEventHandler
                         ? event.updatedAt()
                         : prDto.updatedAt() != null ? prDto.updatedAt() : Instant.now();
                 threadProcessor.resolve(
-                        threadId,
-                        threadDto.nodeId(),
+                        pullRequest.getId(),
+                        threadDto,
                         sender,
                         resolvedAt,
                         ProviderStateVersion.atStoredPrecision(event.updatedAt()),
                         context);
             }
             case GitHubEventAction.PullRequestReviewThread.UNRESOLVED -> {
-                // Thread ID is derived from the first comment. If no comments exist, we cannot
-                // process.
-                if (threadId == null) {
-                    log.warn(
-                            "Skipped pull_request_review_thread event: reason=noCommentsInThread, action={}, prNumber={}, repoName={}",
-                            event.action(),
-                            prDto.number(),
-                            event.repository() != null
-                                    ? sanitizeForLog(event.repository().fullName())
-                                    : "unknown");
-                    return;
-                }
                 threadProcessor.unresolve(
-                        threadId,
-                        threadDto.nodeId(),
+                        pullRequest.getId(),
+                        threadDto,
                         ProviderStateVersion.atStoredPrecision(event.updatedAt()),
                         context);
             }

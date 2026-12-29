@@ -1,12 +1,13 @@
 import { RotateCcw } from "lucide-react";
 
 import { cn } from "cn";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import {
 	type CatalogEntryStatus,
+	type CatalogWrite,
 	canKeepCurrentDefinition,
 	canUseHephaestusVersion,
 	catalogEntryCopy,
@@ -17,8 +18,7 @@ export interface HephaestusVersionPanelProps {
 	status: CatalogEntryStatus;
 	kind: "practice" | "group";
 	shipped?: readonly VersionField[];
-	isResetPending: boolean;
-	isKeepPending?: boolean;
+	pending?: CatalogWrite;
 	disabled: boolean;
 	onUseHephaestusVersion?: () => void;
 	onKeepCurrentDefinition?: () => void;
@@ -28,8 +28,7 @@ export function HephaestusVersionPanel({
 	status,
 	kind,
 	shipped,
-	isResetPending,
-	isKeepPending = false,
+	pending,
 	disabled,
 	onUseHephaestusVersion,
 	onKeepCurrentDefinition,
@@ -42,7 +41,7 @@ export function HephaestusVersionPanel({
 	const copy = catalogEntryCopy(status, kind);
 	const canReset = canUseHephaestusVersion(status) && onUseHephaestusVersion !== undefined;
 	const canKeep = canKeepCurrentDefinition(status) && onKeepCurrentDefinition !== undefined;
-	const busy = isResetPending || isKeepPending || disabled;
+	const busy = pending !== undefined || disabled;
 	const updateAvailable = status.state === "UPDATE_WAITING";
 	const viewLabel = updateAvailable ? "Review Hephaestus update" : "View Hephaestus default";
 	const useLabel = updateAvailable ? "Apply Hephaestus update" : "Restore Hephaestus default";
@@ -101,27 +100,27 @@ export function HephaestusVersionPanel({
 							{canReset && (
 								<Button
 									ref={keepFocusInPanel}
-									pending={isResetPending}
+									pending={pending === "restore"}
 									type="button"
 									variant="outline"
 									size="sm"
 									disabled={busy}
 									onClick={onUseHephaestusVersion}
 								>
-									{isResetPending ? usePendingLabel : useLabel}
+									{pending === "restore" ? usePendingLabel : useLabel}
 								</Button>
 							)}
 							{canKeep && (
 								<Button
 									ref={keepFocusInPanel}
-									pending={isKeepPending}
+									pending={pending === "keep"}
 									type="button"
 									variant="ghost"
 									size="sm"
 									disabled={busy}
 									onClick={onKeepCurrentDefinition}
 								>
-									{isKeepPending ? "Keeping saved version…" : keepLabel}
+									{pending === "keep" ? "Keeping saved version…" : keepLabel}
 								</Button>
 							)}
 						</div>

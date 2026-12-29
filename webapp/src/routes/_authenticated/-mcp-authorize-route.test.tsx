@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -157,8 +157,8 @@ describe("the MCP consent route", () => {
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
 	});
 
-	it("sends only the permissions that the account left chosen", async () => {
-		serveRequest(false, { scopes: ["practices:read", "practices:write"] });
+	it("can grant draft changes without publishing", async () => {
+		serveRequest(false, { scopes: ["practices:read", "practices:write", "practices:publish"] });
 		const received: unknown[] = [];
 		server.use(
 			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
@@ -168,14 +168,18 @@ describe("the MCP consent route", () => {
 		);
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		fireEvent.click(
-			await screen.findByRole("checkbox", { name: "Change practices" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole(
+				"checkbox",
+				{ name: "Publish and use practice versions" },
+				ROUTE_RENDER_WAIT,
+			),
 		);
 		const assigned = captureNavigation();
 
 		fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
-		expect(received).toStrictEqual([{ scopes: ["practices:read"] }]);
+		expect(received).toStrictEqual([{ scopes: ["practices:read", "practices:write"] }]);
 	});
 
 	it("keeps a left out permission when the page loads again", async () => {
@@ -265,7 +269,7 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" }, ROUTE_RENDER_WAIT);
-		expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+		await within(ask).findByText(/within 5 minutes/u);
 		expect(screen.queryByText("We could not load this request")).toBeNull();
 		expect(assigned).toStrictEqual([]);
 	});

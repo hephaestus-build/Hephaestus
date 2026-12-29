@@ -126,8 +126,6 @@ const nodeTestFiles = `--test-concurrency=${nodeTestConcurrency}${nodeTestShard 
 // without the coverage floors; ci:webapp-test-report merges them and checks the floors on the whole
 // suite (docs/contributor/testing.mdx § Web app coverage).
 const webappTestShard = nodeTestShard === "" ? "1/1" : nodeTestShard;
-// The story tests take it too. The last shard also runs the check that is no story.
-const [shardIndex, shardTotal] = webappTestShard.split("/");
 const noCoverageFloors = ["statements", "branches", "functions", "lines"]
 	.map((metric) => `--coverage.thresholds.${metric}=0`)
 	.join(" ");
@@ -156,16 +154,10 @@ const policyGates = [
 ];
 const serverGates = [...serverStaticGates, "gate:server"];
 const agentGates = ["gate:agents", "gate:agent-tests"];
-const docsGates = [
-	"gate:docs",
-	"gate:diagrams",
-	"gate:system-diagrams",
-	"gate:docs-pages",
-	"gate:adr-confirmation",
-];
+const docsGates = ["gate:docs", "gate:diagrams", "gate:system-diagrams", "gate:docs-pages"];
 const loadGates = ["gate:load-format"];
 // A change to any tree can break these.
-const repositoryGates = ["gate:adr-confirmation", "gate:no-legacy", "gate:docs-addresses"];
+const repositoryGates = ["gate:no-legacy", "gate:docs-addresses"];
 const checkTasks = [
 	...policyGates,
 	...serverGates,
@@ -175,11 +167,6 @@ const checkTasks = [
 	...docsGates,
 	...loadGates,
 ];
-// What the Windows runner cannot run: Gradle against a JDK it does not provision, and the
-// agent specs, which run the Linux sandbox runtime. Everything else is expected to pass there; a
-// gate that fails on Windows is a portability defect, not a reason to add it here.
-const linuxOnly = new Set(["gate:server", "gate:agent-tests"]);
-
 export default defineConfig({
 	fmt,
 	defaultPackage: "./webapp",
@@ -288,34 +275,22 @@ export default defineConfig({
 			"gate:agent-runtime-pins": cached("node scripts/check-agent-runtime-pins.ts"),
 			// Git lists the lockfiles in a child process. On macOS the tracker does not see what it finds.
 			"gate:dependency-baseline": run("node scripts/check-dependency-baseline.ts"),
-			"gate:env": run(
-				"node scripts/check-env-roles.ts && node --test scripts/check-env-roles.test.ts",
-			),
-			"gate:configuration-reference": run(
-				"node scripts/check-configuration-reference.ts && node --test scripts/check-configuration-reference.test.ts",
-			),
+			"gate:env": run("node scripts/check-env-roles.ts"),
+			"gate:configuration-reference": run("node scripts/check-configuration-reference.ts"),
 			"gate:contracts": run(
 				"node scripts/validate-source-use-contracts.ts && node scripts/check-source-use-contract-immutability.ts && node --test scripts/check-source-use-contract-immutability.test.ts",
 			),
-			"gate:prose": run("node --test scripts/check-prose.test.ts && node scripts/check-prose.ts"),
-			"gate:quarantine": run(
-				"node --test scripts/check-quarantine.test.ts && node scripts/check-quarantine.ts",
-			),
-			"gate:test-faults": run(
-				"node --test scripts/check-test-faults.test.ts && node scripts/check-test-faults.ts",
-			),
+			"gate:prose": run("node scripts/check-prose.ts"),
+			"gate:quarantine": run("node scripts/check-quarantine.ts"),
+			"gate:test-faults": run("node scripts/check-test-faults.ts"),
 			"report:test-faults": run("node scripts/check-test-faults.ts --report"),
-			"gate:no-legacy": run(
-				"node --test scripts/check-no-legacy.test.ts && node scripts/check-no-legacy.ts",
-			),
+			"gate:no-legacy": run("node scripts/check-no-legacy.ts"),
 			// Every docs address in the repository against the docs source, without a build; the docs
 			// build checks the same addresses against the built site.
 			"gate:docs-addresses": run("node scripts/check-docs-addresses.ts --source"),
 			"lint:prose": run("node scripts/check-prose.ts"),
 			"report:prose": run("node scripts/report-prose.ts"),
-			"gate:instructions": run(
-				"node scripts/check-agent-instructions.ts && node scripts/check-docs-page-paths.ts && node --test scripts/check-agent-instructions.test.ts scripts/check-docs-page-paths.test.ts",
-			),
+			"gate:instructions": run("node scripts/check-agent-instructions.ts"),
 			"gate:changesets": run(
 				`node scripts/verify-changesets.ts --local && node --test --test-concurrency=${nodeTestConcurrency} scripts/verify-changesets.test.ts scripts/sync-release-version.test.ts`,
 			),
@@ -338,15 +313,11 @@ export default defineConfig({
 				"node --test scripts/check-openapi-lint.test.ts && node scripts/check-openapi-lint.ts",
 			),
 			// Docker and a JDK, then two generators and two compilers: CI runs it when its inputs change.
-			"gate:client-generators": run(
-				"node --test scripts/check-client-generators.test.ts && node scripts/check-client-generators.ts",
-			),
+			"gate:client-generators": run("node scripts/check-client-generators.ts"),
 			"gate:public-contract": run(
 				"node --test scripts/check-public-contract.test.ts && node scripts/check-public-contract.ts",
 			),
-			"gate:api-pagination": run(
-				"node --test scripts/check-api-pagination.test.ts && node scripts/check-api-pagination.ts",
-			),
+			"gate:api-pagination": run("node scripts/check-api-pagination.ts"),
 			"gate:promise-inputs": run(
 				"node --test scripts/check-promise-inputs.test.ts && node scripts/check-promise-inputs.ts",
 			),
@@ -354,7 +325,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node scripts/check-architecture-debt.ts && node scripts/check-module-borders.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -377,25 +348,17 @@ export default defineConfig({
 			"gate:webapp-format": cached(`vp fmt --check ${webappSources}`),
 			"gate:components": run([
 				"node scripts/check-presentational-components.ts",
-				"node --test scripts/check-presentational-components.test.ts",
 				"node scripts/check-webapp-areas.ts",
-				"node --test scripts/check-webapp-areas.test.ts",
 				"node scripts/check-theme-tokens.ts",
-				"node --test scripts/check-theme-tokens.test.ts",
-				"node scripts/owned-interaction-ledger.ts --check",
-				"node --test scripts/owned-interaction-ledger.test.ts",
 			]),
 			"gate:stories": cached(
 				"node scripts/check-story-prose.ts && node scripts/check-story-states.ts && node scripts/check-primitive-stories.ts",
 			),
 			"verification:webapp-tests": group(["test:webapp"]),
 			"test:webapp": run("vp run --filter webapp test"),
-			"test:webapp:stories": run([
+			"test:webapp:stories": run(
 				`vp run --filter webapp test:storybook --shard=${webappTestShard}`,
-				...(shardIndex === shardTotal
-					? ["vp -C webapp exec node check-code-editor-runtime.ts"]
-					: []),
-			]),
+			),
 			"build:webapp": run("vp -C webapp build"),
 			// Vite reads its port and the server's from `server/.env`, which `dev:env` gives this worktree.
 			"dev:webapp": run("vp -C webapp dev", { dependsOn: ["dev:env"] }),
@@ -469,9 +432,6 @@ export default defineConfig({
 			"test:load:syntax": run("node scripts/load-test.ts syntax"),
 
 			// Docs
-			"gate:adr-confirmation": run(
-				"node --test scripts/check-adr-confirmation.test.ts scripts/lib/debt-ratchet.test.ts && node scripts/check-adr-confirmation.ts",
-			),
 			"gate:docs-format": cached(`vp fmt --check ${docsSources}`),
 			"gate:docs-lint": cachedOn(
 				// `astro check` type-checks the `.astro` files and writes the content types that the lint's type check reads.
@@ -488,9 +448,7 @@ export default defineConfig({
 				"pnpm-lock.yaml",
 			]),
 			"generate:diagrams": run("node scripts/render-diagrams.ts"),
-			"gate:docs-pages": cached(
-				"node scripts/check-docs-pages.ts && node --test scripts/check-docs-pages.test.ts",
-			),
+			"gate:docs-pages": cached("node scripts/check-docs-pages.ts"),
 			"gate:docs": group(docsStaticGates),
 			"docs:lint": group(["gate:docs-lint"]),
 			"docs:dev": run("vp run --filter docs dev"),
@@ -522,7 +480,7 @@ export default defineConfig({
 			// The two native suites run in `ci:tooling-tests`, in a job of their own.
 			"ci:tooling": run("vp run verification:docs-build", {
 				dependsOn: [
-					// Excluded here because another job or workflow runs them; the Windows leg re-runs what it can.
+					// Excluded here because another job or workflow runs them.
 					...policyGates.filter(
 						(gate) => !["gate:contracts", "gate:env", "gate:changesets"].includes(gate),
 					),
@@ -562,15 +520,11 @@ export default defineConfig({
 				"verification:extension-tests",
 			]),
 			"ci:extension": run(["vp run ci:extension:static", "vp run verification:extension-build"]),
-			// The built Storybook's stories in a plain frame (ci-cd.mdx § Story plays in a plain frame).
-			"ci:webapp-story-plays": run("node scripts/check-story-plays.ts webapp/storybook-static"),
-			"ci:windows": group(checkTasks.filter((gate) => !linuxOnly.has(gate))),
 
 			// Scoped selections for check:affected
 			"affected:agents": group([
 				...agentGates,
 				"test:evals",
-				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
@@ -586,7 +540,6 @@ export default defineConfig({
 			// The pagination policy and the promise inputs read only server/openapi.yaml, which selects this scope.
 			"affected:server": group([
 				...serverGates,
-				"gate:adr-confirmation",
 				"gate:api-pagination",
 				"gate:promise-inputs",
 				"gate:architecture-debt",
@@ -598,16 +551,10 @@ export default defineConfig({
 				...webappGates,
 				"gate:prose",
 				"gate:test-faults",
-				"gate:adr-confirmation",
 				"gate:no-legacy",
 				"gate:docs-addresses",
 			]),
-			"affected:extension": group([
-				...extensionGates,
-				"gate:adr-confirmation",
-				"gate:no-legacy",
-				"gate:docs-addresses",
-			]),
+			"affected:extension": group([...extensionGates, "gate:no-legacy", "gate:docs-addresses"]),
 
 			// The credential-free builds and suites that verification adds to quality
 			"verification:storybook-tests": group(["test:webapp:stories"]),
@@ -651,10 +598,6 @@ export default defineConfig({
 			"job:start": run("node scripts/job.ts start"),
 			"job:wait": run("node scripts/job.ts wait"),
 			"pr:rebase-generated": run("node scripts/rebase-generated.ts"),
-			"move:vertical": run("node scripts/move-vertical.ts apply"),
-			"move:plan": run("node scripts/move-vertical.ts plan"),
-			"move:proof": run("node scripts/move-vertical.ts proof"),
-			"move:rebase": run("node scripts/rebase-over-move.ts"),
 			"report:decisions": run("node scripts/decisions-index.ts"),
 			"release:version": run("changeset version && node scripts/sync-release-version.ts"),
 

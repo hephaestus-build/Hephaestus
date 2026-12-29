@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "cn";
-import { type BadgeVariant, statusToneClass } from "@/components/common/status-def";
+import { type BadgeVariant, statusToneClass } from "@/components/patterns/status/status-def";
 
 import {
 	bottleneckText,

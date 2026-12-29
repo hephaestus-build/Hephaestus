@@ -8,7 +8,6 @@ import { RepositoryCard } from "./RepositoryCard";
 const meta = preview.meta({
 	component: RepositoryCard,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 const repo: RepositoryInfo = {

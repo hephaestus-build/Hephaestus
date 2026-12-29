@@ -1,6 +1,5 @@
 import { useId } from "react";
 
-import { DotSeparator } from "@/components/common/DotSeparator";
 import {
 	DIFF_SIDE_LABELS,
 	evidenceSourceDef,
@@ -14,6 +13,7 @@ import {
 	CodeBlockTitle,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
+import { DotSeparator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
 import { type EvidenceLocation, evidenceLineRangeLabel, splitPath } from "./evidence";

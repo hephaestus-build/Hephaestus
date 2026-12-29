@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { acceptCatalogPracticeRelease, acknowledgeCatalogPractice } from "@/api/sdk.gen";
+import { pendingCatalogWrite } from "@/areas/practices/admin/catalog/catalog-entry-state";
+import { combineReadFailures, readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
-	acceptCatalogPracticeReleaseMutation,
 	acknowledgeCatalogPracticeMutation,
 	getCatalogPracticeOptions,
 	getCatalogPracticeQueryKey,
@@ -19,17 +20,18 @@ import type { CatalogGroup, CatalogPractice, PracticeDefinitionOptions } from "@
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogPracticeForm } from "@/areas/practices/admin/catalog/CatalogPracticeForm";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
-import { PracticeReleaseReview } from "@/areas/practices/admin/practices/PracticeReleaseReview";
 import {
-	PracticeDefinitionSkeleton,
-	PracticeReleaseSkeleton,
-} from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useRetryView } from "@/components/common/use-retry-view";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+	PracticeReleaseReview,
+	type ReleaseDecision,
+} from "@/areas/practices/admin/practices/PracticeReleaseReview";
+import { PracticeReleaseSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { useRetryView } from "@/hooks/use-retry-view";
+import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface CatalogPracticeEditLevelProps {
@@ -60,9 +62,9 @@ export function CatalogPracticeEditLevel({
 	);
 	const readFailure = combineReadFailures(
 		[practiceQuery, catalogQuery, definitionOptionsQuery],
-		(problem) => !queryErrorIsRetryable(problem),
+		(problem) => !problemIsRetryable(problem),
 	);
-	const refused = readFailure !== undefined && !queryErrorIsRetryable(readFailure.error);
+	const refused = readFailure !== undefined && !problemIsRetryable(readFailure.error);
 	const { view: editor, failure } = useRetryView(
 		practiceSlug,
 		!refused &&
@@ -154,39 +156,39 @@ function LoadedCatalogPracticeEditor({
 		...getCatalogPracticeReleaseOptions({ path: { slug: practiceSlug } }),
 		enabled: basePractice.state === "UPDATE_WAITING",
 	});
-	const acceptRelease = useMutation({
-		...acceptCatalogPracticeReleaseMutation(),
-		onSuccess: (updated) => {
+	const releaseDecision = useMutation({
+		mutationFn: async (change: ReleaseDecision) => {
+			const path = { slug: change.practiceSlug };
+			const headers = { "If-Match": `"${change.etag}"` };
+			const { data } =
+				change.action === "accept"
+					? await acceptCatalogPracticeRelease({
+							path,
+							headers,
+							body: { choices: change.choices, workflowChoice: change.workflowChoice },
+							throwOnError: true,
+						})
+					: await acknowledgeCatalogPractice({ path, headers, throwOnError: true });
+			return data;
+		},
+		onSuccess: (updated, { action }) => {
 			queryClient.setQueryData(detailQueryKey, updated);
 			void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
 			setBasePractice(updated);
-			setFormGeneration((generation) => generation + 1);
-			toast.success("Selected practice changes accepted");
+			if (action === "accept") {
+				setFormGeneration((generation) => generation + 1);
+			}
+			toast.success(
+				action === "accept" ? "Selected practice changes accepted" : "Practice update declined",
+			);
 		},
-		onError: (error) => {
+		onError: (error, { action }) => {
 			if (problemStatusOf(error) === 412) {
 				setConflict(true);
 				void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
 				void releaseQuery.refetch();
 			}
-			toast.error("We could not accept the update", { description: problemDetailOf(error) });
-		},
-	});
-	const declineRelease = useMutation({
-		...acknowledgeCatalogPracticeMutation(),
-		onSuccess: (updated) => {
-			queryClient.setQueryData(detailQueryKey, updated);
-			void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
-			setBasePractice(updated);
-			toast.success("Practice update declined");
-		},
-		onError: (error) => {
-			if (problemStatusOf(error) === 412) {
-				setConflict(true);
-				void queryClient.invalidateQueries({ queryKey: getInstanceCatalogQueryKey() });
-				void releaseQuery.refetch();
-			}
-			toast.error("We could not decline the update", { description: problemDetailOf(error) });
+			toast.error(`We could not ${action} the update`, { description: problemDetailOf(error) });
 		},
 	});
 	const updatePractice = useMutation({
@@ -303,32 +305,11 @@ function LoadedCatalogPracticeEditor({
 				{(dirty) => (
 					<PracticeReleaseReview
 						disabled={updatePractice.isPending || conflict}
-						key={release.etag}
+						key={`${release.practiceSlug}:${release.etag}`}
 						proposal={release}
-						pending={
-							(acceptRelease.isPending ? "accept" : null) ??
-							(declineRelease.isPending ? "decline" : null)
-						}
+						pending={releaseDecision.isPending ? releaseDecision.variables : null}
 						declineNote="Declining keeps your practice as it is until the next Hephaestus update. Restore Hephaestus default stays available on the practice."
-						onAccept={(choices) =>
-							acceptRelease.mutate(
-								{
-									path: { slug: practiceSlug },
-									headers: { "If-Match": `"${release.etag}"` },
-									body: { choices },
-								},
-								reloadIfClean(dirty),
-							)
-						}
-						onDecline={() =>
-							declineRelease.mutate(
-								{
-									path: { slug: practiceSlug },
-									headers: { "If-Match": `"${release.etag}"` },
-								},
-								reloadIfClean(dirty),
-							)
-						}
+						onDecide={(decision) => releaseDecision.mutate(decision, reloadIfClean(dirty))}
 					/>
 				)}
 			</UnsavedPracticeDraft.Consumer>
@@ -343,10 +324,12 @@ function LoadedCatalogPracticeEditor({
 			practice={basePractice}
 			groups={groups.map(({ slug, name }) => ({ slug, name }))}
 			definitionOptions={definitionOptions}
-			pending={updatePractice.isPending}
-			disabled={acceptRelease.isPending || declineRelease.isPending || refreshingBase}
-			isResetPending={resetPractice.isPending}
-			isKeepPending={keepCurrentDefinition.isPending}
+			pending={pendingCatalogWrite({
+				save: updatePractice.isPending,
+				restore: resetPractice.isPending,
+				keep: keepCurrentDefinition.isPending,
+			})}
+			disabled={releaseDecision.isPending || refreshingBase}
 			releaseReview={releaseReview}
 			refreshAlert={refreshAlert}
 			conflict={conflict && !refreshingBase}
@@ -374,6 +357,7 @@ function LoadedCatalogPracticeEditor({
 					headers: { "If-Match": `"${basePractice.etag}"` },
 					body: {
 						kind: basePractice.kind,
+						workflow: null,
 						groupSlug,
 						definition,
 						position: null,

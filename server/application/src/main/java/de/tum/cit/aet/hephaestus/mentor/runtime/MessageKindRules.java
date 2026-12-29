@@ -43,7 +43,6 @@ class MessageKindRules implements MentorRequestKindRules {
         return MentorRequest.Kind.MESSAGE;
     }
 
-    /** A question in a project team's thread is the team's: its answer rests on the team's authority and review. */
     @Override
     public boolean serves(OwnerKind owner) {
         return owner == OwnerKind.PERSONAL;

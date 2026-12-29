@@ -279,10 +279,7 @@ public class GitHubTeamSyncService {
             throw e;
         } catch (Exception e) {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-            if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
-                    classification, 0, MAX_RETRY_ATTEMPTS, "team sync", "scopeId", logScopeId, log))) {
-                return OptionalInt.empty();
-            }
+            graphQlSyncHelper.handleFinalGraphQlFailure(classification, "team sync", "scopeId", logScopeId, log);
             return OptionalInt.empty();
         }
 
@@ -294,12 +291,12 @@ public class GitHubTeamSyncService {
         }
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
-        // its lock bound. A database failure propagates, so the caller's retry gets a fresh transaction.
-        List<StoredTeam> stored =
-                sourceWrites.write(grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
+        // its lock bound.
+        List<StoredTeam> stored = sourceWrites.writeWithRetry(
+                grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
         int permissions = 0;
         for (StoredTeam team : stored) {
-            permissions += sourceWrites.write(grant, () -> storeAccess(team));
+            permissions += sourceWrites.writeWithRetry(grant, () -> storeAccess(team));
         }
         log.info(
                 "Completed team sync: scopeId={}, teamCount={}, permissionCount={}, complete={}",

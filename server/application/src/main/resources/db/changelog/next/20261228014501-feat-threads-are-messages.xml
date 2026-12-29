@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798370668060-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="feedback_thread_resolution" columnName="generation"/>
+            <columnExists tableName="agent_action" columnName="operation"/>
+        </preConditions>
+        <comment>Keep one message per thread and preserve the actions that carry each generation.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.feedback_thread_resolution, public.agent_action IN ACCESS EXCLUSIVE MODE;
+
+CREATE TABLE public.thread_message (
+ workspace_id bigint NOT NULL,
+ id uuid NOT NULL,
+ generation integer NOT NULL CHECK (generation > 0),
+ wanted boolean,
+ seen boolean,
+ actor text,
+ provider varchar(16) CHECK (provider IN ('FIGMA','GITHUB','GITLAB','OUTLINE','SLACK')),
+ reopens boolean,
+ resolve_written boolean NOT NULL,
+ PRIMARY KEY (workspace_id,id),
+ CONSTRAINT sfk_thread_message_workspace FOREIGN KEY (workspace_id) REFERENCES public.workspace(id),
+ CONSTRAINT ck_thread_message_written CHECK ((provider IS NULL) = (reopens IS NULL)
+   AND (actor IS NULL OR provider IS NOT NULL) AND (NOT resolve_written OR provider IS NOT NULL)),
+ CONSTRAINT ck_thread_message_seen CHECK (seen IS NULL OR wanted IS NOT NULL)
+);
+ALTER TABLE public.thread_message ENABLE ROW LEVEL SECURITY;
+CREATE POLICY thread_message_owner ON public.thread_message TO hephaestus_app
+ USING (workspace_id = coalesce(public.current_owner_workspace(), workspace_id))
+ WITH CHECK (workspace_id = coalesce(public.current_owner_workspace(), workspace_id));
+
+-- DONE/open with no writer can also be the withdrawal of an unstarted resolve. Keep it idle without claiming a read.
+INSERT INTO public.thread_message(workspace_id,id,generation,wanted,seen,actor,provider,reopens,resolve_written)
+ SELECT workspace_id,id,generation,
+   CASE WHEN state <> 'DONE' OR resolved OR actor IS NOT NULL THEN resolved END,
+   CASE WHEN state = 'DONE' AND (resolved OR actor IS NOT NULL) THEN resolved END,
+   actor,provider,reopens,resolve_written FROM public.feedback_thread_resolution;
+
+DO $convert$
+DECLARE
+ counted CONSTANT jsonb := (SELECT jsonb_object_agg(c.state, c.actions)
+   FROM (SELECT state,count(*) AS actions FROM public.agent_action WHERE kind='RESOLVE_FEEDBACK_THREAD' GROUP BY state) c);
+BEGIN
+ IF (SELECT count(*) FROM public.thread_message) <> (SELECT count(*) FROM public.feedback_thread_resolution)
+ OR EXISTS (SELECT FROM public.feedback_thread_resolution r
+   LEFT JOIN public.thread_message m USING (workspace_id,id)
+   WHERE m.id IS NULL OR ROW(m.generation,m.actor,m.provider,m.reopens,m.resolve_written,coalesce(m.wanted,false),
+         m.wanted IS DISTINCT FROM m.seen,m.seen IS NULL)
+     IS DISTINCT FROM ROW(r.generation,r.actor,r.provider,r.reopens,r.resolve_written,r.resolved,
+         r.state <> 'DONE',r.state <> 'DONE' OR (NOT r.resolved AND r.actor IS NULL))) THEN
+   RAISE EXCEPTION 'A thread message is missing or differs from its request.';
+ END IF;
+ ALTER TABLE public.agent_action DROP CONSTRAINT ck_agent_action_kind;
+ ALTER TABLE public.agent_action DISABLE TRIGGER agent_action_lifecycle;
+ UPDATE public.agent_action SET kind='WORK_THREAD' WHERE kind='RESOLVE_FEEDBACK_THREAD';
+ ALTER TABLE public.agent_action ENABLE TRIGGER agent_action_lifecycle;
+ IF counted IS DISTINCT FROM (SELECT jsonb_object_agg(c.state, c.actions)
+   FROM (SELECT state,count(*) AS actions FROM public.agent_action WHERE kind='WORK_THREAD' GROUP BY state) c) THEN
+   RAISE EXCEPTION 'The number of thread actions changed during the conversion.';
+ END IF;
+END $convert$;
+
+ALTER TABLE public.agent_action
+ ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','WORK_COMMENT','WORK_THREAD',
+  'SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT','MENTOR_EFFECT','REVIEW_COMMAND_REPLY'));
+ALTER TABLE public.feedback_thread_resolution DROP COLUMN generation, DROP COLUMN state, DROP COLUMN resolved,
+ DROP COLUMN actor, DROP COLUMN provider, DROP COLUMN reopens, DROP COLUMN resolve_written;
+
+CREATE FUNCTION public.thread_receipt(w bigint, request_id uuid)
+RETURNS SETOF public.thread_message LANGUAGE sql STABLE AS $$
+ SELECT m.* FROM public.thread_message m WHERE m.workspace_id=w AND m.id=request_id
+$$;
+REVOKE ALL ON FUNCTION public.thread_receipt(bigint,uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.thread_receipt(bigint,uuid) TO hephaestus_app;
+
+-- A single base relation keeps the actor column updatable. The address belongs to the owner.
+CREATE VIEW public.thread_actor_receipt WITH (security_invoker=true) AS
+ SELECT m.id,m.workspace_id,m.actor,m.provider,
+   (SELECT t.item_id FROM public.feedback_thread_resolution t WHERE t.workspace_id=m.workspace_id AND t.id=m.id) AS item_id,
+   (SELECT t.thread_ref FROM public.feedback_thread_resolution t WHERE t.workspace_id=m.workspace_id AND t.id=m.id) AS thread_ref
+ FROM public.thread_message m;
+
+CREATE OR REPLACE FUNCTION guard_agent_action() RETURNS trigger LANGUAGE plpgsql AS $_$
+BEGIN
+ IF NEW.slack_retry_block IS DISTINCT FROM OLD.slack_retry_block AND NOT COALESCE((
+    OLD.slack_retry_block IS NULL AND OLD.kind = 'SLACK_POST' AND OLD.wanted = 'PRESENT'
+    AND OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND NEW.lease_epoch = OLD.lease_epoch
+    AND OLD.payload #>> '{reply,kind}' = 'ANSWER' AND OLD.payload->>'turnId' IS NOT NULL
+    AND ((NEW.slack_retry_block = 'REMOVED' AND NEW.state = 'EXECUTING'
+          AND NEW.write_started_at = OLD.write_started_at)
+      OR (NEW.slack_retry_block = 'REPEATED' AND OLD.restore_outcome IS NULL
+          AND NEW.state = 'ADMITTED' AND NEW.write_started_at IS NULL AND NEW.seen = 'UNKNOWN'
+          AND starts_with(OLD.delivery_key, 'slack:v1:')))), false) THEN
+  RAISE EXCEPTION 'a Slack answer permits only one further post' USING ERRCODE='55000';
+ END IF;
+ IF NEW.announced_at IS DISTINCT FROM OLD.announced_at THEN
+  IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE' AND OLD.ended_at IS NOT NULL AND OLD.announced_at IS NULL
+     AND (to_jsonb(OLD) - 'announced_at') = (to_jsonb(NEW) - 'announced_at') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'only a removal that ended is announced, and once' USING ERRCODE='55000';
+ END IF;
+ IF NEW.subject_account_id IS DISTINCT FROM OLD.subject_account_id
+    AND (to_jsonb(OLD) - 'subject_account_id') = (to_jsonb(NEW) - 'subject_account_id')
+    AND EXISTS (SELECT 1 FROM public.account unclaimed, public.account claimed
+                 WHERE unclaimed.id = OLD.subject_account_id AND unclaimed.status = 'UNCLAIMED'
+                   AND claimed.id = NEW.subject_account_id AND claimed.status IN ('ACTIVE','BLOCKED')) THEN
+  RETURN NEW;
+ END IF;
+ IF NEW.uncertainty_resolution IS DISTINCT FROM OLD.uncertainty_resolution THEN
+  IF OLD.state = 'UNCERTAIN' AND OLD.write_started_at IS NOT NULL
+     AND OLD.kind = 'WORK_COMMENT' AND OLD.operation <> 'RETRACT' AND starts_with(OLD.lane_key,'work-target:')
+     AND OLD.uncertainty_resolution IS NULL AND NEW.uncertainty_resolution IS NOT NULL
+     AND (to_jsonb(OLD) - 'uncertainty_resolution') = (to_jsonb(NEW) - 'uncertainty_resolution') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'only an unresolved work copy accepts a resolution' USING ERRCODE='55000';
+ END IF;
+ IF OLD.kind = 'FILE_ISSUE' AND OLD.wanted <> 'GONE' AND NEW.wanted = 'GONE'
+    AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
+  IF NEW.state = 'ADMITTED' AND NEW.attempts = 0 AND NEW.expires_at IS NOT NULL
+     AND NEW.subject_account_id IS NULL AND NEW.native_recipient IS NULL
+     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.delivery_key,NEW.lease_epoch)
+         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.delivery_key,OLD.lease_epoch)
+     AND starts_with(NEW.lane_key, OLD.lane_key || ':')
+     AND NEW.readback_ref IS NOT NULL AND NEW.readback_ref = COALESCE(OLD.readback_ref, NEW.readback_ref)
+     AND NEW.seen <> 'NOTHING' AND NEW.seen = (CASE WHEN (OLD.ended_at IS NULL AND OLD.write_started_at IS NOT NULL)
+       OR COALESCE(OLD.restore_outcome = 'PENDING' OR (OLD.restore_outcome = 'LOCATED'
+         AND (OLD.ended_at IS NULL OR OLD.readback_ref IS NOT NULL)), false) THEN 'UNKNOWN' ELSE OLD.seen END)
+     AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'a removal keeps the issue, the possible write and the running attempt, and no person' USING ERRCODE='55000';
+ END IF;
+ IF OLD.kind = 'FILE_ISSUE' AND OLD.state IN ('ADMITTED','EXECUTING') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
+  IF OLD.wanted = 'PRESENT' AND NEW.wanted = 'PRESENT' AND NEW.state = 'ADMITTED' AND NEW.attempts = 0
+     AND NEW.restore_outcome IS DISTINCT FROM 'PENDING'
+     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.lane_key,NEW.idempotency_key,NEW.delivery_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at,NEW.lease_epoch,NEW.readback_ref,NEW.expires_at,NEW.restore_outcome)
+         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.lane_key,OLD.idempotency_key,OLD.delivery_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at,OLD.lease_epoch,OLD.readback_ref,OLD.expires_at,OLD.restore_outcome)
+     AND NEW.seen = (CASE WHEN OLD.write_started_at IS NOT NULL THEN 'UNKNOWN' ELSE OLD.seen END)
+     AND NEW.next_attempt_at >= COALESCE(OLD.leased_until, NEW.next_attempt_at) THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'a new wish keeps the issue, the possible write and the running attempt' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') AND NEW.wanted_revision = OLD.wanted_revision + 1 THEN
+  IF NEW.state = 'ADMITTED' AND NEW.attempts = 0
+     AND NEW.readback_ref IS NOT DISTINCT FROM (CASE WHEN OLD.kind = 'FILE_ISSUE' THEN OLD.readback_ref END)
+     AND NOT (OLD.kind = 'FILE_ISSUE' AND OLD.wanted = 'GONE')
+     AND ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.idempotency_key,NEW.lease_epoch,NEW.seen)
+         IS NOT DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.idempotency_key,OLD.lease_epoch,OLD.seen)
+     AND OLD.kind NOT IN ('WORK_COMMENT','WORK_THREAD')
+     AND NOT (OLD.kind = 'EMAIL' AND OLD.seen = 'UNKNOWN') THEN
+   RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'this ended action takes no new revision' USING ERRCODE='55000';
+ END IF;
+ IF ROW(NEW.id,NEW.workspace_id,NEW.kind,NEW.operation,NEW.lane_key,NEW.idempotency_key,NEW.delivery_key,NEW.subject_account_id,NEW.native_recipient,NEW.max_attempts,NEW.created_at,NEW.wanted_revision)
+    IS DISTINCT FROM ROW(OLD.id,OLD.workspace_id,OLD.kind,OLD.operation,OLD.lane_key,OLD.idempotency_key,OLD.delivery_key,OLD.subject_account_id,OLD.native_recipient,OLD.max_attempts,OLD.created_at,OLD.wanted_revision)
+    OR (NEW.wanted <> OLD.wanted AND NOT (NEW.wanted = 'NOT_SENT' AND OLD.state = 'EXECUTING'
+      AND NEW.state = 'EXECUTING' AND OLD.write_started_at IS NULL AND NEW.lease_epoch = OLD.lease_epoch)) THEN
+  RAISE EXCEPTION 'an action identity is immutable' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state IN ('DONE','UNCERTAIN','FAILED','CANCELLED') THEN
+  RAISE EXCEPTION 'an ended action is immutable' USING ERRCODE='55000';
+ END IF;
+ IF NEW.state <> OLD.state AND NOT (
+    (OLD.state = 'ADMITTED' AND NEW.state IN ('EXECUTING','CANCELLED')) OR
+    (OLD.state = 'EXECUTING' AND NEW.state IN ('ADMITTED','DONE','UNCERTAIN','FAILED','CANCELLED')) OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'DONE') OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'RESTORE_UNPROVEN'
+      AND COALESCE(OLD.restore_outcome = 'PENDING', false)) OR
+    (OLD.state = 'ADMITTED' AND NEW.state = 'UNCERTAIN' AND NEW.stop_reason = 'WRITE_UNCONFIRMED'
+      AND OLD.wanted = 'PRESENT' AND OLD.slack_retry_block IS NOT DISTINCT FROM 'REPEATED'
+      AND OLD.restore_outcome IS DISTINCT FROM 'PENDING')) THEN
+  RAISE EXCEPTION 'action transition % -> % is not allowed', OLD.state, NEW.state USING ERRCODE='23514';
+ END IF;
+ IF NEW.state = 'DONE' AND OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp()
+    AND OLD.check_token IS NOT NULL
+    AND COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'a restore check cannot end an action under a live lease' USING ERRCODE='55000';
+ END IF;
+ IF OLD.state = 'ADMITTED' AND NEW.state = 'DONE'
+    AND NOT COALESCE(OLD.restore_outcome = 'PENDING' AND NEW.restore_outcome = 'FOUND', false) THEN
+  RAISE EXCEPTION 'only a restore check ends an action that has not started' USING ERRCODE='23514';
+ END IF;
+ IF NEW.lease_epoch <> OLD.lease_epoch THEN
+  IF NEW.state <> 'EXECUTING' OR NEW.lease_epoch <> OLD.lease_epoch + 1 OR NEW.attempts <> OLD.attempts + 1 THEN
+   RAISE EXCEPTION 'a claim takes the next epoch and the next attempt' USING ERRCODE='23514';
+  END IF;
+  IF COALESCE(OLD.restore_outcome = 'PENDING', false) THEN
+   RAISE EXCEPTION 'a claim never takes an action that waits for its restore check' USING ERRCODE='55000';
+  END IF;
+  IF OLD.wanted = 'NOT_SENT' THEN
+   RAISE EXCEPTION 'a claim never takes a withdrawn action' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.leased_until > clock_timestamp() THEN
+   RAISE EXCEPTION 'a live lease cannot be taken' USING ERRCODE='55000';
+  END IF;
+  IF OLD.state = 'EXECUTING' AND OLD.write_started_at IS NOT NULL AND OLD.kind IN ('EMAIL') THEN
+   RAISE EXCEPTION 'an at-most-once action whose write started is never taken again' USING ERRCODE='55000';
+  END IF;
+ ELSIF NEW.state = 'EXECUTING' AND OLD.state <> 'EXECUTING' THEN
+  RAISE EXCEPTION 'a claim takes the next epoch' USING ERRCODE='23514';
+ END IF;
+ IF NEW.payload IS DISTINCT FROM OLD.payload AND NEW.payload IS NOT NULL AND NOT COALESCE((
+    OLD.kind = 'EMAIL' AND OLD.payload ->> 'kind' = 'ROLE_CHANGED' AND (
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,actorAccountId}')::bigint)) OR
+      NEW.payload = jsonb_set(OLD.payload, '{event,change}',
+        redact_role_change(OLD.payload #> '{event,change}', (OLD.payload #>> '{event,change,accountId}')::bigint)))), false) THEN
+  RAISE EXCEPTION 'an action payload changes only to erase role-notice identities' USING ERRCODE='55000';
+ END IF;
+ IF NEW.write_started_at IS DISTINCT FROM OLD.write_started_at AND NOT (
+    (OLD.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'EXECUTING' AND NEW.lease_epoch = OLD.lease_epoch) OR
+    (NEW.write_started_at IS NULL AND OLD.state = 'EXECUTING' AND NEW.state = 'ADMITTED')) THEN
+  RAISE EXCEPTION 'a write fence is set under the lease and cleared only by a proven retry' USING ERRCODE='55000';
+ END IF;
+ RETURN NEW;
+END $_$;
+        ]]></sql>
+        <rollback><stop>The previous release does not know the kind of these actions. Restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

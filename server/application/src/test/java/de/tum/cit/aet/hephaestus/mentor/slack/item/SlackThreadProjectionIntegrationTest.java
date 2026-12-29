@@ -34,10 +34,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import tools.jackson.databind.node.ObjectNode;
 
-@TestPropertySource(properties = "hephaestus.integration.slack.channel-messages.enabled=true")
 class SlackThreadProjectionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

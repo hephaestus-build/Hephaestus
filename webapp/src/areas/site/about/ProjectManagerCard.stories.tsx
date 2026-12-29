@@ -7,7 +7,6 @@ import { ProjectManagerCard } from "./ProjectManagerCard";
 const meta = preview.meta({
 	component: ProjectManagerCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	argTypes: {
 		projectManager: {
 			description: "Project manager data object containing profile information",

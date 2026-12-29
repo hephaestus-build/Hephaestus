@@ -14,7 +14,6 @@ const meta = preview.meta({
 	component: PublicActivityNotice,
 	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		open: true,
 		workspaceName: "Hephaestus",
@@ -165,7 +164,7 @@ export const Answered = meta.story({
 							setOpen(false);
 						}}
 					/>
-					<h1 className="type-display text-2xl">Practice profile</h1>
+					<h1 className="text-2xl type-display">Practices</h1>
 				</main>
 			)}
 		</Stateful>
@@ -174,6 +173,6 @@ export const Answered = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Show me" }));
 		await expect(args.onAnswer).toHaveBeenCalledWith(true);
 		await waitFor(async () => expect(canvas.queryByRole("region", NOTICE)).toBeNull());
-		await expect(canvas.getByRole("heading", { level: 1, name: "Practice profile" })).toHaveFocus();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Practices" })).toHaveFocus();
 	},
 });

@@ -91,17 +91,26 @@ const primaryButton = {
 const meta = preview.meta({
 	component: Slider,
 	subcomponents: { SliderValue, SliderControl, SliderTrack, SliderIndicator, SliderThumb },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["step", "thumbAlignment", "disabled", "readOnly"] },
+	},
 	args: {
 		defaultValue: 100,
 		min: 80,
 		max: 160,
 		step: 5,
+		thumbAlignment: "edge",
+		disabled: false,
+		readOnly: false,
 		format: { style: "unit", unit: "percent" },
 		locale: "en-GB",
 		onValueChange: fn(),
 		onValueCommit: fn(),
+	},
+	argTypes: {
+		step: { control: "inline-radio", options: [1, 5, 10, 20] },
+		thumbAlignment: { control: "inline-radio", options: ["edge", "center"] },
 	},
 	render: (args) => (
 		<Field className="max-w-72">
@@ -111,7 +120,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The keys of the APG pattern step the value, the thumb shows a focus ring, and each key saves once. */
+/** Drag the thumb or press an arrow key. Release it to commit the new text size. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const slider = canvas.getByRole("slider", { name: "Text size" });
@@ -147,12 +156,12 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** Each end has its own name and tab stop. A thumb stops one hour before the other, and the value reads as a span. */
 export const Range = meta.story({
+	parameters: { controls: { include: ["thumbAlignment", "disabled", "readOnly"] } },
 	args: {
 		defaultValue: [540, 1020],
 		min: 0,
@@ -192,7 +201,6 @@ export const Range = meta.story({
 
 /** A press on the track moves the thumb there. A drag reports each step and saves once, and Escape puts the thumb back. */
 export const Pointer = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const slider = canvas.getByRole("slider", { name: "Text size" });
 		const control = partOf(slider, "control");
@@ -232,7 +240,6 @@ export const Pointer = meta.story({
 
 /** At both ends the thumb stays inside the track, so the control lines up with its label. */
 export const Ends = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const slider = canvas.getByRole("slider", { name: "Text size" });
 		const track = partOf(slider, "track").getBoundingClientRect();
@@ -320,6 +327,7 @@ export const ReadOnly = meta.story({
 
 /** The error belongs to the group of a range, and both thumbs show it. */
 export const Invalid = meta.story({
+	parameters: { controls: { include: ["thumbAlignment", "disabled", "readOnly"] } },
 	args: { ...Range.input.args },
 	render: (args) => (
 		<Field className="max-w-72" invalid>

@@ -28,8 +28,8 @@ import type {
 } from "@/areas/reviews/admin/practice-reviews/review-states";
 import type { ReviewQueueState } from "@/areas/reviews/admin/practice-reviews/ReviewQueueNow";
 import type { ReviewTimingState } from "@/areas/reviews/admin/practice-reviews/ReviewTimeCard";
-import { combinePanelStates, panelState, queryLoadState } from "@/components/common/panel-state";
 import { utcDayWindow } from "@/lib/date-range-search";
+import { combinePanelStates, panelState, queryLoadState } from "@/lib/panel-state";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { keepSameSubject } from "@/runtime/tanstack-query/keep-same-subject";
 

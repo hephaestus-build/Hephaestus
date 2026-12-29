@@ -69,6 +69,10 @@ class ProviderMembershipService implements ProviderMembers {
                         role.map(ProviderMembershipService::workspaceRole).orElse(null));
                 yield 1;
             }
+            case AtMost(var userId, var role) -> {
+                lowerRole(sync, userId, workspaceRole(role));
+                yield 1;
+            }
         };
     }
 
@@ -223,6 +227,22 @@ class ProviderMembershipService implements ProviderMembers {
         var member = decisions.find(workspace, accountId);
         if (granted != null) applyProviderRole(workspace, accountId, member, granted, false);
         else if (member != null) departUnlessErasing(sync, accountId, member);
+    }
+
+    private void lowerRole(ProviderSync sync, long scmUserId, Membership.WorkspaceRole role) {
+        Workspace workspace = sync.workspace();
+        var actor = requireHuman(scmUserId);
+        people.getObject()
+                .findHuman(new PersonIdentity(actor.providerId(), actor.providerUserKey(), null))
+                .map(accountId -> decisions.find(workspace, accountId))
+                .filter(member -> member.getLeftAt() == null
+                        && member.getRole() != role
+                        && member.getRole().isAtLeast(role))
+                .ifPresent(member -> {
+                    long accountId = Objects.requireNonNull(member.getAccountId());
+                    // An erasure that is deleting the account removes the membership itself.
+                    if (sync.mayDepart(accountId)) applyProviderRole(workspace, accountId, member, role, false);
+                });
     }
 
     private void applyProviderRole(

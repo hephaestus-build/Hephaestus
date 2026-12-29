@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
@@ -34,38 +33,39 @@ import org.springframework.stereotype.Service;
 public class PostedCopyCorrector {
     private final FeedbackCopyRepository copies;
     private final FeedbackVisibilityService visibility;
-    private final List<SummaryWriter> summaries;
-    private final List<LineNoteWriter> notes;
+    private final List<SummaryCommentWriter> summaries;
+    private final List<InlineCommentWriter> notes;
     private final CopyCorrectionTransactions transactions;
     private final FeedbackTargetResolver targets;
+
+    boolean hasRemoval(FeedbackSendTransactions.Attempt attempt, ActionAttempt owner) {
+        var row = attempt.feedback();
+        var marked = copies.incorrectCopyIds(row.getWorkspaceId(), row.getId());
+        boolean withdrawn = visibility.withdrawn(row.getWorkspaceId(), row.getId());
+        boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
+        return attempt.copies().stream()
+                .anyMatch(copy -> CopyCorrectionTransactions.owesRemoval(
+                        copy, marked.contains(copy.getId()), withdrawn, onlyMarked));
+    }
 
     /**
      * Brings each posted copy to what its marks, the piece's withdrawal and the developer's removal now ask. Other
      * copies stay untouched.
      */
-    public void correct(FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner) {
+    public void correct(FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner) {
         var feedback = attempt.feedback();
         long workspaceId = feedback.getWorkspaceId();
         UUID feedbackId = feedback.getId();
         boolean onlyMarked = MarkRemovalScope.onlyMarked(owner);
         for (var copy : attempt.copies()) {
-            if (copy.getState() != FeedbackCopyState.POSTED
-                    && copy.getState() != FeedbackCopyState.RETRACTED
-                    && !copy.needsRemoval()) continue;
-            // Read for each copy: a mark or a removal can change while this send writes the copies before it.
-            boolean delete = copies.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copy.getId(), workspaceId);
+            // A mark or a removal can change while this send writes the copies before it.
             boolean marked = copies.incorrectCopyIds(workspaceId, feedbackId).contains(copy.getId());
-            if (onlyMarked && !marked) continue;
-            boolean remove = delete || marked || visibility.withdrawn(workspaceId, feedbackId);
-            if (!remove && CopyCorrectionTransactions.restoreBlocked(copy)) continue;
-            // A restore whose answer was lost can have put the text back on the work.
-            if (remove == (copy.getState() == FeedbackCopyState.RETRACTED)
-                    && !(remove && copy.getReadback() == FeedbackCopyReadback.TRANSIENT)) continue;
-            // Each copy is admitted in the action's write fence, after its waits: access that narrows while an
-            // earlier copy is on the provider refuses a later restore.
+            if (!CopyCorrectionTransactions.owesRemoval(
+                    copy, marked, visibility.withdrawn(workspaceId, feedbackId), onlyMarked)) continue;
+            boolean delete = copies.existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(copy.getId(), workspaceId);
             var admission = new AtomicReference<@Nullable CorrectionAdmission>();
             if (!owner.fence().beginWrite(() -> {
-                admission.set(transactions.admitCorrection(workspaceId, feedbackId, owner, copy.getId(), !remove));
+                admission.set(transactions.admitCorrection(workspaceId, feedbackId, owner, copy.getId()));
                 return admission.get() == CorrectionAdmission.ADMITTED;
             })) {
                 if (admission.get() == CorrectionAdmission.SKIPPED) continue;
@@ -84,10 +84,9 @@ public class PostedCopyCorrector {
                         copy.getId(),
                         null,
                         "The historical receipt cannot identify a safe provider update.");
-            } else if (copy.getKind() == FeedbackCopyKind.SUMMARY)
-                correctSummary(feedback, copy, targets.current(target), remove, owner);
-            else correctNote(copy, targets.current(target), remove, owner);
-            if (remove && !delete) transactions.oweRemovalAskedMeanwhile(workspaceId, feedbackId, owner, copy.getId());
+            } else if (copy.getKind() == FeedbackCopyKind.SUMMARY) correctSummary(copy, targets.current(target), owner);
+            else correctNote(copy, targets.current(target), owner);
+            if (!delete) transactions.oweRemovalAskedMeanwhile(workspaceId, feedbackId, owner, copy.getId());
         }
     }
 
@@ -95,7 +94,7 @@ public class PostedCopyCorrector {
      * Deletes the comment. False when the provider can only edit it: the caller then replaces its words. The removal
      * is about the comment, so it does not matter which feedback edited it last.
      */
-    private boolean delete(FeedbackCopy copy, FeedbackTarget target, ActionAttempt owner) {
+    private boolean delete(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         var matching = notes.stream()
                 .filter(writer -> writer.kind() == target.integration().kind())
                 .toList();
@@ -105,7 +104,7 @@ public class PostedCopyCorrector {
                 .findFirst()
                 .orElseGet(() -> CopyUpdateReceipt.transientFailure(copy.getId(), "Deletion receipt is unavailable."));
         if (update.kind() == CopyUpdateKind.UNSUPPORTED) return false;
-        apply(copy, update, true, owner);
+        apply(copy, update, owner, false);
         return true;
     }
 
@@ -123,8 +122,7 @@ public class PostedCopyCorrector {
                 null);
     }
 
-    private void correctSummary(
-            Feedback feedback, FeedbackCopy copy, FeedbackTarget target, boolean remove, ActionAttempt owner) {
+    private void correctSummary(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
                 copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
             transactions.correctionError(
@@ -143,23 +141,22 @@ public class PostedCopyCorrector {
             unsupported(copy, owner);
             return;
         }
-        String body = remove ? "This feedback was withdrawn." : Objects.requireNonNull(feedback.getBody());
         var result = matching.getFirst()
                 .updateSummary(
                         target,
-                        new SummaryHandle(Objects.requireNonNull(copy.getExternalRef()), copy.getExternalUrl()),
-                        new SummaryContent(
+                        new SummaryReceipt(Objects.requireNonNull(copy.getExternalRef()), copy.getExternalUrl()),
+                        new SummaryComment(
                                 copy.getId(),
-                                body,
+                                "This feedback was withdrawn.",
                                 Objects.requireNonNull(copy.getWriteKey()),
                                 copy.getWriteMarker(),
                                 null,
                                 // A withdrawal's words are not generated, so they carry no record.
-                                remove ? null : feedback.getProvenance()));
-        apply(copy, result, remove, owner);
+                                null));
+        apply(copy, result, owner, true);
     }
 
-    private void correctNote(FeedbackCopy copy, FeedbackTarget target, boolean remove, ActionAttempt owner) {
+    private void correctNote(FeedbackCopy copy, CommentTarget target, ActionAttempt owner) {
         if (copies.hasNewerSummaryReceipt(
                 copy.getWorkspaceId(), copy.getFeedbackId(), Objects.requireNonNull(copy.getExternalRef()))) {
             transactions.correctionError(
@@ -178,25 +175,10 @@ public class PostedCopyCorrector {
             unsupported(copy, owner);
             return;
         }
-        if (!remove && (copy.getWriteKey() == null || copy.getWriteMarker() == null || copy.getBody() == null)) {
-            transactions.correctionError(
-                    copy.getWorkspaceId(),
-                    copy.getFeedbackId(),
-                    owner,
-                    copy.getId(),
-                    null,
-                    "The historical receipt cannot identify a safe provider update.");
-            return;
-        }
-        var receipt = receipt(copy);
-        var writer = matching.getFirst();
-        var updates = remove
-                ? writer.retract(target, List.of(receipt))
-                : writer.restore(
-                        target, List.of(new LineNoteWriter.RetractedNote(receipt, FeedbackSendService.line(copy))));
-        var update =
-                updates.stream().filter(r -> r.copyId().equals(copy.getId())).findFirst();
-        if (update.isPresent()) apply(copy, update.get(), remove, owner);
+        var update = matching.getFirst().retract(target, List.of(receipt(copy))).stream()
+                .filter(r -> r.copyId().equals(copy.getId()))
+                .findFirst();
+        if (update.isPresent()) apply(copy, update.get(), owner, true);
         else
             transactions.correctionError(
                     copy.getWorkspaceId(),
@@ -207,29 +189,22 @@ public class PostedCopyCorrector {
                     " Correction receipt is unavailable.");
     }
 
-    private void apply(FeedbackCopy copy, CopyUpdateReceipt receipt, boolean remove, ActionAttempt owner) {
+    private void apply(FeedbackCopy copy, CopyUpdateReceipt receipt, ActionAttempt owner, boolean retraction) {
         if (!copy.getId().equals(receipt.copyId())
                 || (receipt.externalRef() != null && !Objects.equals(reference(copy), receipt.externalRef())))
             throw new IllegalArgumentException("Correction must address the original copy.");
+        if (retraction && receipt.kind() == CopyUpdateKind.GONE) {
+            transactions.missingComment(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
+            return;
+        }
         switch (receipt.kind()) {
-            case EDITED, GONE -> {
+            case EDITED, GONE ->
                 transactions.correction(
                         copy.getWorkspaceId(),
                         copy.getFeedbackId(),
                         owner,
                         copy.getId(),
-                        remove || receipt.kind() == CopyUpdateKind.GONE
-                                ? FeedbackCopyState.RETRACTED.name()
-                                : FeedbackCopyState.POSTED.name());
-                if (!remove && receipt.kind() == CopyUpdateKind.GONE)
-                    transactions.correctionError(
-                            copy.getWorkspaceId(),
-                            copy.getFeedbackId(),
-                            owner,
-                            copy.getId(),
-                            null,
-                            "The provider copy no longer exists, so it stays retracted.");
-            }
+                        FeedbackCopyState.RETRACTED.name());
             case WRITTEN_BY_ANOTHER_ACCOUNT ->
                 transactions.writtenByAnotherAccount(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
             case UNSUPPORTED -> unsupported(copy, owner);

@@ -1,7 +1,6 @@
 import {
 	type ColumnVisibilityState,
 	createColumnHelper,
-	FlexRender,
 	functionalUpdate,
 	type SortingState,
 	useTable,
@@ -12,29 +11,30 @@ import {
 	EyeOffIcon,
 	Filter,
 	MoreHorizontal,
-	Search,
 	UserMinus,
 	UserPlus,
 	Users,
 } from "lucide-react";
 // oxlint-disable-next-line no-restricted-imports -- TanStack Table keys its caches on identity, which the compiler memoises as an optimisation rather than promises; each `useMemo` below says what breaks without it.
-import { type ComponentProps, type ReactElement, useMemo, useRef, useState } from "react";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
+import { type ReactElement, useMemo, useRef, useState } from "react";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import type { TeamInfo } from "@/api/types.gen";
 import {
-	ACCOUNT_STATUS_LABELS,
-	accountStatusLabel,
-} from "@/areas/accounts/admin/users/account-labels";
-import {
 	MEMBER_PUBLIC_ACTIVITY_DEFS,
 	memberPublicActivity,
 } from "@/areas/workspaces/vocabulary/member-public-activity-defs";
-import { type DataTableFeatures, dataTableFeatures } from "@/components/common/data-table";
-import { DataTableHeader } from "@/components/common/DataTableHeader";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TablePagination } from "@/components/common/TablePagination";
+import {
+	ACCOUNT_STATUS_LABELS,
+	accountStatusLabel,
+} from "@/components/patterns/access/account-status";
+import {
+	type DataTableFeatures,
+	dataTableFeatures,
+} from "@/components/patterns/results/data-table";
+import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,23 +46,28 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
+import { Pagination, type PaginationLinks } from "@/components/ui/pagination";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
+import { TableSkeleton, Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/dates";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import { hasText } from "@/lib/text";
-import { hasMinimumWorkspaceRole, type WorkspaceRole } from "@/lib/workspace-roles";
+import {
+	hasMinimumWorkspaceRole,
+	WORKSPACE_ROLE_LABELS,
+	type WorkspaceRole,
+} from "@/lib/workspace-roles";
 
 import { PendingMembers, useMemberPending } from "./pending-members";
-import { WORKSPACE_ROLE_LABELS, type WorkspaceMemberRow } from "./workspace-members";
+import type { WorkspaceMemberRow } from "./workspace-members";
 
 const columnHelper = createColumnHelper<DataTableFeatures, WorkspaceMemberRow>();
 
@@ -130,7 +135,7 @@ interface WorkspaceMembersTableProps {
 	readerAccountId?: string;
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
-	renderPageLink?: (page: number, props: ComponentProps<"a">) => ReactElement;
+	pageLinks?: PaginationLinks;
 }
 
 export interface WorkspaceMembersTableView {
@@ -174,13 +179,7 @@ function MemberRoleSelect({ member, items, onRoleChange }: MemberRoleSelectProps
 			>
 				<SelectValue />
 			</SelectTrigger>
-			<SelectContent aria-label={`Role of ${member.name}`}>
-				{items.map((item) => (
-					<SelectItem key={item.value} value={item.value}>
-						{item.label}
-					</SelectItem>
-				))}
-			</SelectContent>
+			<SelectContent aria-label={`Role of ${member.name}`} />
 		</Select>
 	);
 }
@@ -336,7 +335,7 @@ export function WorkspaceMembersTable({
 	readerAccountId,
 	view,
 	onViewChange,
-	renderPageLink,
+	pageLinks,
 }: WorkspaceMembersTableProps) {
 	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
 	// The server answers for a workspace admin, and only where the workspace publishes public activity.
@@ -565,29 +564,26 @@ export function WorkspaceMembersTable({
 	if (table.getRowModel().rows.length > 0) {
 		body = table.getRowModel().rows.map((row) => (
 			<TableRow key={row.id}>
-				{row.getVisibleCells().map((cell) => (
-					<TableCell key={cell.id}>
-						<FlexRender cell={cell} />
-					</TableCell>
-				))}
+				<DataTableCells cells={row.getVisibleCells()} />
 			</TableRow>
 		));
 	} else {
 		body = (
 			<TableRow>
 				<TableCell colSpan={table.getVisibleLeafColumns().length} className="h-32 text-center">
-					<div className="flex flex-col items-center justify-center space-y-2">
-						<Users className="h-8 w-8 text-muted-foreground" />
-						<p className="text-sm font-medium">
-							{rowCount > 0 ? "No members on this page" : "No members found"}
-						</p>
-						<p className="text-xs text-muted-foreground">{emptyMessage}</p>
-						{rowCount > 0 && view.page > 0 && (
-							<Button variant="outline" size="sm" onClick={() => onViewChange({ page: 0 })}>
-								Go to first page
-							</Button>
-						)}
-					</div>
+					<EmptyState
+						variant="plain"
+						icon={<Users />}
+						title={rowCount > 0 ? "No members on this page" : "No members found"}
+						description={emptyMessage}
+						action={
+							rowCount > 0 && view.page > 0 ? (
+								<Button variant="outline" size="sm" onClick={() => onViewChange({ page: 0 })}>
+									Go to first page
+								</Button>
+							) : undefined
+						}
+					/>
 				</TableCell>
 			</TableRow>
 		);
@@ -600,25 +596,16 @@ export function WorkspaceMembersTable({
 					<Label htmlFor="member-search" className="sr-only">
 						Search members
 					</Label>
-					<InputGroup className="w-full sm:w-auto">
-						<InputGroupAddon>
-							<Search />
-						</InputGroupAddon>
-						<InputGroupInput
-							id="member-search"
-							placeholder="Search by name or username…"
-							value={view.q}
-							onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
-							className="w-full sm:w-[300px]"
-						/>
-					</InputGroup>
+					<SearchInput
+						className="w-full sm:w-[300px]"
+						id="member-search"
+						placeholder="Search by name or username…"
+						value={view.q}
+						onChange={(event) => onViewChange({ q: event.target.value, page: 0 })}
+					/>
 					<Select
 						value={view.team}
-						onValueChange={(value) => {
-							if (hasText(value)) {
-								onViewChange({ team: value, page: 0 });
-							}
-						}}
+						onValueChange={requireSelection((team) => onViewChange({ team, page: 0 }))}
 						items={teamFilterItems}
 					>
 						<SelectTrigger
@@ -626,40 +613,16 @@ export function WorkspaceMembersTable({
 							className="w-full sm:w-[200px]"
 							aria-label="Filter members by team"
 						>
-							<Filter className="mr-2 h-4 w-4" />
+							<Filter />
 							<SelectValue placeholder="Filter by team" />
 						</SelectTrigger>
-						<SelectContent aria-label="Filter members by team">
-							<SelectItem value="all">
-								<div className="flex items-center space-x-2">
-									<div className="h-3 w-3 rounded-full bg-muted" />
-									<span>All teams</span>
-								</div>
-							</SelectItem>
-							{sortedTeams.map((team) => (
-								<SelectItem key={team.id} value={team.id.toString()}>
-									{team.name}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-label="Filter members by team" />
 					</Select>
 				</div>
-				<div className="flex items-center space-x-2">
-					{view.q && (
-						<Button
-							variant="ghost"
-							size="sm"
-							onClick={() => onViewChange({ q: "", page: 0 })}
-							className="h-8"
-						>
-							Clear search
-						</Button>
-					)}
+				<div className="flex items-center gap-2">
 					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={<Button variant="outline" size="sm" className="ml-auto" />}
-						>
-							Columns <ChevronDown className="ml-2 h-4 w-4" />
+						<DropdownMenuTrigger render={<Button variant="outline" />}>
+							Columns <ChevronDown />
 						</DropdownMenuTrigger>
 						<DropdownMenuContent align="end">
 							<DropdownMenuGroup>
@@ -687,7 +650,7 @@ export function WorkspaceMembersTable({
 				<DataTableHeader table={table} />
 				{loading ? (
 					// A page of placeholder rows under the real header, one cell per visible column.
-					<TableRowsSkeleton
+					<TableSkeleton
 						columns={table
 							.getVisibleLeafColumns()
 							.map((column) => SKELETON_WIDTHS[column.id] ?? null)}
@@ -700,26 +663,24 @@ export function WorkspaceMembersTable({
 				)}
 			</Table>
 
-			<div className="flex flex-col items-center justify-between space-y-4 py-4 sm:flex-row sm:space-y-0 sm:space-x-2">
+			<div className="flex flex-col items-center justify-between gap-4 sm:flex-row">
 				<div role="status" className="order-2 flex-1 text-sm text-muted-foreground sm:order-1">
 					{/* No count until the members are in: "0 of 0" while loading would read as a result. */}
 					{!loading && (
-						<div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
-							<span>
-								{updating ? (
-									showUpdating && "Updating members…"
-								) : (
-									<>
-										Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
-										{table.getRowCount() === 1 ? "member" : "members"}
-									</>
-								)}
-							</span>
-						</div>
+						<span>
+							{updating ? (
+								showUpdating && "Updating members…"
+							) : (
+								<>
+									Showing {table.getRowModel().rows.length} of {table.getRowCount()}{" "}
+									{table.getRowCount() === 1 ? "member" : "members"}
+								</>
+							)}
+						</span>
 					)}
 				</div>
-				<div className="order-1 flex flex-col items-center space-y-4 sm:order-2 sm:flex-row sm:space-y-0 sm:space-x-6 lg:space-x-8">
-					<div className="flex items-center space-x-2">
+				<div className="order-1 flex flex-col items-center gap-4 sm:order-2 sm:flex-row sm:gap-6">
+					<div className="flex items-center gap-2">
 						<Label
 							id="member-rows-per-page-label"
 							htmlFor="member-rows-per-page"
@@ -729,32 +690,20 @@ export function WorkspaceMembersTable({
 						</Label>
 						<Select
 							value={`${table.state.pagination.pageSize}`}
-							onValueChange={(value) => {
-								if (value !== null) {
-									table.setPageSize(Number(value));
-								}
-							}}
+							onValueChange={requireSelection((value) => table.setPageSize(Number(value)))}
 							items={pageSizeItems}
 						>
-							<SelectTrigger id="member-rows-per-page" className="h-8 w-[70px]">
+							<SelectTrigger id="member-rows-per-page" className="w-[70px]">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent side="top" aria-labelledby="member-rows-per-page-label">
-								{[10, 20, 30, 40, 50].map((pageSize) => (
-									<SelectItem key={pageSize} value={`${pageSize}`}>
-										{pageSize}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent side="top" aria-labelledby="member-rows-per-page-label" />
 						</Select>
 					</div>
 
-					<TablePagination
-						page={table.state.pagination.pageIndex}
-						totalPages={table.getPageCount()}
-						{...(renderPageLink
-							? { renderPageLink }
-							: { onPageChange: (page: number) => table.setPageIndex(page) })}
+					<Pagination
+						page={table.state.pagination.pageIndex + 1}
+						pageCount={table.getPageCount()}
+						{...(pageLinks ?? { onPageChange: (page: number) => table.setPageIndex(page - 1) })}
 					/>
 				</div>
 			</div>

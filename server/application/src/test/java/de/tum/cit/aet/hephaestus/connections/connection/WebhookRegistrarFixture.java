@@ -9,6 +9,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar.Outcome;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;

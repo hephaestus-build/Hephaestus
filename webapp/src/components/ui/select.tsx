@@ -33,7 +33,10 @@ interface SelectOption<Value extends string | number> {
 }
 
 /** The root's `id` names its trigger, so a `FieldLabel htmlFor` reaches the control it labels. */
-const SelectId = createContext<string | undefined>(undefined);
+const SelectContext = createContext<{
+	id?: string;
+	items: readonly SelectOption<string | number>[];
+}>({ items: [] });
 
 type SelectDetails<Value, Multiple extends boolean> = Parameters<
 	NonNullable<SelectProps<Value, Multiple>["onValueChange"]>
@@ -66,9 +69,10 @@ interface MultipleSelectProps<Value extends string | number> extends SelectRootP
  * **Use it** to choose from a known set of values when space is limited.
  * **Not for** commands. Use DropdownMenu. For a few visible choices, use RadioGroup.
  *
- * Pass the same options to `items` and the SelectItem parts. The closed trigger needs
- * the label before the list first opens. SelectValue displays that label. Set `multiple`
- * and supply a value array to keep more than one choice. SelectClear sets a single
+ * Pass `items` once. SelectValue shows the selected label and SelectContent renders
+ * those options. Add SelectItem children only for custom rows or groups.
+ *
+ * Set `multiple` and supply an array for several choices. SelectClear sets a single
  * value to `null` and a multiple value to an empty array.
  *
  * Use SelectInput for a long list. If the results come from a server, set `status` and
@@ -82,13 +86,13 @@ function Select<Value extends string | number>(
 	const { id, items, ...options } = props;
 	const shared = { items: [...items], itemToValue: String };
 	return (
-		<SelectId value={id}>
+		<SelectContext value={{ id, items }}>
 			{options.multiple === true ? (
 				<SelectPrimitive<Value, true> {...options} {...shared} />
 			) : (
 				<SelectPrimitive<Value> {...options} {...shared} />
 			)}
-		</SelectId>
+		</SelectContext>
 	);
 }
 
@@ -141,10 +145,12 @@ function SelectTrigger({
 	children?: React.ReactNode;
 }) {
 	const showSpinner = usePendingSpinner(pending);
-	const id = useContext(SelectId);
+	const { id } = useContext(SelectContext);
 	return (
 		<SelectTriggerPrimitive
 			id={id}
+			// Safari otherwise skips buttons in the default Tab order.
+			tabIndex={0}
 			aria-busy={pending || undefined}
 			data-size={size}
 			className={cn(
@@ -166,8 +172,19 @@ type SelectContentProps = Omit<
 > &
 	AccessibleNameProps;
 
-/** Opens immediately. With SelectList only the options scroll and the search field stays visible. */
+/** SelectContent and SelectList render these rows by default. Allow wrapping when the full label matters. */
+function SelectItems({ wrap = false }: { wrap?: boolean }) {
+	const { items } = useContext(SelectContext);
+	return items.map(({ value, label, disabled }) => (
+		<SelectItem key={value} value={value} disabled={disabled}>
+			{wrap ? <span className="min-w-0 wrap-anywhere whitespace-normal">{label}</span> : label}
+		</SelectItem>
+	));
+}
+
+/** Omit children for plain options. Add SelectList to keep a search field above the scrolling list. */
 function SelectContent({
+	children,
 	className,
 	side = "bottom",
 	sideOffset = 4,
@@ -188,7 +205,9 @@ function SelectContent({
 				className,
 			)}
 			{...props}
-		/>
+		>
+			{children ?? <SelectItems />}
+		</SelectContentPrimitive>
 	);
 }
 
@@ -269,6 +288,7 @@ export {
 	SelectContent,
 	SelectGroup,
 	SelectItem,
+	SelectItems,
 	SelectLabel,
 	SelectSeparator,
 	SelectTrigger,

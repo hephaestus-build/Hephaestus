@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -21,9 +23,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackOwnCopyEditor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackReadbackMeters;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendService;
@@ -69,7 +71,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -1320,16 +1321,19 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         var attempt = ActionTestSupport.claimLane(jdbc, mapper, lane, context).orElseThrow();
         var targets = FeedbackTargetResolverMocks.unmoved();
         when(targets.resolve(any()))
-                .thenReturn(new FeedbackTarget(
-                        supportedItem,
+                .thenReturn(new CommentTarget(
+                        new CommentTarget.Item(
+                                supportedItem.workspaceId(),
+                                supportedItem.itemId(),
+                                supportedItem.kind().value()),
                         new WorkspaceConnectionRef(
                                 IntegrationKind.GITHUB, workspace.getId(), "https://example.test", 1L),
-                        new ItemVersion("v1", null)));
-        var writer = mock(LineNoteWriter.class);
+                        new CommentTarget.Version("v1", null)));
+        var writer = mock(InlineCommentWriter.class);
         when(writer.kind()).thenReturn(IntegrationKind.GITHUB);
         when(writer.liveHead(any())).thenReturn(LiveHead.CURRENT);
         when(writer.postPackage(any(), any(), any())).thenAnswer(call -> {
-            var ids = call.<OnWorkPackage>getArgument(1).copyIds();
+            var ids = call.<CommentBatch>getArgument(1).copyIds();
             boolean admitted = call.<CopyWriteFence>getArgument(2).beforeCreate(ids, List.of());
             if (admitted) posted.addAll(ids);
             return CopyWriteResult.of(ids.stream()
@@ -1344,7 +1348,6 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                         List.of(writer),
                         mock(PostedCopyCorrector.class),
                         new FeedbackReadbackMeters(new SimpleMeterRegistry()),
-                        mock(FeedbackProviderReadback.class),
                         mock(FeedbackOwnCopyEditor.class),
                         gate,
                         mock(SilentModeQuery.class),
@@ -1482,7 +1485,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
             });
             var held = holds.hold(ws, ids);
             assertThat(loaded).extracting(Result::getEndedAt).containsOnlyNulls();
-            delivery.prepared(feedback.findById(onWork.getId()).orElseThrow(), null, held.values());
+            delivery.prepared(
+                    feedback.findById(onWork.getId()).orElseThrow(),
+                    OnWorkCopyDeadline.of(Instant.now()),
+                    held.values());
         });
 
         assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, onWork.getId()))
@@ -1515,7 +1521,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void prepare(Feedback row, Results.Held... held) {
-        delivery.prepared(feedback.findById(row.getId()).orElseThrow(), null, List.of(held));
+        delivery.prepared(
+                feedback.findById(row.getId()).orElseThrow(), OnWorkCopyDeadline.of(Instant.now()), List.of(held));
     }
 
     private String deliveryOf(Feedback row) {

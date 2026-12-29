@@ -15,9 +15,6 @@ public record UserInfoDTO(
         @NonNull @Schema(description = "Login/username of the user")
         String login,
 
-        @Schema(description = "Email address of the user, if public")
-        String email,
-
         @NonNull @Schema(description = "URL to the user's avatar image")
         String avatarUrl,
 
@@ -34,7 +31,6 @@ public record UserInfoDTO(
         return new UserInfoDTO(
                 user.getId(),
                 user.getLogin(),
-                user.getEmail(),
                 user.getAvatarUrl(),
                 user.getName() != null ? user.getName() : user.getLogin(),
                 user.getHtmlUrl());

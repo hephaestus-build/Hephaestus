@@ -7,11 +7,11 @@ import { COMPLETE_REPORT, METHOD_CHANGED_REPORT, PARTIAL_REPORT } from "./fixtur
 import { ReportPracticeTable } from "./ReportPracticeTable";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReportPracticeTable,
 	decorators: [withStandardPage],
 	args: { practices: COMPLETE_REPORT.practices, progress: "complete" },
 	argTypes: { practices: { control: false } },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
@@ -53,7 +53,9 @@ export const WithheldAndIncomplete = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Withheld", { selector: "span" })).toBeVisible();
-		await expect(canvas.getByText("The assigned AI model was unavailable.")).toBeVisible();
+		await expect(
+			canvas.getByText("This practice could not run because no review model was available."),
+		).toBeVisible();
 		await expect(canvas.getByText(/Listing incomplete/u)).toBeVisible();
 	},
 });

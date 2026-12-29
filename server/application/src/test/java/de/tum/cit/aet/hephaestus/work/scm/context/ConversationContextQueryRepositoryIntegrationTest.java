@@ -211,6 +211,38 @@ class ConversationContextQueryRepositoryIntegrationTest extends BaseIntegrationT
         }
 
         @Test
+        void shouldCountOnlyUnresolvedThreadsWithComments() {
+            PullRequest pull = asking(gitHub, null);
+            pull.setAuthor(gitHub.reader());
+            pullRequestRepository.saveAndFlush(pull);
+            long provider = pull.getProviderId();
+            for (int i = 0; i < 2; i++) {
+                long id = nativeIds.incrementAndGet();
+                var thread = jdbc.queryForObject("""
+                        INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state)
+                        VALUES (?,?,?,'UNRESOLVED') RETURNING id
+                        """, Long.class, id, provider, pull.getId());
+                if (i == 0) {
+                    jdbc.update("""
+                            INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,thread_id,line,original_line)
+                            VALUES (?,?,?,?,1,1)
+                            """, id, provider, pull.getId(), thread);
+                }
+            }
+
+            Instant now = Instant.now();
+            assertThat(work.fetchUserCounts(
+                                    gitHub.scope().getId(),
+                                    memberships.accountIdForUser(gitHub.reader().getId()),
+                                    now.minus(Duration.ofDays(14)),
+                                    now.minus(Duration.ofDays(7)),
+                                    now)
+                            .orElseThrow()
+                            .unresolvedThreads())
+                    .isEqualTo(1);
+        }
+
+        @Test
         void shouldCountAMergeByItsTimeAlsoWithoutTheFlag() {
             PullRequest merged = asking(gitLab, null);
             merged.setAuthor(gitLab.reader());

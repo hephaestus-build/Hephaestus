@@ -314,9 +314,9 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         receive("issues", change(Item.ISSUE, "opened", "an issue"), reached);
         handleAll();
         assertThat(jdbc.update("""
-                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by, decided_at,
+                INSERT INTO item_event (id, workspace_id, item_id, name, item_version, occurred_at, found_by,
                     evidence, evidence_expires_at)
-                SELECT gen_random_uuid(), workspace_id, id, 'scm.issue.updated', 'v1', now(), 'WEBHOOK', now(),
+                SELECT gen_random_uuid(), workspace_id, id, 'scm.issue.updated', 'v1', now(), 'WEBHOOK',
                     jsonb_build_object('body', CAST(? AS text)), now() + interval '30 days'
                 FROM item WHERE workspace_id = ? AND kind = 'scm.issue'
                 """, WORDS, workspaceId)).isOne();

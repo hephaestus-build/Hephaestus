@@ -21,10 +21,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsF
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -78,7 +78,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         assertThatThrownBy(() -> channel.updateSummary(
                         gitlabTarget(),
-                        new SummaryHandle("gid://gitlab/Note/789", null),
+                        new SummaryReceipt("gid://gitlab/Note/789", null),
                         ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(OutboundEgressSuppressedException.class);
         verify(graphQl, never()).graphQl(any(), any());
@@ -86,7 +86,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummaryEscapesSlashCommandsAndMentions() {
-        FeedbackTarget target = gitlabTarget();
+        CommentTarget target = gitlabTarget();
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
@@ -111,7 +111,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         channel.updateSummary(
                 target,
-                new SummaryHandle("gid://gitlab/Note/1", null),
+                new SummaryReceipt("gid://gitlab/Note/1", null),
                 ScmFeedbackFixtures.summary("/merge now\nrest for @group/sub", "marker"));
 
         ArgumentCaptor<Object> bodyCaptor = ArgumentCaptor.forClass(Object.class);
@@ -122,7 +122,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummaryEditsNoteInPlace() {
-        FeedbackTarget target = gitlabTarget();
+        CommentTarget target = gitlabTarget();
 
         HttpGraphQlClient client = mock(HttpGraphQlClient.class);
         GraphQlClient.RequestSpec spec = mock(GraphQlClient.RequestSpec.class);
@@ -147,7 +147,7 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
         CopyUpdateReceipt outcome = channel.updateSummary(
                 target,
-                new SummaryHandle("gid://gitlab/Note/789", null),
+                new SummaryReceipt("gid://gitlab/Note/789", null),
                 ScmFeedbackFixtures.summary("updated body", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.EDITED);
@@ -164,33 +164,33 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
 
     @Test
     void updateSummaryReturnsTransientOnGenericError() {
-        FeedbackTarget target = gitlabTarget();
+        CommentTarget target = gitlabTarget();
         stubMutationErrors(List.of("something went wrong"));
 
         CopyUpdateReceipt outcome = channel.updateSummary(
-                target, new SummaryHandle("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
+                target, new SummaryReceipt("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.TRANSIENT);
     }
 
     @Test
     void shouldKeepTheSummaryWhenGitLabLimitsTheEdit() {
-        FeedbackTarget target = gitlabTarget();
+        CommentTarget target = gitlabTarget();
         when(graphQl.graphQl(any(), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
 
         CopyUpdateReceipt outcome = channel.updateSummary(
-                target, new SummaryHandle("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
+                target, new SummaryReceipt("gid://gitlab/Note/1", null), ScmFeedbackFixtures.summary("body", "marker"));
 
         assertThat(outcome.kind()).isEqualTo(CopyUpdateKind.LIMITED);
     }
 
     @Test
     void updateSummaryThrowsOnBlankExternalId() {
-        FeedbackTarget target = gitlabTarget();
+        CommentTarget target = gitlabTarget();
         assertThatThrownBy(() -> channel.updateSummary(
-                        target, new SummaryHandle("  ", null), ScmFeedbackFixtures.summary("body", "marker")))
+                        target, new SummaryReceipt("  ", null), ScmFeedbackFixtures.summary("body", "marker")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("Summary reference is blank");
     }
@@ -298,23 +298,23 @@ class GitLabSummaryWriterTest extends BaseUnitTest {
         when(graphQl.graphQl(any(), any())).thenReturn(client);
     }
 
-    private CopyUpdateKind update(FeedbackTarget target) {
+    private CopyUpdateKind update(CommentTarget target) {
         return channel.updateSummary(
                         target,
-                        new SummaryHandle("gid://gitlab/Note/4825166", null),
+                        new SummaryReceipt("gid://gitlab/Note/4825166", null),
                         ScmFeedbackFixtures.summary("body", "marker"))
                 .kind();
     }
 
-    private static final FeedbackTarget MR_TARGET = ScmFeedbackFixtures.target(
+    private static final CommentTarget MR_TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 1L), "group/project!42", null);
 
     @Test
     void blankNativeSummaryIdCannotAcknowledgeDelivery() {
-        assertThatThrownBy(() -> new SummaryHandle(" ", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SummaryReceipt(" ", null)).isInstanceOf(IllegalArgumentException.class);
     }
 
-    private static FeedbackTarget gitlabTarget() {
+    private static CommentTarget gitlabTarget() {
         return MR_TARGET;
     }
 }

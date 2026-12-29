@@ -39,7 +39,7 @@ describe("the copy on the work's open codes", () => {
 			{ copyState: "REMOVAL_ASKED" },
 			"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
 		],
-		[{ copyState: "REMOVED" }, "Hephaestus removed its comment from your work, as you asked."],
+		[{ copyState: "REMOVED" }, "This feedback is no longer on your work."],
 		[{ copyState: "UNKNOWN" }, "The copy on the work has a state that this page cannot show."],
 	])("says the copy of a closed card in one line: %o", (summary, line) => {
 		expect(copySummaryText(summary, (date) => date.toISOString())).toBe(line);

@@ -17,7 +17,6 @@ const RESULT_ID = "66666666-6666-6666-6666-666666666666";
 const meta = preview.meta({
 	component: ReviewSelectionBar,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: {
 		kind: "review",
 		name: { status: "ready", name: "Review of #1423 · 5 October, 2:02 pm" },

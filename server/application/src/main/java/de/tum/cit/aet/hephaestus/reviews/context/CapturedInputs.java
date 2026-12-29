@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.context;
 
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -15,13 +16,16 @@ import tools.jackson.databind.JsonNode;
  * @param contextPaths the paths that each practice of a scan may read beside its file, by practice id
  * @param startedAt when the attempt that captured the work started
  * @param readiness which practices the captured evidence supports, and which of them do not apply
+ * @param unreadIssues the private access decisions for links in this copy, absent in older copies
  */
 public record CapturedInputs(
         @Nullable JsonNode item,
         Map<Long, List<String>> contextPaths,
         Instant startedAt,
-        AutomatedReviewReadinessReport readiness) {
+        AutomatedReviewReadinessReport readiness,
+        @Nullable List<UnreadIssue> unreadIssues) {
     public CapturedInputs {
         contextPaths = Map.copyOf(contextPaths);
+        if (unreadIssues != null) unreadIssues = List.copyOf(unreadIssues);
     }
 }

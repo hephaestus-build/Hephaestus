@@ -76,6 +76,7 @@ function result(
 		itemVersion: null,
 		explanation: null,
 		evidence: null,
+		notRead: null,
 		problems: [],
 		example: null,
 		coverage: null,

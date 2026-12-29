@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { getPracticeGuidanceOptions } from "@/api/@tanstack/react-query.gen";
 import type { PracticeGuidanceDto, PracticeStanding, ReviewedPractice } from "@/api/types.gen";
-import { type PanelState, panelState } from "@/components/common/panel-state";
+import { type PanelState, panelState } from "@/lib/panel-state";
 
 export interface PracticeGroupDetailRequest {
 	workspaceSlug: string;

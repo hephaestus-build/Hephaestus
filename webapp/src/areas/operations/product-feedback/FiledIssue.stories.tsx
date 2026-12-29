@@ -11,7 +11,6 @@ const meta = preview.meta({
 		title: "Practice page jumps to the top when the filter changes",
 		text: "## Problem\n\nChanging the team filter scrolls the page back to the top.\n\n## Expected result\n\nThe page keeps its position.",
 	},
-	tags: ["autodocs"],
 });
 
 /** Closed until the reader asks, so a list of reports stays short. */

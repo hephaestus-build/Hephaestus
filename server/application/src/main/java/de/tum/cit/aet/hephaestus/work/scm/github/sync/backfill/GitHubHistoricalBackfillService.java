@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
@@ -150,6 +151,7 @@ public class GitHubHistoricalBackfillService {
     private final SyncSchedulerProperties syncSchedulerProperties;
     private final GitHubSyncProperties syncProperties;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
+    private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubIssueCommentProcessor issueCommentProcessor;
     private final GitHubPullRequestProcessor prProcessor;
@@ -171,6 +173,7 @@ public class GitHubHistoricalBackfillService {
             SyncSchedulerProperties syncSchedulerProperties,
             GitHubSyncProperties syncProperties,
             GitHubGraphQlClientProvider graphQlClientProvider,
+            GitHubExceptionClassifier exceptionClassifier,
             GitHubIssueProcessor issueProcessor,
             GitHubIssueCommentProcessor issueCommentProcessor,
             GitHubPullRequestProcessor prProcessor,
@@ -190,6 +193,7 @@ public class GitHubHistoricalBackfillService {
         this.syncSchedulerProperties = syncSchedulerProperties;
         this.syncProperties = syncProperties;
         this.graphQlClientProvider = graphQlClientProvider;
+        this.exceptionClassifier = exceptionClassifier;
         this.issueProcessor = issueProcessor;
         this.issueCommentProcessor = issueCommentProcessor;
         this.prProcessor = prProcessor;
@@ -1049,6 +1053,7 @@ public class GitHubHistoricalBackfillService {
             } catch (ConnectionEndedException e) {
                 throw e;
             } catch (Exception e) {
+                exceptionClassifier.recordFailure(e);
                 log.warn(
                         "Failed to finish a list of PR #{}: {}",
                         pr.getNumber(),

@@ -77,7 +77,7 @@ class FileIssueQueue {
 
     /** Queues the filing of a report's first issue, in the transaction that hands the report over. */
     void enqueue(FileIssueAdapter.File file, @Nullable Long accountId, Instant reportCreatedAt) {
-        enqueue(ReportIssues.key(file.feedbackId()), file, accountId, reportCreatedAt, NOT_DONE);
+        enqueue(IssueActionKeys.key(file.feedbackId()), file, accountId, reportCreatedAt, NOT_DONE);
     }
 
     /**
@@ -92,7 +92,7 @@ class FileIssueQueue {
             @Nullable Long accountId,
             Instant reportCreatedAt) {
         return enqueue(
-                        ReportIssues.key(IssueRenderer.promotionMarker(feedbackId, privateNode)),
+                        IssueActionKeys.key(IssueRenderer.promotionMarker(feedbackId, privateNode)),
                         new FileIssueAdapter.Publish(feedbackId, requestedAt),
                         accountId,
                         reportCreatedAt,
@@ -119,7 +119,7 @@ class FileIssueQueue {
                 ActionRequest.keyedByIdempotency(
                         ActionKind.FILE_ISSUE,
                         null,
-                        ReportIssues.lane(wish.feedbackId()),
+                        IssueActionKeys.lane(wish.feedbackId()),
                         key,
                         FileIssueAdapter.payload(mapper, wish),
                         new ActionRequest.Options(

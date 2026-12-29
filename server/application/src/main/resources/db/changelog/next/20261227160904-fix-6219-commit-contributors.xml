@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798365358814-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <tableExists tableName="git_commit"/>
+            <not><columnExists tableName="git_commit" columnName="metadata_state"/></not>
+        </preConditions>
+        <comment>Keep the previous selection rule for older commits with NULL. Only new rows start at PENDING.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <addColumn tableName="git_commit">
+            <column name="metadata_state" type="VARCHAR(16)"/>
+        </addColumn>
+        <addDefaultValue tableName="git_commit" columnName="metadata_state" columnDataType="VARCHAR(16)" defaultValue="PENDING"/>
+        <sql>ALTER TABLE git_commit ADD CONSTRAINT ck_git_commit_metadata_state CHECK (metadata_state IN ('PENDING', 'FAILED', 'COMPLETED', 'PAGE_LIMIT')) NOT VALID</sql>
+        <rollback>
+            <dropColumn tableName="git_commit" columnName="metadata_state"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798365358814-2" author="hephaestus">
+        <comment>Check the old rows after the first transaction releases its lock on the table.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE git_commit VALIDATE CONSTRAINT ck_git_commit_metadata_state</sql>
+        <!-- The first change set removes the check with the column. -->
+        <rollback><sql>SELECT 1;</sql></rollback>
+    </changeSet>
+    <changeSet id="1798365358814-3" author="hephaestus" runInTransaction="false">
+        <comment>Index the states that sync reads by repository. Older commits with an erased author and a known parent count need no entry.</comment>
+        <sql>DROP INDEX CONCURRENTLY IF EXISTS idx_git_commit_metadata_due;
+            CREATE INDEX CONCURRENTLY idx_git_commit_metadata_due ON git_commit (repository_id, metadata_state)
+            WHERE metadata_state IN ('PENDING', 'FAILED')
+               OR (metadata_state IS NULL AND NOT (author_erased AND parent_count IS NOT NULL))</sql>
+        <rollback><sql>DROP INDEX CONCURRENTLY IF EXISTS idx_git_commit_metadata_due</sql></rollback>
+    </changeSet>
+</databaseChangeLog>

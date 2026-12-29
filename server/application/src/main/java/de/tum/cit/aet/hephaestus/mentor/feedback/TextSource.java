@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceRoute;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -117,6 +118,23 @@ public class TextSource {
     @RawObservationAccess.Metadata
     @Column(name = "problem_id")
     private @Nullable UUID problemId;
+
+    /**
+     * The trigger {@code text_source_one_audience} copies this and the two values below from the result of a citation
+     * and its review. The SQL of the staff list reads them. An instance that this transaction built does not have them.
+     */
+    @RawObservationAccess.Metadata
+    @Column(name = "practice_id", insertable = false, updatable = false)
+    private @Nullable Long practiceId;
+
+    @RawObservationAccess.Metadata
+    @Column(name = "review_id", insertable = false, updatable = false)
+    private @Nullable UUID reviewId;
+
+    @RawObservationAccess.Metadata
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_audience", length = 16, insertable = false, updatable = false)
+    private @Nullable ReviewAudience reviewAudience;
 
     @Column(name = "person_account_id")
     private @Nullable Long developerId;

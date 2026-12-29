@@ -1,9 +1,9 @@
 import { expect, within } from "storybook/test";
 
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
+import { LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 
 /**
- * Checks that a list loading its next page continues its table: the table is busy, a separator and
+ * Checks that a list loading its next page continues its table: the table is busy, a separate body of
  * placeholder rows with a cell per column follow the loaded rows, and the list's end only says it
  * is loading, with no placeholder of its own.
  */
@@ -26,12 +26,14 @@ export async function expectPlaceholderRows(
 }
 
 /**
- * The table half of `expectPlaceholderRows`, for a table whose end is a press of its own: busy, one
- * separator, and placeholder rows with a cell per column after the loaded rows.
+ * The table half of `expectPlaceholderRows`, for a table whose end is a press of its own: busy, with a separate
+ * body of placeholder rows with a cell per column after the loaded rows.
  */
 export async function expectTablePlaceholders(table: HTMLElement, rows = LOADING_MORE_ROWS) {
 	await expect(table).toHaveAttribute("aria-busy", "true");
-	await expect(table.querySelectorAll("tbody tr[data-separator]")).toHaveLength(1);
+	const loadingBody = table.querySelector("tbody:last-of-type");
+	await expect(loadingBody).toHaveAttribute("aria-hidden", "true");
+	await expect(loadingBody?.previousElementSibling?.tagName).toBe("TBODY");
 	const placeholders = table.querySelectorAll("tbody [data-loading-row]");
 	await expect(placeholders).toHaveLength(rows);
 	// A cell per column, so the rows that replace the placeholders do not move the table.
@@ -39,13 +41,7 @@ export async function expectTablePlaceholders(table: HTMLElement, rows = LOADING
 	for (const row of placeholders) {
 		await expect(row.querySelectorAll("td")).toHaveLength(columns);
 	}
-	// The separator, then only placeholders, after every loaded row.
-	const bodyRows = [...table.querySelectorAll("tbody tr")];
-	const separator = bodyRows.findIndex((row) => row.matches("[data-separator]"));
-	await expect(bodyRows.slice(separator + 1)).toEqual([...placeholders]);
-	await expect(bodyRows.slice(0, separator).some((row) => row.matches("[data-loading-row]"))).toBe(
-		false,
-	);
+	await expect([...(loadingBody?.children ?? [])]).toEqual([...placeholders]);
 }
 
 /**

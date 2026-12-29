@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798382128000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="git_commit" columnName="message"/>
+            <columnExists tableName="git_commit" columnName="message_body"/>
+            <columnExists tableName="git_commit" columnName="created_at"/>
+            <columnExists tableName="git_commit" columnName="authored_text_erased"/>
+            <columnExists tableName="commit_file_change" columnName="commit_id"/>
+            <changeSetExecuted id="1798050600000-1" author="hephaestus" changeLogFile="db/changelog/next/20261224012532-fix-commits-stay-erased.xml"/>
+        </preConditions>
+        <comment>Wrong rows: a commit from before the marks of an erasure that has no message, no body and no file list, but no mark. The erasure of a co-author by an earlier release leaves such a row, and change set 1798118155000-1 did not mark it when no capture had read the commit or when the commit changed no file. A sync or a Git capture could then store the message again. Each writer of that time stored the message with the commit, so the only other such commit is one whose author wrote no message. It gets the mark too: its message stays empty, and a later capture does not store its file list. It then counts as a commit with an erased author, so a review result about its pull request can stay hidden when the result does not record who made the change. Git refuses an empty message unless the author asks for one, so this is rare. A commit from after the marks can wait for its message, so its age protects it.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.git_commit c SET authored_text_erased = true
+WHERE NOT c.authored_text_erased AND c.message = '' AND c.message_body IS NULL
+  AND (c.created_at IS NULL OR c.created_at < (
+      SELECT marks.dateexecuted AT TIME ZONE current_setting('TimeZone') FROM public.databasechangelog marks
+      WHERE marks.id = '1798050600000-1' AND marks.author = 'hephaestus'))
+  AND NOT EXISTS (SELECT 1 FROM public.commit_file_change f WHERE f.commit_id = c.id);
+        ]]></sql>
+        <rollback><stop>This step marked commits whose message is empty, and nothing records which ones, so it cannot be reversed. To roll back further, restore the verified pre-upgrade database backup.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

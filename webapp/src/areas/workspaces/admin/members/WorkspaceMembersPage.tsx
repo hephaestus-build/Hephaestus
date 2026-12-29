@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { BookUser } from "lucide-react";
-import type { ComponentProps, ReactElement } from "react";
+import type { PaginationLinks } from "@/components/ui/pagination";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import type { LoadState } from "@/lib/panel-state";
 
 import type { TeamInfo } from "@/api/types.gen";
 import type { WorkspaceMemberRow } from "@/areas/workspaces/admin/members/workspace-members";
@@ -8,9 +9,10 @@ import {
 	WorkspaceMembersTable,
 	type WorkspaceMembersTableView,
 } from "@/areas/workspaces/admin/members/WorkspaceMembersTable";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import type { WorkspaceRole } from "@/lib/workspace-roles";
 
 interface WorkspaceMembersPageProps {
@@ -18,12 +20,10 @@ interface WorkspaceMembersPageProps {
 	members: WorkspaceMemberRow[];
 	rowCount: number;
 	teams: TeamInfo[];
-	loading: boolean;
+	state: LoadState;
+	teamsState: LoadState;
 	/** The rows shown are the previous search's while this one loads. */
 	updating?: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	retryPending: boolean;
 	onToggleHidden?: (accountId: string, hidden: boolean) => void;
 	onRoleChange?: (member: WorkspaceMemberRow, role: WorkspaceRole, trigger: HTMLElement) => void;
 	assignableRoles?: readonly WorkspaceRole[];
@@ -35,12 +35,9 @@ interface WorkspaceMembersPageProps {
 	removingAccountIds?: ReadonlySet<string>;
 	onAddBack?: (member: WorkspaceMemberRow, trigger: HTMLElement) => void;
 	readerAccountId?: string;
-	teamsError?: unknown;
-	teamsRetrying: boolean;
-	onRetryTeams?: () => void;
 	view: WorkspaceMembersTableView;
 	onViewChange: (patch: Partial<WorkspaceMembersTableView>) => void;
-	renderPageLink: (page: number, props: ComponentProps<"a">) => ReactElement;
+	pageLinks: PaginationLinks;
 }
 
 export function WorkspaceMembersPage({
@@ -48,14 +45,9 @@ export function WorkspaceMembersPage({
 	members,
 	rowCount,
 	teams,
-	loading,
+	state,
+	teamsState,
 	updating,
-	error,
-	onRetry,
-	retryPending,
-	teamsError,
-	teamsRetrying,
-	onRetryTeams,
 	onToggleHidden,
 	onRoleChange,
 	assignableRoles,
@@ -69,45 +61,43 @@ export function WorkspaceMembersPage({
 	readerAccountId,
 	view,
 	onViewChange,
-	renderPageLink,
+	pageLinks,
 }: WorkspaceMembersPageProps) {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<BookUser />}
-				title="Members"
+				title={PAGE_LABELS.members}
 				description={
 					<>
-						Browse workspace members, filter by team, change their roles, and remove them. Review
-						scope shows who is in scope for reviews. Each person’s own settings still decide whether
-						Hephaestus reviews their work.{" "}
-						<Link
-							to="/w/$workspaceSlug/admin/practices/review"
-							params={{ workspaceSlug }}
-							search={{ section: "automated-review" }}
-							hash="review-scope-heading"
-							className="underline underline-offset-4"
+						Review scope determines whose work Hephaestus can review. Members’ own settings still
+						apply.{" "}
+						<InlineLink
+							render={
+								<Link
+									to="/w/$workspaceSlug/admin/practices/review"
+									params={{ workspaceSlug }}
+									search={{ section: "automated-review" }}
+									hash="review-scope-heading"
+								/>
+							}
 						>
 							Change in review settings
-						</Link>
+						</InlineLink>
 					</>
 				}
 			/>
-			{error == null ? (
+			{state.status === "error" ? (
+				<QueryErrorAlert title="We could not load members" {...state} />
+			) : (
 				<div className="space-y-4">
-					{teamsError != null && (
-						<QueryErrorAlert
-							error={teamsError}
-							title="We could not load teams"
-							onRetry={onRetryTeams}
-							pending={teamsRetrying}
-						/>
+					{teamsState.status === "error" && (
+						<QueryErrorAlert title="We could not load teams" {...teamsState} />
 					)}
 					<WorkspaceMembersTable
 						members={members}
 						rowCount={rowCount}
 						teams={teams}
-						loading={loading}
+						loading={state.status === "loading"}
 						updating={updating}
 						onToggleHidden={onToggleHidden}
 						onRoleChange={onRoleChange}
@@ -122,16 +112,9 @@ export function WorkspaceMembersPage({
 						readerAccountId={readerAccountId}
 						view={view}
 						onViewChange={onViewChange}
-						renderPageLink={renderPageLink}
+						pageLinks={pageLinks}
 					/>
 				</div>
-			) : (
-				<QueryErrorAlert
-					error={error}
-					title="We could not load members"
-					pending={retryPending}
-					onRetry={onRetry}
-				/>
 			)}
 		</PageLayout>
 	);

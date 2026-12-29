@@ -106,7 +106,9 @@ describe("instance users route", () => {
 		renderRouteAt("/admin/users");
 		const user = userEvent.setup();
 		try {
-			await user.click(await screen.findByRole("button", { name: "Load more" }, ROUTE_RENDER_WAIT));
+			await user.click(
+				await screen.findByRole("button", { name: "Show more users" }, ROUTE_RENDER_WAIT),
+			);
 			const title = await screen.findByText("We could not load more users");
 			const alert = title.closest<HTMLElement>('[role="alert"]');
 			assert(alert);
@@ -200,7 +202,9 @@ describe("instance users route", () => {
 		const { reads, pages, changes } = serveRoleChanges(earlierAccounts, true);
 		renderRouteAt("/admin/users");
 		const user = userEvent.setup();
-		await user.click(await screen.findByRole("button", { name: "Load more" }, ROUTE_RENDER_WAIT));
+		await user.click(
+			await screen.findByRole("button", { name: "Show more users" }, ROUTE_RENDER_WAIT),
+		);
 		await chooseRowAction("Actions for Ada Lovelace", "Grant instance admin");
 		const dialog = await screen.findByRole("alertdialog", { name: "Grant instance admin?" });
 		await user.click(within(dialog).getByRole("button", { name: "Grant instance admin" }));
@@ -248,8 +252,8 @@ describe("instance users route", () => {
 		await user.click(await screen.findByRole("button", { name: "Grant instance admin" }));
 
 		const dialog = await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(dialog.textContent).toContain("sign-in from the last 5 minutes");
-		expect(dialog.textContent).toContain("not a second factor");
+		await within(dialog).findByText(/within 5 minutes/u);
+
 		expect(screen.getByRole("button", { name: "Continue with GitLab" })).not.toBeNull();
 		// Signing in with GitHub here would resolve a different account and end this session.
 		expect(screen.queryByRole("button", { name: "Continue with GitHub" })).toBeNull();
@@ -495,8 +499,13 @@ describe("instance users list lifecycle", () => {
 		expect(reads).toStrictEqual([0, 1, 1]);
 		screen.getByText("Showing 2 of 26 loaded users");
 		expect(router.state.location.search.q).toBe("match");
-		expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
-		await searched(router, async () => user.clear(search), undefined);
+		expect(screen.queryByRole("button", { name: "Show more users" })).toBeNull();
+		await searched(
+			router,
+			async () => user.click(screen.getByRole("button", { name: "Clear search" })),
+			undefined,
+		);
+		expect(document.activeElement).toBe(search);
 		screen.getByText("Showing 26 users");
 		await searched(router, async () => user.paste("no-such-account"), "no-such-account");
 		screen.getByText("No users found");

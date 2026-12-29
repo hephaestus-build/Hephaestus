@@ -9,7 +9,6 @@ import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettin
 
 const meta = preview.meta({
 	component: WorkspaceGeneratedPathsSettings,
-	tags: ["autodocs"],
 	parameters: {
 		layout: "padded",
 		chromatic: { viewports: [320, 1440] },
@@ -70,7 +69,7 @@ export const LoadingMoreRepositories = meta.story({
 		// The name, the summary and the press of a repository row.
 		await expectListPlaceholders(list, { bars: 3 });
 		await expect(list.lastElementChild).toHaveAttribute("data-loading-row");
-		await expect(canvas.getByRole("button", { name: "Loading repositories…" })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);

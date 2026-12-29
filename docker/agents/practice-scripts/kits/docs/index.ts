@@ -1,7 +1,7 @@
-import type { ScriptContext } from "../../lib/core/practice-script.ts";
+import type { ReadingContext } from "../../lib/core/practice-script.ts";
 import { documentRecordSchema } from "./records.ts";
 
-export function docs<C extends Pick<ScriptContext, "kind" | "item" | "evidence">>(ctx: C) {
+export function docs<C extends Pick<ReadingContext, "kind" | "item" | "evidence">>(ctx: C) {
 	if (ctx.kind !== "docs.document") {
 		throw new Error("the script uses the wrong domain kit");
 	}

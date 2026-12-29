@@ -1,0 +1,25 @@
+{
+	"format": "hephaestus.workflow/1",
+	"name": "Leave the code clean and comment the why",
+	"runsTogether": false,
+	"steps": [
+		{
+			"name": "read-change",
+			"kind": "READ",
+			"label": "Reading the change"
+		},
+		{
+			"name": "check-practice",
+			"kind": "AGENT",
+			"label": "Checking the practice"
+		}
+	],
+	"practices": {
+		"leaves-the-code-clean-with-intent-revealing-comments": {
+			"itemKind": "scm.pull_request",
+			"modelPurposes": [
+				"review-agent"
+			]
+		}
+	}
+}

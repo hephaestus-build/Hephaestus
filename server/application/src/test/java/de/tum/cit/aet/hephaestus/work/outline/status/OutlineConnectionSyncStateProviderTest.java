@@ -5,9 +5,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;

@@ -3,15 +3,14 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 
 import { cn } from "cn";
 import type { PublicUsageFigures, PublicUsagePeriod } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatCalendarDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 
@@ -112,16 +111,20 @@ function figureOf(period: PublicUsagePeriod, key: FigureKey): number | undefined
 
 /** Hephaestus in numbers: the released half-years of this server, as rounded totals. */
 export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
+	const headingId = useId();
+	const retryRef = useFocusOnLeave(headingId);
 	return (
-		<div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
-			<header className="flex flex-col gap-2">
-				{back}
-				<h1 className="type-display text-4xl">Hephaestus in numbers</h1>
-				<p className="max-w-prose text-muted-foreground">
-					Practice feedback on this server, released once each half-year. Totals only. The page
-					names no person and no workspace.
-				</p>
-			</header>
+		<PageLayout>
+			<PageHeader
+				back={back}
+				headingId={headingId}
+				title="Hephaestus in numbers"
+				description={
+					state.status === "unavailable"
+						? "This server does not publish its figures."
+						: "Practice feedback on this server, released once each half-year. Totals only. The page names no person and no workspace."
+				}
+			/>
 			{state.status === "loading" && <PublicUsageSkeleton />}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -129,27 +132,31 @@ export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 					title="We could not load the figures"
 					pending={state.pending}
 					onRetry={state.onRetry}
+					retryRef={retryRef}
 				/>
-			)}
-			{state.status === "unavailable" && (
-				<p className="text-muted-foreground">This server does not publish its figures.</p>
 			)}
 			{state.status === "ready" && <ReleasedPeriods {...state} />}
 			<footer className="border-t pt-4 text-sm text-muted-foreground">
-				A half-year is due 14 days after it ends, and its figures are computed once when it is
-				released. An administrator can withdraw a figure, but no figure is ever changed. Figures are
-				rounded down, and trials are not counted. A half-year shows figures only if at least 5
-				workspaces and 5 developers took part. No single workspace may make up more than a third of
-				a figure.{" "}
-				<Link
-					to="/privacy"
-					className="font-medium underline underline-offset-4 hover:text-foreground"
-				>
-					Read the privacy notice
-				</Link>
-				.
+				<p className="max-w-prose">
+					{state.status === "ready" && (
+						<>
+							A half-year is due 14 days after it ends, and its figures are computed once when it is
+							released. An administrator can withdraw a figure, but no figure is ever changed.
+							Figures are rounded down, and trials are not counted. A half-year shows figures only
+							if at least 5 workspaces and 5 developers took part. No single workspace may make up
+							more than a third of a figure.{" "}
+						</>
+					)}
+					<Link
+						to="/privacy"
+						className="font-medium underline underline-offset-4 hover:text-foreground"
+					>
+						Read the privacy notice
+					</Link>
+					.
+				</p>
 			</footer>
-		</div>
+		</PageLayout>
 	);
 }
 
@@ -176,7 +183,7 @@ function ReleasedPeriods({
 		<section aria-labelledby="usage-period" className="flex flex-col gap-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div className="flex flex-col gap-1">
-					<h2 id="usage-period" className="type-display text-xl">
+					<h2 id="usage-period" className="text-xl type-display">
 						{periodLabel(period)}
 					</h2>
 					<p className="text-sm text-muted-foreground">
@@ -196,13 +203,7 @@ function ReleasedPeriods({
 						<SelectTrigger className="w-full sm:w-72" aria-label="Half-year">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-label="Half-year">
-							{items.map((item) => (
-								<SelectItem key={item.value} value={item.value}>
-									{item.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-label="Half-year" />
 					</Select>
 				)}
 			</div>
@@ -239,15 +240,15 @@ interface UsageFigureProps {
 
 function UsageFigure({ label, definition, value, series, figureKey, selected }: UsageFigureProps) {
 	return (
-		<div className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+		<div className="@container/figure flex flex-col gap-2 rounded-xl border bg-card p-4">
 			<dt className="text-sm font-medium">{label}</dt>
 			<dd className="flex flex-col gap-2">
 				{value === undefined ? (
-					<span className="type-display text-2xl text-muted-foreground">{NOT_PUBLISHED}</span>
+					<span className="text-2xl type-display text-muted-foreground">{NOT_PUBLISHED}</span>
 				) : (
 					<span className="flex items-baseline gap-1.5">
 						<span className="text-sm text-muted-foreground">at least</span>
-						<span className="type-display text-3xl tabular-nums">{formatNumber(value)}</span>
+						<span className="text-3xl type-display tabular-nums">{formatNumber(value)}</span>
 					</span>
 				)}
 				<span className="text-sm text-muted-foreground">{definition}</span>
@@ -315,30 +316,37 @@ function UsageSeries({ label, series, figureKey, selected }: UsageSeriesProps) {
 					<span>{shortPeriodLabel(last)}</span>
 				</div>
 			)}
-			<details className="text-sm">
-				<summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+			<Collapsible>
+				<CollapsibleSummary>
 					Each half-year<span className="sr-only">: {label}</span>
-				</summary>
-				{/* Native markers keep the list a list in WebKit; the row layout lives inside each item. */}
-				<ul aria-label={`${label} by half-year`} className="mt-2 list-disc space-y-1 pl-5">
-					{series.map((period) => (
-						<li
-							key={period.period}
-							aria-current={period.period === selected ? "true" : undefined}
-							className={cn(period.period === selected && "font-medium")}
-						>
-							<span className="flex justify-between gap-4">
-								<span>{periodLabel(period)}</span>
-								<span className="tabular-nums">
-									{period.status === "NOT_ENOUGH_ACTIVITY"
-										? NOT_ENOUGH_ACTIVITY
-										: shown(figureOf(period, figureKey))}
+				</CollapsibleSummary>
+				<CollapsibleContent>
+					{/* Native markers keep the list a list in WebKit; the row layout lives inside each item. */}
+					<CurrentList
+						currentId={selected}
+						render={
+							<ul aria-label={`${label} by half-year`} className="list-disc space-y-2 ps-4" />
+						}
+					>
+						{series.map((period) => (
+							<CurrentListItem
+								key={period.period}
+								itemId={period.period}
+								render={<li className="data-current:font-medium" />}
+							>
+								<span className="flex flex-col @sm/figure:flex-row @sm/figure:justify-between @sm/figure:gap-4">
+									<span>{periodLabel(period)}</span>
+									<span className="tabular-nums">
+										{period.status === "NOT_ENOUGH_ACTIVITY"
+											? NOT_ENOUGH_ACTIVITY
+											: shown(figureOf(period, figureKey))}
+									</span>
 								</span>
-							</span>
-						</li>
-					))}
-				</ul>
-			</details>
+							</CurrentListItem>
+						))}
+					</CurrentList>
+				</CollapsibleContent>
+			</Collapsible>
 		</>
 	);
 }

@@ -179,7 +179,7 @@ function DrawerHeader({ className, ...props }: ComponentProps<"div">) {
 		<div
 			data-slot="drawer-header"
 			className={cn(
-				"flex shrink-0 flex-col gap-1 px-(--drawer-inset) pt-(--drawer-top) pb-4",
+				"@container/drawer-heading flex shrink-0 flex-col gap-1 px-(--drawer-inset) pt-(--drawer-top) pb-4",
 				className,
 			)}
 			{...props}
@@ -262,7 +262,7 @@ function DrawerTitle({
 			className={cn(
 				"text-foreground",
 				size === "lg"
-					? "type-display text-2xl wrap-anywhere"
+					? "text-lg leading-snug type-display wrap-anywhere @md/drawer-heading:text-xl"
 					: "text-base leading-snug font-semibold wrap-anywhere",
 				className,
 			)}

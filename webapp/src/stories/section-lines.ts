@@ -42,8 +42,7 @@ export async function expectSectionLines(root: HTMLElement, lines: number) {
 	}
 }
 
-/** A large section uses the display face at text-xl. Subsection labels keep their own weight. */
-const SECTION_HEADING = { fontSize: "20px", fontWeight: "650" } as const;
+const SECTION_HEADING = { fontSize: "20px", fontWeight: "600" } as const;
 
 function stackSections(root: HTMLElement): HTMLElement[] {
 	const stack = root.querySelector<HTMLElement>('[data-slot="section-stack"]');
@@ -55,7 +54,7 @@ function stackSections(root: HTMLElement): HTMLElement[] {
 /**
  * Asserts that every child of the stack is a section headed at `level`, at the one section size,
  * and that its subsections are a step below it at the subsection size, 14 px: a `Section size="sm"`
- * at 500, or a block's label (`LabelledBlock`, `SectionLabel`) at 600.
+ * at 500, or a block's label (`Section` with size label, `SectionLabel`) at 600.
  */
 export async function expectSectionHeadings(root: HTMLElement, level: 2 | 3 = 3) {
 	const sections = stackSections(root);

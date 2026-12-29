@@ -1,14 +1,14 @@
 import { expect, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { definitionOf, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf } from "@/mocks/fixtures/practice";
 
 import { practiceScript } from "./fixtures";
 import { PracticeDefinitionFieldValue } from "./PracticeDefinitionFieldValue";
 
 const meta = preview.meta({
 	component: PracticeDefinitionFieldValue,
-	tags: ["autodocs"],
 	args: { definition: definitionOf(), field: "CRITERIA" },
 });
 

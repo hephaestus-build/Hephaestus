@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.ReviewStageTelemetry;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -87,6 +88,7 @@ final class ReviewJobTelemetry {
     // Both counters are registered at start, so an alert on a count that is still zero has a series to read.
     private final Counter compositionUnconfirmed;
 
+    private final Counter occasionFailures;
     private final Counter settlementFailures;
 
     ReviewJobTelemetry(MeterRegistry registry, Tracer tracer) {
@@ -97,6 +99,9 @@ final class ReviewJobTelemetry {
                 .description("Admitted reviews whose runs ended before they confirmed each destination")
                 .tag("cause", "retries_exhausted")
                 .tag("outcome", "unrecorded")
+                .register(registry);
+        occasionFailures = Counter.builder(PracticeMetrics.REVIEW_OCCASION_FAILURES)
+                .description("Failed checks of pending review occasions")
                 .register(registry);
         settlementFailures = Counter.builder(AgentMetrics.AGENT_REVIEW_SETTLEMENT_FAILURES)
                 .description("Ended review jobs that a settlement pass could not settle")
@@ -237,6 +242,10 @@ final class ReviewJobTelemetry {
                 .addKeyValue("composition.cause", "retries_exhausted")
                 .log(
                         "A review's composition spent every attempt before it confirmed each destination; its results stay");
+    }
+
+    void occasionFailed() {
+        occasionFailures.increment();
     }
 
     void settlementFailed() {

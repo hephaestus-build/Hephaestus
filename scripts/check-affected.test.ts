@@ -125,11 +125,14 @@ await test("finds the webapp files the extension imports", () => {
 	for (const file of [
 		"webapp/brand/hephaestus-mark.webp",
 		"webapp/src/components/ui/spinner.tsx",
-		"webapp/src/components/common/FacetMultiSelect.tsx",
+		"webapp/src/components/patterns/status/status-def.ts",
 	]) {
 		assert.ok(extensionInputs.includes(file), file);
 	}
 	assert.ok(!extensionInputs.includes("webapp/src/components/ui/button.tsx"));
+	assert.ok(
+		!extensionInputs.includes("webapp/src/components/patterns/results/FacetMultiSelect.tsx"),
+	);
 });
 
 await test("selects the Chrome extension, and the webapp inputs it imports", () => {
@@ -160,6 +163,11 @@ await test("generated files select the trees that read them, not every scope", (
 	assert.deepEqual(scopesFor(["docs/contributor/erd/integration.mmd"]), ["docs"]);
 	assert.deepEqual(scopesFor(["webapp/src/api/core/a.ts"]), ["webapp"]);
 	assert.deepEqual(scopesFor(["webapp/src/routeTree.gen.ts"]), ["webapp"]);
+	// The theme token check compares the email colors with the light theme.
+	assert.deepEqual(
+		scopesFor(["server/application/src/main/resources/templates/email/html/layout.html"]),
+		["server", "webapp"],
+	);
 	assert.deepEqual(scopesFor(["extension/src/api/sdk.gen.ts"]), ["extension"]);
 	// A schema change: an entity, its migration and the regenerated diagram.
 	assert.deepEqual(
@@ -395,7 +403,6 @@ await test("a docs page that a server test reads selects the server checks local
 		"docs/admin/upgrade.mdx",
 		"docs/admin/webhook-ingestion-operations.mdx",
 		"docs/contributor/api-error-handling.mdx",
-		"docs/contributor/contracts.json",
 		"docs/contributor/system-design.mdx",
 		"docs/user/integrations.mdx",
 	]) {

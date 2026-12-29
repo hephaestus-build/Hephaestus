@@ -18,6 +18,6 @@ public interface ReviewSilences {
     /** Nothing more is written to one person. An account whose writes the fence refuses gets no new record. */
     void toPerson(long workspaceId, UUID reviewId, long accountId, SilenceReason reason);
 
-    /** Nothing is written for the team that reads the review. The code is for operators; no member sees it. */
-    void toTeam(long workspaceId, UUID reviewId, Enum<?> reason);
+    /** Nothing is written on the board that the review is about. The code is for operators; no reader sees it. */
+    void toBoard(long workspaceId, UUID reviewId, Enum<?> reason);
 }

@@ -10,6 +10,7 @@ import {
 	Avatar,
 	AvatarFallback,
 	AvatarImage,
+	PersonAvatar,
 } from "@/components/ui/avatar";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
@@ -21,11 +22,19 @@ const initials = (
 
 const meta = preview.meta({
 	component: Avatar,
-	subcomponents: { AvatarBadge, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage },
+	subcomponents: {
+		AvatarBadge,
+		AvatarFallback,
+		AvatarGroup,
+		AvatarGroupCount,
+		AvatarImage,
+		PersonAvatar,
+	},
 	parameters: { layout: "centered" },
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
+	argTypes: { size: { control: "inline-radio", options: ["sm", "default", "lg"] } },
 	args: {
+		size: "default",
 		children: (
 			<>
 				<AvatarImage src={alicePhoto} alt="Alice Developer" />
@@ -93,9 +102,17 @@ export const FailedPhoto = meta.story({
 });
 
 export const NoPhoto = meta.story({
-	args: { children: initials },
+	args: {
+		children: (
+			<>
+				<AvatarImage src="" alt="Alice Developer" />
+				{initials}
+			</>
+		),
+	},
 	play: async ({ canvas }) => {
 		const fallback = canvas.getByRole("img", { name: "Alice Developer" });
+		await expect(fallback.parentElement?.querySelector("img")).toBeNull();
 		await expect(fallback).toHaveAttribute("data-loading-status", "idle");
 		await expect(fallback).toHaveTextContent("AD");
 		await expect(fallback).toBeVisible();
@@ -107,7 +124,7 @@ export const DecorativePhoto = meta.story({
 	args: {
 		children: (
 			<>
-				<AvatarImage src={alicePhoto} alt="" />
+				<AvatarImage render={<img src={alicePhoto} alt="" />} />
 				<AvatarFallback aria-hidden>AD</AvatarFallback>
 			</>
 		),
@@ -128,8 +145,25 @@ export const DecorativePhoto = meta.story({
 	},
 });
 
+/** The visible name carries the identity even when a photo fails to load. */
+export const BesideName = meta.story({
+	render: ({ size }) => (
+		<div className="flex items-center gap-2">
+			<PersonAvatar person={{ login: "alice-developer" }} size={size} />
+			<span>alice-developer</span>
+		</div>
+	),
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("AD")).toBeVisible();
+		await expect(canvas.getByText("AD").closest("[aria-hidden]")).toHaveAttribute(
+			"aria-hidden",
+			"true",
+		);
+		await expect(canvas.getByText("alice-developer")).toBeVisible();
+	},
+});
+
 export const DarkMode = meta.story({
 	...NoPhoto.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

@@ -12,12 +12,8 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { expectSettledVisible } from "@/stories/overlay";
 
-// Test-only, hidden from Storybook (`!dev`): these stories assert that an overlay is visible once it
-// opens. A popup fades from its `data-starting-style` frame, which is transparent by design, so each
-// story waits for that frame to clear. A story that tests the fade itself takes its time with
-// `withAnimationTime`.
+/** Open the dialog and popover to compare their first visible frames. */
 const meta = preview.meta({
-	tags: ["!dev"],
 	parameters: { chromatic: { disableSnapshot: true } },
 });
 

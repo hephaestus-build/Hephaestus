@@ -1,0 +1,16 @@
+package de.tum.cit.aet.hephaestus.practices.contract;
+
+import java.util.Map;
+import java.util.Set;
+
+/** The workflow packages that practice versions name. A package that belongs to another workspace is missing. */
+public interface PracticeWorkflows {
+    /**
+     * The package of each version, without its files. A version that names none is missing from the answer: the engine
+     * checks it from its definition.
+     */
+    Map<Long, PinnedWorkflow> pinned(long workspaceId, Set<Long> versionIds);
+
+    /** The files of one package by path, for the start of a run. Empty for a package that the workspace lacks. */
+    Map<String, String> files(long workspaceId, long workflowId);
+}

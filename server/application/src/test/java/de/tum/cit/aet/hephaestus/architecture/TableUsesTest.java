@@ -142,6 +142,24 @@ class TableUsesTest {
     }
 
     @Test
+    void shouldRefuseWorkReadingWorkspaceRowsEvenWhileWorkspacesIsOpen() {
+        var modules =
+                TargetModules.parse(List.of("Workspaces\topen", "Work\topen", "workspaces\tWorkspaces", "work\tWork"));
+        var schema = new Schema(
+                Map.of("workspace", name("workspaces"), "membership", name("workspaces")),
+                Map.of("Workspace", "workspace"));
+        var uses = TableUses.inSource(
+                Map.of(
+                        name("work.Query"),
+                        List.of(
+                                "SELECT w FROM Workspace w",
+                                "SELECT 1 FROM item i JOIN public.membership m ON m.workspace_id = i.workspace_id")),
+                schema);
+        assertThat(sizes(TableUses.refused(uses, modules, schema)))
+                .isEqualTo(Map.of("Work", Map.of("Workspaces workspace reads", 1, "Workspaces membership reads", 1)));
+    }
+
+    @Test
     void shouldRefuseOnlyTheReadsOfAModuleThatClosedItsTables() {
         var modules = TargetModules.parse(
                 List.of("Accounts\ttables-closed", "Mentor\topen", "accounts\tAccounts", "mentor\tMentor"));

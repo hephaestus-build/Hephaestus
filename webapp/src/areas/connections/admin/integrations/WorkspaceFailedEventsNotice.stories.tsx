@@ -6,7 +6,6 @@ import { WorkspaceFailedEventsNotice } from "./WorkspaceFailedEventsNotice";
 const meta = preview.meta({
 	component: WorkspaceFailedEventsNotice,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { workspaceSlug: "acme" },
 });
 

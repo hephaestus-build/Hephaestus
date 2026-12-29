@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOw
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;

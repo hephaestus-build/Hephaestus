@@ -215,6 +215,8 @@ public class ResultHistoryContentSource implements ContentSource {
                 || entry.problems().stream()
                         .map(AssessmentPort.Problem::problemId)
                         .noneMatch(answered::containsKey)) row.put("summary", entry.summary());
+        var notRead = entry.notRead();
+        if (notRead != null) row.put("notRead", notRead);
         row.set("problems", problems(entry, answered, detail));
         if (detail) {
             row.put("explanation", entry.explanation());

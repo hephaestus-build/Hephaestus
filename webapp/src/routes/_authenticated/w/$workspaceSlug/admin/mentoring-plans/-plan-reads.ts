@@ -15,7 +15,7 @@ import { previewMentoringPlan } from "@/api/sdk.gen";
 import type { MentoringPlan } from "@/api/types.gen";
 import type { PlanAudienceDialogProps } from "@/areas/mentor/admin/plans/PlanAudienceDialog";
 import type { PlanPreviewState } from "@/areas/mentor/admin/plans/PlanPreview";
-import { combineReadFailures, panelState, readRetry } from "@/components/common/panel-state";
+import { combineReadFailures, panelState, readRetry } from "@/lib/panel-state";
 import { firstNonBlank } from "@/lib/text";
 
 interface PlanPath {

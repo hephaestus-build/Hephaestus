@@ -5,12 +5,11 @@ import type {
 	PracticeDefinitionOptions,
 	PracticeGuide,
 	PracticeItemTypeOption,
-	PracticeQuestion,
 	PracticeVisual,
 	ScanDefinition,
 } from "@/api/types.gen";
 import type { AboutRole } from "@/areas/practices/vocabulary/about-role-labels";
-import type { FormError } from "@/components/common/FormErrorSummary";
+import type { FormError } from "@/components/patterns/forms/form-error";
 import { hasText } from "@/lib/text";
 
 import { type AppliesWhenDraft, appliesWhenDraftOf, parseAppliesWhen } from "./applies-when";
@@ -40,7 +39,6 @@ import {
 	type ReviewedByDraft,
 	reviewedByDraftOf,
 	reviewedByOf,
-	REVIEWED_BY_FIELD_ID,
 	type ReviewedByProblem,
 	reviewedByProblem,
 } from "./reviewed-by";
@@ -51,7 +49,6 @@ const DEFINITION_SLUG = new RegExp(CreatePracticeGroupRequestSchema.properties.s
 // A choice is a string and `null` means nothing is selected, so "Unassigned" needs a value of its own.
 export const NO_GROUP = "__none__";
 
-export const MAX_SCRIPT_LENGTH = 100_000;
 export const MAX_GUIDANCE_LENGTH = 2000;
 
 export interface PracticeDefinitionDraft {
@@ -64,11 +61,8 @@ export interface PracticeDefinitionDraft {
 	about: AboutRole | null;
 	reviewedBy: ReviewedByDraft;
 	criteria: string;
-	script: string;
 	/** Kept unchanged because this form does not edit scan settings. */
 	scan: ScanDefinition | null;
-	/** Kept unchanged because this form does not edit questions. */
-	questions: PracticeQuestion[] | null;
 	lineNotes: boolean;
 	whyItMatters: string;
 	whatGoodLooksLike: string;
@@ -80,7 +74,7 @@ export interface PracticeDefinitionDraft {
 /** What one kind of item owns, stashed so switching kind and back does not discard the work. */
 export type KindDraft = Pick<
 	PracticeDefinitionDraft,
-	"settings" | "appliesWhen" | "about" | "script" | "scan"
+	"settings" | "appliesWhen" | "about" | "scan"
 >;
 
 export function kindDraftOf(draft: PracticeDefinitionDraft): KindDraft {
@@ -88,7 +82,6 @@ export function kindDraftOf(draft: PracticeDefinitionDraft): KindDraft {
 		settings: draft.settings,
 		appliesWhen: draft.appliesWhen,
 		about: draft.about,
-		script: draft.script,
 		scan: draft.scan,
 	};
 }
@@ -101,7 +94,6 @@ export function freshKindDraft(itemType: PracticeItemTypeOption | undefined): Ki
 		},
 		appliesWhen: { clauses: [], otherwise: "" },
 		about: itemType?.aboutRoles[0] ?? null,
-		script: "",
 		scan: null,
 	};
 }
@@ -115,7 +107,6 @@ export function blankDraft(itemType: PracticeItemTypeOption | undefined): Practi
 		...freshKindDraft(itemType),
 		reviewedBy: reviewedByDraftOf({ by: "HEPHAESTUS", humanReason: null, limits: [] }),
 		criteria: "",
-		questions: null,
 		lineNotes: true,
 		whyItMatters: "",
 		whatGoodLooksLike: "",
@@ -141,9 +132,7 @@ export function draftOf(value: PracticeDefinitionValue): PracticeDefinitionDraft
 		about: definition.about,
 		reviewedBy: reviewedByDraftOf(definition.reviewedBy),
 		criteria: definition.criteria,
-		script: definition.script ?? "",
 		scan: definition.scan,
-		questions: definition.questions ?? null,
 		lineNotes: definition.lineNotes,
 		whyItMatters: guidance.whyItMatters ?? "",
 		whatGoodLooksLike: guidance.whatGoodLooksLike ?? "",
@@ -160,9 +149,7 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	}
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
-		hasText(draft.script.trim()) && "the practice script",
 		draft.scan !== null && "the repository review settings",
-		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);
 }
@@ -177,10 +164,7 @@ function reviewTextOrNull(text: string): string | null {
 	return hasText(text.trim()) ? text : null;
 }
 
-/**
- * Every reviewer keeps the reads, script, scan and limits, so a reviewer change can be undone; only Hephaestus uses
- * them. A blank script selects the built-in review.
- */
+/** Only Hephaestus uses the reads, scan and limits. Keep them when the reviewer changes. */
 export function definitionOfDraft(
 	draft: PracticeDefinitionDraft,
 	itemType: PracticeItemTypeOption | undefined,
@@ -194,11 +178,9 @@ export function definitionOfDraft(
 		reads: { contract: sourceContract, sources: draft.settings.reads },
 		reviewedBy: reviewedByOf(draft.reviewedBy),
 		criteria: draft.criteria,
-		script: reviewTextOrNull(draft.script),
+		script: null,
 		scan: draft.scan,
 		lineNotes: draft.lineNotes,
-		// Null when absent: the server stores a definition without questions in its old form.
-		questions: draft.questions,
 		guidance: {
 			whyItMatters: reviewTextOrNull(draft.whyItMatters),
 			whatGoodLooksLike: textOrNull(draft.whatGoodLooksLike),
@@ -225,7 +207,6 @@ export const FIELD_IDS = {
 	about: "practice-about",
 	appliesWhen: "practice-applies-when",
 	otherwise: "practice-otherwise",
-	script: "practice-script",
 	visualSvg: "practice-visual-svg",
 	visualAlt: "practice-visual-alt",
 	guide: "practice-guide-markdown",
@@ -245,7 +226,6 @@ export interface DraftErrors {
 export interface DraftErrorReveals {
 	revealTechnical: () => void;
 	revealGuide: () => void;
-	revealScript: () => void;
 }
 
 function visualSvgError(visual: PracticeVisual): string | undefined {
@@ -284,7 +264,6 @@ export function draftErrors(
 	reveals: DraftErrorReveals,
 ): DraftErrors {
 	const itemType = itemTypeFor(definitionOptions, draft.kind);
-	const automated = draft.reviewedBy.by === "HEPHAESTUS";
 	const name = draft.name.trim();
 	const appliesWhen = parseAppliesWhen(draft.appliesWhen, itemType);
 	const reviewedBy = reviewedByProblem(draft.reviewedBy);
@@ -335,17 +314,6 @@ export function draftErrors(
 			fieldId: FIELD_IDS.otherwise,
 			message: appliesWhen.otherwiseError,
 		},
-		draft.script.length > MAX_SCRIPT_LENGTH &&
-			(automated
-				? {
-						fieldId: FIELD_IDS.script,
-						message: "Shorten the practice script to at most 100,000 characters.",
-						reveal: reveals.revealScript,
-					}
-				: {
-						fieldId: REVIEWED_BY_FIELD_ID,
-						message: "The kept practice script is too long. Choose Hephaestus to shorten it.",
-					}),
 		mode === "create" &&
 			!(
 				draft.slug.length <= CreatePracticeRequestSchema.properties.slug.maxLength &&

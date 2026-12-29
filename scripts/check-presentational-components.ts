@@ -25,7 +25,7 @@ const FETCHING_MODULES = [
 	"@/api/client",
 	"@/api/client.gen",
 	"@/runtime/auth/auth-client",
-	"@/runtime/resolve-legal-content",
+	"@/areas/site/lib/resolve-legal-content",
 	"~/api",
 	"~/background",
 	"~/views",
@@ -193,7 +193,7 @@ for (const file of componentStories) {
 
 /**
  * R3 — one global MSW worker serves a Docs page, so inlined stories answer each other's requests.
- * An iframe per story restores the isolation; opting out of autodocs avoids the page entirely.
+ * Give each network mock its own document.
  */
 const allStoriesGroups = await Promise.all(
 	SOURCE_TREES.map(async (tree) => listFiles(tree, [".stories.tsx"])),
@@ -210,7 +210,7 @@ for (const file of allStories) {
 	if (!source.includes("msw")) {
 		continue;
 	}
-	if (!source.includes(`tags: ["autodocs"]`)) {
+	if (!file.startsWith("webapp/") && !source.includes(`tags: ["autodocs"]`)) {
 		continue;
 	}
 	if (source.includes("inline: false")) {
@@ -225,7 +225,7 @@ const reports: readonly (readonly [string, readonly string[]])[] = [
 		fetchingFailures,
 	],
 	[
-		'A story file that mocks the network must set docs: { story: { inline: false } } on its meta, or drop tags: ["autodocs"].',
+		"A story file that mocks the network must set docs: { story: { inline: false } } on its meta.",
 		docsFailures,
 	],
 ];

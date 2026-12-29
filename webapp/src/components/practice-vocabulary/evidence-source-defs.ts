@@ -17,7 +17,7 @@ import {
 	MessageSquareTextIcon,
 	MessagesSquareIcon,
 } from "lucide-react";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 
 import type { EvidenceCitation } from "@/api/types.gen";
 

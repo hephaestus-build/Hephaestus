@@ -1,7 +1,7 @@
 import { differenceInCalendarDays, format } from "date-fns";
 import { CheckIcon, CircleAlertIcon, KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
-import { useState } from "react";
-import type { LoadState } from "@/components/common/panel-state";
+import { type Ref, useState } from "react";
+import type { LoadState } from "@/lib/panel-state";
 
 import type {
 	DisconnectEffects,
@@ -11,19 +11,30 @@ import type {
 } from "@/api/types.gen";
 import { DisconnectDialog } from "@/areas/connections/admin/integrations/DisconnectDialog";
 import type { ConnectionState } from "@/areas/connections/admin/integrations/sync-format";
-import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "@/areas/connections/admin/integrations/WorkspaceIntegrationNotEnabled";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { useNow } from "@/components/common/use-now";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+	PasswordInput,
+	PasswordInputControl,
+	PasswordInputToggle,
+} from "@/components/ui/password-input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useNow } from "@/hooks/use-now";
 import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -33,6 +44,8 @@ export interface OutlineConnectInput {
 }
 
 export interface OutlineConnectCardProps {
+	/** The address the same admin entered before confirming access. */
+	initialServerUrl?: string;
 	connected: boolean;
 	/**
 	 * The connection's lifecycle state. A newer server can name a state that this build does not know:
@@ -44,6 +57,8 @@ export interface OutlineConnectCardProps {
 	tokenState?: LoadState;
 	connectPending?: boolean;
 	disconnectPending?: boolean;
+	/** The caller reports a refusal in a toast if the form has gone away. */
+	connectFormRef?: Ref<HTMLFormElement>;
 	errorMessage?: string;
 	/** What the server offers next. A disconnected card shows its connect form only for `CONNECT`. */
 	nextAction?: IntegrationNextAction;
@@ -72,7 +87,7 @@ const EXPIRY_WARNING_DAYS = 14;
  * Takes focus when a disconnect removes the connected card. The page remounts this card for the new
  * connection, and the id carries over, so focus lands on Connect Outline.
  */
-const OUTLINE_HEADING_ID = "outline-connection-heading";
+export const OUTLINE_HEADING_ID = "outline-connection-heading";
 
 /**
  * The Outline lifecycle card — the one piece with no SCM/Slack analogue, because Outline is an
@@ -85,6 +100,7 @@ const OUTLINE_HEADING_ID = "outline-connection-heading";
  * managed in `OutlineCollectionsSection` below it. Pure presentation.
  */
 export function OutlineConnectCard({
+	initialServerUrl = "",
 	connected,
 	connectionState,
 	connectionLabel,
@@ -92,6 +108,7 @@ export function OutlineConnectCard({
 	tokenState,
 	connectPending = false,
 	disconnectPending = false,
+	connectFormRef,
 	errorMessage,
 	nextAction,
 	noActionReason,
@@ -103,7 +120,7 @@ export function OutlineConnectCard({
 	replaceTokenError,
 	onReplaceToken,
 }: OutlineConnectCardProps) {
-	const [serverUrl, setServerUrl] = useState("");
+	const [serverUrl, setServerUrl] = useState(initialServerUrl);
 	const [token, setToken] = useState("");
 	const notEnabled = noActionReason === "NOT_ENABLED";
 	const isConnectionActive = connectionState === "ACTIVE" && !notEnabled;
@@ -119,9 +136,11 @@ export function OutlineConnectCard({
 		<div className="space-y-6">
 			<Card>
 				<CardHeader>
-					<WorkspaceIntegrationCardHeading id={OUTLINE_HEADING_ID} tabIndex={-1}>
-						{connected ? "Outline connection" : "Connect Outline"}
-					</WorkspaceIntegrationCardHeading>
+					<CardTitle
+						id={OUTLINE_HEADING_ID}
+						tabIndex={-1}
+						render={<h2>{connected ? "Outline connection" : "Connect Outline"}</h2>}
+					/>
 					{!connected && (
 						<CardDescription>
 							Mirror Outline collections so that Hephaestus can use their design docs and decision
@@ -186,6 +205,7 @@ export function OutlineConnectCard({
 					{!connected && noActionReason === "ERASING" && <WorkspaceIntegrationErasing />}
 					{!connected && nextAction === "CONNECT" && (
 						<form
+							ref={connectFormRef}
 							onSubmit={(event) => {
 								event.preventDefault();
 								if (canConnect) {
@@ -214,24 +234,29 @@ export function OutlineConnectCard({
 
 								<Field>
 									<FieldLabel>API key</FieldLabel>
-									<Input
-										type="password"
+									<PasswordInput
 										value={token}
 										disabled={connectPending}
-										onChange={(e) => setToken(e.target.value)}
-										placeholder="ol_api_…"
+										onValueChange={setToken}
 										autoComplete="off"
-									/>
+									>
+										<PasswordInputControl placeholder="ol_api_…" />
+										<PasswordInputToggle aria-label="Show API key" />
+									</PasswordInput>
 									<FieldDescription>
 										Create it in Outline under <em>Settings → API keys</em>.
 									</FieldDescription>
 								</Field>
 
-								{hasText(errorMessage) && (
-									<div role="alert" className="text-sm font-normal text-destructive">
-										{errorMessage}
-									</div>
-								)}
+								<AlertRegion priority="assertive">
+									{hasText(errorMessage) && (
+										<Alert variant="destructive">
+											<CircleAlertIcon aria-hidden />
+											<AlertTitle>We could not connect Outline</AlertTitle>
+											<AlertDescription>{errorMessage}</AlertDescription>
+										</Alert>
+									)}
+								</AlertRegion>
 
 								<Button
 									type="submit"
@@ -394,14 +419,10 @@ function ReplaceOutlineKeyForm({ pending, error, onReplace }: ReplaceOutlineKeyF
 		>
 			<Field invalid={error !== undefined}>
 				<FieldLabel>Replace API key</FieldLabel>
-				<Input
-					type="password"
-					autoComplete="new-password"
-					value={token}
-					disabled={pending}
-					onChange={(event) => setToken(event.target.value)}
-					placeholder="ol_api_…"
-				/>
+				<PasswordInput autoComplete="off" value={token} disabled={pending} onValueChange={setToken}>
+					<PasswordInputControl placeholder="ol_api_…" />
+					<PasswordInputToggle aria-label="Show API key" />
+				</PasswordInput>
 				<FieldDescription>
 					Create the key in Outline under <em>Settings → API keys</em>, in the same Outline
 					workspace as the current one. The connection, its collections and mirrored documents stay.

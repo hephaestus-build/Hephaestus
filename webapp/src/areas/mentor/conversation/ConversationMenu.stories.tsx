@@ -6,7 +6,6 @@ import { ConversationMenu } from "./ConversationMenu";
 const meta = preview.meta({
 	component: ConversationMenu,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { status: "idle", onDelete: fn() },
 });
 
@@ -19,7 +18,7 @@ export const Default = meta.story({
 		);
 		const dialog = await screen.findByRole("alertdialog", { name: "Delete this conversation?" });
 		await expect(dialog).toHaveTextContent(
-			"Your messages stay in Slack. Hephaestus’s answers leave Slack if they are less than 24 hours old. You cannot undo this.",
+			"Your Slack messages stay in Slack. Hephaestus removes its Slack replies only if they’re less than 24 hours old. You cannot undo this.",
 		);
 		await expect(args.onDelete).not.toHaveBeenCalled();
 		await userEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
@@ -60,10 +59,13 @@ export const Pending = meta.story({
 	args: { status: "pending" },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent("Deleting the conversation…");
-		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
-		await expect(
-			await screen.findByRole("menuitem", { name: "Delete this conversation" }),
-		).toHaveAttribute("aria-disabled", "true");
+		const trigger = canvas.getByRole("button", { name: "Conversation options" });
+		await expect(trigger).toHaveAttribute("aria-busy", "true");
+		await expect(trigger).toHaveAttribute("aria-disabled", "true");
+		await userEvent.tab();
+		await expect(trigger).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(screen.queryByRole("menu")).toBeNull();
 	},
 });
 
@@ -73,7 +75,7 @@ export const ErrorState = meta.story({
 	args: { status: "error" },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			"The conversation was not deleted. Try again.",
+			"We could not delete this conversation. Try again.",
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Conversation options" }));
 		await expect(

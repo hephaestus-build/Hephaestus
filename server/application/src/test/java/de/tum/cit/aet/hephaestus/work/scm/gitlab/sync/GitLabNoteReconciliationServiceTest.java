@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.DeletedComments;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -276,7 +277,8 @@ class GitLabNoteReconciliationServiceTest extends BaseUnitTest {
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC(),
                 admission,
-                mock(DeletedItems.class));
+                mock(DeletedItems.class),
+                mock(DeletedComments.class));
     }
 
     private record StoredNote(Long id, Long nativeId) implements NoteIdProjection {

@@ -6,4 +6,4 @@ de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttemptRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorEffectRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRepository
 de.tum.cit.aet.hephaestus.mentor.runtime.MentorSourceRepository
-de.tum.cit.aet.hephaestus.mentor.runtime.MentorTeamAttemptRepository
+de.tum.cit.aet.hephaestus.mentor.runtime.MentorBoardAttemptRepository | Board leases and deadlines follow the database clock.

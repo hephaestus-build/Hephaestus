@@ -12,13 +12,7 @@ import { Field, FieldLabel, FieldError, FieldDescription } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import {
-	Select,
-	SelectContent,
-	SelectTrigger,
-	SelectValue,
-	SelectItem,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -37,7 +31,7 @@ export function FormStates() {
 		<section className="space-y-6">
 			<header className="flex flex-wrap items-center justify-between gap-4 border-b pb-5">
 				<div className="space-y-1">
-					<h2 className="type-display text-xl">Form states</h2>
+					<h2 className="text-xl type-display">Form states</h2>
 					<p className="text-sm text-muted-foreground">
 						Edit the name, then switch states. Your draft stays in place.
 					</p>
@@ -80,13 +74,7 @@ export function FormStates() {
 							<SelectTrigger pending={pending}>
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-label="Plan visibility">
-								{modes.map(({ label, value }) => (
-									<SelectItem key={value} value={value}>
-										{label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-label="Plan visibility" />
 						</Select>
 					</Field>
 					<Field orientation="horizontal">

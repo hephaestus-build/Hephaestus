@@ -83,10 +83,12 @@ const meta = preview.meta({
 		CarouselIndicatorGroup,
 		CarouselIndicator,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["loop", "dir"] } },
+	argTypes: { dir: { control: "inline-radio", options: ["ltr", "rtl"] } },
 	args: {
 		"aria-label": "Pull request examples",
+		loop: false,
+		dir: "ltr",
 		className: "max-w-md",
 		onPageChange: fn(),
 	},
@@ -143,13 +145,11 @@ export const Default = meta.story({
 /** The slides and the disabled button stay readable on a dark page. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** In the slides, arrow keys move one slide, and Home and End go to the first and the last. Focus moves with the slide. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		await canvas.findByText("1 of 4");
 		canvas.getByRole("link", { name: "Read “Explain why”" }).focus();
@@ -239,7 +239,6 @@ export const SeveralInView = meta.story({
 
 /** The edge of the next slide shows that there is more, without a dot or a count. */
 export const NextSlideShows = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: (args) => (
 		<Carousel {...args}>
 			<div className="flex justify-end gap-2">
@@ -260,7 +259,6 @@ export const NextSlideShows = meta.story({
 
 /** A caller can refuse a change, and the slide stays. */
 export const RefusedChange = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: {
 		onPageChange: fn<NonNullable<ComponentProps<typeof Carousel>["onPageChange"]>>(
 			(_page, details) => {

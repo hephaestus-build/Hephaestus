@@ -59,9 +59,8 @@ const PREVIOUS_READY: PreviousReviewPeriodState = {
  */
 const meta = preview.meta({
 	component: ReviewPipeline,
-	parameters: { layout: "padded" },
+	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: READY,
 		previous: PREVIOUS_READY,

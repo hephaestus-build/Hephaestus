@@ -9,12 +9,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Erases mirrored documents in the caller's transaction, and has the other modules erase what of theirs goes with them.
- * It locks the rows first, then calls {@link ItemErasure}, then deletes exactly the rows it locked. After the call it
- * changes only rows it already holds, so the locks of the other modules come after every document row. The Mentor holds
- * the workspace's context fence exclusively, so the caller may then take later rows of the lock order in its own order
- * ({@code docs/contributor/transactions.mdx} § Lock in one order). A workspace purge ends the workspace's connections
- * first, so it erases the documents on the way of a disconnect.
+ * Erases mirrored documents in the caller's transaction. While the connection stays, it has the other modules erase what
+ * of theirs goes with the documents. It locks the rows first, then calls {@link ItemErasure}, then deletes exactly the
+ * rows it locked. After the call it changes only rows it already holds, so the locks of the other modules come after
+ * every document row. The Mentor holds the workspace's context fence exclusively, so the caller may then take later rows
+ * of the lock order in its own order ({@code docs/contributor/transactions.mdx} § Lock in one order).
  */
 @Component
 public class OutlineDocumentErasure {
@@ -39,7 +38,10 @@ public class OutlineDocumentErasure {
     /** Erases one collection's documents and returns how many it deleted. */
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseCollection(long workspaceId, long connectionId, String collectionId) {
-        return erase(workspaceId, documents.lockIdsOfCollection(workspaceId, connectionId, collectionId));
+        var lockedIds = documents.lockIdsOfCollection(workspaceId, connectionId, collectionId);
+        if (lockedIds.isEmpty()) return 0;
+        tellModules(workspaceId, lockedIds, Reason.REMOVED_HERE);
+        return delete(workspaceId, lockedIds);
     }
 
     /** Locks the workspace's documents, for a caller that takes the context fence before it erases them. */
@@ -48,15 +50,17 @@ public class OutlineDocumentErasure {
         documents.lockIdsOfWorkspace(workspaceId);
     }
 
-    /** Erases the workspace's documents and returns how many it deleted. */
+    /**
+     * Erases the documents of a connection that ends or ended, and returns how many it deleted. The other modules erased
+     * what they derived from them before, each as an owner of derived rows ({@code ConnectionDataErasure}).
+     */
     @Transactional(propagation = Propagation.MANDATORY)
     public long eraseWorkspace(long workspaceId) {
-        return erase(workspaceId, documents.lockIdsOfWorkspace(workspaceId));
+        var lockedIds = documents.lockIdsOfWorkspace(workspaceId);
+        return lockedIds.isEmpty() ? 0 : delete(workspaceId, lockedIds);
     }
 
-    private long erase(long workspaceId, List<Long> lockedIds) {
-        if (lockedIds.isEmpty()) return 0;
-        tellModules(workspaceId, lockedIds, Reason.REMOVED_HERE);
+    private long delete(long workspaceId, List<Long> lockedIds) {
         return documents.deleteByIds(workspaceId, lockedIds.toArray(Long[]::new));
     }
 

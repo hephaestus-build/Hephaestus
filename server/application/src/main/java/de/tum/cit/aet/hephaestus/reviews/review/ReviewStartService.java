@@ -4,17 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -23,7 +20,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -35,15 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReviewStartService implements ReviewStart {
     private final ReviewRepository reviews;
+    private final ReviewEngines engines;
     private final ProductItemQuery items;
     private final ItemDescriptorRegistry itemOptions;
-    private final ItemEventService events;
+    private final ReviewOccasions events;
     private final Clock clock;
-    private final ReviewFeedbackRepairs repairs;
     private final ReviewFreshness membership;
     private final ReviewClosure closure;
     private final ReviewItemRepository memberships;
-    private final ReviewPracticeRepository assignments;
     private final WorkspaceQueries workspaces;
     private final PracticeReviewCoverageService coverage;
 
@@ -51,11 +46,8 @@ public class ReviewStartService implements ReviewStart {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean start(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        return startLocked(review);
-    }
-
-    private boolean startLocked(Review review) {
-        return review.start(clock.instant());
+        if (review.getStatus().isTerminal() || review.isCancelRequested()) return false;
+        return engines.pin(review) && review.start(clock.instant());
     }
 
     @Override
@@ -63,16 +55,6 @@ public class ReviewStartService implements ReviewStart {
     public void requeue(long workspaceId, UUID reviewId) {
         var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
         review.requeue();
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean compose(long workspaceId, UUID reviewId) {
-        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspaceId).orElseThrow();
-        if (!review.getStatus().isTerminal()) return startLocked(review);
-        return (review.getStatus() == ReviewStatus.COMPLETE || review.getStatus() == ReviewStatus.PARTIAL)
-                && !review.isCancelRequested()
-                && repairs.pending(workspaceId, reviewId);
     }
 
     // A person's request stays. Only a newer waiting occasion with changed readable sources replaces an event review.
@@ -97,7 +79,7 @@ public class ReviewStartService implements ReviewStart {
                         && itemOptions
                                 .occasion(kind.orElseThrow(), waiting.name())
                                 .joinsWindow())
-                .map(ItemEventService.Open::name)
+                .map(ReviewOccasions.Open::name)
                 .toList();
         if (newer.isEmpty() || membership.capturedCurrentness(workspaceId, reviewId) != Currentness.STALE) return null;
         return closure.replace(review, kind.orElseThrow(), newer, clock.instant());
@@ -199,11 +181,7 @@ public class ReviewStartService implements ReviewStart {
             String reason,
             String message,
             Instant at) {
-        for (var member : listed) member.withhold(reason, message, at);
-        var withheld = listed.stream().map(ReviewItem::getPracticeId).collect(Collectors.toSet());
-        for (var assignment : assignments.lockAssignments(review.getWorkspaceId(), review.getId()))
-            if (withheld.contains(assignment.getPracticeId()) && assignment.getStatus() == ReviewPracticeStatus.QUEUED)
-                assignment.withhold(reason);
+        closure.withholdListed(review, listed, reason, message, at);
         closure.close(review, status, stop, at);
         return stop;
     }

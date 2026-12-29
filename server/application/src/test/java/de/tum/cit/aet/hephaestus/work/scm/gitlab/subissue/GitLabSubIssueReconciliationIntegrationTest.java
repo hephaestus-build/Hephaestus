@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -57,7 +58,6 @@ import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -100,9 +100,6 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationEventPublisher publisher;
-
-    @Autowired
-    private JdbcTemplate jdbc;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -182,17 +179,18 @@ class GitLabSubIssueReconciliationIntegrationTest extends BaseIntegrationTest {
         sync();
 
         assertThat(parentId(removed ? existingChild : newChild).isEmpty()).isEqualTo(removed);
-        assertThat(jdbc.queryForList(
-                        """
-                        SELECT e.state FROM item_event e JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                """
+                        SELECT e.state FROM review_occasion e JOIN item_event f USING(workspace_id,item_id,id) JOIN item i ON i.workspace_id=e.workspace_id AND i.id=e.item_id
                         WHERE e.workspace_id=? AND i.kind=? AND i.source_id=? AND e.name=?
-                          AND (e.item_version IS NOT NULL OR e.pending_fence IS NOT NULL)
+                          AND (e.item_version IS NOT NULL OR f.pending_fence IS NOT NULL)
                         """,
-                        String.class,
-                        scopeId,
-                        ScmItemEvents.ISSUE.value(),
-                        parent.getId(),
-                        ScmItemEvents.ISSUE_UPDATED.value()))
+                                String.class,
+                                scopeId,
+                                ScmItemEvents.ISSUE.value(),
+                                parent.getId(),
+                                ScmItemEvents.ISSUE_UPDATED.value()))
                 .singleElement()
                 .isNotEqualTo("EXPIRED");
     }

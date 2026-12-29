@@ -17,7 +17,6 @@ const pieces = timelinePieces(NEW_FEEDBACK_CARD.reviewedWork, NEW_FEEDBACK_CARD.
 
 const meta = preview.meta({
 	component: FeedbackWorkTimeline,
-	tags: ["autodocs"],
 	args: {
 		pieces,
 		cleanKeys: new Set<string>(),

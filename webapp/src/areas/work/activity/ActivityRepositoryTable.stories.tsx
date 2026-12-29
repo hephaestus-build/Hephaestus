@@ -9,9 +9,9 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { ActivityRepositoryTable } from "./ActivityRepositoryTable";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityRepositoryTable,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		repositories: OVERVIEW.repositories.map(({ repository, counts }) => ({
 			rowKey: String(repository.id),

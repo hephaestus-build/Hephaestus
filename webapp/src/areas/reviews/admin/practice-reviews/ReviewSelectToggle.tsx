@@ -1,7 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
 import { CrosshairIcon } from "lucide-react";
 
-import { ROW_CONTROL_FOCUS } from "@/components/common/focus";
+import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
 import { Toggle } from "@/components/ui/toggle";
 import { useSearchState } from "@/lib/search-params";
 

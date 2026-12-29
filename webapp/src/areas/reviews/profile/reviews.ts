@@ -1,5 +1,5 @@
 import type { OwnFeedbackRef, ProfileReview, ResultList, ReviewRef } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 import {
 	type InfiniteQueryLike,

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceReceipts;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedInputs;
 import de.tum.cit.aet.hephaestus.reviews.context.KeptCopy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptPreparation;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -87,7 +88,8 @@ class KeptCopies {
      */
     private Instant lastUse(ReviewJob job) {
         return clock.instant()
-                .plusSeconds(models.read(job.getConfigSnapshot()).timeoutSeconds())
+                .plusSeconds(ReviewAttemptPreparation.timeoutSeconds(
+                        ReviewAttemptPreparation.measurementModel(job.getConfigSnapshot(), models)))
                 .plus(SandboxLayout.RESULT_UPLOAD_GRACE);
     }
 

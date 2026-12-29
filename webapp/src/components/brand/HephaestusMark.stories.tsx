@@ -6,7 +6,6 @@ import { HephaestusMark } from "./HephaestusMark";
 const meta = preview.meta({
 	component: HephaestusMark,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { size: 32 },
 	argTypes: { size: { control: { type: "range", min: 12, max: 96, step: 2 } } },
 });

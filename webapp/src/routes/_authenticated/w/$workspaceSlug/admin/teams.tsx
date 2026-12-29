@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
-import { failedReadInFlight } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	addLabelToTeamMutation,
@@ -13,10 +14,9 @@ import {
 	updateTeamVisibilityMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
-import { WorkspaceTeamsTable } from "@/areas/workspaces/admin/teams/WorkspaceTeamsTable";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { TeamSetupPage } from "@/areas/workspaces/admin/teams/TeamSetupPage";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
-import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { useWorkspaceAccess, workspaceAdminState } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
@@ -24,7 +24,7 @@ import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/teams")({
-	head: workspaceAdminHead("Team setup"),
+	head: workspaceAdminHead(PAGE_LABELS["team-setup"]),
 	validateSearch: z.object({
 		q: z.string().max(200).optional().catch(undefined),
 	}),
@@ -35,15 +35,10 @@ function AdminTeamsContainer() {
 	const queryClient = useQueryClient();
 	const search = Route.useSearch();
 	const navigate = useNavigate({ from: Route.fullPath });
-	const {
-		adminWorkspaceSlug: workspaceSlug,
-		isLoading: isWorkspaceLoading,
-		error: workspaceError,
-		retryPending: workspaceRetryPending,
-		refetch: refetchWorkspace,
-	} = useWorkspaceAccess();
+	const access = useWorkspaceAccess();
+	const { adminWorkspaceSlug: workspaceSlug } = access;
 	const slug = workspaceSlug ?? "";
-	const hasWorkspace = Boolean(workspaceSlug);
+	const hasWorkspace = hasText(workspaceSlug);
 
 	const teamsOptions = getAllTeamsOptions({ path: { workspaceSlug: slug } });
 	const teamsQuery = useQuery({ ...teamsOptions, enabled: hasWorkspace });
@@ -207,45 +202,19 @@ function AdminTeamsContainer() {
 		}
 	};
 
-	if (!hasWorkspace && !isWorkspaceLoading && workspaceError === undefined) {
+	if (!hasWorkspace && !access.isLoading && access.error === undefined) {
 		return <NoWorkspaceContainer />;
 	}
 
-	// The Retry belongs to the error it shows: workspace access first, then the teams list.
-	const teamsRetryPending = workspaceRetryPending || failedReadInFlight(teamsQuery);
-	const retry = () => {
-		if (teamsRetryPending) {
-			return;
-		}
-		// Only what failed reads again: a healthy workspace read that failed now would take the error
-		// over from the teams read still running, and re-enable Retry before it settles.
-		if (workspaceError !== undefined) {
-			refetchWorkspace();
-		}
-		if (hasWorkspace && teamsQuery.isError) {
-			void teamsQuery.refetch({ cancelRefetch: false });
-		}
-	};
-	// A refresh that failed and may pass on retry keeps the teams; anything else is the read's error.
-	const refreshFailed =
-		teamsQuery.isError && teamsQuery.data !== undefined && queryErrorIsRetryable(teamsQuery.error);
-
+	const teams = retainedRead(teamsQuery);
 	return (
-		<WorkspaceTeamsTable
-			teams={teamsQuery.data ?? []}
-			loading={isWorkspaceLoading || teamsQuery.isLoading || !hasText(workspaceSlug)}
-			error={workspaceError ?? (refreshFailed ? undefined : teamsQuery.error)}
-			retryPending={teamsRetryPending}
-			refreshFailure={
-				refreshFailed
-					? { error: teamsQuery.error, pending: teamsRetryPending, onRetry: retry }
-					: undefined
-			}
+		<TeamSetupPage
+			teams={teams.data ?? []}
+			state={workspaceAdminState(access, teams.state)}
 			search={search.q ?? ""}
 			onSearchChange={(q) => {
 				void navigate({ search: { q: q || undefined }, replace: true, resetScroll: false });
 			}}
-			onRetry={retry}
 			pending={{
 				teamVisibility: (teamId) => pendingTeams.has(teamId),
 				repositoryVisibility: (teamId, repositoryId) =>

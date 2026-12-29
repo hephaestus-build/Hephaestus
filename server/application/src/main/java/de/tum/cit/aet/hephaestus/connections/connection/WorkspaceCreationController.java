@@ -2,9 +2,13 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
 import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
+import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
+import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceProvidersDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
@@ -56,6 +60,8 @@ public class WorkspaceCreationController {
 
     @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
+    @RequireWorkspaceCreation
+    @RequiresRecentSignIn(refusal = "WORKSPACE_CREATION_WITH_TOKEN")
     @Operation(summary = "Create a new workspace")
     @ApiResponse(
             responseCode = "201",
@@ -76,7 +82,7 @@ public class WorkspaceCreationController {
             responseCode = "403",
             description =
                     "Only an instance admin may create a workspace here, the account has no link to the provider, or the"
-                            + " provider is not enabled",
+                            + " provider is not enabled, or the account needs a recent sign-in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
@@ -96,8 +102,9 @@ public class WorkspaceCreationController {
             responseCode = "503",
             description = "The provider limits requests; Retry-After says when to try again. Nothing was created.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONNECTION_AUDIT)
     public ResponseEntity<WorkspaceDTO> createWorkspace(@Valid @RequestBody CreateWorkspaceRequestDTO request) {
-        workspaces.requireCreationAllowed();
+        workspaces.requireCreationPasskey();
         long id = workspaceCreation.create(request);
         WorkspaceDTO created = workspaceQueryService.createdWorkspace(id);
         return ResponseEntity.created(publicApiUrls.uri("/workspaces/{workspaceSlug}", created.workspaceSlug()))

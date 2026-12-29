@@ -15,7 +15,8 @@ import { THEME_COOKIE } from "@/runtime/theme/theme-cookie";
 import { useFixtureApi } from "./fixture-api.ts";
 import { BASE_URL } from "./server.ts";
 import { settled } from "./settled.ts";
-import { handlers, NOW, WORKSPACE } from "./workspace.ts";
+import { NOW, WORKSPACE } from "./story.ts";
+import { handlers } from "./workspace.ts";
 
 const OUTPUT = path.resolve(import.meta.dirname, "../../../docs/public/img/user");
 const API = "http://api.test";
@@ -42,6 +43,12 @@ const shots: Shot[] = [
 	{
 		page: "getting-started",
 		name: "ai-choice",
+		// Show all three choices and the models, and end above "Get started".
+		viewport: { ...VIEWPORT, height: 784 },
+		inView: (page) =>
+			page.getByRole("radiogroup", {
+				name: "Which AI can answer your questions and review your work?",
+			}),
 		route: `/w/${WORKSPACE}/onboarding`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { name: "Your AI choice" }),
@@ -77,7 +84,7 @@ const shots: Shot[] = [
 		viewport: { width: 1440, height: 900 },
 		route: `/w/${WORKSPACE}/admin/practices/releases`,
 		role: "ADMIN",
-		ready: (page) => page.getByText("Describe what changed and why", { exact: true }).first(),
+		ready: (page) => page.getByRole("heading", { level: 2, name: "Describe what changed and why" }),
 	},
 	{
 		page: "practice-catalog",
@@ -90,7 +97,7 @@ const shots: Shot[] = [
 	{
 		page: "practice-profile",
 		name: "overview",
-		route: `/w/${WORKSPACE}/practice-profile`,
+		route: `/w/${WORKSPACE}/practices`,
 		role: "MEMBER",
 		ready: (page) =>
 			page.getByRole("heading", { name: "Reviewers cannot see how to check your change" }),
@@ -98,6 +105,8 @@ const shots: Shot[] = [
 	{
 		page: "ask-hephaestus",
 		name: "conversation",
+		// Keep the answer above the composer and its jump button.
+		viewport: { ...VIEWPORT, height: 820 },
 		route: `/w/${WORKSPACE}/conversation`,
 		role: "MEMBER",
 		ready: (page) => page.getByText("Why did I get feedback about how to verify #223?"),
@@ -112,6 +121,7 @@ const shots: Shot[] = [
 	{
 		page: "practice-feedback-example",
 		name: "evidence",
+		viewport: { ...VIEWPORT, height: 740 },
 		route: `/w/${WORKSPACE}/example?view=evidence`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^What the review found/u }),
@@ -121,6 +131,7 @@ const shots: Shot[] = [
 	{
 		page: "practice-feedback-example",
 		name: "revision",
+		viewport: { ...VIEWPORT, height: 740 },
 		route: `/w/${WORKSPACE}/example?view=revision`,
 		role: "MEMBER",
 		ready: (page) => page.getByRole("heading", { level: 2, name: /^The revised work/u }),
@@ -189,7 +200,11 @@ async function open(
 /** Scrolls a screen's subject into the middle of the window, for a subject below the first screen. */
 async function scrollToSubject(page: Page, shot: Shot) {
 	if (shot.inView !== undefined) {
-		await shot.inView(page).evaluate((element) => element.scrollIntoView({ block: "center" }));
+		// Wait for earlier sections and fonts. A later layout shift would move the subject out of frame.
+		await settled(page);
+		await shot
+			.inView(page)
+			.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
 	}
 }
 

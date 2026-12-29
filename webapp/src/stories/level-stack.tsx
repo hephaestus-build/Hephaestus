@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 
-import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
+import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 
 import { Stateful } from "./stateful";
 

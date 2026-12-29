@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { readInFlight } from "@/lib/panel-state";
 
 import {
 	getWorkspacePasskeyPolicyOptions,
@@ -22,29 +23,38 @@ export function useWorkspacePasskeySettings({ workspaceSlug }: { workspaceSlug: 
 			await queryClient.invalidateQueries({ queryKey: getWorkspacePasskeyPolicyQueryKey(options) });
 		},
 	});
-	let error: string | undefined;
-	if (mutation.isError) {
-		error = problemDetailOf(mutation.error);
-	} else if (membership.isError) {
-		error = problemDetailOf(
-			membership.error,
-			"We could not verify your workspace access. Try again.",
-		);
-	} else if (policy.isError) {
-		error = problemDetailOf(policy.error);
+	const pending = readInFlight(policy) || readInFlight(membership);
+	function readPolicy(): WorkspacePasskeyPolicySectionProps["state"] {
+		if (membership.isError || policy.isError) {
+			return {
+				status: "error",
+				error: membership.isError ? membership.error : policy.error,
+				pending,
+				onRetry: () => {
+					if (pending) {
+						return;
+					}
+					// Read the policy and the permission together before offering a change.
+					void policy.refetch({ cancelRefetch: false });
+					void membership.refetch({ cancelRefetch: false });
+				},
+			};
+		}
+		if (membership.isPending || policy.isPending) {
+			return { status: "loading" };
+		}
+		return {
+			status: "ready",
+			...policy.data,
+			owner: hasMinimumWorkspaceRole(membership.data.role, "OWNER"),
+		};
 	}
 	return {
-		assuranceEnforced: policy.data?.assuranceEnforced,
-		required: membership.isError ? undefined : policy.data?.required,
-		instanceRequired: policy.data?.instanceRequired,
-		owner: hasMinimumWorkspaceRole(membership.data?.role, "OWNER"),
-		loading: policy.isPending || membership.isPending,
+		state: readPolicy(),
 		pending: mutation.isPending,
-		error,
-		onRetry: () => {
-			void policy.refetch();
-			void membership.refetch();
-		},
+		saveError: mutation.isError
+			? problemDetailOf(mutation.error, "We could not save the passkey policy. Try again.")
+			: undefined,
 		onChange: (required) => mutation.mutate({ ...options, body: { required } }),
 	} satisfies WorkspacePasskeyPolicySectionProps;
 }

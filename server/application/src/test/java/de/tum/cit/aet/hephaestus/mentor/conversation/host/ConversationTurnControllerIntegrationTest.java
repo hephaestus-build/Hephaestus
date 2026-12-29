@@ -654,6 +654,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                 null,
                 null,
                 null,
+                null,
                 new HistoryCustody(true, false, List.of(), List.of(), List.of()));
     }
 

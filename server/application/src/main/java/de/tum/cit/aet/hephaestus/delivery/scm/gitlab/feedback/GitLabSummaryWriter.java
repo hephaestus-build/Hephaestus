@@ -7,15 +7,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
 import java.util.Locale;
@@ -33,22 +33,22 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnServerRole
 @OutboundEgressGateway
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
-public class GitLabSummaryWriter implements SummaryWriter {
+public class GitLabSummaryWriter implements SummaryCommentWriter {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabSummaryWriter.class);
 
     private final GitLabNotesApi http;
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
-    private final ScmFeedbackFormatter formatter;
+    private final ScmCommentTargetResolver targets;
+    private final ScmCommentFormatter formatter;
 
     public GitLabSummaryWriter(
             GitLabNotesApi http,
             GitLabCalls gitlab,
             OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets,
-            ScmFeedbackFormatter formatter) {
+            ScmCommentTargetResolver targets,
+            ScmCommentFormatter formatter) {
         this.http = http;
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
@@ -73,7 +73,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
      * {@link FeedbackDeliveryException}.
      */
     @Override
-    public CopyUpdateReceipt updateSummary(FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+    public CopyUpdateReceipt updateSummary(CommentTarget target, SummaryReceipt existing, SummaryComment content) {
         String externalId = existing.externalRef();
         String subject = targets.subject(target, kind());
         long scopeId = target.integration().workspaceId();
@@ -135,7 +135,7 @@ public class GitLabSummaryWriter implements SummaryWriter {
         log.info("Edited GitLab note in place: workspaceId={}, noteId={}", scopeId, noteId);
         return CopyUpdateReceipt.edited(
                 content.copyId(),
-                new SummaryHandle(noteId, response.field("updateNote.note.url").getValue()));
+                new SummaryReceipt(noteId, response.field("updateNote.note.url").getValue()));
     }
 
     /** Reads why GitLab refused the edit. Only a read tells a deleted note from one that the account may not edit. */

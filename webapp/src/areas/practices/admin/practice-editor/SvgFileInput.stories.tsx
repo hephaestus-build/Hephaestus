@@ -4,13 +4,12 @@ import preview from "#.storybook/preview";
 import { chooseFile } from "@/stories/file-picker";
 
 import { deferred, nextFrame } from "@/test/async";
-import { MAX_SVG_BYTES, NO_VISUAL } from "./practice-guidance-draft";
+import { MAX_SVG_BYTES } from "./practice-guidance-draft";
 import { SvgFileInput } from "./SvgFileInput";
 
 const meta = preview.meta({
 	component: SvgFileInput,
-	tags: ["autodocs"],
-	args: { draft: NO_VISUAL, children: "Choose SVG", onRead: fn(), onError: fn() },
+	args: { children: "Choose SVG", onRead: fn(), onError: fn() },
 });
 
 /** A file that passes the picker filter still needs a size and content check. */

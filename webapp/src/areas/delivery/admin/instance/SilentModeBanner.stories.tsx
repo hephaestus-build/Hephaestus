@@ -1,8 +1,8 @@
-import { Gauge } from "lucide-react";
+import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { SilentMode } from "@/api/types.gen";
-import { PageHeader } from "@/components/layout/PageHeader";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { SilentModeBanner } from "./SilentModeBanner";
@@ -18,15 +18,22 @@ const engaged: SilentMode = {
 const meta = preview.meta({
 	component: SilentModeBanner,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { silentMode: engaged },
+	args: { silentMode: engaged, readerId: "7" },
 });
 
 export const Engaged = meta.story({
 	play: async ({ canvas }) => {
 		canvas.getByText(/silent mode is on/iu, { exact: false });
 		canvas.getByText(/incident #42/iu, { exact: false });
+		canvas.getByText(/turned on by another instance admin/iu, { exact: false });
 		canvas.getByRole("link", { name: /manage/iu });
+	},
+});
+
+export const TurnedOnByYou = meta.story({
+	args: { readerId: "42" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/turned on by you/iu)).toBeVisible();
 	},
 });
 
@@ -55,7 +62,6 @@ export const AbovePageContentOnReflow = meta.story({
 				<SilentModeBanner {...args} />
 			</div>
 			<PageHeader
-				icon={<Gauge />}
 				title="Instance overview"
 				description="What is running, and what changed recently on this instance."
 			/>

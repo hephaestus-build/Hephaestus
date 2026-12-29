@@ -81,7 +81,6 @@ class MentorAnswerSources implements AnswerSources {
             case RESULT -> AnswerSourceKind.OBSERVATION;
             case ADVICE -> AnswerSourceKind.ADVICE;
             case PROBLEM -> AnswerSourceKind.PROBLEM;
-            case DECISION -> AnswerSourceKind.DECISION;
             case MESSAGE -> AnswerSourceKind.MESSAGE;
             case SUMMARY, REVIEW, HANDOFF -> null;
         };

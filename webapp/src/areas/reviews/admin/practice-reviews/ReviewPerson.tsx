@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import type { ReviewPerson as ReviewPersonData } from "@/api/types.gen";
-import { MemberAvatar } from "@/areas/work/activity/MemberAvatar";
+import { PersonAvatar } from "@/components/ui/avatar";
 import { hasText } from "@/lib/text";
 
 import { developerLabel } from "./review-format";
@@ -20,12 +20,12 @@ export function ReviewPerson({ person, prefix, className }: ReviewPersonProps) {
 	return (
 		<span className={cn("inline-flex max-w-full min-w-0 items-center gap-1.5 text-xs", className)}>
 			{/* A person the review could not name still gets the placeholder face rather than a gap. */}
-			<MemberAvatar
+			<PersonAvatar
 				size="sm"
-				user={{
-					avatarUrl: person?.avatarUrl ?? "",
-					name: person?.displayName ?? "",
-					login: person?.providerLogin ?? "",
+				person={{
+					avatarUrl: person?.avatarUrl,
+					name: person?.displayName,
+					login: person?.providerLogin,
 				}}
 			/>
 			<span className="min-w-0 break-words">

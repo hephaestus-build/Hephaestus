@@ -21,8 +21,8 @@ public class FileItemDescriptor implements ItemDescriptor {
     }
 
     @Override
-    public String displayName() {
-        return "File";
+    public WorkWords words() {
+        return new WorkWords("File", new Words("file", "files"), new Words("line", "lines"));
     }
 
     @Override
@@ -66,7 +66,6 @@ public class FileItemDescriptor implements ItemDescriptor {
                 Set.of(),
                 Set.of(),
                 Set.of(ScmItemEvents.FILE),
-                Set.of(RepositoryTreeContentSource.KIND),
                 false);
     }
 }

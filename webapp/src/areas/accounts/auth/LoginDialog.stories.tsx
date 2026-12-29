@@ -1,5 +1,5 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { expectDismissed } from "@/stories/overlay";
 import { Stateful } from "@/stories/stateful";
@@ -35,7 +35,7 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	parameters: { layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 });
 export const Default = meta.story();
 /** The dialog holds the providers and nothing else; where a press leads is the route's contract. */

@@ -10,6 +10,7 @@
             "accounts::current-account",
             "accounts::identity",
             "accounts::person-data",
+            "accounts::restore-hold",
             "platform::cache",
             "platform::egress",
             "platform::errors",
@@ -32,7 +33,6 @@
             "workspaces::context",
             "workspaces::dto",
             "workspaces::events",
-            "workspaces::resource",
             "workspaces::spi",
             "workspaces::validation",
         })

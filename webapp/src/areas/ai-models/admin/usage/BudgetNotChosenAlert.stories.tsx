@@ -10,7 +10,6 @@ import { BudgetNotChosenAlert } from "./BudgetNotChosenAlert";
 const meta = preview.meta({
 	component: BudgetNotChosenAlert,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { purse: "OWN_PROVIDER", subjectName: null },
 });
 

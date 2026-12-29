@@ -1,9 +1,9 @@
-import { expect, fn, within } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/PracticeTable";
-import { InlineLink } from "@/components/common/InlineLink";
-import { groups } from "@/stories/practice-profile-story-mock-data";
+import { InlineLink } from "@/components/ui/inline-link";
+import { groups, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
 
 import { notMetOwnResult as notMet, ownItemTrace, ownResults, reusedOwnResult } from "./fixtures";
@@ -21,7 +21,6 @@ const groupOf = (practiceSlug: string) =>
 const meta = preview.meta({
 	component: ReviewPracticeTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		results: ownResults,
 		reviewId: ownItemTrace.review.id,
@@ -32,6 +31,7 @@ const meta = preview.meta({
 		observationLink: (result) => (
 			<InlineLink
 				href={`#observation-${result.id}`}
+				tone="action"
 				className={ROW_LINK_CLASS}
 				aria-label={`Open observation for ${result.practiceName}`}
 			>
@@ -87,6 +87,44 @@ export const WithoutObservationLinks = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Two controllers query the database directly")).toBeVisible();
 		await expect(canvas.getByText("2 problems")).toBeVisible();
+	},
+});
+
+/** Long names wrap on a phone. A group named `__all` is a real choice, separate from All groups. */
+export const GroupOnPhone = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	args: {
+		groupOf: (slug) => ({
+			...packagingGroup,
+			name:
+				slug === "thin-controllers"
+					? "__all"
+					: "Work that is ready for review and explains itself to its reviewers",
+		}),
+	},
+	play: async ({ canvas, userEvent, args }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Group" });
+		await expect(trigger).toHaveTextContent("All groups");
+		await userEvent.click(trigger);
+		const option = await screen.findByRole("option", { name: /^Work that is ready/u });
+		const label = within(option).getByText(/^Work that is ready/u);
+		await expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+		await expect(label.scrollHeight).toBeLessThanOrEqual(label.clientHeight);
+		await userEvent.click(screen.getByRole("option", { name: "__all" }));
+		await expect(args.onFiltersChange).toHaveBeenCalledWith({ group: "__all" });
+	},
+});
+
+/** Clearing the group keeps the practice filter. */
+export const ClearGroup = meta.story({
+	args: { filters: { group: "Packaging work for review", practice: "controller" } },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("combobox", { name: "Group" }));
+		await userEvent.click(await screen.findByRole("option", { name: "All groups" }));
+		await expect(args.onFiltersChange).toHaveBeenCalledWith({
+			group: undefined,
+			practice: "controller",
+		});
 	},
 });
 

@@ -23,7 +23,6 @@ const onOpenChangeComplete = fn<(open: boolean) => void>();
 
 const meta = preview.meta({
 	component: InstantProvider,
-	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 	parameters: { layout: "centered", chromatic: { disableSnapshot: true } },
 	args: { instant: false },
@@ -67,12 +66,10 @@ function transitions(popup: HTMLElement) {
 export const Default = meta.story();
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 export const KeyboardOpenIsInstant = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Open review" });
 		await userEvent.tab();
@@ -91,7 +88,6 @@ export const KeyboardOpenIsInstant = meta.story({
 });
 
 export const PointerOpenAndExitAnimate = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: (args) => <MotionExample {...args} slow />,
 	decorators: [withAnimationTime()],
 	play: async ({ canvas, userEvent }) => {

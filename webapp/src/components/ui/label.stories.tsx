@@ -23,7 +23,8 @@ function NamedField({
 
 const meta = preview.meta({
 	component: Label,
-	tags: ["autodocs"],
+
+	argTypes: { children: { control: "text" } },
 	args: { children: "Workspace name" },
 	render: (args) => <NamedField {...args} />,
 });
@@ -73,12 +74,10 @@ export const NamesGroup = meta.story({
 
 /** A label that wraps its control names it, and pressing the label toggles it. */
 export const WrapsControl = meta.story({
-	args: { children: undefined },
-	render: () => (
-		// oxlint-disable-next-line jsx-a11y/label-has-associated-control -- The rule does not see the Checkbox wrapper as a control.
-		<Label>
-			<Checkbox />
-			Accept the terms
+	args: { children: "Accept the terms" },
+	render: ({ children, ...args }) => (
+		<Label {...args}>
+			<Checkbox /> {typeof children === "string" && children}
 		</Label>
 	),
 	play: async ({ canvas, userEvent }) => {
@@ -125,6 +124,5 @@ export const LongLabel = meta.story({
 /** The label and its field use the dark theme. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

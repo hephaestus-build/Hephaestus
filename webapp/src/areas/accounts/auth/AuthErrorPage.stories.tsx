@@ -13,14 +13,14 @@ import { AuthErrorPage } from "./AuthErrorPage";
 const meta = preview.meta({
 	component: AuthErrorPage,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: { code: "oauth_failure", next: { kind: "sign-in" } },
 });
 
 export const NoAccount = meta.story({
 	args: { code: "no_account" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("User settings");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("Your settings");
 	},
 });
 

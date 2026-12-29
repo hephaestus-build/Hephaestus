@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 
 import { cn } from "cn";
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 
 import { groupInk } from "./group-visuals";
@@ -31,8 +31,7 @@ export function GroupName({ name, icon: Icon, pill, onOpen, className }: GroupNa
 			)}
 		>
 			<Icon className="size-3.5 shrink-0" aria-hidden />
-			{/* `text-inherit` over the link's own colour: the name keeps the group's. */}
-			<InlineLink onClick={onOpen} className="text-inherit">
+			<InlineLink onClick={onOpen} tone="inherit">
 				{name}
 			</InlineLink>
 		</span>

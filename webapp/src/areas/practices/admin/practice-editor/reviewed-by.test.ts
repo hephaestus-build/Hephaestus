@@ -19,18 +19,18 @@ describe("reviewedByProblem", () => {
 	});
 
 	it("refuses a blank or repeated limit while Hephaestus reviews the practice", () => {
-		expect(reviewedByProblem({ ...draft, limits: [{ description: " " }] })?.focusId).toBe(
-			"practice-limit-description-0",
-		);
-		const limit = { description: "Runtime behavior not observed" };
-		expect(reviewedByProblem({ ...draft, limits: [limit, limit] })?.message).toBe(
-			"Describe each limit once.",
-		);
 		expect(
-			reviewedByProblem({ ...draft, by: "NOBODY", limits: [{ description: " " }] }),
+			reviewedByProblem({ ...draft, limits: [{ rowId: "a", description: " " }] })?.focusId,
+		).toBe("practice-limit-description-0");
+		const limit = { rowId: "a", description: "Runtime behavior not observed" };
+		expect(
+			reviewedByProblem({ ...draft, limits: [limit, { ...limit, rowId: "b" }] })?.message,
+		).toBe("Describe each limit once.");
+		expect(
+			reviewedByProblem({ ...draft, by: "NOBODY", limits: [{ rowId: "a", description: " " }] }),
 		).toStrictEqual({
 			message: "A kept review limit needs a description. Choose Hephaestus to edit or remove it.",
-			focusId: "practice-reviewed-by",
+			focusId: "practice-reviewed-by-NOBODY",
 		});
 	});
 });

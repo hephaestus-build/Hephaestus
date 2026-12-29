@@ -7,6 +7,7 @@ import {
 	reviewActionSchema,
 } from "~/shared/review-actions";
 import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
+import type { ExtensionTooOld } from "~/shared/server-version";
 
 /**
  * Every message a view may send the worker, as one closed union. There is no generic request: no
@@ -138,6 +139,7 @@ export interface ServerTooOld {
 }
 
 export type SessionSummary =
+	| ExtensionTooOld
 	| ({ status: "server-too-old" } & ServerTooOld)
 	| { status: "signed-out" }
 	| { status: "consent-required"; account?: AccountSummary }

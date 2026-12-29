@@ -1,7 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { z } from "zod";
 
-import { ConnectOutcomeCard } from "@/areas/connections/admin/integrations/ConnectOutcomeCard";
+import { IntegrationCallbackPage } from "@/areas/connections/admin/integrations/IntegrationCallbackPage";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { pageHead } from "@/lib/page-title";
 
@@ -48,8 +48,6 @@ function IntegrationsCallback() {
 	const { chromeWorkspaceSlug } = useActiveWorkspaceSlug();
 
 	return (
-		<div className="mx-auto w-full max-w-md">
-			<ConnectOutcomeCard status={status} reason={reason} workspaceSlug={chromeWorkspaceSlug} />
-		</div>
+		<IntegrationCallbackPage status={status} reason={reason} workspaceSlug={chromeWorkspaceSlug} />
 	);
 }

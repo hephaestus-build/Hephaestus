@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.team;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.dto.GitHubTeamEventDTO;
 import org.springframework.stereotype.Component;
 
@@ -22,9 +20,7 @@ import org.springframework.stereotype.Component;
  * {@code organization.team}; added/removed deliveries always carry a repository and arrive here.
  */
 @Component
-public class GitHubTeamRepositoryEventHandler implements ProviderEventHandler<GitHubTeamEventDTO> {
-    private static final EventTypeKey KEY =
-            new EventTypeKey(IntegrationKind.GITHUB, "repository." + GitHubEventType.TEAM.getValue());
+public class GitHubTeamRepositoryEventHandler extends WorkEventHandling<GitHubTeamEventDTO> {
 
     private final GitHubTeamEventHandler delegate;
 
@@ -33,17 +29,22 @@ public class GitHubTeamRepositoryEventHandler implements ProviderEventHandler<Gi
     }
 
     @Override
-    public EventTypeKey key() {
-        return KEY;
+    public String tool() {
+        return "github";
     }
 
     @Override
-    public Class<GitHubTeamEventDTO> payloadType() {
+    public String eventName() {
+        return "repository.team";
+    }
+
+    @Override
+    protected Class<GitHubTeamEventDTO> payloadType() {
         return GitHubTeamEventDTO.class;
     }
 
     @Override
-    public void handle(GitHubTeamEventDTO event, EventAttempt attempt) {
-        delegate.dispatchTeamEvent(event, attempt::once);
+    protected void handlePayload(Event delivery, GitHubTeamEventDTO event, EventSteps attempt) {
+        delegate.dispatchTeamEvent(event, writes -> writeOnce(attempt, writes));
     }
 }

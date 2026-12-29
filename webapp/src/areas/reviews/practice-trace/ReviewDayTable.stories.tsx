@@ -1,12 +1,12 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { reviewItem } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { RecordTimeCell } from "@/areas/reviews/practice-trace/RecordTable";
 import { TableRow } from "@/components/ui/table";
 import { formatWeekdayDay } from "@/lib/dates";
 import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 import { earlierToday, minutesBefore } from "@/stories/story-clock";
+import { reviewItem } from "./fixtures";
 
 import { ReviewDayTable, ReviewItemCell } from "./ReviewDayTable";
 
@@ -15,7 +15,6 @@ const sampleReview = { item: reviewItem, at: earlierToday(30) };
 const meta = preview.meta({
 	component: ReviewDayTable<typeof sampleReview>,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		"aria-label": "Reviews of your work",
 		columns: [],

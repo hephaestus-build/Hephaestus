@@ -53,15 +53,9 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         /**
          * No cyclic dependencies between bounded contexts.
          *
-         * <p>The integration modules are open, and Workspaces, Work, Connections and Delivery share their rows and
-         * events with them. The five fold into one {@code integration-platform} slice. An open module is in no slice,
-         * as in Spring Modulith's own check.
-         *
-         * <p>So this rule does not yet separate Workspaces, Work, Connections and Delivery from the integration
-         * modules, and it does not see Reviews. Reviews is closed, but the source-control integration
-         * implements its ports, so in this coarser view the platform slice and Reviews use each other. Spring Modulith's
-         * own check refuses a cycle of Reviews with closed modules only. Each owner leaves the slice,
-         * {@code open-modules.txt} or this exception when its cut lands.
+         * <p>Workspaces, Work, Connections and Delivery share their rows and events, so they fold into one
+         * {@code integration-platform} slice. This rule does not yet separate them. Each owner leaves the slice when
+         * its cut lands.
          *
          * <p>No frozen baseline — the rule fails on any NEW cycle that pulls an independent module into the platform
          * or into another one. Finer boundaries inside the platform stay policed by {@code ModuleBoundaryTest},
@@ -71,7 +65,6 @@ class ArchitectureTest extends HephaestusArchitectureTest {
         @Test
         void noCyclesBetweenModules() {
             Set<String> platform = Set.of("workspaces", "work", "connections", "delivery");
-            Set<String> open = LegacyBoundaryBaseline.listed("open-modules");
             SliceAssignment boundedContexts = new SliceAssignment() {
                 @Override
                 public SliceIdentifier getIdentifierOf(JavaClass javaClass) {
@@ -82,9 +75,6 @@ class ArchitectureTest extends HephaestusArchitectureTest {
                     String tail = pkg.substring(BASE_PACKAGE.length() + 1);
                     int dot = tail.indexOf('.');
                     String top = dot < 0 ? tail : tail.substring(0, dot);
-                    if (open.contains(top)) {
-                        return SliceIdentifier.ignore();
-                    }
                     return platform.contains(top)
                             ? SliceIdentifier.of("integration-platform")
                             : SliceIdentifier.of(top);
@@ -92,7 +82,7 @@ class ArchitectureTest extends HephaestusArchitectureTest {
 
                 @Override
                 public String getDescription() {
-                    return "bounded contexts (integration platform folded; closed modules per top-level package)";
+                    return "bounded contexts (integration platform folded; one per other top-level package)";
                 }
             };
             ArchRule rule = slices().assignedFrom(boundedContexts)

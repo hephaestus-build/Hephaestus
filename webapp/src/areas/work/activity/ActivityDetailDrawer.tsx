@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";

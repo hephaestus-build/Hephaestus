@@ -16,9 +16,9 @@ const copy: CopyWorkActionProps = {
 };
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: PersonActivitySections,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		level: 2,
 		period: { kind: "preset", preset: "90d" },

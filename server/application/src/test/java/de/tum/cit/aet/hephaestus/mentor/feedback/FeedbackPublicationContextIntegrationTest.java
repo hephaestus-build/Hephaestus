@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -25,9 +27,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSource;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
@@ -75,7 +76,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -141,6 +141,75 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         newSender().send(workspace.getId(), piece);
         assertThat(provider.summaryCreates).isZero();
         assertWithheld(piece, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+    }
+
+    @Test
+    void shouldSayTheSamePointInANewCommentAfterTheIncorrectMarkEnds() {
+        long ws = workspace.getId();
+        UUID nextReview = review();
+        String empty = contextFor(nextReview);
+        prepare(false);
+        sender.send(ws, feedbackId);
+        var earlier = children().getFirst();
+        assertThat(contextFor(nextReview)).isNotEqualTo(empty);
+        UUID mark = mark(supportingResult.getId());
+        settleRetraction();
+        remove(mark);
+
+        assertThat(contextFor(nextReview)).isEqualTo(empty);
+        assertThat(history.deliveredOnWork(ws, itemId, developerId, nextReview, 10))
+                .noneMatch(entry -> entry.feedbackId().equals(feedbackId) && entry.publicHistory() != null);
+        var next = publicPiece(nextReview, Objects.requireNonNull(current().getBody()), contextFor(nextReview));
+        newSender().send(ws, next);
+
+        assertThat(provider.summaryCreates).isEqualTo(2);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(ws, next))
+                .singleElement()
+                .satisfies(copy -> {
+                    assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+                    assertThat(copy.getExternalRef()).isNotEqualTo(earlier.getExternalRef());
+                });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepAdviceWhenARetractionFindsTheCommentAlreadyMissing(boolean restoreUnconfirmed) {
+        long ws = workspace.getId();
+        UUID nextReview = review();
+        String empty = contextFor(nextReview);
+        prepare(false);
+        sender.send(ws, feedbackId);
+        var earlier = children().getFirst();
+        String said = contextFor(nextReview);
+        assertThat(said).isNotEqualTo(empty);
+        if (restoreUnconfirmed) {
+            UUID firstMark = mark(supportingResult.getId());
+            settleRetraction();
+            remove(firstMark);
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "UPDATE comment_placement SET readback='TRANSIENT', seen='UNKNOWN' WHERE copy_id=?",
+                            earlier.getId());
+        }
+        provider.physical.remove(earlier.getId());
+
+        UUID mark = mark(supportingResult.getId());
+        settleRetraction();
+        assertThat(children().getFirst().shownState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(context.getBean(FeedbackReadService.class)
+                        .detail(ws, feedbackId)
+                        .markedComment())
+                .isNull();
+        remove(mark);
+
+        var missing = children().getFirst();
+        assertThat(missing.deletedOnWork()).isTrue();
+        assertThat(missing.countsAsSaidOnWork()).isTrue();
+        assertThat(missing.restoreUnconfirmed()).isFalse();
+        assertThat(contextFor(nextReview)).isEqualTo(said);
+        assertThat(provider.summaryCreates).isOne();
+        assertThat(provider.updates).isEqualTo(restoreUnconfirmed ? 2 : 1);
     }
 
     @Test
@@ -364,7 +433,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
      * Stages a package as private drafts that notify nobody, then publishes it with one submission, as GitHub and
      * GitLab do. A stop before the submission deletes the drafts; readback deletes a draft that a stop left behind.
      */
-    private static final class StagingProvider implements LineNoteWriter {
+    private static final class StagingProvider implements InlineCommentWriter {
         final Map<UUID, String> drafts = new LinkedHashMap<>();
         final Map<UUID, String> published = new LinkedHashMap<>();
         final Map<UUID, String> inFlight = new LinkedHashMap<>();
@@ -388,12 +457,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public LiveHead liveHead(FeedbackTarget target) {
+        public LiveHead liveHead(CommentTarget target) {
             return LiveHead.CURRENT;
         }
 
         @Override
-        public CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+        public CopyWriteResult postPackage(CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
             if (!fence.beforeCreate(publication.copyIds(), List.of())) return CopyWriteResult.of(List.of());
             if (loseStaging) {
                 publication.copyIds().forEach(id -> lateDrafts.put(id, "draft"));
@@ -429,7 +498,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public @Nullable List<CopyReceipt> findPosted(FeedbackTarget target, OnWorkPackage publication) {
+        public @Nullable List<CopyReceipt> findPosted(CommentTarget target, CommentBatch publication) {
             return discard(publication.copyIds()) ? receipts(publication) : null;
         }
 
@@ -439,7 +508,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             return true;
         }
 
-        private List<CopyReceipt> receipts(OnWorkPackage publication) {
+        private List<CopyReceipt> receipts(CommentBatch publication) {
             return publication.copyIds().stream()
                     .filter(published::containsKey)
                     .map(id -> new CopyReceipt(
@@ -448,22 +517,17 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         }
 
         @Override
-        public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        public List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public List<CopyUpdateReceipt> editOwn(FeedbackTarget target, List<OwnedEdit> notes) {
+        public List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes) {
             throw new UnsupportedOperationException();
         }
     }
@@ -847,7 +911,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 assertThat(after.get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
                 settleRetraction();
                 assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
-                assertThat(provider.physical).doesNotContainKey(note.getId());
+                assertThat(provider.physical).containsEntry(note.getId(), "This feedback was withdrawn.");
                 assertThat(provider.summaryCreates).isZero();
                 assertThat(provider.noteCreates).isZero();
             }
@@ -940,11 +1004,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             public Optional<FeedbackStopReason> publicationRefusal(
                     long workspaceId, long item, UUID review, long developer, @Nullable String context) {
                 return history.publicationRefusal(workspaceId, item, review, developer, context);
-            }
-
-            @Override
-            public boolean repeatsLastSummary(long workspaceId, long item, long developer, String summary) {
-                return history.repeatsLastSummary(workspaceId, item, developer, summary);
             }
 
             @Override

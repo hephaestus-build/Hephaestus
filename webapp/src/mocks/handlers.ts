@@ -11,13 +11,13 @@ import type {
 	AccountAiChoiceRequest,
 	Contributor,
 	EmailStatus,
-	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
 	PersonalAiReadiness,
 	PersonalGoal,
 	ProductFeedbackSharing,
 	ReviewFileCoverage,
+	ReviewSteps,
 	ReviewTrace,
 	WorkspacePasskeyPolicy,
 	WorkspaceProviders,
@@ -74,7 +74,6 @@ export const reviewCoverageHandler = http.get(
 		HttpResponse.json({
 			reviewId: String(params.reviewId),
 			status: "COMPLETED",
-			contentState: "SHOWN",
 			practices: [],
 			files: [],
 			fileCount: 0,
@@ -85,11 +84,23 @@ export const reviewCoverageHandler = http.get(
 		} satisfies ReviewFileCoverage),
 );
 
+/** Every review sheet reads the steps of the review; by default its program stored none. */
+export const reviewStepsHandler = http.get(
+	"*/workspaces/:workspaceSlug/practices/reviews/:reviewId/steps",
+	({ params }) =>
+		HttpResponse.json({
+			reviewId: String(params.reviewId),
+			contentState: "SHOWN",
+			steps: [],
+		} satisfies ReviewSteps),
+);
+
 export const handlers = [
 	http.get("*/admin/email/status", () =>
 		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
 	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
+	http.get("*/workspaces/:workspaceSlug/notices", () => HttpResponse.json([])),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>
 		HttpResponse.json({ content: [], page: 0, size: 25, totalElements: 0, totalPages: 0 }),
@@ -123,6 +134,7 @@ export const handlers = [
 		HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
 	),
 	reviewCoverageHandler,
+	reviewStepsHandler,
 	reviewTraceHandler,
 	// Feedback has no copy on the work by default, so the card read answers the uniform 404 and the
 	// page shows no copy.
@@ -130,6 +142,7 @@ export const handlers = [
 	http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
 		HttpResponse.json(workspaceOnboarding()),
 	),
+	http.get("*/workspaces/:workspaceSlug/work-options", () => HttpResponse.json({ kinds: [] })),
 	http.get("*/workspaces/:workspaceSlug/setup", () =>
 		HttpResponse.json({ open: false } satisfies WorkspaceSetup),
 	),
@@ -155,12 +168,6 @@ export const handlers = [
 	http.get("*/user", () => HttpResponse.json(currentUser)),
 	// The app chrome reads these on every signed-in page. The defaults describe an instance with
 	// nothing configured and nothing waiting; a test of one of these surfaces installs its own answer.
-	http.get("*/user/features", () =>
-		HttpResponse.json({
-			PAGE_EXPERIENCE_METRICS: false,
-			PAGE_TOOLS: false,
-		} satisfies FeatureFlags),
-	),
 	http.get("*/admin/product-feedback", () =>
 		HttpResponse.json({
 			content: [],

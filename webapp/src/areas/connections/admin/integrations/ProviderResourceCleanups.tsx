@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
 import { ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
+import type { PanelState } from "@/lib/panel-state";
 
 import type { ProviderResourceCleanup } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,12 +78,8 @@ const RELEASE_UNAVAILABLE_COPY = {
 } satisfies Record<Exclude<ProviderResourceCleanup["release"], "AVAILABLE">, string>;
 
 export interface ProviderResourceCleanupsProps {
-	state:
-		| { status: "loading" }
-		| { status: "error"; error: unknown; pending: boolean; onRetry: () => void }
-		| { status: "ready"; cleanups: ProviderResourceCleanup[] };
+	state: PanelState<{ cleanups: ProviderResourceCleanup[] }>;
 	onRelease: (cleanup: ProviderResourceCleanup) => Promise<void>;
-	isReleasing?: boolean;
 	page?: number;
 	totalPages?: number;
 	onPageChange?: (page: number) => void;
@@ -101,7 +98,6 @@ function owningPage(kind: ProviderResourceCleanup["kind"]) {
 export function ProviderResourceCleanups({
 	state,
 	onRelease,
-	isReleasing = false,
 	page = 0,
 	totalPages = 1,
 	onPageChange,
@@ -222,7 +218,6 @@ export function ProviderResourceCleanups({
 				<ReleaseConfirmation
 					key={selected.id}
 					cleanup={selected}
-					pending={isReleasing}
 					onClose={() => setSelectedId(undefined)}
 					onRelease={onRelease}
 				/>
@@ -233,24 +228,28 @@ export function ProviderResourceCleanups({
 
 function ReleaseConfirmation({
 	cleanup,
-	pending,
 	onClose,
 	onRelease,
 }: {
 	cleanup: ProviderResourceCleanup;
-	pending: boolean;
 	onClose: () => void;
 	onRelease: (cleanup: ProviderResourceCleanup) => Promise<void>;
 }) {
 	const [confirmed, setConfirmed] = useState(false);
-	const [error, setError] = useState<unknown>();
+	const [request, setRequest] = useState<
+		{ status: "idle" | "pending" } | { status: "error"; error: unknown }
+	>({ status: "idle" });
+	const pending = request.status === "pending";
 	async function release() {
-		setError(undefined);
+		if (pending) {
+			return;
+		}
+		setRequest({ status: "pending" });
 		try {
 			await onRelease(cleanup);
 			onClose();
 		} catch (error_) {
-			setError(error_);
+			setRequest({ status: "error", error: error_ });
 		}
 	}
 	return (
@@ -281,8 +280,8 @@ function ReleaseConfirmation({
 							I confirmed that the old resource is gone and its removal is complete.
 						</FieldLabel>
 					</Field>
-					{error !== undefined && (
-						<QueryErrorAlert error={error} title="We could not release this block" />
+					{request.status === "error" && (
+						<QueryErrorAlert error={request.error} title="We could not release this block" />
 					)}
 				</div>
 				<DialogFooter>

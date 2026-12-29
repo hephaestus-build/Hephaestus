@@ -1,6 +1,7 @@
+import { useId } from "react";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { DocLink } from "@/components/common/DocLink";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { buttonVariants } from "@/components/ui/button";
 import styles from "./LandingIllustration.module.css";
@@ -56,18 +57,17 @@ export function LandingConversation() {
 }
 
 export function LandingHeroSection() {
+	const headingId = useId();
+	const providersId = useId();
 	return (
-		<section
-			aria-labelledby="landing-hero-heading"
-			className="w-full bg-background text-foreground"
-		>
+		<section aria-labelledby={headingId} className="w-full bg-background text-foreground">
 			<div className="mx-auto w-full max-w-6xl px-4 md:px-6">
 				<div className={styles.stage}>
 					<div>
 						<p className="text-base font-medium text-muted-foreground">Open source · from TUM</p>
 						<h1
-							id="landing-hero-heading"
-							className="mt-3 type-display text-4xl text-balance sm:text-5xl lg:text-6xl"
+							id={headingId}
+							className="mt-3 text-4xl type-display text-balance sm:text-5xl lg:text-6xl"
 						>
 							Your personal <span className={styles.underlined}>AI mentor.</span>
 						</h1>
@@ -89,7 +89,7 @@ export function LandingHeroSection() {
 							>
 								What can I ask?
 							</DocLink>
-							<DocLink doc="firstSteps" className="self-center py-0.5 text-base font-medium">
+							<DocLink doc="firstSteps" className="self-center">
 								Run it yourself
 							</DocLink>
 						</div>
@@ -101,9 +101,9 @@ export function LandingHeroSection() {
 						</p>
 
 						<div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-base text-muted-foreground">
-							<p id="landing-providers">Works with</p>
+							<p id={providersId}>Works with</p>
 							<ul
-								aria-labelledby="landing-providers"
+								aria-labelledby={providersId}
 								className="flex flex-wrap items-center gap-x-4 gap-y-2 font-medium text-foreground"
 							>
 								{PROVIDERS.map(({ name, Icon }) => (

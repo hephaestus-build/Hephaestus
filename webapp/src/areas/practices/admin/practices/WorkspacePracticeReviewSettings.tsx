@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { cn } from "cn";
 import { AlertCircle } from "lucide-react";
 import type {
 	ModelAssignment,
@@ -7,11 +6,12 @@ import type {
 	UpdateReviewSettingsRequest,
 	UpdateWorkspaceFeaturesRequest,
 } from "@/api/types.gen";
+import { reviewModelRunnable } from "@/components/practice-vocabulary/review-readiness";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Switch } from "@/components/ui/switch";
-import { reviewModelRunnable } from "./review/review-readiness";
 import { WorkspaceGeneratedPathsSettings } from "./WorkspaceGeneratedPathsSettings";
 import {
 	WorkspacePracticeReviewScopeSettings,
@@ -78,7 +78,6 @@ function ReviewStatusSection({
 	workspace,
 }: Pick<WorkspacePracticeReviewSettingsProps, "workspaceSlug" | "model" | "workspace">) {
 	const modelRunnable = reviewModelRunnable(model);
-	const modelUnavailable = model.status !== "ready" || !modelRunnable;
 
 	return (
 		<section className="space-y-4" aria-labelledby="review-status-heading">
@@ -87,23 +86,20 @@ function ReviewStatusSection({
 					Automated review
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					Hephaestus reviews new work against every practice it reviews automatically. Practices
-					reviewed by people or by nobody are left out. Feedback mode decides separately where
-					observations become feedback.
+					Hephaestus checks new work against practices set to automated review. Feedback mode
+					controls where members receive feedback.
 				</p>
 			</div>
 			<Field orientation="horizontal">
 				<FieldContent>
 					<FieldLabel>Start practice reviews</FieldLabel>
 					<FieldDescription>
-						{!workspace.enabled && modelUnavailable
-							? "This can be turned on once a review model is ready to run."
-							: "New work is reviewed while this is on. Turning it off stops new reviews and ends the ones that are running."}
+						Turn this off to stop new reviews and end reviews in progress.
 					</FieldDescription>
 				</FieldContent>
 				<Switch
 					checked={workspace.enabled}
-					disabled={workspace.pending || (!workspace.enabled && modelUnavailable)}
+					disabled={workspace.pending}
 					data-agent-confirm="Starts or stops practice reviews of new work in this workspace."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
 					onCheckedChange={(checked, details) => {
@@ -140,18 +136,20 @@ function ModelReadiness({
 		);
 	}
 
+	const modelLink = (
+		<Link
+			to="/w/$workspaceSlug/admin/models"
+			params={{ workspaceSlug }}
+			search={{ purpose: "PRACTICE_REVIEW" }}
+		/>
+	);
 	if (runnable) {
 		return (
-			<Link
-				to="/w/$workspaceSlug/admin/models"
-				params={{ workspaceSlug }}
-				className={cn(buttonVariants({ variant: "link", size: "sm" }), "h-auto self-start p-0")}
-			>
+			<InlineLink render={modelLink} size="sm" className="self-start">
 				Change the review model
-			</Link>
+			</InlineLink>
 		);
 	}
-
 	return (
 		<Alert variant="warning" role="status">
 			<AlertCircle />
@@ -159,18 +157,8 @@ function ModelReadiness({
 				{model.binding ? "The review model is unavailable" : "No review model selected"}
 			</AlertTitle>
 			<AlertDescription>
-				<p>
-					{model.binding
-						? "The selected model is turned off or was removed, so reviews cannot run."
-						: "Reviews cannot run until a model is chosen."}
-				</p>
-				<Link
-					to="/w/$workspaceSlug/admin/models"
-					params={{ workspaceSlug }}
-					className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mt-2")}
-				>
-					Choose a review model
-				</Link>
+				<p>Only practices that need no model can run until a review model is ready.</p>
+				<InlineLink render={modelLink}>Choose a review model</InlineLink>
 			</AlertDescription>
 		</Alert>
 	);

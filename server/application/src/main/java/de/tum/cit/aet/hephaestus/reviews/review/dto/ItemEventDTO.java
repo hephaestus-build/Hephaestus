@@ -31,6 +31,9 @@ public record ItemEventDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         Instant decidedAt,
 
+        @Schema(requiredMode = Schema.RequiredMode.NOT_REQUIRED) @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+        Instant retryAt,
+
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         UUID reviewId) {
 

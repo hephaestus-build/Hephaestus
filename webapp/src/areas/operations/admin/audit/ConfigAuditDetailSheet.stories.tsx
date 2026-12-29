@@ -1,5 +1,5 @@
 import { expect, fn, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -24,8 +24,7 @@ const baseEntry: ConfigAuditEntryView = {
 
 const meta = preview.meta({
 	component: ConfigAuditDetailSheet,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	args: {
 		entry: baseEntry,
 		open: true,
@@ -109,4 +108,13 @@ export const RawSnapshotsRevealed = meta.story({
 
 export const Closed = meta.story({
 	args: { open: false },
+});
+
+export const ShareableWorkspaceEntry = meta.story({
+	args: { shareAddress: (id) => `https://hephaestus.example/w/acme/settings/audit?entry=${id}` },
+	play: async () => {
+		await expectSettledVisible(
+			await within(document.body).findByRole("button", { name: "Copy audit entry link" }),
+		);
+	},
 });

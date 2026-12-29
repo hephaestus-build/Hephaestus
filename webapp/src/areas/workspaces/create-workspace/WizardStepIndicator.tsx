@@ -1,6 +1,7 @@
 import { CheckIcon } from "lucide-react";
 
 import { cn } from "cn";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 
 import type { WizardStep } from "./wizard-context";
 
@@ -12,24 +13,26 @@ const STEPS = [
 
 export function WizardStepIndicator({ currentStep }: { currentStep: WizardStep }) {
 	return (
-		<ol aria-label="Setup progress" className="flex items-center gap-2">
+		<CurrentList
+			currentId={String(currentStep)}
+			kind="step"
+			render={<ol aria-label="Setup progress" className="flex items-center gap-2" />}
+		>
 			{STEPS.map(({ number: stepNumber, label }, index) => {
 				const isCompleted = stepNumber < currentStep;
-				const isCurrent = stepNumber === currentStep;
+
 				return (
-					<li
+					<CurrentListItem
 						key={label}
-						className="flex items-center gap-2"
-						aria-current={isCurrent ? "step" : undefined}
+						render={<li className="group/step flex items-center gap-2" />}
+						itemId={String(stepNumber)}
 					>
 						<span
 							className={cn(
 								"flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium",
 								isCompleted && "bg-primary text-primary-foreground",
-								isCurrent && "border-2 border-primary text-primary",
 								!isCompleted &&
-									!isCurrent &&
-									"border border-muted-foreground/30 text-muted-foreground",
+									"border border-muted-foreground/30 text-muted-foreground group-data-current/step:border-2 group-data-current/step:border-primary group-data-current/step:text-primary",
 							)}
 						>
 							{isCompleted ? (
@@ -44,16 +47,13 @@ export function WizardStepIndicator({ currentStep }: { currentStep: WizardStep }
 									<span aria-hidden="true">{stepNumber}</span>
 									<span className="sr-only">
 										Step {stepNumber}: {label}
-										{isCurrent ? ", current" : ""}
 									</span>
 								</>
 							)}
 						</span>
 						<span
-							className={cn(
-								"hidden text-sm sm:inline",
-								isCurrent ? "font-medium text-foreground" : "text-muted-foreground",
-							)}
+							aria-hidden
+							className="hidden text-sm text-muted-foreground group-data-current/step:font-medium group-data-current/step:text-foreground sm:inline"
 						>
 							{label}
 						</span>
@@ -65,9 +65,9 @@ export function WizardStepIndicator({ currentStep }: { currentStep: WizardStep }
 								)}
 							/>
 						)}
-					</li>
+					</CurrentListItem>
 				);
 			})}
-		</ol>
+		</CurrentList>
 	);
 }

@@ -22,7 +22,9 @@ import {
 
 const onSelect = fn();
 
-const meta = preview.meta({
+type MenuOptions = Pick<React.ComponentProps<typeof DropdownMenuContent>, "align">;
+
+const meta = preview.type<{ args: MenuOptions }>().meta({
 	component: DropdownMenu,
 	subcomponents: {
 		DropdownMenuCheckboxItem,
@@ -39,13 +41,19 @@ const meta = preview.meta({
 		DropdownMenuSubTrigger,
 		DropdownMenuTrigger,
 	},
-	tags: ["autodocs"],
+	argTypes: {
+		align: { control: "inline-radio", options: ["start", "center", "end"] },
+		loop: {
+			control: "boolean",
+			description: "Wrap from the last item to the first with Down Arrow.",
+		},
+	},
 	parameters: { layout: "centered" },
-	args: { onOpenChange: fn() },
-	render: (args) => (
+	args: { align: "start", loop: true, onOpenChange: fn() },
+	render: ({ align, ...args }) => (
 		<DropdownMenu {...args}>
 			<DropdownMenuTrigger render={<Button variant="outline" />}>Actions</DropdownMenuTrigger>
-			<DropdownMenuContent>
+			<DropdownMenuContent align={align}>
 				<DropdownMenuItem onSelect={onSelect}>Rename</DropdownMenuItem>
 				<DropdownMenuItem>Duplicate</DropdownMenuItem>
 			</DropdownMenuContent>
@@ -57,7 +65,6 @@ export const Default = meta.story();
 
 /** The open menu follows the WAI-ARIA menu pattern. */
 export const FollowsTheMenuPattern = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
 		const menu = await screen.findByRole("menu");
@@ -69,7 +76,6 @@ export const FollowsTheMenuPattern = meta.story({
 
 /** An item runs its action for a press, and the menu closes. */
 export const PressRunsTheItem = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Actions" }));
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
@@ -80,7 +86,6 @@ export const PressRunsTheItem = meta.story({
 
 /** Enter and Space run an item as a press does: UI SDK sends no click for a plain item. */
 export const KeysRunTheItem = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Actions" });
 		trigger.focus();
@@ -103,7 +108,6 @@ export const KeysRunTheItem = meta.story({
 
 /** Arrow keys move focus without running an action. Escape returns focus to the trigger. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Actions" });
@@ -123,10 +127,10 @@ export const DarkMode = meta.story({
 
 /** The caller can refuse a change without closing the menu or losing keyboard focus. */
 export const RefusedChoice = meta.story({
-	render: (args) => (
+	render: ({ align, ...args }) => (
 		<DropdownMenu {...args}>
 			<DropdownMenuTrigger render={<Button variant="outline" />}>Sort by</DropdownMenuTrigger>
-			<DropdownMenuContent>
+			<DropdownMenuContent align={align}>
 				<DropdownMenuRadioGroup
 					defaultValue="date"
 					onValueChange={(_value, details) => details.cancel()}

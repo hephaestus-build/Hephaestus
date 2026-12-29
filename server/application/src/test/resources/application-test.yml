@@ -78,6 +78,8 @@ hephaestus:
         enabled: false
     conversation-loop:
         secret: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    consent:
+        research-organization: AET
     auth:
         passkeys:
             rp-id: localhost
@@ -111,7 +113,6 @@ hephaestus:
         encryption-key: test-encryption-key-32-bytes-aes
         credential-encryption-key: test-encryption-key-32-bytes-aes
     workspace:
-        init-default: false # Disable PAT workspace bootstrap
         creation-policy: SELF_SERVICE
     # The state key is required by HmacOAuthStateService at boot. Without it the integration framework can't construct.
     connections:

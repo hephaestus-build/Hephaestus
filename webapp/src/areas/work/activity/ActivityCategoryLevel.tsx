@@ -1,12 +1,12 @@
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
-import { Section } from "@/components/layout/Section";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { Section } from "@/components/patterns/page/Section";
 import { DrawerBody } from "@/components/ui/drawer";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityCategoryChartState } from "./activity-category-chart";
 import { ACTIVITY_CATEGORY_DEFS, type ActivityCategory } from "./activity-kind-defs";
-import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
+import { ActivityEmpty } from "./ActivityEmpty";
 import { ActivityTrendChart } from "./ActivityTrendChart";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
@@ -45,10 +45,7 @@ export function ActivityCategoryLevel({
 			<LevelHeader nested={nested} path={path} current={title} description={description} />
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				{absent ? (
-					<ActivityEmpty
-						icon={<HistoryMark providerType={providerType} />}
-						title="No activity in this range"
-					/>
+					<ActivityEmpty providerType={providerType} />
 				) : (
 					<>
 						<ActivityTrendChart state={chart} providerType={providerType} />

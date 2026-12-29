@@ -46,7 +46,6 @@ const meta = preview.meta({
 			)}
 		</Stateful>
 	),
-	tags: ["autodocs"],
 });
 
 /** A practice with no visual asks for no description and shows no preview until markup arrives. */
@@ -95,9 +94,9 @@ export const UploadSomethingElse = meta.story({
 		const file = new File(["not a picture"], "photo.png", { type: "image/png" });
 		chooseFile(canvasElement, file);
 
-		await expect(
-			await canvas.findByText("“photo.png” is not an SVG file. Choose an SVG file."),
-		).toBeVisible();
+		await expect(await canvas.findByRole("alert")).toHaveTextContent(
+			"“photo.png” is not an SVG file. Choose an SVG file.",
+		);
 		await expect(canvas.getByRole("button", { name: "Upload SVG" })).toHaveAccessibleDescription(
 			"“photo.png” is not an SVG file. Choose an SVG file.",
 		);
@@ -129,6 +128,24 @@ export const MissingDescription = meta.story({
 	},
 });
 
+/** A description typed while a file is still being read stays, and the file still arrives. */
+export const DescribeDuringUpload = meta.story({
+	args: { value: { svg: "<svg/>", alt: "" } },
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File(["new"], "new.svg", { type: "image/svg+xml" });
+		file.text = async () => result.promise;
+		chooseFile(canvasElement, file);
+		const description = canvas.getByRole("textbox", { name: /Description/u });
+		await userEvent.type(description, "Two small changes");
+		result.resolve(unthemedVisual.svg);
+		await waitFor(async () =>
+			expect(canvas.getByRole("textbox", { name: "SVG markup" })).toHaveValue(unthemedVisual.svg),
+		);
+		await expect(description).toHaveValue("Two small changes");
+	},
+});
+
 /** Typing while a file is still being read keeps the author's more recent markup. */
 export const EditDuringUpload = meta.story({
 	play: async ({ canvasElement, canvas }) => {
@@ -143,5 +160,41 @@ export const EditDuringUpload = meta.story({
 		result.resolve(unthemedVisual.svg);
 		await nextFrame();
 		await expect(markup).toHaveValue("<svg/>");
+	},
+});
+
+/** Markup that was changed and put back during the read still counts as the author's own. */
+export const UndoDuringUpload = meta.story({
+	args: { value: { svg: "<svg/>", alt: "" } },
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File(["new"], "new.svg", { type: "image/svg+xml" });
+		const read = fn(async () => result.promise);
+		file.text = read;
+		chooseFile(canvasElement, file);
+		await waitFor(async () => expect(read).toHaveBeenCalledOnce());
+		const markup = canvas.getByRole("textbox", { name: "SVG markup" });
+		await userEvent.type(markup, "x{Backspace}");
+		await expect(markup).toHaveValue("<svg/>");
+		result.resolve(unthemedVisual.svg);
+		await nextFrame();
+		await expect(markup).toHaveValue("<svg/>");
+	},
+});
+
+/** A file that is still being read does not bring back a visual that the author removed. */
+export const RemoveDuringUpload = meta.story({
+	args: { value: bundledGuidance.visual },
+	play: async ({ canvasElement, canvas }) => {
+		const result = deferred<string>();
+		const file = new File(["late"], "late.svg", { type: "image/svg+xml" });
+		const read = fn(async () => result.promise);
+		file.text = read;
+		chooseFile(canvasElement, file);
+		await waitFor(async () => expect(read).toHaveBeenCalledOnce());
+		await userEvent.click(canvas.getByRole("button", { name: "Remove visual" }));
+		result.resolve(unthemedVisual.svg);
+		await nextFrame();
+		await expect(canvas.getByRole("textbox", { name: "SVG markup" })).toHaveValue("");
 	},
 });

@@ -19,12 +19,14 @@ import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
+import { ownActivity } from "@/test/confirm-sweep-fixtures";
 
 import { expect, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
-import { handlers as workspaceHandlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
+import { NOW, WORKSPACE } from "./screenshots/story.ts";
+import { handlers as workspaceHandlers } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
 
 const APP = new URL(E2E_BASE_URL).origin;
@@ -56,6 +58,7 @@ function reviewServer() {
 	return [
 		// Read ahead for the sidebar's links: focus that rests on one for 50 ms loads its page.
 		http.get(`*/workspaces/${WORKSPACE}/teams`, () => HttpResponse.json([])),
+		http.get(`*/workspaces/${WORKSPACE}/activity/me`, () => HttpResponse.json(ownActivity)),
 		http.get(`${ws}/workspace-overview`, () => HttpResponse.json(ACROSS_WORKSPACE)),
 		http.get(`${ws}/tiles`, () => HttpResponse.json(ACROSS_WORKSPACE_TILES)),
 		http.get(`${ws}/reviews`, () => {
@@ -121,13 +124,13 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
  */
 async function motionEnded(page: Page) {
 	await page.waitForFunction(() =>
-		document
-			.getAnimations()
-			.every(
-				(animation) =>
-					animation.playState !== "running" ||
-					animation.effect?.getComputedTiming().iterations === Infinity,
-			),
+		document.getAnimations().every(
+			(animation) =>
+				// A scroll-driven animation, such as a scroll fade, follows its scroller and never ends.
+				animation.timeline !== document.timeline ||
+				animation.playState !== "running" ||
+				animation.effect?.getComputedTiming().iterations === Infinity,
+		),
 	);
 }
 
@@ -258,13 +261,21 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 		});
 	});
 
-	await test.step("Escape closes the level and gives focus back to its link", async () => {
+	await test.step("Escape closes the hint, then the level, and gives focus back to its link", async () => {
+		// The refused button that has focus shows why in a hint, which is the innermost layer.
+		const reason = page
+			.locator("[data-slot=tooltip-content]")
+			.filter({ hasText: "A review of this work is already queued or running." });
+		await expect(reason).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(reason).toBeHidden();
+		await expect(level).toBeVisible();
 		await page.keyboard.press("Escape");
 		await expect(page.getByRole("dialog")).toHaveCount(0);
 		await expect(opener).toBeFocused();
 	});
 
-	await test.step("the level passes axe in the dark theme and fits 320 px", async () => {
+	await test.step("the level and the list under it pass axe in the dark theme and fit 320 px", async () => {
 		// The theme follows the system from the page's load, so the level opens again from its address.
 		await page.emulateMedia({ colorScheme: "dark" });
 		await page.goto(levelUrl);
@@ -291,6 +302,10 @@ test("an admin requests a review, opens it and cancels it, keyboard only", async
 			contentType: "image/png",
 			body: await page.screenshot(),
 		});
+		// The level covers the list, so the list's own rows are read with the level closed.
+		await page.goto(`/w/${WORKSPACE}/admin/practices/reviews`);
+		await settled(page);
+		expect(await axeViolations(page)).toEqual([]);
 	});
 
 	expect([...unanswered], "requests the fixture API does not answer").toEqual([]);

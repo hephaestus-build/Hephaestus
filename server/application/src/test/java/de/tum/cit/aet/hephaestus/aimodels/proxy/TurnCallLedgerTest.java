@@ -163,6 +163,7 @@ class TurnCallLedgerTest extends BaseUnitTest {
     void shouldOpenATurnsCallAtTheRatesItsAdmissionFroze() {
         var opened = openWith(admission(LlmPriceJson.write(PRICE)));
 
+        assertThat(opened.session()).isNull();
         assertThat(opened.model()).isEqualTo("model-1");
         assertThat(opened.price()).isEqualTo(PRICE);
     }

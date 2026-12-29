@@ -7,7 +7,6 @@ import { LandingHeroSection, LandingConversation } from "./LandingHeroSection";
 const meta = preview.meta({
 	component: LandingHeroSection,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

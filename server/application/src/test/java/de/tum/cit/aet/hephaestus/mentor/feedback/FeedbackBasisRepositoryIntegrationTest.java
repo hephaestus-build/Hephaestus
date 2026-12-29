@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
@@ -25,7 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
-    private FeedbackQueryRepository queries;
+    private FeedbackReviews reviews;
 
     @Autowired
     private PracticePageSupportReader support;
@@ -84,9 +85,10 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 backfill,
                 workspace.getId(),
                 reviewId);
-        assertThat(queries.reviewOrigins(workspace.getId(), List.of(reviewId, backfill)))
+        assertThat(reviews.sendFacts(workspace.getId(), List.of(reviewId, backfill)))
+                .extracting(FeedbackReviews.SendFacts::origin)
                 .containsExactlyInAnyOrder(ReviewOrigin.REQUEST, ReviewOrigin.BACKFILL);
-        assertThat(queries.reviewOrigins(workspace.getId() + 1, List.of(reviewId, backfill)))
+        assertThat(reviews.sendFacts(workspace.getId() + 1, List.of(reviewId, backfill)))
                 .isEmpty();
     }
 

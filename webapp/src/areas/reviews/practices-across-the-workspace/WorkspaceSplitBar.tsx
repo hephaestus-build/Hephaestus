@@ -14,10 +14,10 @@ import {
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { NEUTRAL_GREY, standingColorClass } from "@/areas/reviews/vocabulary/standing-counts";
 import { SUMMARY_FRAME } from "@/areas/reviews/vocabulary/StandingSummaryBox";
-import { definitionFor, statusValues } from "@/components/common/status-def";
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
 import {
 	BARS_LINES,
 	barsLead,

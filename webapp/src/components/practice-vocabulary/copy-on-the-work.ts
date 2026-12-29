@@ -10,7 +10,7 @@ export type CopyOnTheWork =
 	| {
 			copyState: "STAGED";
 			item: ItemRef;
-			/** Only while the copy's send has a deadline; a repair's send has none. */
+			/** Only while the copy's send has a deadline. */
 			deadlineAt?: Date;
 			words: CopyWords;
 			problems: CardProblem[];
@@ -82,7 +82,7 @@ export const COPY_STATE_TEXT: Record<Exclude<CopyState, "WITHDRAWN" | "UNKNOWN">
 		"A later review of this work updated the copy. The newer card for this work shows it.",
 	REMOVAL_ASKED:
 		"You asked Hephaestus to remove its comment. Until the removal is confirmed, the comment can still be on your work.",
-	REMOVED: "Hephaestus removed its comment from your work, as you asked.",
+	REMOVED: "This feedback is no longer on your work.",
 };
 
 /** Follows the unconfirmed copy in the opened section, only when a check is still possible. */

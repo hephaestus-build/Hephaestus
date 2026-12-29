@@ -283,6 +283,11 @@ try {
 		target,
 		`DROP TABLE connection_public_address;
 		DROP TABLE silent_mode;
+		ALTER TABLE public_usage_policy RENAME TO instance_settings;
+		ALTER TABLE instance_settings RENAME CONSTRAINT "public_usage_policyPK" TO instance_settings_pkey;
+		ALTER TABLE instance_settings RENAME CONSTRAINT ck_public_usage_policy_singleton TO ck_instance_settings_singleton;
+		ALTER TABLE instance_settings
+			RENAME CONSTRAINT ck_public_usage_policy_withdrawn TO ck_instance_settings_public_usage_withdrawn;
 		ALTER TABLE instance_settings
 			ADD COLUMN silent_mode_engaged boolean DEFAULT true NOT NULL,
 			ADD COLUMN silent_mode_reason varchar(500),
@@ -301,7 +306,7 @@ try {
 			ADD COLUMN practice_delivery_status varchar(16) DEFAULT 'ACTIVE' NOT NULL,
 			ADD COLUMN practice_rollout_revision bigint DEFAULT 0 NOT NULL,
 			ADD COLUMN practice_deliver_to_merged boolean;
-		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1', '1798316401417-1', '1798316401417-2');
+		DELETE FROM databasechangelog WHERE id IN ('1797938765492-1', '1798238920000-1', '1798240695716-1', '1798281147527-1', '1798316401417-1', '1798316401417-2', '1798364265000-1');
 		UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1`,
 	);
 	lockDown();

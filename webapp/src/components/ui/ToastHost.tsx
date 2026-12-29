@@ -11,8 +11,8 @@ import { cn } from "cn";
 import { CircleCheckIcon, InfoIcon, OctagonXIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { FOCUS_RING } from "@/components/common/focus";
 import { buttonVariants } from "@/components/ui/button";
+import { FOCUS_RING } from "@/components/ui/focus";
 import { Spinner } from "@/components/ui/spinner";
 import { toastQueue } from "@/lib/toast";
 import { usePendingSpinner } from "@/lib/use-pending-spinner";
@@ -94,7 +94,7 @@ function ToastActionLabel({
  *
  * Send messages through `toast`. Errors and warnings stay until dismissed by default.
  * Keep a message with an action short. Put recovery instructions in `description`.
- * Alt+T enters the stack. Tab moves to actions. Escape dismisses the focused message if allowed.
+ * Alt+T enters the stack. Tab moves to actions. Escape dismisses the focused message.
  *
  * [UI SDK](https://ui-sdk.dev/docs/react/components/toast)
  */
@@ -112,18 +112,11 @@ function ToastHost() {
 				<section {...props}>{toasts.length > 0 ? children : null}</section>
 			)}
 		>
-			{({ action, dismissible, type }) => {
+			{({ action, type }) => {
 				const Icon = icons[type];
 				return (
 					<Toast
 						className={toastStyle}
-						onKeyDownCapture={(event) => {
-							// UI SDK gap: it lets Escape on a toast that cannot close reach the dialog under it.
-							if (event.key === "Escape" && dismissible === false) {
-								event.preventDefault();
-								event.stopPropagation();
-							}
-						}}
 						onMouseDownCapture={(event) => {
 							const { target } = event;
 							// UI SDK gap: after a pointer close it focuses the next toast, or a fallback, not the page.
@@ -156,11 +149,10 @@ function ToastHost() {
 								</ToastAction>
 							)}
 						</div>
-						{dismissible !== false && (
-							<ToastClose tabIndex={0} aria-label="Close message" className={closeStyle}>
-								<XIcon aria-hidden="true" />
-							</ToastClose>
-						)}
+
+						<ToastClose tabIndex={0} aria-label="Close message" className={closeStyle}>
+							<XIcon aria-hidden="true" />
+						</ToastClose>
 					</Toast>
 				);
 			}}

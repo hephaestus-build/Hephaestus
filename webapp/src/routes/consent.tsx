@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 
 import {
 	completeFirstLoginConsentMutation,

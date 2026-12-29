@@ -1,4 +1,4 @@
-import type { FacetOption } from "@/components/common/FacetMultiSelect";
+import type { FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 
 export interface WorkspaceOption {
 	id: number;

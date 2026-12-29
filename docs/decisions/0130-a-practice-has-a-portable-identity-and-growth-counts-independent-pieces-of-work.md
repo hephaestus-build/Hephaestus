@@ -54,9 +54,9 @@ Option 5.
    Version 7 includes both fields ([ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), decision 3).
    The upgrade refreshes the stored digests. Existing versions and growth points keep their classes.
    New versions start version 7 classes, even for an unchanged bundled definition. No class spans this change.
-   **Amended 2026-12-19.** Version 8 also includes the questions, only for a definition that has them.
-   Existing versions and growth points keep their classes.
-   The next version of a practice with questions starts a version 8 class. A practice without questions stays in its version 7 class.
+   **Amended 2026-12-27.** A workflow package can hold the check, and the review digest does not contain it. For a version with a package, the class also follows the package.
+   A shipped package keeps the class of the script that it was made from. An edit beside the check keeps the class. Stored classes do not change.
+   The [catalog guide](https://github.com/hephaestus-build/Hephaestus/blob/16cc933a0d847d93ee24dd4d0afdca5883821bba/docs/contributor/practice-catalog.mdx#practice-identity) has the rules.
 4. **A local practice has no portable identity.** Its key is `local/<workspace>/<practice>`. It never travels.
 5. **A related practice never changes a count.** It is a link for the reader, not a shared total.
 6. **Growth points count pieces of work.**
@@ -116,3 +116,8 @@ A decline keeps the mode until new evidence comes.
 
 A Not met observation after a step-back never lowers help silently. Hephaestus says so and offers to go back.
 The reason is learner agency: the person decides how much help to take, and the evidence only starts the offer.
+
+## Update — 2026-12-28: Remove comparability classes and growth points
+
+Practice versions no longer store portable identities or comparability classes. The growth point table had no production writer and is removed.
+Catalog adoption and updates still use the catalog slug.

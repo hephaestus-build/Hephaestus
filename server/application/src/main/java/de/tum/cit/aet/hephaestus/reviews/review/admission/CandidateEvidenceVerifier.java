@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review.admission;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService.Refused;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateProblem;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.NotMetCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
@@ -40,33 +38,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiPredicate;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
 public class CandidateEvidenceVerifier {
-    private static final Pattern WORD = Pattern.compile("\\P{IsWhite_Space}+");
-    private static final Pattern SPACES = Pattern.compile("\\p{IsWhite_Space}+");
-    private static final Pattern WORD_CHARACTER = Pattern.compile("[\\p{L}\\p{N}]");
-    private static final Pattern CODE_SPAN = Pattern.compile("(?<!`)(`+)([^`]+)\\1(?!`)");
-    private static final Pattern LINK = Pattern.compile("!?\\[([^\\[\\]]+)]\\([^() ]+(?: \"[^\"]*\")?\\)");
-
-    /**
-     * Paired markers at the edges of words. A marker inside {@code snake_case} or in a glob such as {@code src/*.ts} is
-     * part of the text.
-     */
-    private static final Pattern EMPHASIS = Pattern.compile("(?<![\\p{L}\\p{N}*_/\\\\])"
-            + "(?:(\\*{1,3})(?![ ./])([^*]*[^* /])\\1|(_{1,3})(?![ ./])([^_]*[^_ /])\\3)"
-            + "(?![\\p{L}\\p{N}*_/])");
-
-    /** The marks of a code span are its text, so these stand in for them while the marks around it are dropped. */
-    private static final Map<String, String> CODE_MARKS =
-            Map.of("*", "\uE000", "_", "\uE001", "[", "\uE002", ".", "\uE003", "/", "\uE004");
-
     private final ClasspathSourceCatalogRegistry catalogs;
     private final Map<ItemKind, CitationVerifier> verifiers;
 
@@ -88,7 +64,6 @@ public class CandidateEvidenceVerifier {
 
         private final CandidateRefusal refusal;
         private final transient @Nullable EvidenceCitation failure;
-        private final transient @Nullable SourceGap gap;
         private final transient List<Refused> refusals;
 
         Unverified(CandidateRefusal refusal, String reason, @Nullable EvidenceCitation failure) {
@@ -103,7 +78,6 @@ public class CandidateEvidenceVerifier {
             super(reason, cause, false, false);
             this.refusal = refusal;
             this.failure = failure;
-            this.gap = null;
             this.refusals = List.of(new Refused(refusal, reason));
         }
 
@@ -112,7 +86,6 @@ public class CandidateEvidenceVerifier {
             super(refusals.getFirst().message(), first.getCause(), false, false);
             this.refusal = first.refusal;
             this.failure = first.failure;
-            this.gap = first.gap;
             this.refusals = refusals;
         }
 
@@ -130,15 +103,6 @@ public class CandidateEvidenceVerifier {
                             .toList());
         }
 
-        /** A result that no citation fails: the capture left out part of a source that it speaks for. */
-        Unverified(String reason, SourceGap gap) {
-            super(reason, null, false, false);
-            this.refusal = CandidateRefusal.SOURCE_UNAVAILABLE;
-            this.failure = null;
-            this.gap = gap;
-            this.refusals = List.of(new Refused(refusal, reason));
-        }
-
         CandidateRefusal refusal() {
             return refusal;
         }
@@ -146,11 +110,6 @@ public class CandidateEvidenceVerifier {
         @Nullable
         EvidenceCitation failure() {
             return failure;
-        }
-
-        @Nullable
-        SourceGap gap() {
-            return gap;
         }
 
         List<Refused> refusals() {
@@ -203,7 +162,7 @@ public class CandidateEvidenceVerifier {
                 && candidate instanceof NotMetCandidate notMet
                 && exampleOverlapsProblem(notMet, locations))
             return verifyCandidate(files, assignment, scope, notMet.withoutExample(), captured);
-        collect(refused, () -> requireWarrants(assignment, candidate, captured));
+        collect(refused, () -> requireWarrants(candidate, captured));
         List<BasisToCheck> bases = new ArrayList<>();
         int citationOffset = candidate.citations().size();
         for (int i = 0; i < candidate.problems().size(); i++) {
@@ -353,21 +312,11 @@ public class CandidateEvidenceVerifier {
                 .anyMatch(citation -> location.overlaps(Objects.requireNonNull(locations.get(citation))));
     }
 
-    private static void requireWarrants(
-            ReviewAssignmentSnapshot assignment, Candidate candidate, CapturedEvidence captured) {
+    private static void requireWarrants(Candidate candidate, CapturedEvidence captured) {
         var search = candidate.search();
         if (search != null) requireConsulted(search.consulted(), captured);
         var inapplicability = candidate.inapplicability();
-        if (inapplicability == null) return;
-        requireConsulted(inapplicability.consulted(), captured);
-        // A practice that asks questions decides Does not apply from an answer that quotes its criteria.
-        var definition = assignment.practice().definition();
-        if (definition.questions() != null
-                && !prerequisiteQuoted(inapplicability.prerequisite(), definition.criteria()))
-            throw new Unverified(
-                    CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                    "The prerequisite is no quote of whole words from the pinned criteria",
-                    null);
+        if (inapplicability != null) requireConsulted(inapplicability.consulted(), captured);
     }
 
     /** What the domain must check of a problem's basis, or null if the basis holds without it. */
@@ -404,17 +353,7 @@ public class CandidateEvidenceVerifier {
                 }
                 yield null;
             }
-            case DutyBasis duty -> {
-                if (!dutyQuoteVerified(
-                        duty.criterionQuote(), assignment.practice().definition())) {
-                    throw new Unverified(
-                            CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-                            "problems." + index
-                                    + ".basis.criterionQuote is absent from the pinned criteria and questions",
-                            null);
-                }
-                yield null;
-            }
+            case DutyBasis _ -> null;
             case IntroducedBasis introduced -> {
                 requireChangeVerifier(verifier);
                 yield new BasisToCheck(index, "introduced", citationOffset + introduced.head(), null);
@@ -459,53 +398,6 @@ public class CandidateEvidenceVerifier {
         }
     }
 
-    /**
-     * The pinned criteria hold a duty quote, or it is the whole text of one of the pinned questions: a guarded review
-     * names the question that was not answered yes as the duty. Inline Markdown and line breaks can differ. The runtime
-     * applies the same rule before it keeps a result ({@code dutyQuoted} in {@code pi-question-review.ts}), and
-     * {@code duty-quote-cases.json} holds on both sides.
-     */
-    static boolean dutyQuoteVerified(String quote, PracticeDefinition definition) {
-        if (readsAs(
-                definition.criteria(),
-                quote,
-                (text, words) -> WORD.matcher(words).find() && text.contains(words))) return true;
-        var questions = definition.questions();
-        return questions != null
-                && questions.stream().anyMatch(question -> readsAs(question.text(), quote, String::equals));
-    }
-
-    /**
-     * Whether a practice's text and a quote of it, both as they read on one line, agree. Either can have the marks of
-     * inline Markdown or lack them. Only the practice's text can lose a link target: one that the quote adds is not the
-     * practice's.
-     */
-    private static boolean readsAs(String text, String quote, BiPredicate<String, String> agree) {
-        String line = onOneLine(text);
-        String quoted = onOneLine(quote);
-        var quotes = List.of(quoted, withoutMarks(quoted, true));
-        return Stream.of(line, withoutMarks(line, true), withoutMarks(line, false))
-                .anyMatch(written -> quotes.stream().anyMatch(words -> agree.test(written, words)));
-    }
-
-    private static String onOneLine(String text) {
-        return SPACES.matcher(text).replaceAll(" ").replaceAll("^ | $", "");
-    }
-
-    /** The text without the marks of inline emphasis and code, and without link targets unless it keeps links. */
-    private static String withoutMarks(String line, boolean links) {
-        String text = CODE_SPAN.matcher(line).replaceAll(span -> {
-            String code = span.group(2);
-            for (var mark : CODE_MARKS.entrySet()) code = code.replace(mark.getKey(), mark.getValue());
-            return Matcher.quoteReplacement(code);
-        });
-        if (!links) text = LINK.matcher(text).replaceAll("$1");
-        // The second pass drops the marks that the first one uncovers, as in *a **b***.
-        for (int pass = 0; pass < 2; pass++) text = EMPHASIS.matcher(text).replaceAll("$2$4");
-        for (var mark : CODE_MARKS.entrySet()) text = text.replace(mark.getValue(), mark.getKey());
-        return text;
-    }
-
     private static void requireChangeVerifier(@Nullable CitationVerifier verifier) {
         if (verifier == null)
             throw new Unverified(
@@ -522,31 +414,6 @@ public class CandidateEvidenceVerifier {
                     "The source catalog does not permit this " + field + " shape",
                     null);
         }
-    }
-
-    /**
-     * A prerequisite holds as a quote of the criteria when the criteria hold its whole words in their order, and it has
-     * at least {@link CandidateLimits#PREREQUISITE_WORDS} words: a single word such as "the" names no subject. Inline
-     * Markdown and line breaks can differ. The runtime applies the same rule before it derives Does not apply
-     * ({@code prerequisiteQuoted} in {@code pi-question-review.ts}). Both read a space as Unicode White_Space and a word
-     * character as a letter or a number, so that {@code prerequisite-quote-cases.json} holds on both sides.
-     */
-    static boolean prerequisiteQuoted(String quote, String criteria) {
-        return readsAs(criteria, quote, CandidateEvidenceVerifier::holdsWholeWords);
-    }
-
-    private static boolean holdsWholeWords(String text, String quote) {
-        if (WORD.matcher(quote).results().count() < CandidateLimits.PREREQUISITE_WORDS) return false;
-        for (int at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1)) {
-            if (!wordCharacter(text, at - 1) && !wordCharacter(text, at + quote.length())) return true;
-        }
-        return false;
-    }
-
-    private static boolean wordCharacter(String text, int index) {
-        return index >= 0
-                && index < text.length()
-                && WORD_CHARACTER.matcher(String.valueOf(text.charAt(index))).matches();
     }
 
     private static void requireConsulted(List<SourceKind> consulted, CapturedEvidence captured) {

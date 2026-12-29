@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 
-import { UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
+import { UntrustedMarkdown } from "@/components/patterns/content/UntrustedMarkdown";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 

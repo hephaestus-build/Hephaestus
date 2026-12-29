@@ -1,5 +1,5 @@
 import { ChevronRight, Library } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { AdoptablePractice } from "@/areas/practices/admin/practices/catalog-adoption";
 import {
@@ -7,18 +7,12 @@ import {
 	CATALOG_AVAILABILITY_DEFS,
 } from "@/areas/practices/vocabulary/catalog-availability-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Section } from "@/components/layout/Section";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { buttonVariants } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import {
 	Item,
 	ItemActions,
@@ -48,19 +42,15 @@ export function WorkspaceAvailablePracticeList({
 	if (offered.length === 0) {
 		const allAdded = practices.length > 0;
 		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Library />
-					</EmptyMedia>
-					<EmptyTitle>{allAdded ? "Everything is already added" : "Nothing to add"}</EmptyTitle>
-					<EmptyDescription>
-						{allAdded
-							? "This workspace already has every practice the catalog currently includes."
-							: "The instance catalog includes no practices for this workspace yet."}
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				icon={<Library />}
+				title={allAdded ? "Everything is already added" : "Nothing to add"}
+				description={
+					allAdded
+						? "This workspace already has every practice the catalog currently includes."
+						: "The instance catalog includes no practices for this workspace yet."
+				}
+			/>
 		);
 	}
 

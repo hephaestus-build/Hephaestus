@@ -38,6 +38,7 @@ function figureValue(canvas: StoryContext["canvas"], key: string) {
 }
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReviewQueueNow,
 	decorators: [
 		(Story) => (
@@ -49,7 +50,6 @@ const meta = preview.meta({
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		state: { status: "ready", queue: busyReviewQueue },

@@ -64,7 +64,6 @@ const review: ProfileReview = {
 
 const meta = preview.meta({
 	component: ReviewCard,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { review, renderFeedback: ownFeedbackRows() },
 	render: (args) => <Answerable {...args} />,

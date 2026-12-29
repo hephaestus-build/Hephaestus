@@ -15,7 +15,7 @@
  *   - arguments after the task name reach the command;
  *   - a task caches only when it runs its command itself: neither `vp run <task>` nor `vp exec <bin>`
  *     as a command is ever cached, and a file added to a directory the command read is a miss,
- *     except on Windows, where automatic tracking misses it and the CI leg runs uncached.
+ *     except on Windows, where automatic tracking misses it.
  *
  * Shell parameter expansion is outside the contract because the runner's shell is not a POSIX
  * shell on every platform; `ci-contract*.test.ts` keeps `$` out of every command instead.

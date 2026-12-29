@@ -2,7 +2,7 @@ import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { SyncJob } from "@/api/types.gen";
-import { expectSettledVisible } from "@/stories/overlay";
+import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { hoursBefore, minutesBefore, secondsAfter } from "@/stories/story-clock";
 
 import { WorkspaceSyncJobsTable } from "./WorkspaceSyncJobsTable";
@@ -48,8 +48,17 @@ const jobs: SyncJob[] = [
 	failedJob,
 ];
 
-/** One row per job status, including the duration edges (a queued PENDING row has no duration). */
+/** One row per job status, including the duration edges (a queued PENDING row has no duration, and one that started waits to continue). */
 const allStatuses: SyncJob[] = [
+	{
+		id: 61,
+		type: "RECONCILIATION",
+		trigger: "SCHEDULED",
+		status: "PENDING",
+		cancelRequested: false,
+		createdAt: hoursBefore(1),
+		startedAt: hoursBefore(1),
+	},
 	{
 		id: 60,
 		type: "RECONCILIATION",
@@ -119,22 +128,10 @@ const allStatuses: SyncJob[] = [
 	},
 ];
 
-/**
- * Paginated audit trail of sync jobs. Each row carries a status badge (its colour matched to the
- * outcome), the type and trigger read as one phrase ("Reconciliation · scheduled"), a start time that
- * ticks and carries its absolute instant in a tooltip, a computed duration ("Running…" while live, a
- * dash when a queued job has not started) and, on failures, an error hover.
- *
- * Correlating a failed run with a server log is this table's entire job, which is why "3 days ago" is
- * not good enough on its own and why the exact timestamp is always one hover away. Rows with a
- * persisted progress report expand — through the same `Collapsible`-as-`tbody` idiom the rest of the
- * surface uses, rather than a second hand-rolled expansion protocol.
- */
 const meta = preview.meta({
 	component: WorkspaceSyncJobsTable,
-	args: { pending: false },
+	args: { state: { status: "ready" } },
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({ args: { jobs } });
@@ -189,12 +186,18 @@ export const StartedRevealsAbsoluteTime = meta.story({
 	},
 });
 
-/** The error hover surfaces the summary on demand, keyed to the failing row. No click, no focus trap. */
+/** Press the error icon to read the failure. Escape closes it and keeps focus on that run. */
 export const ErrorHover = meta.story({
+	name: "Error details",
 	args: { jobs: allStatuses },
 	play: async ({ canvas }) => {
-		await userEvent.hover(canvas.getByRole("button", { name: "Show error for sync 10" }));
+		const trigger = canvas.getByRole("button", { name: "Show error for sync 10" });
+		await userEvent.click(trigger);
+		await expect(await screen.findByRole("dialog", { name: "Sync error" })).toBeVisible();
 		await expectSettledVisible(await screen.findByText(/rate limit exceeded after 3 retries/iu));
+		await userEvent.keyboard("{Escape}");
+		await expectDismissed("dialog");
+		await expect(trigger).toHaveFocus();
 	},
 });
 
@@ -223,6 +226,8 @@ export const ExpandProgressDetail = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /show details for sync 3/iu }));
 		await expectSettledVisible(await canvas.findByText(/backfilling ls1intum\/artemis/iu));
 		canvas.getByText("Pull requests");
+		await expect(canvas.getByText("Units in phase")).toBeVisible();
+		await expect(canvas.getByText(/1,612 \/ 4,812/u)).toBeVisible();
 	},
 });
 
@@ -252,9 +257,22 @@ export const WarningDetail = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { jobs: [], loading: true } });
+export const Loading = meta.story({
+	args: { jobs: [], state: { status: "loading" } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("table", { name: "Sync jobs", busy: true })).toBeVisible();
+	},
+});
 export const ErrorState = meta.story({
-	args: { jobs: [], isError: true, error: new Error("Network error"), onRetry: fn() },
+	args: {
+		jobs: [],
+		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
+	},
+	play: async ({ canvas, args }) => {
+		await expect(canvas.queryByRole("table")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledOnce();
+	},
 });
 export const Empty = meta.story({ args: { jobs: [] } });
 
@@ -262,7 +280,10 @@ export const Empty = meta.story({ args: { jobs: [] } });
 export const RefreshFailed = meta.story({
 	args: {
 		jobs: allStatuses,
-		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The sync history may be out of date");
@@ -275,7 +296,10 @@ export const RefreshFailed = meta.story({
 export const RefreshRetrying = meta.story({
 	args: {
 		jobs: allStatuses,
-		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(

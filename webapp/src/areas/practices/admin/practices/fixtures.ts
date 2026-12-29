@@ -1,129 +1,13 @@
-import type {
-	AccountRef,
-	CatalogOrigin,
-	FeedbackModeAssignment,
-	Practice,
-	PracticeDefinition,
-	PracticeGroup,
-	PracticeReleaseProposal,
-	PracticeState,
-	PracticeVersion,
-} from "@/api/types.gen";
-import { definitionOf, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
-import type { FeedbackMode } from "@/lib/practice-feedback-mode";
-
-// Prop fixtures use Dates because they bypass the generated response transformer.
-
-export const mockAdmin: AccountRef = {
-	id: "7",
-	displayName: "Ada Lovelace",
-	status: "ACTIVE",
-	identities: [{ provider: "GITHUB", login: "ada", displayName: "Ada Lovelace" }],
-};
-
-export function inheritedFeedbackMode(
-	effective: FeedbackMode = "AUTOMATIC",
-	source: "GROUP" | "WORKSPACE" = "WORKSPACE",
-	workCopyInEffect = true,
-): FeedbackModeAssignment {
-	return { effective, override: null, source, workCopyEnabled: true, workCopyInEffect };
-}
-
-export function chosenFeedbackMode(
-	effective: FeedbackMode,
-	source: "PRACTICE" | "GROUP" = "PRACTICE",
-): FeedbackModeAssignment {
-	return { effective, override: effective, source, workCopyEnabled: true, workCopyInEffect: true };
-}
-
-export const OWN_ORIGIN: CatalogOrigin = {
-	catalogSlug: null,
-	state: "YOURS",
-	localEdits: [],
-	offeredDigest: null,
-};
-
-export function catalogOrigin(
-	catalogSlug: string,
-	state: CatalogOrigin["state"] = "FROM_HEPHAESTUS",
-	localEdits: CatalogOrigin["localEdits"] = [],
-): CatalogOrigin {
-	return {
-		catalogSlug,
-		state,
-		localEdits,
-		offeredDigest: state === "NO_LONGER_SHIPPED" ? null : `sha256:${catalogSlug}`,
-	};
-}
-
-export function practiceVersion(
-	definition: PracticeDefinition,
-	overrides: Partial<PracticeVersion> = {},
-): PracticeVersion {
-	return {
-		id: "101",
-		number: 1,
-		name: definition.name,
-		definition,
-		reviewDigest: "sha256:review",
-		createdAt: new Date("2025-06-15"),
-		createdBy: mockAdmin,
-		changed: [],
-		reviewChanged: false,
-		sourceCommit: null,
-		...overrides,
-	};
-}
-
-interface MockPracticeInput {
-	id: string;
-	slug: string;
-	kind?: string;
-	groupSlug?: string | null;
-	position?: number;
-	definition: PracticeDefinition;
-	feedbackMode?: FeedbackModeAssignment;
-	catalogOrigin?: CatalogOrigin;
-	version?: Partial<PracticeVersion>;
-	state?: PracticeState;
-}
-
-export function mockPracticeOf({
-	id,
-	slug,
-	kind = "scm.pull_request",
-	groupSlug = "review-ready-work",
-	position = 0,
-	definition,
-	feedbackMode = inheritedFeedbackMode(),
-	catalogOrigin: origin = OWN_ORIGIN,
-	version,
-	state = "ACTIVE",
-}: MockPracticeInput): Practice {
-	const currentVersion = practiceVersion(definition, { id: `${id}01`, ...version });
-	return {
-		id,
-		slug,
-		kind,
-		state,
-		groupSlug,
-		position,
-		currentVersion,
-		etag: `"${id}-${currentVersion.id}"`,
-		feedbackMode,
-		catalogOrigin: origin,
-		identity: {
-			key:
-				origin.catalogSlug === null
-					? `local/1/${id}`
-					: `software-engineering/${origin.catalogSlug}`,
-			comparabilityClass: currentVersion.reviewDigest,
-		},
-		portable: origin.catalogSlug !== null,
-		createdAt: new Date("2025-06-01"),
-		updatedAt: new Date("2025-06-15"),
-	};
-}
+import type { Practice, PracticeGroup, PracticeReleaseProposal } from "@/api/types.gen";
+import { mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import {
+	definitionOf,
+	mockPracticeOf,
+	chosenFeedbackMode,
+	inheritedFeedbackMode,
+	OWN_ORIGIN,
+	catalogOrigin,
+} from "@/mocks/fixtures/practice";
 
 export function practiceScript(): string {
 	return [
@@ -290,6 +174,8 @@ export function releaseProposal(
 	overrides: Partial<PracticeReleaseProposal> = {},
 ): PracticeReleaseProposal {
 	const base = releaseBase;
+	const workflow = { kind: "STANDARD", itemKind: "scm.pull_request" } as const;
+	const { practiceSlug = "explain-the-change", currentVersionId = "801" } = overrides;
 	return {
 		practiceSlug: "explain-the-change",
 		currentVersionId: "801",
@@ -298,9 +184,46 @@ export function releaseProposal(
 		offered: { ...base, criteria: "New catalog criteria", lineNotes: false },
 		offeredDigest: "sha256:offered",
 		etag: "reviewed-offer",
+		pending: true,
+		baseWorkflow: workflow,
+		currentWorkflow: workflow,
+		offeredWorkflow: workflow,
+		workflowChoice: "OFFERED",
+		merged: { ...base, criteria: "Our criteria", lineNotes: false },
+		displacedEdits: [],
+		guideChanged: false,
+		checkChanged: true,
+		mixed: false,
+		needsExpectation: false,
+		testState: "TESTED",
+		targets: [
+			{
+				practiceSlug,
+				expectedVersionId: currentVersionId,
+				name: overrides.current?.name ?? base.name,
+				selected: true,
+				before: workflow,
+				after: workflow,
+				testState: "TESTED",
+				needsExpectation: false,
+				mixed: false,
+			},
+		],
 		fields: [
-			{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true },
-			{ field: "LINE_NOTES", changedLocally: false, offeredChanged: true, conflict: false },
+			{
+				field: "CRITERIA",
+				changedLocally: true,
+				suggestion: "CURRENT",
+				offeredChanged: true,
+				conflict: true,
+			},
+			{
+				field: "LINE_NOTES",
+				changedLocally: false,
+				suggestion: "OFFERED",
+				offeredChanged: true,
+				conflict: false,
+			},
 		],
 		...overrides,
 	};

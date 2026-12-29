@@ -1,7 +1,8 @@
 -- Commits of the previous release, which kept no mark of what an erasure removed. The erasure of person 985011 is
 -- complete, and person 985012 was never erased. A sync wrote the first three commits again after the erasure: 985101
 -- names the erased person as author, 985102 as co-author and 985103 as committer. Commit 985104 is what an erasure left,
--- and 985105 names no erased person. No workspace uses the repository, so no server asks GitHub about these commits.
+-- and 985105 names no erased person. No capture read 985106, which has no message.
+-- No workspace uses the repository, so no server asks GitHub about these commits.
 -- EarlierErasedCommitsMigrationTest has the cases of an erasure that has not finished.
 INSERT INTO identity_provider (type, server_url) VALUES ('GITHUB', 'https://github.com')
 ON CONFLICT (type, server_url) DO NOTHING;
@@ -14,14 +15,15 @@ FROM (VALUES (985011, 'erased-commits-erased'), (985012, 'erased-commits-live'))
 JOIN identity_provider p ON p.type = 'GITHUB' AND p.server_url = 'https://github.com';
 INSERT INTO git_commit (id, repository_id, sha, message, author_id, author_email, committer_id, committer_email,
                         git_details_captured_at, authored_at, committed_at, additions, deletions, changed_files)
-SELECT id, 985001, lpad(id::text, 40, '0'), message, author, author_email, committer, committer_email, now(), now(),
-       now(), 1, 0, 1
+SELECT id, 985001, lpad(id::text, 40, '0'), message, author, author_email, committer, committer_email,
+       CASE WHEN id < 985106 THEN now() END, now(), now(), 1, 0, 1
 FROM (VALUES
     (985101, 'Written again', 985011, 'erased@example.test', 985012, 'live@example.test'),
     (985102, 'Written together', 985012, 'live@example.test', 985012, 'live@example.test'),
     (985103, 'Committed by another', 985012, 'live@example.test', 985011, 'erased@example.test'),
     (985104, '', NULL, NULL, 985012, 'live@example.test'),
-    (985105, 'Live', 985012, 'live@example.test', 985012, 'live@example.test')
+    (985105, 'Live', 985012, 'live@example.test', 985012, 'live@example.test'),
+    (985106, '', 985012, 'live@example.test', 985012, 'live@example.test')
 ) AS written(id, message, author, author_email, committer, committer_email);
 INSERT INTO commit_contributor (commit_id, user_id, role, name, email, ordinal)
 VALUES (985102, 985012, 'AUTHOR', 'Live', 'live@example.test', 0),
@@ -38,7 +40,7 @@ BEGIN
     IF keeps_marks THEN
         -- A release that already has the marks writes them itself. Its triggers remove what each mark covers.
         UPDATE git_commit SET author_erased = true WHERE id IN (985101, 985104);
-        UPDATE git_commit SET authored_text_erased = true WHERE id = 985102;
+        UPDATE git_commit SET authored_text_erased = true WHERE id IN (985102, 985106);
         UPDATE git_commit SET committer_erased = true WHERE id = 985103;
         DELETE FROM commit_contributor WHERE commit_id = 985102 AND role = 'CO_AUTHOR';
     END IF;

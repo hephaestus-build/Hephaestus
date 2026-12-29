@@ -69,6 +69,7 @@ record FeedbackCardFacts(
     List<FeedbackCopy> onWork(Feedback row) {
         boolean withdrawnNow = withdrawn.contains(row.getId());
         return copies(row).stream()
+                .filter(copy -> !copy.deletedOnWork())
                 .filter(copy ->
                         copy.getState() == FeedbackCopyState.POSTED || (withdrawnNow && copy.restoreUnconfirmed()))
                 .toList();
@@ -81,7 +82,9 @@ record FeedbackCardFacts(
                 .map(FeedbackCopy::getPosition)
                 .collect(Collectors.toSet());
         return editedById.getOrDefault(edit.getId(), List.of()).stream()
-                .filter(copy -> copy.getState() == FeedbackCopyState.POSTED && !changed.contains(copy.getPosition()))
+                .filter(copy -> !copy.deletedOnWork()
+                        && copy.getState() == FeedbackCopyState.POSTED
+                        && !changed.contains(copy.getPosition()))
                 .toList();
     }
 
@@ -141,7 +144,8 @@ record FeedbackCardFacts(
      * ends and a comment is still on the work, the person can answer again.
      */
     boolean answerable(FeedbackCardCopyState state, Feedback row) {
-        return row.getDeliveredAt() != null
+        return state != FeedbackCardCopyState.REMOVED
+                && row.getDeliveredAt() != null
                 && !withdrawn.contains(row.getId())
                 && !(state == FeedbackCardCopyState.REMOVAL_ASKED
                         && openSend(row).isPresent())
@@ -158,6 +162,15 @@ record FeedbackCardFacts(
         var own = copies(row);
         var removal = CommentRemoval.state(own);
         if (removal != null) return Status.of(removal);
+        if (own.stream().anyMatch(FeedbackCopy::deletedOnWork)
+                && own.stream()
+                        .allMatch(copy -> copy.deletedOnWork()
+                                || (copy.getState() == FeedbackCopyState.RETRACTED
+                                        && !copy.restoreUnconfirmed()
+                                        && incorrectCopies.contains(copy.getId()))
+                                || (copy.getState() != FeedbackCopyState.PLANNED
+                                        && !REACHED_WORK.contains(copy.getState())
+                                        && !copy.visibilityUnknown()))) return Status.of(FeedbackCardCopyState.REMOVED);
         boolean posted = !onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (withdrawn.contains(row.getId()) && !posted) {
@@ -180,23 +193,7 @@ record FeedbackCardFacts(
                     started);
         }
         if (posted) return Status.of(FeedbackCardCopyState.POSTED);
-        // A restore of retracted copies: it posts while its send runs; once it ends, the withdrawal it undid stands.
-        // A send restores only a copy that rests on no result marked incorrect, the corrector's own rule.
         if (own.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED)) {
-            var restore = openSend(row)
-                    .filter(send -> own.stream()
-                            .anyMatch(copy -> copy.getState() == FeedbackCopyState.RETRACTED
-                                    && !incorrectCopies.contains(copy.getId())));
-            if (restore.isPresent()) {
-                // No copy records when a restore wrote. A send that was already running takes the restore over, so
-                // the card states the later of its queue time and the restore decision (G11).
-                Instant queued = restore.get().getCreatedAt();
-                Instant restoredAt = last(decisions(row), FeedbackDecisionAction.RESTORE)
-                        .map(FeedbackDecision::getDecidedAt)
-                        .filter(queued::isBefore)
-                        .orElse(queued);
-                return Status.timed(FeedbackCardCopyState.POSTING, restoredAt);
-            }
             return last(decisions(row), FeedbackDecisionAction.WITHDRAW)
                     .filter(decision -> Objects.equals(decision.getActorAccountId(), developerId))
                     .map(decision -> Status.timed(FeedbackCardCopyState.WITHDRAWN, decision.getDecidedAt()))
@@ -208,7 +205,7 @@ record FeedbackCardFacts(
             case READY, UNCONFIRMED ->
                 started != null
                         ? Status.timed(FeedbackCardCopyState.POSTING, started)
-                        // The send stores a deadline until its first write. A repair has none.
+                        // The send stores a deadline until its first write. An edit has none.
                         : Status.timed(
                                 FeedbackCardCopyState.STAGED,
                                 openSend(row).map(FeedbackSend::getExpiresAt).orElse(null));

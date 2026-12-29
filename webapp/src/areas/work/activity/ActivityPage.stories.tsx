@@ -53,7 +53,7 @@ const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		providerType: "GITHUB",
 		account: { status: "ready", login: ada.login },
@@ -68,8 +68,8 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
-		// The standard workspace width, as on Workspace activity; loading and error states use it too.
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Activity" }))).toBe(
+		// The standard workspace width, as on the Workspace tab; loading and error states use it too.
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 		// Action before history: what needs you, what is assigned, then the period, then the timeline.
@@ -173,9 +173,9 @@ export const Loading = meta.story({
 		timeline: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1, name: "Activity" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Work: Yours" })).toBeVisible();
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Activity" }))).toBe(
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 	},
@@ -205,7 +205,7 @@ export const MembershipFailed = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 		// The same width as the loaded page, so a retry does not make the page jump.
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Activity" }))).toBe(
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 	},
@@ -231,5 +231,16 @@ export const NoConnectedAccount = meta.story({
 			canvas.getByRole("heading", { level: 2, name: "No connected account" }),
 		).toBeVisible();
 		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+	},
+});
+
+export const WithoutSourceControl = meta.story({
+	args: {
+		providerType: "UNKNOWN",
+		account: { status: "none", settingsLink: <a href="/settings">Connect an account</a> },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No activity to show")).toBeVisible();
+		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
 	},
 });

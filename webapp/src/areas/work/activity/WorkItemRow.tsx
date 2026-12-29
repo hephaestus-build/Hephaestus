@@ -2,10 +2,10 @@ import { cn } from "cn";
 import { PlayIcon } from "lucide-react";
 
 import type { WorkItem } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { MetaRow } from "@/components/common/MetaRow";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { MetaRow } from "@/components/patterns/content/MetaRow";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Button } from "@/components/ui/button";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Item,
 	ItemActions,
@@ -54,7 +54,7 @@ export function WorkItemRow({ work, providerType, login, reviewNow }: WorkItemRo
 			</ItemMedia>
 			<ItemContent className="min-w-0 basis-56 gap-1">
 				<ItemTitle className="w-full min-w-0 font-medium">
-					<InlineLink href={work.htmlUrl} external className="min-w-0 break-words">
+					<InlineLink href={work.htmlUrl} external className="min-w-0 wrap-anywhere">
 						{work.title}
 					</InlineLink>
 				</ItemTitle>

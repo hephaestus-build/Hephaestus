@@ -18,17 +18,17 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentCopyReader;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadRequest;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyReader;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
@@ -51,15 +51,15 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @Tag("unit")
 class FeedbackOwnCopyEditorTest {
     private static final long WORKSPACE = 1;
-    private static final FeedbackAnchor ANCHOR = new FeedbackAnchor("src/App.java", 8, 8, CitationSide.NEW);
+    private static final CommentAnchor ANCHOR = new CommentAnchor("src/App.java", 8, 8, CommentAnchor.Side.NEW);
     private static final ProviderReply.ThrottleException LIMIT = new ProviderReply.ThrottleException(Instant.EPOCH);
 
     private final FeedbackCopyRepository copies = mock(FeedbackCopyRepository.class);
     private final FeedbackRepository feedback = mock(FeedbackRepository.class);
     private final FeedbackSendTransactions transactions = mock(FeedbackSendTransactions.class);
-    private final FeedbackCopyReader reader = mock(FeedbackCopyReader.class);
-    private final LineNoteWriter writer = mock(LineNoteWriter.class);
-    private final FeedbackTarget target = mock(FeedbackTarget.class);
+    private final CommentCopyReader reader = mock(CommentCopyReader.class);
+    private final InlineCommentWriter writer = mock(InlineCommentWriter.class);
+    private final CommentTarget target = mock(CommentTarget.class);
     private final WorkspaceConnectionRef integration = mock(WorkspaceConnectionRef.class);
     private final UUID previous = UUID.randomUUID();
     private final UUID edit = UUID.randomUUID();
@@ -99,11 +99,10 @@ class FeedbackOwnCopyEditorTest {
                         note(previous, 1, FeedbackCopyState.POSTED), note(previous, 2, FeedbackCopyState.POSTED)));
         when(reader.read(eq(target), anyList())).thenAnswer(call -> {
             CopyReadRequest asked = call.<List<CopyReadRequest>>getArgument(1).getFirst();
-            return List.of(new CopyReadback(
-                    asked.copyId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false));
+            return List.of(new CopyReadback(asked.copyId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false));
         });
         when(writer.editOwn(eq(target), anyList())).thenAnswer(call -> {
-            var copy = call.<List<LineNoteWriter.OwnedEdit>>getArgument(1)
+            var copy = call.<List<InlineCommentWriter.OwnedEdit>>getArgument(1)
                     .getFirst()
                     .copy();
             return List.of(new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, copy.externalRef(), null, null));
@@ -166,7 +165,7 @@ class FeedbackOwnCopyEditorTest {
     @Test
     void shouldEditANoteAtThePlaceThatWorkKnowsAfterTheRead() {
         first = note(edit, 1, FeedbackCopyState.POSTED);
-        var renamed = mock(FeedbackTarget.class);
+        var renamed = mock(CommentTarget.class);
         when(renamed.integration()).thenReturn(integration);
         when(targets.current(target)).thenReturn(target, renamed);
         when(writer.editOwn(eq(renamed), anyList()))
@@ -196,8 +195,8 @@ class FeedbackOwnCopyEditorTest {
         first = note(edit, 1, FeedbackCopyState.WRITE_STARTED);
         when(reader.read(eq(target), anyList()))
                 .thenThrow(LIMIT)
-                .thenAnswer(call -> List.of(new CopyReadback(
-                        second.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)));
+                .thenAnswer(call -> List.of(
+                        new CopyReadback(second.getId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false)));
 
         assertThat(edit()).isSameAs(LIMIT);
 
@@ -208,8 +207,8 @@ class FeedbackOwnCopyEditorTest {
     @Test
     void shouldLeaveAnEditUnconfirmedWhenTheProviderLimitsTheReadAfterIt() {
         when(reader.read(eq(target), anyList()))
-                .thenAnswer(call -> List.of(new CopyReadback(
-                        first.getId(), CopyReadback.Status.FOUND, "words", "words", ANCHOR, false, false)))
+                .thenAnswer(call -> List.of(
+                        new CopyReadback(first.getId(), CopyReadback.Status.FOUND, "words", ANCHOR, false, false)))
                 .thenThrow(LIMIT);
 
         assertThat(edit()).isSameAs(LIMIT);

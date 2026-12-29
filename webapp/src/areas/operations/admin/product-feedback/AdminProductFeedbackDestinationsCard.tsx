@@ -1,15 +1,16 @@
 import { GitBranch } from "lucide-react";
 import { useId, useState } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type {
 	LlmModel,
 	ProductFeedbackDestinations,
 	UpdateProductFeedbackDestinations,
 } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import {
 	Card,
@@ -34,7 +35,6 @@ import {
 	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -81,8 +81,8 @@ export function AdminProductFeedbackDestinationsCard({
 					<h2>Destinations</h2>
 				</CardTitle>
 				<CardDescription>
-					With a repository set, Hephaestus drafts an issue from each report and files it on GitHub.
-					With none, reports stay saved in the admin console.
+					Choose where to file reports as GitHub issues. Without a repository, reports stay in the
+					admin console.
 				</CardDescription>
 			</CardHeader>
 			{state.status === "loading" && (
@@ -183,7 +183,7 @@ function DestinationsForm({
 					<RepositoryField
 						id={`${id}-public`}
 						label="Public repository"
-						description="Reports that people allow to be public become issues here."
+						description="Only reports people agree to share publicly can become issues here."
 						value={publicRepository}
 						saved={saved.publicRepository}
 						check={saved.publicCheck}
@@ -194,7 +194,7 @@ function DestinationsForm({
 					<RepositoryField
 						id={`${id}-private`}
 						label="Private repository"
-						description="Reports that stay private become issues here. Saving removes this repository from every workspace, with its issues, Activity and the text of its work items. The data stays on GitHub. Until removal finishes, workspace members can still see copies. After you rename or transfer it, enter its new name here, so that reports can reach it. A repository you replace can be monitored again."
+						description="Private reports go here. Saving removes this repository, its issues, Activity, and work item text from all workspaces. Members may see copies until removal finishes. GitHub keeps the data. Update this name after a transfer or rename. Workspaces can monitor a repository again once you replace it."
 						value={privateRepository}
 						saved={saved.privateRepository}
 						check={saved.privateCheck}
@@ -212,8 +212,8 @@ function DestinationsForm({
 							<FieldContent>
 								<FieldLabel>Use this different repository</FieldLabel>
 								<FieldDescription>
-									Private reports then go to the repository that has this name now. A workspace can
-									monitor your earlier repository again, with the reports in it.
+									Private reports will go to the repository that now uses this name. Workspaces can
+									monitor the previous repository again, including its reports.
 								</FieldDescription>
 							</FieldContent>
 						</Field>
@@ -222,8 +222,8 @@ function DestinationsForm({
 						<FieldContent>
 							<FieldLabel>Model</FieldLabel>
 							<FieldDescription>
-								Drafts each issue. Without a model, every report stays private and is filed as it
-								was written, with the details Hephaestus finds removed.
+								This model drafts GitHub issues. Without a model, all reports stay private.
+								Hephaestus removes details it detects and files the remaining text as written.
 							</FieldDescription>
 						</FieldContent>
 						<Select
@@ -235,13 +235,7 @@ function DestinationsForm({
 							<SelectTrigger className="w-full @md/field-group:w-56">
 								<SelectValue placeholder="Select a model" />
 							</SelectTrigger>
-							<SelectContent aria-label="Model">
-								{modelItems.map((item) => (
-									<SelectItem key={item.value} value={item.value}>
-										{item.label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-label="Model" />
 						</Select>
 					</Field>
 					<Field orientation="responsive" invalid={limitInvalid}>
@@ -267,8 +261,7 @@ function DestinationsForm({
 						<FieldContent>
 							<FieldLabel>Pause</FieldLabel>
 							<FieldDescription>
-								While paused, new and unfiled reports stay saved in the admin console, not on
-								GitHub.
+								While paused, new and unfiled reports stay in the admin console.
 							</FieldDescription>
 						</FieldContent>
 						<Switch
@@ -367,34 +360,22 @@ function RepositoryField({
 
 function DestinationsHealth({ saved }: { saved: ProductFeedbackDestinations }) {
 	return (
-		<section aria-label="Health" className="flex flex-col gap-2">
+		<section aria-label="Health" className="flex flex-col gap-2 tabular-nums">
 			<h3 className="text-sm font-medium">Health</h3>
-			<dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-				<div>
-					<dt className="text-muted-foreground">Drafts today</dt>
-					<dd className="tabular-nums">
-						{saved.draftsToday} of {saved.dailyDraftLimit}
-					</dd>
-				</div>
-				<div>
-					<dt className="text-muted-foreground">Last filing</dt>
-					<dd>
-						<RelativeTime value={saved.lastFiledAt} fallback="None yet" />
-					</dd>
-				</div>
-				<div>
-					<dt className="text-muted-foreground">Oldest waiting</dt>
-					<dd>
-						<RelativeTime value={saved.oldestWaitingSince} fallback="Nothing waits" />
-					</dd>
-				</div>
-				<div>
-					<dt className="text-muted-foreground">Figures from</dt>
-					<dd>
-						<RelativeTime value={saved.snapshotAt} fallback="Not counted yet" />
-					</dd>
-				</div>
-			</dl>
+			<DescriptionList variant="grid">
+				<DescriptionListRow label="Drafts today">
+					{saved.draftsToday} of {saved.dailyDraftLimit}
+				</DescriptionListRow>
+				<DescriptionListRow label="Last filing">
+					<RelativeTime value={saved.lastFiledAt} fallback="None yet" />
+				</DescriptionListRow>
+				<DescriptionListRow label="Oldest waiting">
+					<RelativeTime value={saved.oldestWaitingSince} fallback="Nothing waits" />
+				</DescriptionListRow>
+				<DescriptionListRow label="Figures from">
+					<RelativeTime value={saved.snapshotAt} fallback="Not counted yet" />
+				</DescriptionListRow>
+			</DescriptionList>
 		</section>
 	);
 }

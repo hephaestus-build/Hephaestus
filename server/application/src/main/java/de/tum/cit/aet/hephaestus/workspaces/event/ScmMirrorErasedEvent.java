@@ -10,8 +10,7 @@ package de.tum.cit.aet.hephaestus.workspaces.event;
  * exist. The practice results are not among them: Reviews erases them through {@code
  * ConnectionDataErasure} when a connection ends, and through its own purge.
  *
- * <p>Lives in {@code workspaces.event} because the Mentor listens too, and Work may not depend on the Mentor. This
- * mirrors {@code WorkspacesInitializedEvent} and the in-transaction {@code RepositoryAboutToBeDeletedEvent} pattern.
+ * <p>Lives in {@code workspaces.event} because the Mentor listens too, and Work may not depend on the Mentor.
  *
  * <p>Listeners must be plain {@code @EventListener}s (synchronous, joining the publisher's
  * transaction) and must be idempotent — the erase is re-runnable by design.

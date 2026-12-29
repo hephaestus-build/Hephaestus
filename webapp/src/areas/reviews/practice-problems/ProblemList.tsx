@@ -1,14 +1,17 @@
 import { FootprintsIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import type { Problem, ProblemSummary } from "@/api/types.gen";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { hasText } from "@/lib/text";
 

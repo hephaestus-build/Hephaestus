@@ -7,6 +7,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judged;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSandboxStub.Judgement;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewCoverageDTO;
@@ -17,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSetupRefDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.JudgedScanReportItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.scan.dto.ScanReportDTO;
@@ -28,8 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewedItem;
-import de.tum.cit.aet.hephaestus.reviews.spi.SetupReviewRequest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -45,6 +45,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -61,7 +63,42 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
     private WebTestClient http;
 
     @Test
-    void shouldCloseARequestedScanCompleteWithItsFileProblemsAndSarif() throws Exception {
+    void shouldCompleteAProgramScanWithoutAModelAndWithASpentBudget(@Autowired AgentRuntimeTestSupport runtime)
+            throws Exception {
+        var upstream = upstream(Map.of("src/Main.java", "class Main {}\n"));
+        long workspace = upstream.workspace().getId();
+        var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
+        runtime.useProgram(workspace, practice);
+        assertThat(jdbc.update("UPDATE workspace_model_assignment SET enabled=false WHERE workspace_id=?", workspace))
+                .isOne();
+        runtime.spendTheBudget(workspace);
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        int calls = runtime.modelRequests();
+
+        var scan = scan(upstream, false, practice);
+
+        assertThat(awaitClosed(scan)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(sandbox.judged).containsExactly(new Judged("clear-files", "src/Main.java"));
+        assertThat(items(scan))
+                .singleElement()
+                .isInstanceOfSatisfying(
+                        JudgedScanReportItemDTO.class,
+                        item -> assertThat(item.outcome()).isEqualTo(ResultOutcome.MET));
+        assertThat(runtime.modelRequests()).isEqualTo(calls);
+        assertThat(jdbc.queryForMap(
+                        "SELECT status, call_pool_id FROM review_job WHERE workspace_id=? AND review_id=?",
+                        workspace,
+                        scan.id()))
+                .containsEntry("status", "COMPLETED")
+                .containsEntry("call_pool_id", null);
+    }
+
+    @Test
+    void shouldCloseARequestedScanCompleteWithItsFileProblemsAndSarif(
+            @Autowired PracticeVersionService versions,
+            @Autowired PracticeRepository practices,
+            @Autowired PlatformTransactionManager transactions)
+            throws Exception {
         var upstream = upstream(Map.of("src/Main.java", "class Main {}\n", "src/Util.java", "class Util {}\n"));
         var practice = practice(upstream.workspace(), "clear-files", List.of("src/**"), List.of());
         sandbox.judgeFiles((slug, path) ->
@@ -113,6 +150,25 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             assertThat(result.path("properties").path("problemId").asString()).isEqualTo("problemId");
             assertThat(result.path("properties").path("resultId").asString()).isEqualTo("resultId");
         });
+
+        var currentDigest = "SELECT v.review_digest FROM practice_version v"
+                + " JOIN practice p ON p.current_version_id = v.id WHERE p.id = ?";
+        var scanned = jdbc.queryForObject(currentDigest, String.class, practice.getId());
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            var edited = practices
+                    .findByIdAndWorkspaceId(
+                            practice.getId(), upstream.workspace().getId())
+                    .orElseThrow();
+            var original = versions.definitionOf(edited.getCurrentVersion());
+            versions.append(edited, DefinitionTestFixtures.withCriteria(original, "Check the new rule."), null);
+        });
+        assertThat(jdbc.queryForObject(currentDigest, String.class, practice.getId()))
+                .isNotEqualTo(scanned);
+        assertThat(mapper.readTree(sarif(scan)).path("runs").path(0).path("results"))
+                .singleElement()
+                .satisfies(result -> assertThat(
+                                result.path("properties").path("reviewDigest").asString())
+                        .isEqualTo(scanned));
     }
 
     /**
@@ -218,7 +274,6 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                 .containsExactlyInAnyOrder("JUDGED", "NOT_REVIEWED");
     }
 
-    // Keep the repository review in this class's runtime context. The fixture closes it after the class.
     @Nested
     @Tag("integration")
     class RepositoryReviewParityIntegrationTest {
@@ -233,17 +288,13 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             var upstream = upstream(Map.of(MAIN, "class Main {}\n", UTIL, "class Util {}\n"));
             var files = practice(upstream.workspace(), FILES, List.of("src/**"), List.of());
             var repository = repositoryPractice(upstream.workspace(), REPOSITORY);
-            UUID setup = setup(
-                    upstream.workspace(), "scm.repository", "OPERATIONAL", new BigDecimal("7.5"), files, repository);
-            var setupRef = new ReviewSetupRefDTO(setup, "Repository check");
             sandbox.judgeFiles((slug, path) -> Judgement.notMet("Name what the file is for"));
 
-            var first = request(upstream, setup);
+            var first = scan(upstream, false, new BigDecimal("7.5"), files, repository);
             assertThat(awaitClosed(first)).as("%s", sandbox.calls).containsEntry("status", "COMPLETE");
 
             var firstDetail = read(upstream, reviewPath(first), ReviewDetailDTO.class);
-            assertThat(firstDetail.setup()).isEqualTo(setupRef);
-            assertThat(firstDetail.audience().kind()).isEqualTo(ReviewAudience.OPERATIONAL);
+            assertThat(firstDetail.audience()).isEqualTo(ReviewAudience.OPERATIONAL);
             assertThat(firstDetail.practices())
                     .extracting(ReviewPracticeDTO::practiceSlug, ReviewPracticeDTO::level)
                     .containsExactlyInAnyOrder(
@@ -286,11 +337,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
             // Both file contents change, so the scan must judge them again to know which problems remain.
             String commit =
                     push(upstream, Map.of(MAIN, "class Main { /* Runs the program. */ }\n", UTIL, "class Util { }\n"));
-            jdbc.update("UPDATE review_setup SET budget_usd = ? WHERE id = ?", oneFileBudget(), setup);
             sandbox.judgeFiles((slug, path) ->
                     path.equals(MAIN) ? Judgement.met() : Judgement.notMet("Name what the file is for"));
 
-            var second = request(upstream, setup);
+            var second = scan(upstream, false, oneFileBudget(), files, repository);
             awaitClosed(second);
             var secondDetail = read(upstream, reviewPath(second), ReviewDetailDTO.class);
             assertThat(secondDetail.status()).isEqualTo(ReviewStatus.PARTIAL);
@@ -346,23 +396,10 @@ class ScanEndToEndIntegrationTest extends ScanEndToEndFixtures {
                     .returnResult()
                     .getResponseBody());
             assertThat(history.content())
-                    .extracting(
-                            ReviewSummaryDTO::id,
-                            ReviewSummaryDTO::origin,
-                            ReviewSummaryDTO::setup,
-                            ReviewSummaryDTO::itemVersion)
+                    .extracting(ReviewSummaryDTO::id, ReviewSummaryDTO::origin, ReviewSummaryDTO::itemVersion)
                     .containsExactly(
-                            tuple(second.id(), ReviewOrigin.REQUEST, setupRef, commit),
-                            tuple(first.id(), ReviewOrigin.REQUEST, setupRef, upstream.commit()));
-        }
-
-        private Scan request(Upstream upstream, UUID setup) {
-            return review(new SetupReviewRequest(
-                    upstream.workspace().getId(),
-                    setup,
-                    new ReviewedItem.RepositoryCommit(upstream.repository().itemId(), null, null),
-                    UUID.randomUUID(),
-                    accountId(upstream.admin())));
+                            tuple(second.id(), ReviewOrigin.REQUEST, commit),
+                            tuple(first.id(), ReviewOrigin.REQUEST, upstream.commit()));
         }
 
         private ReviewFileCoverageDTO coverage(Upstream upstream, ReviewDetailDTO detail) {

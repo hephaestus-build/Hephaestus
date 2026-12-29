@@ -2,7 +2,7 @@ import { afterEach, assert, describe, expect, it, vi } from "vitest";
 
 import type { ActivityPersonDetail } from "@/api/types.gen";
 
-import { utcWeekLabel } from "./activity-buckets";
+import { utcBucketLabel } from "@/components/patterns/metrics/time-buckets";
 import { contributionWeekRows, overviewOf, weekStarts } from "./activity-tally";
 
 /** A row keeps the actual server UTC week key and its count in every time zone. */
@@ -115,7 +115,7 @@ describe("overviewOf", () => {
 			assert(week);
 			expect(week.tally.contributions).toBe(1);
 			expect(week.start.toISOString()).toBe(monday.toISOString());
-			expect(utcWeekLabel(week.start)).toMatch(/^21\s*–\s*27 September 2026 \(UTC\)$/u);
+			expect(utcBucketLabel(week.start, "WEEK")).toMatch(/^21\s*–\s*27 September 2026 \(UTC\)$/u);
 		},
 	);
 	it.each([
@@ -202,7 +202,7 @@ describe("overviewOf", () => {
 			expect(rows.map((r) => r.count)).toStrictEqual([1, 2]);
 			expect(rows.map((r) => r.start)).toStrictEqual(overview.weeks.map((w) => w.start.getTime()));
 			expect(overview.tally.contributions).toBe(3);
-			const captions = overview.weeks.map((w) => utcWeekLabel(w.start, detail));
+			const captions = overview.weeks.map((w) => utcBucketLabel(w.start, "WEEK", detail));
 			expect(captions[0]).toBe(firstCaption);
 			expect(captions[1]).toMatch(secondCaption);
 			expect(new Set(captions).size).toBe(2);

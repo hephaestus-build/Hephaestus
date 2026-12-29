@@ -80,10 +80,21 @@ const meta = preview.meta({
 		DatePickerContent,
 		DatePickerPreset,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["locale", "presentation", "closeOnSelect", "disabled", "readOnly"] },
+	},
+	argTypes: {
+		locale: { control: "select", options: ["en-GB", "en-US", "de-DE", "fr-FR"] },
+		presentation: { control: "inline-radio", options: ["popover", "sheet", "auto"] },
+	},
 	args: {
 		defaultValue: "2026-07-16",
+		locale: "en-GB",
+		presentation: "popover",
+		closeOnSelect: true,
+		disabled: false,
+		readOnly: false,
 		today: "2026-07-15",
 		onValueChange: fn(),
 		onOpenChange: fn(),
@@ -96,7 +107,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The keyboard opens the calendar on the chosen day, picks another one, and comes back to the input. */
+/** Type a date in the format below the field, or press Alt+Down to pick one from the calendar. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const input = canvas.getByRole("textbox", { name: "Due date" });
@@ -127,7 +138,6 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -162,7 +172,6 @@ export const Open = meta.story({
 
 /** A short date, digits alone and the ISO form all read as the same day once Enter commits them. */
 export const Typing = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: null },
 	play: async ({ args, canvas, userEvent }) => {
 		const input = canvas.getByRole("textbox", { name: "Due date" });
@@ -193,7 +202,6 @@ export const NotADate = meta.story({
 
 /** Clear empties the value, puts focus in the input and hides itself without resizing the input. */
 export const Clear = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const input = canvas.getByRole("textbox", { name: "Due date" });
 		const { width } = input.getBoundingClientRect();

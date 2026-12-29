@@ -8,7 +8,7 @@ import {
 
 import type { ItemEvent } from "@/api/types.gen";
 
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 import { BOT_REVIEW_REFUSAL_SENTENCE } from "./bot-review-refusal";
 import { REVIEW_ORIGIN_DEFS } from "./review-origin-defs";
@@ -89,6 +89,7 @@ export const ITEM_EVENT_REASON_SENTENCES = {
 	CONSENT_WITHHELD: "Consent to read this work was missing at the last attempt.",
 	COMMIT_AUTHOR_UNKNOWN:
 		"Hephaestus cannot match an email address in the commits of this work to a GitHub or GitLab account. The person can add the address to their account, or the commit can use an address of that account.",
+	SOURCE_UNAVAILABLE: "Hephaestus could not read the work. It will try again.",
 	COMMITS_UNREADABLE: "Hephaestus could not read the commits of this work.",
 	QUIET_WINDOW:
 		"It waits briefly for more changes to the same work, so that they are decided together.",

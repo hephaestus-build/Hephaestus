@@ -23,7 +23,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Attachment;
 import de.tum.cit.aet.hephaestus.connections.connection.WorkspaceTokens.Confirmed;
-import de.tum.cit.aet.hephaestus.connections.provider.SelectedRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
+import de.tum.cit.aet.hephaestus.connections.contract.SelectedRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -105,8 +106,7 @@ class WorkspaceCreationServiceTest extends BaseUnitTest {
     }
 
     private WorkspaceCreationService service(WorkspaceProperties.CreationPolicy policy) {
-        var creation = new NewWorkspacesAdapter(
-                workspaces, mock(), mock(), mock(), mock(), new WorkspaceProperties(policy), mock(), removals, roles);
+        var creation = new NewWorkspacesAdapter(workspaces, new WorkspaceProperties(policy), mock(), removals, roles);
         return new WorkspaceCreationService(
                 creation, source, copies, followed, new WorkspaceProperties(policy), transactionManager);
     }

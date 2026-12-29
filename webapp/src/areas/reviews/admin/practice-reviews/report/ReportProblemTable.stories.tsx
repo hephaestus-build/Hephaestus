@@ -4,6 +4,7 @@ import preview from "#.storybook/preview";
 import type { ScanReportProblem } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
 import { expectTablePlaceholders } from "@/stories/loading-more";
+import { expectNoPageOverflow, expectTablesScrollInPlace } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
 import { PROBLEM_ENTRIES } from "./fixtures";
@@ -27,15 +28,16 @@ const TREE_ENTRIES = PROBLEM_ENTRIES.map((entry) =>
 	citedFrom(entry, { sourceKind: "scm.repository.tree" }),
 );
 
-const ready = (entries = TREE_ENTRIES) => ({
+const ready = (rows = TREE_ENTRIES) => ({
 	status: "ready" as const,
-	entries,
-	hasNext: false,
-	loadingMore: false,
+	rows,
+	hasMore: false,
+	isLoadingMore: false,
 	onLoadMore: fn(),
 });
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ReportProblemTable,
 	decorators: [withStandardPage],
 	args: {
@@ -62,7 +64,16 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
-	tags: ["autodocs"],
+});
+
+export const Reflow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		const summary = canvas.getByText("A failed upload is logged and then ignored.");
+		await expect(summary.scrollWidth).toBeLessThanOrEqual(summary.clientWidth);
+		await expectNoPageOverflow();
+		await expectTablesScrollInPlace();
+	},
 });
 
 export const Default = meta.story({
@@ -200,7 +211,7 @@ export const NotCompared = meta.story({
 
 /** The next page's placeholder rows continue the table in its own columns while it is busy. */
 export const LoadingMore = meta.story({
-	args: { state: { ...ready(), hasNext: true, loadingMore: true } },
+	args: { state: { ...ready(), hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
 		await expectTablePlaceholders(canvas.getByRole("table", { name: "Problems in this review" }));
 		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(

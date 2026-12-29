@@ -28,6 +28,13 @@ record IssueRows(JdbcTemplate jdbc, IssueActions actions, ReportIssues reports, 
                 """);
     }
 
+    /** GitHub did not confirm the refusal comment on the private issue. No public issue was attempted. */
+    void unclearComment(UUID report, String key, long account) {
+        insert(report, key, null, account, """
+                'UNCERTAIN', NULL, now(), 'WRITE_UNCONFIRMED', now(), 'UNKNOWN', NULL, NULL
+                """);
+    }
+
     private UUID insert(UUID report, String key, @Nullable String place, @Nullable Long account, String endAndRestore) {
         UUID id = TimeOrderedIds.next();
         jdbc.update("""
@@ -36,14 +43,14 @@ record IssueRows(JdbcTemplate jdbc, IssueActions actions, ReportIssues reports, 
                     wanted, wanted_revision, state, payload, ended_at, stop_reason, write_started_at, seen,
                     restore_outcome, restore_barrier_at)
                 VALUES (?, 'FILE_ISSUE', ?, ?, ?, ?, ?, 1, 5, 0, 1, now(), now(), now(), 'PRESENT', 1,
-                """ + endAndRestore + ")", id, ReportIssues.lane(report), key, "v0:" + key, account, place);
+                """ + endAndRestore + ")", id, IssueActionKeys.lane(report), key, "v0:" + key, account, place);
         return id;
     }
 
     /** The removal of an issue that may exist under this marker. */
     UUID removal(UUID report, UUID marker, IssuePlace place) {
         transactions.executeWithoutResult(status -> reports.search(report, marker, place));
-        return id(ReportIssues.key(marker));
+        return id(IssueActionKeys.key(marker));
     }
 
     UUID id(String key) {

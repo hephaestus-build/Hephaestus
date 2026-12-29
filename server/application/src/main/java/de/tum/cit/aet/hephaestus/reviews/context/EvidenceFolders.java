@@ -16,6 +16,7 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.EnumSet;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.commons.io.FileUtils;
 
@@ -132,5 +133,13 @@ final class EvidenceFolders {
             permissions.add(PosixFilePermission.OTHERS_EXECUTE);
         }
         Files.setPosixFilePermissions(target, permissions);
+    }
+
+    /** The first bytes of a file, up to the limit. Empty if the path is not a regular file, such as a link. */
+    static Optional<byte[]> readRegularFile(Path file, int maxBytes) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) return Optional.empty();
+        try (var stream = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(stream.readNBytes(maxBytes));
+        }
     }
 }

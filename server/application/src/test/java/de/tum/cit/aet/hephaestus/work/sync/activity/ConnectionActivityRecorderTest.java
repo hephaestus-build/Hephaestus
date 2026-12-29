@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestored
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.sync.SyncStateChangedEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -30,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.UnexpectedRollbackException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,9 +49,6 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
     private ConnectionActivityRepository activityRepository;
 
     @Mock
-    private ApplicationEventPublisher eventPublisher;
-
-    @Mock
     private TransactionTemplate transactionTemplate;
 
     private MutableClock clock;
@@ -70,8 +65,7 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
                 })
                 .when(transactionTemplate)
                 .executeWithoutResult(any());
-        recorder = new ConnectionActivityRecorder(
-                connections, locks, activityRepository, eventPublisher, clock, transactionTemplate);
+        recorder = new ConnectionActivityRecorder(connections, locks, activityRepository, clock, transactionTemplate);
     }
 
     @Test
@@ -83,7 +77,6 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
         verify(activityRepository, times(1)).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
-        verify(eventPublisher, times(1)).publishEvent(any(SyncStateChangedEvent.class));
     }
 
     @Test
@@ -104,7 +97,6 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
         recorder.recordEventProcessed(WORKSPACE_ID, IntegrationKind.GITHUB, "push");
 
         verifyNoInteractions(activityRepository);
-        verifyNoInteractions(eventPublisher);
     }
 
     @Test
@@ -169,7 +161,6 @@ class ConnectionActivityRecorderTest extends BaseUnitTest {
 
         verify(locks, times(2)).shareActive(WORKSPACE_ID, CONNECTION_ID);
         verify(activityRepository).upsertActivity(eq(CONNECTION_ID), eq(WORKSPACE_ID), any(), eq("push"));
-        verify(eventPublisher).publishEvent(any(SyncStateChangedEvent.class));
     }
 
     /** Mutable {@link Clock} test double — advances only when {@link #advance(Duration)} is called. */

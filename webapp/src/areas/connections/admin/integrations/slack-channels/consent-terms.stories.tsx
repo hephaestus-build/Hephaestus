@@ -11,7 +11,6 @@ import { ConsentStateBadge } from "./consent-terms";
 const meta = preview.meta({
 	component: ConsentStateBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { state: "ACTIVE" },
 	argTypes: {
 		state: {

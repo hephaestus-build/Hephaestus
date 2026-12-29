@@ -7,24 +7,30 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.practices.catalog.PracticeReleaseService;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseTargetDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.ResetPracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeTargetDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.SetPracticeStateRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.UpdatePracticeRequestDTO;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionOptionsService;
-import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeDefinitionOptionsDTO;
+import de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,9 +49,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 @ConditionalOnServerRole
 public class PracticeCatalogController {
     private final PracticeService practices;
+    private final PracticeRemoval removal;
     private final PracticeReleaseService releases;
     private final CatalogOriginPresenter presenter;
-    private final PracticeDefinitionOptionsService options;
     private final PublicApiUrls publicApiUrls;
 
     @GetMapping
@@ -113,7 +119,7 @@ public class PracticeCatalogController {
             WorkspaceContext ctx,
             @PathVariable String practiceSlug,
             @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
-        practices.deletePractice(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
+        removal.deletePractice(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch));
         return ResponseEntity.noContent().build();
     }
 
@@ -124,25 +130,49 @@ public class PracticeCatalogController {
         return presenter.history(practices.getPractice(ctx, practiceSlug));
     }
 
-    @GetMapping("/definition-options")
-    @RequireAtLeastWorkspaceAdmin
-    @Operation(operationId = "getPracticeDefinitionOptions")
-    public PracticeDefinitionOptionsDTO options(WorkspaceContext ctx) {
-        return options.options(ctx.id());
-    }
-
     @RecentSignInExempt(
             reason = "returns the practice to the catalog version, which a workspace admin can customize again")
     @DeleteMapping("/{practiceSlug}/catalog-customization")
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     @Operation(operationId = "resetPracticeToCatalog")
+    @ApiResponse(responseCode = "200", description = "The practice with the catalog version in use")
+    @ApiResponse(
+            responseCode = "400",
+            description = "Check the selected fields, versions and required answers.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description = "The current version changed. See conflicts for each affected practice.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "412",
+            description = "The offer or the selection changed. Request a new preview.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "422",
+            description = "The selected check cannot be used. See label.code and practiceSlug.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "428",
+            description = "Send the preview tag in If-Match.",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public PracticeDTO reset(
             WorkspaceContext ctx,
             @PathVariable String practiceSlug,
-            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch) {
+            @RequestHeader(name = "If-Match", required = false) @Nullable String ifMatch,
+            @RequestParam @Pattern(regexp = PracticeTargetDTO.ID) String expectedVersionId,
+            @Valid @RequestBody(required = false) @Nullable ResetPracticeRequestDTO answer) {
         return presenter.present(
                 ctx.id(),
-                releases.reset(ctx, practiceSlug, ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
+                releases.reset(
+                        ctx,
+                        new PracticeReleaseTargetDTO(
+                                practiceSlug,
+                                expectedVersionId,
+                                answer == null ? null : answer.expectation(),
+                                answer == null ? null : answer.reason()),
+                        ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch),
+                        Channel.WEB));
     }
 }

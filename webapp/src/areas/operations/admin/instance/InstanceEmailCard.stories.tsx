@@ -7,7 +7,6 @@ import { InstanceEmailCard } from "./InstanceEmailCard";
 const meta = preview.meta({
 	component: InstanceEmailCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -136,7 +135,7 @@ export const Sending = meta.story({
 export const Sent = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("status")).toHaveTextContent(/ops@example\.org/u);
-		await expect(canvas.getByRole("link", { name: "User settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Your settings" })).toHaveAttribute(
 			"href",
 			"/settings",
 		);
@@ -156,7 +155,7 @@ export const WithheldBySilentMode = meta.story({
 
 export const NotConfigured = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("link", { name: "User settings" })).toBeNull();
+		await expect(canvas.queryByRole("link", { name: "Your settings" })).toBeNull();
 	},
 	args: { result: { outcome: "NOT_CONFIGURED", to: "ops@example.org" } },
 });

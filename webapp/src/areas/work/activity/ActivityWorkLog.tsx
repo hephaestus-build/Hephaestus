@@ -3,14 +3,13 @@ import { type ReactNode, useId } from "react";
 
 import { cn } from "cn";
 import type { ActivityWork, RepositoryInfo, UserInfo, WorkItem } from "@/api/types.gen";
-import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { InlineLink } from "@/components/common/InlineLink";
-import { MetaRow } from "@/components/common/MetaRow";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { SectionLabel } from "@/components/common/SectionLabel";
-import { useNow } from "@/components/common/use-now";
+import { MetaRow } from "@/components/patterns/content/MetaRow";
+import { SectionLabel } from "@/components/patterns/page/SectionLabel";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
+	ItemGroup,
 	Item,
 	ItemActions,
 	ItemContent,
@@ -19,14 +18,15 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/use-now";
 import { formatTime, formatWeekdayDay } from "@/lib/dates";
+import type { PanelState } from "@/lib/panel-state";
 import { type ProviderType, workReference } from "@/lib/provider/provider-terms";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { ActionChips } from "./ActionChip";
 import { goneWork, workOf } from "./activity-kind-defs";
-import { STALE } from "./activity-tones";
-import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
+import { ActivityEmpty } from "./ActivityEmpty";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { PeopleStack } from "./PeopleStack";
 import { goneWorkVisual, workStateVisual } from "./work-state-defs";
@@ -111,11 +111,7 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 		return (
 			<div className="space-y-6">
 				{refreshAlert}
-				<ActivityEmpty
-					icon={<HistoryMark providerType={providerType} />}
-					title="No activity in this range"
-					syncing={state.syncing}
-				/>
+				<ActivityEmpty providerType={providerType} syncing={state.syncing} />
 			</div>
 		);
 	}
@@ -123,7 +119,8 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 	return (
 		<div
 			aria-busy={state.stale || state.isLoadingMore || undefined}
-			className={cn("space-y-6", state.stale && STALE)}
+			className="space-y-6"
+			data-stale={state.stale}
 		>
 			{refreshAlert}
 			{groupByDay(state.items).map(({ day, items }) => (
@@ -145,14 +142,13 @@ export function ActivityWorkLog({ state, providerType, subject }: ActivityWorkLo
 			))}
 			{/* An earlier page starts at an earlier day, so its placeholder is a day of rows. */}
 			{state.isLoadingMore && <DayGroupSkeleton rows={LOADING_MORE_ROWS} />}
-			<InfiniteListEnd
+			<LoadMore
 				hasMore={state.hasMore}
 				isLoadingMore={state.isLoadingMore}
 				isRefreshing={state.isRefreshing}
 				loadMoreError={state.loadMoreError}
 				onLoadMore={state.onLoadMore}
-				moreLabel="Show earlier activity"
-				failedLabel="We could not load earlier activity."
+				items="earlier activity"
 			/>
 		</div>
 	);
@@ -171,18 +167,18 @@ function DayGroupSkeleton({ rows }: { rows: number }) {
 /** Rows in the shape of the log's own, while they load. */
 export function WorkLogRowsSkeleton({ rows }: { rows: number }) {
 	return (
-		<div className="overflow-hidden rounded-xl border bg-card">
+		<ItemGroup render={<ul />} variant="outline" aria-hidden>
 			{Array.from({ length: rows }, (_, index) => (
-				<div key={index} className="flex items-start gap-2.5 border-b px-3 py-2.5 last:border-b-0">
+				<Item render={<li />} key={index} variant="row" size="sm" className="items-start">
 					<Skeleton className="size-4 rounded-full" />
 					<div className="flex-1 space-y-2">
 						<Skeleton className="h-4 w-2/3" />
 						<Skeleton className="h-3 w-1/4" />
 					</div>
 					<Skeleton className="h-4 w-20" />
-				</div>
+				</Item>
 			))}
-		</div>
+		</ItemGroup>
 	);
 }
 
@@ -192,9 +188,9 @@ function DayGroup({ label, children }: { label: string; children: ReactNode }) {
 	return (
 		<div className="flex flex-col gap-2">
 			<SectionLabel id={labelId}>{label}</SectionLabel>
-			<ol aria-labelledby={labelId} className="overflow-hidden rounded-xl border bg-card">
+			<ItemGroup variant="outline" render={<ol />} aria-labelledby={labelId}>
 				{children}
-			</ol>
+			</ItemGroup>
 		</div>
 	);
 }

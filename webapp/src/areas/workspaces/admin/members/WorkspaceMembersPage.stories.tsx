@@ -16,22 +16,21 @@ const meta = preview.meta({
 		layout: "fullscreen",
 	},
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
-		retryPending: false,
-		teamsRetrying: false,
+		state: { status: "ready" },
+		teamsState: { status: "ready" },
 		workspaceSlug: "acme",
 		members,
 		rowCount: members.length,
 		teams: mockTeams,
-		loading: false,
 		onToggleHidden: fn(),
 		onRoleChange: fn(),
 		onRemove: fn(),
 		onAddBack: fn(),
 		view: { q: "", team: "all", sort: "name", desc: false, page: 0, size: 10 },
 		onViewChange: fn(),
-		renderPageLink: (page, props) => <a {...props} href={`?page=${page}`} />,
+		pageLinks: { getHref: (page) => `?page=${page - 1}` },
 	},
 });
 
@@ -53,7 +52,8 @@ export const Loading = meta.story({
 		members: [],
 		rowCount: 0,
 		teams: [],
-		loading: true,
+		state: { status: "loading" },
+		teamsState: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("table", { name: "Workspace members" })).toHaveAttribute(
@@ -68,7 +68,6 @@ export const Empty = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		loading: false,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("This workspace has no members yet.")).toBeVisible();
@@ -79,9 +78,7 @@ export const TeamsUnavailable = meta.story({
 	args: {
 		members,
 		teams: [],
-		loading: false,
-		teamsError: { status: 503 },
-		onRetryTeams: fn(),
+		teamsState: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load teams")).toBeVisible();
@@ -95,9 +92,7 @@ export const TeamsRefused = meta.story({
 	args: {
 		members,
 		teams: [],
-		loading: false,
-		teamsError: { status: 403 },
-		onRetryTeams: fn(),
+		teamsState: { status: "error", error: { status: 403 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You do not have access to teams")).toBeVisible();
@@ -110,8 +105,7 @@ export const Error = meta.story({
 	args: {
 		members: [],
 		rowCount: 0,
-		error: { status: 503, detail: "Service unavailable" },
-		onRetry: fn(),
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: false },
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load members")).toBeVisible();
@@ -121,7 +115,11 @@ export const Error = meta.story({
 });
 
 export const RetryPending = meta.story({
-	args: { ...Error.input.args, retryPending: true },
+	args: {
+		members: [],
+		rowCount: 0,
+		state: { status: "error", error: { status: 503 }, onRetry: fn(), pending: true },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
 			"aria-disabled",

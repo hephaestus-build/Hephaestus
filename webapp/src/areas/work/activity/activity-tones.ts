@@ -67,13 +67,6 @@ export function providerIcon(
 }
 
 /**
- * The previous range's figures, shown while the range just chosen loads, in an `aria-busy` region
- * drained of its state colours, so a number is never read as the new range's before it is. Not
- * faded: faded text falls below the contrast the figures need to stay readable.
- */
-export const STALE = "grayscale transition-[filter] motion-reduce:transition-none";
-
-/**
  * The tone a kind's bars take. A neutral kind — a comment, a comment-only review — is grey on its
  * icon, beside the state colours of the kinds around it, but grey bars read as disabled, so its
  * bars take the accent: information, no state.

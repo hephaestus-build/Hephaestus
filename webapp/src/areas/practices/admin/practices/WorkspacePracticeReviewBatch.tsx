@@ -1,23 +1,18 @@
 import { format, subDays } from "date-fns";
 import { AlertCircle, History } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import type { LoadState } from "@/lib/panel-state";
 
 import type { CreateReviewBatchRequest, ReviewBatch } from "@/api/types.gen";
 import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import {
 	Field,
 	FieldContent,
@@ -31,7 +26,6 @@ import {
 	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -47,12 +41,9 @@ export interface WorkspacePracticeReviewBatchProps {
 	batches: ReviewBatch[];
 	/** How many reviews of past work this workspace has: `batches` is the page that shows them. */
 	totalBatches: number;
-	loading: boolean;
-	isError: boolean;
-	onRetry: () => void;
-	isEstimating: boolean;
+	load: LoadState;
+	pending?: "estimate" | ReviewBatchStatusChange;
 	onEstimate: (request: CreateReviewBatchRequest) => void;
-	isUpdating: boolean;
 	onChangeStatus: (batch: ReviewBatch, status: ReviewBatchStatusChange) => void;
 }
 
@@ -104,42 +95,36 @@ const formatEstimate = (value: string | null) =>
 export function WorkspacePracticeReviewBatch({
 	batches,
 	totalBatches,
-	loading,
-	isError,
-	onRetry,
-	isEstimating,
+	load,
+	pending,
 	onEstimate,
-	isUpdating,
 	onChangeStatus,
 }: WorkspacePracticeReviewBatchProps) {
 	const pastWork = batches.filter((batch) => batch.origin === "BACKFILL");
-	const pending = pastWork.find((batch) => batch.status === "AWAITING_CONFIRMATION");
+	const awaiting = pastWork.find((batch) => batch.status === "AWAITING_CONFIRMATION");
 	const active = pastWork.find((batch) => batch.status === "RUNNING" || batch.status === "PAUSED");
 	const history = pastWork.filter(
 		(batch) => batch.status === "COMPLETED" || batch.status === "CANCELLED",
 	);
 	// A first read that failed says nothing about past reviews or a running one: the error stands in
 	// for the history, and a new estimate waits for the page to know that nothing is running.
-	const unknown = isError && batches.length === 0;
+	const loading = load.status === "loading";
+	const unknown = load.status === "error" && batches.length === 0;
 
 	let current: ReactNode;
 	if (active) {
 		current = (
-			<ActiveBatchSection batch={active} isUpdating={isUpdating} onChangeStatus={onChangeStatus} />
+			<ActiveBatchSection batch={active} pending={pending} onChangeStatus={onChangeStatus} />
 		);
-	} else if (pending) {
+	} else if (awaiting) {
 		current = (
-			<ConfirmationSection
-				batch={pending}
-				isUpdating={isUpdating}
-				onChangeStatus={onChangeStatus}
-			/>
+			<ConfirmationSection batch={awaiting} pending={pending} onChangeStatus={onChangeStatus} />
 		);
 	} else {
 		current = (
 			<EstimateSection
-				loading={loading || unknown}
-				isEstimating={isEstimating}
+				disabled={loading || unknown || pending !== undefined}
+				pending={pending === "estimate"}
 				onEstimate={onEstimate}
 			/>
 		);
@@ -147,13 +132,13 @@ export function WorkspacePracticeReviewBatch({
 
 	return (
 		<div className="space-y-8">
-			{isError ? (
+			{load.status === "error" ? (
 				<Alert variant="destructive">
 					<AlertCircle />
 					<AlertTitle>We could not load reviews of past work</AlertTitle>
 					<AlertDescription>
 						<p>A running review is not affected. Check your connection, then try again.</p>
-						<Button variant="outline" size="sm" onClick={onRetry}>
+						<Button variant="outline" size="sm" pending={load.pending} onClick={load.onRetry}>
 							Retry
 						</Button>
 					</AlertDescription>
@@ -174,12 +159,12 @@ export function WorkspacePracticeReviewBatch({
 }
 
 function EstimateSection({
-	loading,
-	isEstimating,
+	disabled,
+	pending,
 	onEstimate,
 }: {
-	loading: boolean;
-	isEstimating: boolean;
+	disabled: boolean;
+	pending: boolean;
 	onEstimate: (request: CreateReviewBatchRequest) => void;
 }) {
 	const [itemKind, setItemKind] = useState<string>(ITEM_KIND.pullRequest);
@@ -217,13 +202,7 @@ function EstimateSection({
 						<SelectTrigger id="batch-kind" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby="batch-kind-label">
-							{ITEM_KIND_ITEMS.map((kind) => (
-								<SelectItem key={kind.value} value={kind.value}>
-									{kind.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-labelledby="batch-kind-label" />
 					</Select>
 				</Field>
 			</FieldGroup>
@@ -238,19 +217,13 @@ function EstimateSection({
 						<SelectTrigger id="batch-window" className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby="batch-window-label">
-							{WINDOWS.map((window) => (
-								<SelectItem key={window.value} value={window.value}>
-									{window.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-labelledby="batch-window-label" />
 					</Select>
 				</Field>
 			</FieldGroup>
 
 			<div className="flex items-center gap-3">
-				<Button pending={isEstimating} onClick={estimate} disabled={isEstimating || loading}>
+				<Button pending={pending} onClick={estimate} disabled={disabled}>
 					Estimate this review
 				</Button>
 				<p className="text-sm text-muted-foreground">Nothing is reviewed until you confirm.</p>
@@ -259,15 +232,11 @@ function EstimateSection({
 	);
 }
 
-function ConfirmationSection({
-	batch,
-	isUpdating,
-	onChangeStatus,
-}: {
+type BatchSectionProps = Pick<WorkspacePracticeReviewBatchProps, "pending" | "onChangeStatus"> & {
 	batch: ReviewBatch;
-	isUpdating: boolean;
-	onChangeStatus: WorkspacePracticeReviewBatchProps["onChangeStatus"];
-}) {
+};
+
+function ConfirmationSection({ batch, pending, onChangeStatus }: BatchSectionProps) {
 	const noun = itemKindNoun(batch.itemKind, 1);
 	const plural = itemKindNoun(batch.itemKind, 2);
 	const cost = formatEstimate(batch.estimatedCostUsd);
@@ -284,11 +253,11 @@ function ConfirmationSection({
 			<div className="grid gap-4 sm:grid-cols-2">
 				<div>
 					<p className="text-sm text-muted-foreground">Work to review</p>
-					<p className="type-display text-2xl">{countOf(batch.estimatedItems, batch.itemKind)}</p>
+					<p className="text-2xl type-display">{countOf(batch.estimatedItems, batch.itemKind)}</p>
 				</div>
 				<div>
 					<p className="text-sm text-muted-foreground">Estimated AI spend</p>
-					<p className="type-display text-2xl">{cost ?? "Unknown"}</p>
+					<p className="text-2xl type-display">{cost ?? "Unknown"}</p>
 					{hasText(cost) ? null : (
 						<p className="text-sm text-muted-foreground">
 							This workspace has no priced reviews yet, so there is nothing to base an estimate on.
@@ -312,10 +281,9 @@ function ConfirmationSection({
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button
-					pending={isUpdating}
+					pending={pending === "RUNNING"}
 					onClick={() => onChangeStatus(batch, "RUNNING")}
-					disabled={isUpdating || nothingToDo}
-					aria-disabled={isUpdating || nothingToDo}
+					disabled={pending !== undefined || nothingToDo}
 				>
 					{nothingToDo
 						? "Nothing to review"
@@ -324,7 +292,8 @@ function ConfirmationSection({
 				<Button
 					variant="outline"
 					onClick={() => onChangeStatus(batch, "CANCELLED")}
-					disabled={isUpdating}
+					pending={pending === "CANCELLED"}
+					disabled={pending !== undefined}
 				>
 					Discard estimate
 				</Button>
@@ -338,16 +307,9 @@ function ConfirmationSection({
 	);
 }
 
-function ActiveBatchSection({
-	batch,
-	isUpdating,
-	onChangeStatus,
-}: {
-	batch: ReviewBatch;
-	isUpdating: boolean;
-	onChangeStatus: WorkspacePracticeReviewBatchProps["onChangeStatus"];
-}) {
+function ActiveBatchSection({ batch, pending, onChangeStatus }: BatchSectionProps) {
 	const paused = batch.status === "PAUSED";
+	const nextStatus = paused ? "RUNNING" : "PAUSED";
 	const walked = batch.submittedCount + batch.skippedCount + batch.failedCount;
 	const total = Math.max(batch.estimatedItems, walked);
 	const percent = total === 0 ? 100 : Math.round((walked / total) * 100);
@@ -389,16 +351,18 @@ function ActiveBatchSection({
 
 			<div className="flex flex-wrap items-center gap-3">
 				<Button
-					pending={isUpdating}
+					pending={pending === nextStatus}
+					disabled={pending !== undefined}
 					variant="outline"
-					onClick={() => onChangeStatus(batch, paused ? "RUNNING" : "PAUSED")}
+					onClick={() => onChangeStatus(batch, nextStatus)}
 				>
 					{paused ? "Resume" : "Pause"}
 				</Button>
 				<Button
 					variant="ghost"
 					onClick={() => onChangeStatus(batch, "CANCELLED")}
-					disabled={isUpdating}
+					pending={pending === "CANCELLED"}
+					disabled={pending !== undefined}
 				>
 					Stop this review
 				</Button>
@@ -426,17 +390,12 @@ function HistorySection({
 		);
 	} else if (batches.length === 0) {
 		history = (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<History />
-					</EmptyMedia>
-					<EmptyTitle>No past work reviewed yet</EmptyTitle>
-					<EmptyDescription>
-						Finished and stopped reviews of past work appear here.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<History />}
+				title="No past work reviewed yet"
+				description="Finished and stopped reviews of past work appear here."
+			/>
 		);
 	} else {
 		history = (

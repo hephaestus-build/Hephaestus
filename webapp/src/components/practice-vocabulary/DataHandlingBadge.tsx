@@ -1,5 +1,5 @@
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge, type StatusBadgeProps } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge, type StatusBadgeProps } from "@/components/patterns/status/StatusBadge";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,

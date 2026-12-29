@@ -1,0 +1,14 @@
+package de.tum.cit.aet.hephaestus.work.sync;
+
+import java.io.Serial;
+
+/** Another server can continue the job, so this one stores nothing more. */
+public class SyncRunLostException extends RuntimeException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
+
+    SyncRunLostException(long jobId) {
+        super("This server does not hold sync job " + jobId + " any more");
+    }
+}

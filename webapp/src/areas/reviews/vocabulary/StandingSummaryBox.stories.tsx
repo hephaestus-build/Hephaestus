@@ -8,7 +8,6 @@ const counts = { DEVELOPING: 2, MIXED: 3, STRENGTH: 6, NOT_OBSERVED: 1 };
 const meta = preview.meta({
 	component: StandingSummaryBox,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		label: "12 practices in 4 groups",
 		counts,

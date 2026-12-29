@@ -1,5 +1,5 @@
 import type { PracticeStanding } from "@/api/types.gen";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
 import { hasText } from "@/lib/text";
 
 import { PracticeGuideMarkdown } from "./PracticeGuideMarkdown";

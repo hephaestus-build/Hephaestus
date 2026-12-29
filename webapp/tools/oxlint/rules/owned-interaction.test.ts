@@ -1,22 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-import { describe, expect, it } from "vitest";
-
 import { ruleTester } from "../rule-tester.ts";
-import {
-	BASELINE_FILE,
-	type Baseline,
-	ownedInteraction,
-	toBaseline,
-	WEBAPP_ROOT,
-} from "./owned-interaction.ts";
+import { ownedInteraction, WEBAPP_ROOT } from "./owned-interaction.ts";
 
 const filename = path.join(WEBAPP_ROOT, "src/components/example/Example.tsx");
 
-/** A case for `Example.tsx` with the baseline it is judged against. */
-function at(code: string, baseline: Baseline = {}) {
-	return { code, filename, options: [{ baseline }] };
+function at(code: string) {
+	return { code, filename };
 }
 
 /** A primitive with one slot, whose options and other members each case writes. */
@@ -65,15 +55,6 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		at("focus();"),
 		// Forwarding a caller's handler and destructuring props own nothing.
 		at("const { onKeyDown, ...rest } = props; props.onKeyDown?.(event);"),
-		// The baseline allows exactly what the file has.
-		at("const e = <div onKeyDown={handle} />;", {
-			"src/components/example/Example.tsx": { keydown: 1 },
-		}),
-		at('ref.current?.focus(); const f = <button aria-expanded={open} role="tab" />;', {
-			"src/components/example/Example.tsx": { focus: 1, aria: 1, role: 1 },
-		}),
-		// Another file's entry does not apply here.
-		at("const g = 1;", { "src/components/other/Other.tsx": { focus: 1 } }),
 		// A name passed to a UI SDK part replaces its own (`@ui-sdk/react` docs, parts-and-composition.md).
 		at(
 			'import { Tabs } from "@ui-sdk/react/tabs";\nconst h = <Tabs.List aria-label="Sections" aria-labelledby={id} aria-description="Practice areas" className="flex" />;',
@@ -111,13 +92,6 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 		},
 		// State through the part's props, not its attributes.
 		at('import { Toggle } from "@ui-sdk/react/toggle";\nconst k = <Toggle pressed={on} />;'),
-		// The baseline allows the part attributes the file has.
-		at(
-			'import { Tree } from "@ui-sdk/react/tree";\nconst l = <Tree.Item aria-describedby={id} />;',
-			{
-				"src/components/example/Example.tsx": { part: 1 },
-			},
-		),
 	],
 	invalid: [
 		{
@@ -322,69 +296,12 @@ ruleTester.run("owned-interaction", ownedInteraction, {
 			// State ARIA on a part counts once, as `part`, and not again as `aria`.
 			...at(
 				'import { Button } from "@ui-sdk/react/button";\nconst a = <Button aria-pressed={on} />;',
-				{ "src/components/example/Example.tsx": { aria: 1 } },
 			),
-			errors: [
-				{
-					messageId: "stale",
-					data: { allowed: "1", kind: "aria", found: "0" },
-					line: 1,
-					column: 1,
-				},
-				{ messageId: "part", line: 2, column: 19 },
-			],
+			errors: [{ messageId: "part", line: 2, column: 19 }],
 		},
 		{
-			// Over the allowance: the occurrences past it, in source order, are reported.
-			...at("first.focus();\nsecond.focus();\nthird.focus();", {
-				"src/components/example/Example.tsx": { focus: 2 },
-			}),
-			errors: [{ messageId: "focus", line: 3, column: 1 }],
-		},
-		{
-			// Under the allowance: the entry is lowered, so the baseline equals the code.
-			...at("only.focus();", {
-				"src/components/example/Example.tsx": { focus: 3, aria: 1 },
-			}),
-			errors: [
-				{
-					messageId: "stale",
-					data: { allowed: "3", kind: "focus", found: "1" },
-					line: 1,
-					column: 1,
-				},
-				{
-					messageId: "stale",
-					data: { allowed: "1", kind: "aria", found: "0" },
-					line: 1,
-					column: 1,
-				},
-			],
+			...at('first.focus(); second["focus"](); const props = { ["aria-pressed"]: on };'),
+			errors: [{ messageId: "focus" }, { messageId: "focus" }, { messageId: "aria" }],
 		},
 	],
-});
-
-describe("owned-interaction baseline", () => {
-	const baseline = toBaseline(JSON.parse(readFileSync(BASELINE_FILE, "utf8")));
-
-	// A deleted or renamed file leaves an entry the rule never visits.
-	it("names only files that exist", () => {
-		const missing = Object.keys(baseline).filter(
-			(file) => !existsSync(path.join(WEBAPP_ROOT, file)),
-		);
-		expect(missing).toStrictEqual([]);
-	});
-
-	// `toBaseline` refuses a zero count, so an entry with no kind is the one empty shape left.
-	it("gives every entry a count", () => {
-		const empty = Object.entries(baseline)
-			.filter(([, counts]) => Object.keys(counts).length === 0)
-			.map(([file]) => file);
-		expect(empty).toStrictEqual([]);
-	});
-
-	it("keeps its keys sorted, so parallel shrinks rarely conflict", () => {
-		const keys = Object.keys(baseline);
-		expect(keys).toStrictEqual(keys.toSorted());
-	});
 });

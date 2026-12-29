@@ -1,96 +1,134 @@
-import { useQuery } from "@tanstack/react-query";
-import { CatchBoundary, useLocation, useMatches, useNavigate } from "@tanstack/react-router";
+import { CatchBoundary, useMatches, useNavigate } from "@tanstack/react-router";
 import { cn } from "cn";
-import { useEffect, useId, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
-import { getMemberOnboardingOptions } from "@/api/@tanstack/react-query.gen";
 import { ConversationPanel } from "@/areas/mentor/conversation/ConversationPanel";
 import type { ThreadFocus } from "@/areas/mentor/conversation/ConversationTimeline";
-import { useConversationUnread } from "@/areas/mentor/hooks/use-conversation";
 import { useConversationLive } from "@/areas/mentor/hooks/use-conversation-live";
-import { ModelLinkHostsContext } from "@/components/common/model-links";
-import { RemovableToken } from "@/components/common/RemovableToken";
-import { HeaderButtonSlot } from "@/components/layout/Header";
+import { ModelLinkHostsContext } from "@/components/patterns/content/model-links";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { conversationNotice } from "@/lib/conversation-availability";
 import { isRecord } from "@/lib/is-record";
 import { withoutAppName } from "@/lib/page-title";
 import { hasText } from "@/lib/text";
-import { useAuth } from "@/runtime/auth/AuthContext";
 
-import {
-	dismissConversationUnavailable,
-	showConversationUnavailable,
-} from "./-conversation-unavailable";
+import { showConversationUnavailable } from "./-conversation-unavailable";
 import { MainConversation, ThreadConversation } from "./-ConversationView";
 
-/**
- * Keyed on the workspace so the panel never shows another workspace's conversation, and gated on
- * the member's AI choice there: whenever Hephaestus cannot answer them, the header button hides
- * rather than letting a send fail.
- */
 const NO_HOSTS: readonly string[] = [];
 
 interface GlobalConversationPanelProps {
-	/**
-	 * Changes with each request to open the main conversation from elsewhere, such as Ask Hephaestus in
-	 * the search. The caller puts its question in the draft first (`prefillConversationDraft`).
-	 */
-	openRequest: number;
+	returnFocus: RefObject<HTMLElement | null>;
+	workspaceSlug: string;
+	/** A typed question returns to the main conversation. An empty request resumes the open thread. */
+	request?: { draft: boolean };
+	onClose: () => void;
 }
 
-export default function GlobalConversationPanel({ openRequest }: GlobalConversationPanelProps) {
-	const { workspaceSlug, workspaces } = useActiveWorkspaceSlug();
-	const { isAuthenticated, isLoading } = useAuth();
+export default function GlobalConversationPanel({
+	returnFocus,
+	workspaceSlug,
+	request,
+	onClose,
+}: GlobalConversationPanelProps) {
+	const { workspaces } = useActiveWorkspaceSlug();
 	const linkHosts = workspaces.find(
 		(workspace) => workspace.workspaceSlug === workspaceSlug,
 	)?.linkHosts;
-	const preference = useQuery({
-		...getMemberOnboardingOptions({ path: { workspaceSlug: workspaceSlug ?? "" } }),
-		enabled: Boolean(workspaceSlug),
-	});
-	// Each Retry renders the panel again; one that fails after a retry offers a page load instead.
-	const [retries, setRetries] = useState(0);
-	// While the answer is not in, the button's place in the header is kept, so nothing moves when it comes.
-	if (hasText(workspaceSlug) && (isLoading || (isAuthenticated && preference.isPending))) {
-		return <HeaderButtonSlot />;
+	// The draft, thread and page-sharing choice must survive a failed render.
+	const [failed, setFailed] = useState(false);
+	const [retried, setRetried] = useState(false);
+	useEffect(() => {
+		if (!failed) {
+			return;
+		}
+		return showConversationUnavailable(
+			retried
+				? { again: true }
+				: {
+						again: false,
+						retry: () => {
+							setRetried(true);
+							setFailed(false);
+						},
+					},
+		);
+	}, [failed, retried]);
+	const navigate = useNavigate();
+	// A new answer updates the sidebar while the panel is closed.
+	const livePaused = useConversationLive(workspaceSlug);
+	const [thread, setThread] = useState<PanelThread>();
+	// The control that opened the thread, which Back gives focus back to.
+	const opener = useRef<HTMLElement>(null);
+	const [pageContextRemoved, setPageContextRemoved] = useState(false);
+	const [previous, setPrevious] = useState(request);
+	const [focusRequest, setFocusRequest] = useState(0);
+	if (request !== previous) {
+		setPrevious(request);
+		setFailed(false);
+		setRetried(false);
+		if (request?.draft === true) {
+			setThread(undefined);
+			setFocusRequest((count) => count + 1);
+		} else if (!request) {
+			setPageContextRemoved(false);
+			if (thread?.focus) {
+				setThread({ parentEntryId: thread.parentEntryId });
+			}
+		}
 	}
-	if (
-		!hasText(workspaceSlug) ||
-		isLoading ||
-		!isAuthenticated ||
-		!preference.isSuccess ||
-		conversationNotice(preference.data)
-	) {
-		return null;
-	}
-	// Inside the gate above, so the message shows only where Hephaestus was going to show.
 	return (
 		<CatchBoundary
-			getResetKey={() => `${workspaceSlug}/${retries}`}
-			onCatch={() => {
-				showConversationUnavailable(
-					retries === 0
-						? { again: false, retry: () => setRetries((count) => count + 1) }
-						: { again: true },
-				);
-			}}
+			key={retried ? "retry" : "first"}
+			getResetKey={() => request}
+			onCatch={() => setFailed(true)}
 			errorComponent={ConversationPanelFailed}
 		>
-			{/* The panel sits outside the workspace layout, so it names the workspace's link hosts itself. */}
 			<ModelLinkHostsContext value={linkHosts ?? NO_HOSTS}>
-				<WorkspaceConversationPanel
-					key={workspaceSlug}
-					workspaceSlug={workspaceSlug}
-					openRequest={openRequest}
-				/>
+				<ConversationPanel
+					returnFocus={returnFocus}
+					open={request !== undefined}
+					onOpenChange={(next) => {
+						if (!next) {
+							onClose();
+						}
+					}}
+					onOpenInConversation={() => {
+						void navigate({
+							to: "/w/$workspaceSlug/conversation",
+							params: { workspaceSlug },
+							search: thread ? { thread: thread.parentEntryId } : {},
+						});
+					}}
+					thread={
+						thread && {
+							focusTitle: thread.focus === "heading",
+							opener,
+							onBack: () => {
+								setThread(undefined);
+							},
+						}
+					}
+				>
+					<ConversationPanelBody
+						workspaceSlug={workspaceSlug}
+						focusComposer={request?.draft === true}
+						focusRequest={focusRequest}
+						livePaused={livePaused}
+						thread={thread}
+						onRemovePageContext={pageContextRemoved ? undefined : () => setPageContextRemoved(true)}
+						onOpenThread={(parentEntryId, focus) => {
+							opener.current =
+								document.activeElement instanceof HTMLElement ? document.activeElement : null;
+							setThread({ parentEntryId, focus });
+						}}
+					/>
+				</ConversationPanel>
 			</ModelLinkHostsContext>
 		</CatchBoundary>
 	);
 }
 
-/** The toast from `onCatch` says what happened; the header button's place stays empty. */
 function ConversationPanelFailed() {
 	return null;
 }
@@ -116,102 +154,9 @@ function usePageName(): string | undefined {
 	});
 }
 
-/** The thread pushed over the conversation, and where opening it put focus until the next open. */
 interface PanelThread {
 	parentEntryId: string;
 	focus?: ThreadFocus;
-}
-
-function WorkspaceConversationPanel({
-	workspaceSlug,
-	openRequest,
-}: {
-	workspaceSlug: string;
-	openRequest: number;
-}) {
-	// Rendered again, as after a Retry: Hephaestus is back, so the message about it goes.
-	useEffect(() => {
-		dismissConversationUnavailable();
-	}, []);
-	const navigate = useNavigate();
-	// The stream runs while the header button shows, so an answer that lands with the panel closed marks it.
-	const livePaused = useConversationLive(workspaceSlug);
-	const unread = useConversationUnread(workspaceSlug);
-	const [thread, setThread] = useState<PanelThread>();
-	// The control that opened the thread, which Back gives focus back to.
-	const opener = useRef<HTMLElement>(null);
-	// A new page closes the panel, so a link followed from an answer opens its page in front of the
-	// panel rather than under it. Adjusted during render, not in an effect, so the page never paints
-	// under the panel first; the stream and the open thread stay for the next open.
-	const { pathname } = useLocation();
-	const [open, setOpen] = useState(false);
-	const [openedOn, setOpenedOn] = useState(pathname);
-	const [pageContextRemoved, setPageContextRemoved] = useState(false);
-	if (pathname !== openedOn) {
-		setOpenedOn(pathname);
-		setOpen(false);
-		setPageContextRemoved(false);
-	}
-	// A request opens the main conversation, over an open thread too, because the draft is there.
-	// Adjusted during render, not in an effect: a remount starts from the current request and opens nothing.
-	const [seenOpenRequest, setSeenOpenRequest] = useState(openRequest);
-	// A request puts focus in the composer on a touch screen too, including when the panel opens.
-	const [draftRequested, setDraftRequested] = useState(false);
-	if (openRequest !== seenOpenRequest) {
-		setSeenOpenRequest(openRequest);
-		setOpen(true);
-		setThread(undefined);
-		setDraftRequested(true);
-	}
-	return (
-		<ConversationPanel
-			open={open}
-			onOpenChange={(next) => {
-				setOpen(next);
-				// Removing the page chip lasts while the panel stays open; the next open offers the page again.
-				if (!next) {
-					setPageContextRemoved(false);
-				}
-				// The thread stays open, but where Reply in thread put focus applied once: opening the panel
-				// again is an ordinary open, which raises no keyboard on a touch screen.
-				if (next) {
-					setThread((kept) => kept && { parentEntryId: kept.parentEntryId });
-					setDraftRequested(false);
-				}
-			}}
-			unread={unread}
-			onOpenInConversation={() => {
-				void navigate({
-					to: "/w/$workspaceSlug/conversation",
-					params: { workspaceSlug },
-					search: thread ? { thread: thread.parentEntryId } : {},
-				});
-			}}
-			thread={
-				thread && {
-					focusTitle: thread.focus === "heading",
-					onBack: () => {
-						flushSync(() => setThread(undefined));
-						opener.current?.focus();
-					},
-				}
-			}
-		>
-			<ConversationPanelBody
-				workspaceSlug={workspaceSlug}
-				focusComposer={draftRequested}
-				focusRequest={seenOpenRequest}
-				livePaused={livePaused}
-				thread={thread}
-				onRemovePageContext={pageContextRemoved ? undefined : () => setPageContextRemoved(true)}
-				onOpenThread={(parentEntryId, focus) => {
-					opener.current =
-						document.activeElement instanceof HTMLElement ? document.activeElement : null;
-					setThread({ parentEntryId, focus });
-				}}
-			/>
-		</ConversationPanel>
-	);
 }
 
 /** Mounted only while the panel is open. */
@@ -233,7 +178,6 @@ function ConversationPanelBody({
 	onRemovePageContext: (() => void) | undefined;
 	onOpenThread: (parentEntryId: string, focus: ThreadFocus) => void;
 }) {
-	const panelId = useId();
 	const pageName = usePageName();
 	const pageContext =
 		hasText(pageName) && onRemovePageContext !== undefined
@@ -264,7 +208,10 @@ function ConversationPanelBody({
 					// developer opened the panel to read. Reply in thread still focuses its composer there.
 					focusComposer={focusComposer || window.matchMedia("(pointer: fine)").matches}
 					focusRequest={focusRequest}
-					threads={{ panelId, onOpen: onOpenThread }}
+					threadActions={(id) => ({
+						onRead: () => onOpenThread(id, "heading"),
+						onReply: () => onOpenThread(id, "composer"),
+					})}
 					pageContext={pageContext}
 				/>
 			</div>

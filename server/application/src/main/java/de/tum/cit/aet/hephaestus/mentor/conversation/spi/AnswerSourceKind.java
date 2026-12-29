@@ -15,8 +15,6 @@ public enum AnswerSourceKind {
     ADVICE,
     /** A problem that a practice review found. */
     PROBLEM,
-    /** A decision. */
-    DECISION,
     /** A message. */
     MESSAGE,
 }

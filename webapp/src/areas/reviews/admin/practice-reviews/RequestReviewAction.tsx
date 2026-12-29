@@ -1,8 +1,8 @@
 import { PlayIcon } from "lucide-react";
 
 import { cn } from "cn";
-import { ROW_CONTROL_FOCUS } from "@/components/common/focus";
 import { Button } from "@/components/ui/button";
+import { ROW_CONTROL_FOCUS } from "@/components/ui/focus";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** Request review's icon, which the actions column's (i) also leads its line with. */

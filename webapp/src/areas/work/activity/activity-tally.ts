@@ -1,3 +1,4 @@
+import { millisecondsInWeek } from "date-fns/constants";
 import type {
 	ActivityBreakdown,
 	ActivityCounts,
@@ -97,8 +98,6 @@ export function contributionWeekRows(
 	}));
 }
 
-export const UTC_WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
 /**
  * Every week the span touches, from the one that holds `from` to the one before `to`. The server
  * lists only weeks with activity, so a quiet week must still get its place on a chart.
@@ -116,7 +115,7 @@ export function weekStarts(from: Date, to: Date): Date[] {
 	const starts: Date[] = [];
 	while (start < to.getTime()) {
 		starts.push(new Date(start));
-		start += UTC_WEEK_MS;
+		start += millisecondsInWeek;
 	}
 	return starts;
 }

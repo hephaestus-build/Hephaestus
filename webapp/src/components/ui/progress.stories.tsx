@@ -13,11 +13,13 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: Progress,
 	subcomponents: { ProgressIndicator, ProgressLabel, ProgressTrack, ProgressValue },
-	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
 });
 
+/** The fill starts at the right edge. Move the value to its maximum to see the completed state. */
 export const Determinate = meta.story({
+	parameters: { controls: { include: ["value"] } },
+	argTypes: { value: { control: { type: "range", min: 1, max: 5, step: 1 } } },
 	args: { min: 1, max: 5, value: 3, dir: "rtl", lang: "ar" },
 	render: (args) => (
 		<Progress {...args}>
@@ -45,6 +47,7 @@ export const Determinate = meta.story({
 });
 
 export const Indeterminate = meta.story({
+	parameters: { controls: { include: ["aria-label"] } },
 	args: { value: null, "aria-label": "Preparing the review" },
 	play: async ({ canvas }) => {
 		const bar = canvas.getByRole("progressbar", { name: "Preparing the review" });
@@ -63,6 +66,7 @@ export const Indeterminate = meta.story({
 });
 
 export const Complete = meta.story({
+	parameters: { controls: { include: ["aria-label"] } },
 	args: { value: 100, "aria-label": "Review export" },
 	play: async ({ canvas }) => {
 		const bar = canvas.getByRole("progressbar", { name: "Review export" });
@@ -76,6 +80,5 @@ export const Complete = meta.story({
 
 export const DarkMode = meta.story({
 	...Determinate.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

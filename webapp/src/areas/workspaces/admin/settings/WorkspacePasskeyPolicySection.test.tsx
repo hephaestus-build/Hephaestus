@@ -4,17 +4,17 @@ import { describe, expect, it, vi } from "vitest";
 
 import { WorkspacePasskeyPolicySection } from "./WorkspacePasskeyPolicySection";
 
+const optional = {
+	status: "ready" as const,
+	owner: true,
+	required: false,
+	instanceRequired: false,
+	assuranceEnforced: true,
+};
 describe("WorkspacePasskeyPolicySection", () => {
 	it("lets an owner change an optional workspace policy", async () => {
 		const onChange = vi.fn();
-		render(
-			<WorkspacePasskeyPolicySection
-				owner
-				required={false}
-				onRetry={vi.fn()}
-				onChange={onChange}
-			/>,
-		);
+		render(<WorkspacePasskeyPolicySection state={optional} onChange={onChange} />);
 		await userEvent.setup().click(screen.getByRole("switch", { name: "Require admin passkeys" }));
 		expect(onChange).toHaveBeenCalledWith(true);
 	});
@@ -27,10 +27,7 @@ describe("WorkspacePasskeyPolicySection", () => {
 		({ owner, instanceRequired }) => {
 			render(
 				<WorkspacePasskeyPolicySection
-					owner={owner}
-					required={false}
-					instanceRequired={instanceRequired}
-					onRetry={vi.fn()}
+					state={{ ...optional, owner, instanceRequired }}
 					onChange={vi.fn()}
 				/>,
 			);
@@ -45,13 +42,8 @@ describe("WorkspacePasskeyPolicySection", () => {
 	it("uses distinct label associations when sections share a document", () => {
 		render(
 			<>
-				<WorkspacePasskeyPolicySection
-					owner
-					required={false}
-					onRetry={vi.fn()}
-					onChange={vi.fn()}
-				/>
-				<WorkspacePasskeyPolicySection owner required onRetry={vi.fn()} onChange={vi.fn()} />
+				<WorkspacePasskeyPolicySection state={optional} onChange={vi.fn()} />
+				<WorkspacePasskeyPolicySection state={{ ...optional, required: true }} onChange={vi.fn()} />
 			</>,
 		);
 		const controls = screen.getAllByRole("switch", { name: "Require admin passkeys" });

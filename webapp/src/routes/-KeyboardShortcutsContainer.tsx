@@ -1,4 +1,4 @@
-import { KeyboardShortcutsSheet } from "@/components/keyboard-shortcuts/KeyboardShortcutsSheet";
+import { KeyboardShortcutsSheet } from "@/components/patterns/navigation/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { useCommands } from "@/hooks/use-commands";
 import {
 	setCharacterKeyShortcutsOn,
@@ -6,7 +6,7 @@ import {
 } from "@/lib/character-key-shortcuts";
 import { shortcutSheet } from "@/lib/commands/shortcut-sheet";
 import { usePlainKeyShortcuts } from "@/lib/commands/use-plain-key-shortcuts";
-import { APPLE } from "@/lib/keyboard-shortcuts";
+import { APPLE, useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
 
 interface KeyboardShortcutsContainerProps {
 	sheetOpen: boolean;
@@ -31,11 +31,12 @@ export default function KeyboardShortcutsContainer({
 	});
 	usePlainKeyShortcuts(commands, run);
 	const characterKeysOn = useCharacterKeyShortcutsOn();
+	const messageKey = useMessageSubmitShortcut();
 	return (
 		<KeyboardShortcutsSheet
 			open={sheetOpen}
 			onOpenChange={onSheetOpenChange}
-			groups={shortcutSheet(commands)}
+			groups={shortcutSheet(commands, messageKey)}
 			apple={APPLE}
 			characterKeysOn={characterKeysOn}
 			onCharacterKeysOnChange={setCharacterKeyShortcutsOn}

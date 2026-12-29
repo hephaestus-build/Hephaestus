@@ -1,5 +1,5 @@
 import type { ItemEvent, ReviewRequestOutcome } from "@/api/types.gen";
-import type { ReviewSectionId } from "@/areas/practices/admin/practices/review/review-sections";
+import type { ReviewSectionId } from "@/components/practice-vocabulary/practice-setup-address";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 
 export type FoundBy = ItemEvent["foundBy"];
@@ -57,7 +57,7 @@ export const REFUSAL_FIXES: Partial<Record<RefusalReason, RefusalFix>> = {
 	NO_ACTIVE_PRACTICE: { to: "/w/$workspaceSlug/admin/practices", label: "Open Practice setup" },
 	REVIEW_MODEL_UNBOUND: { to: "/w/$workspaceSlug/admin/models", label: "Set up a review model" },
 	MODEL_UNAVAILABLE: { to: "/w/$workspaceSlug/admin/models", label: "Open AI models" },
-	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/admin/usage", label: "Open AI usage" },
+	BUDGET_EXHAUSTED: { to: "/w/$workspaceSlug/admin/usage", label: "Open usage and budget" },
 };
 
 export const FOUND_BY_LABELS: Record<FoundBy, string> = {

@@ -19,13 +19,12 @@
             "accounts::event",
             "accounts::identity",
             "accounts::mcp-spi",
+            "accounts::operator-statement",
             "accounts::person-data",
             "agentruns",
             "agentruns::catalog",
             "agentruns::gateway",
             "agentruns::history",
-            // A team review's ending posts its fixed line, and an answer's receipt reads its sources, through the
-            // conversation's ports.
             // The review keys point at practices: sfk_mentor_event_review and sfk_mentor_request_review.
             "agentruns::proxy",
             "agentruns::run-call",
@@ -36,6 +35,7 @@
             "agentruns::spi",
             "agentruns::stage-telemetry",
             "connections::connection",
+            "connections::contract",
             "connections::github",
             "connections::gitlab",
             "connections::inbox",
@@ -86,14 +86,9 @@
             "workspaces::context",
             "workspaces::event",
             "workspaces::events",
-            "workspaces::operator-statement",
-            "workspaces::project-teams",
             "workspaces::resource",
-            "workspaces::review",
             "workspaces::settings",
             "workspaces::spi",
-            // The team seal takes the team redaction lock before the first guidance entry row it writes.
-            "workspaces::team-redaction",
         })
 @NullMarked
 package de.tum.cit.aet.hephaestus.mentor;

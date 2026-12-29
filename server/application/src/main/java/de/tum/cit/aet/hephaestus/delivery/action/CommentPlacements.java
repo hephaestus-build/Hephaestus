@@ -101,8 +101,6 @@ public interface CommentPlacements {
 
         void askCorrectionAgain(long workspaceId, UUID ownerId, Collection<UUID> copyIds);
 
-        void requestRestore(long workspaceId, UUID ownerId);
-
         int recordError(
                 long workspaceId,
                 UUID ownerId,
@@ -113,4 +111,6 @@ public interface CommentPlacements {
 
         int confirmCorrection(long workspaceId, UUID ownerId, UUID copyId, String state);
     }
+
+    void removed(long workspaceId, UUID[] ids, Collection<String> references);
 }

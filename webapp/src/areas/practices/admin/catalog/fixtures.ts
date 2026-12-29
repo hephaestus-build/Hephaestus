@@ -1,4 +1,9 @@
-import type { CatalogGroup, CatalogPractice, PracticeDefinition } from "@/api/types.gen";
+import type {
+	CatalogGroup,
+	CatalogPractice,
+	PracticeDefinition,
+	WorkflowPackage,
+} from "@/api/types.gen";
 import { mockPullRequestReviewedBy, mockPullRequestReviewFields } from "@/mocks/fixtures/practice";
 
 export function catalogPracticeDefinition(
@@ -12,7 +17,6 @@ export function catalogPracticeDefinition(
 		script: null,
 		scan: null,
 		lineNotes: true,
-		questions: null,
 		guidance: {
 			whyItMatters: "Reviewers should not need to reconstruct the author's intent.",
 			whatGoodLooksLike: "The description states why, what changed, and how it was verified.",
@@ -33,6 +37,9 @@ export function catalogPractice(overrides: Partial<CatalogPractice> = {}): Catal
 		position: 0,
 		definition,
 		shipped: definition,
+		workflowPackage: null,
+		shippedWorkflowPackage: null,
+		blockedReason: null,
 		excluded: false,
 		offered: true,
 		state: "FROM_HEPHAESTUS",
@@ -62,3 +69,10 @@ export function catalogGroup(overrides: Partial<CatalogGroup> = {}): CatalogGrou
 		...overrides,
 	};
 }
+
+export const handOffWorkflow = {
+	key: "hand-off",
+	name: "Issue handoff",
+	practiceKey: "names-issue",
+	steps: ["Read the description", "Check the issue link"],
+} satisfies WorkflowPackage;

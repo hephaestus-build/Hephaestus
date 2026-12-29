@@ -13,33 +13,32 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
-import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -73,7 +72,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Override
-    public Scenario inlineScenario(ScmFeedbackTargetResolver targets) {
+    public Scenario inlineScenario(ScmCommentTargetResolver targets) {
         return new Scenario(
                 new GitHubLineNoteWriter(gitHub, resolver, guard, targets, ScmFeedbackFixtures.formatter()),
                 TARGET,
@@ -85,7 +84,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     private static final String COMMIT = "b".repeat(40);
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
-    private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
+    private static final CommentTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", COMMIT);
     private final GitHubCalls gitHub = mock(GitHubCalls.class);
     private final GitHubCalls.Access access = mock(GitHubCalls.Access.class);
@@ -175,8 +174,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
             return request;
         });
 
-        var result =
-                writer.editOwn(TARGET, List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement)));
+        var result = writer.editOwn(
+                TARGET, List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement)));
 
         assertThat(result)
                 .singleElement()
@@ -213,7 +212,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
 
         assertThat(writer.editOwn(
-                        TARGET, List.of(new LineNoteWriter.OwnedEdit(copy, original.writeKey(), replacement))))
+                        TARGET, List.of(new InlineCommentWriter.OwnedEdit(copy, original.writeKey(), replacement))))
                 .singleElement()
                 .satisfies(update -> assertThat(update.kind()).isEqualTo(CopyUpdateKind.LIMITED));
     }
@@ -249,6 +248,49 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     }
 
     @Test
+    void shouldRemoveBothSubmittedNotesEvenWhenOneWasAlreadyDeleted() {
+        var sent = writer.postPackage(TARGET, publication(), (ids, done) -> true);
+        var notes = sent.receipts().stream()
+                .filter(copy -> copy.threadRef() != null)
+                .toList();
+        assertThat(notes).hasSize(2);
+        assertThat(threads).hasSize(2);
+        threads.removeFirst();
+        var client = ScriptedGraphQlClient.of(request -> {
+            if (request.document().equals("GetPullRequestNodeId"))
+                return Mono.just(GraphQlResponses.of(
+                        Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))), List.of()));
+            String id = request.text("id");
+            if (request.document().contains("ReadPracticeCopy")) {
+                for (var thread : threads) {
+                    var note = comment(thread);
+                    if (id.equals(note.get("id"))) {
+                        note.put("__typename", "PullRequestReviewComment");
+                        return ScriptedGraphQlClient.respond(Map.of("node", note));
+                    }
+                }
+                return ScriptedGraphQlClient.respond(Map.of());
+            }
+            assertThat(request.document()).contains("deletePullRequestReviewComment");
+            assertThat(threads.removeIf(thread -> id.equals(comment(thread).get("id"))))
+                    .isTrue();
+            return ScriptedGraphQlClient.respond(Map.of());
+        });
+        when(access.graphQl(any())).thenReturn(client);
+        when(access.graphQl(any(), any())).thenReturn(client);
+        var removing = new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
+                guard,
+                ScmFeedbackFixtures.resolver(),
+                ScmFeedbackFixtures.formatter());
+
+        assertThat(removing.delete(TARGET, notes)).hasSize(2).allMatch(update -> update.kind() == CopyUpdateKind.GONE);
+        assertThat(threads).isEmpty();
+        assertThat(reviews).hasSize(1);
+    }
+
+    @Test
     void shouldSubmitSummaryLineAndFileCopiesInOneNotifyingReview() {
         var publication = publication();
         var result = writer.postPackage(TARGET, publication, (ids, done) -> true);
@@ -281,12 +323,16 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldLinkTheCommandFromTheOneReviewEvenWhenSubmissionLosesItsAnswer() {
-        var target = new FeedbackTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
+        var target = new CommentTarget(TARGET.item(), TARGET.integration(), TARGET.version(), 87L, TARGET.place());
         var publication = publication();
         loseSubmit = true;
 
         assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
                 .allMatch(CopyReceipt::unconfirmed);
+        // A withdrawal can reach the retry before the lost receipt does.
+        assertThat(writer.postPackage(target, publication, (ids, done) -> false).receipts())
+                .extracting(CopyReceipt::notSentReason)
+                .containsOnly(CopyNotSentReason.FENCE_REFUSED);
         assertThat(writer.findPosted(target, publication)).hasSize(3).allMatch(CopyReceipt::acknowledged);
         assertThat(writer.postPackage(target, publication, (ids, done) -> true).receipts())
                 .allMatch(CopyReceipt::acknowledged);
@@ -305,7 +351,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     @Test
     void shouldPostCodeAndPunctuationAsWrittenWhenALineNoteHoldsMarkdown() {
-        var publication = new OnWorkPackage(
+        var publication = new CommentBatch(
                 null,
                 List.of(
                         note("mention", 8, "Ask @alice"),
@@ -511,8 +557,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         assertThat(writer.findPosted(TARGET, publication()))
                 .allMatch(receipt -> !receipt.acknowledged() && Boolean.TRUE.equals(receipt.writeMayHaveStarted()))
                 .extracting(CopyReceipt::copyId)
-                .containsExactlyInAnyOrderElementsOf(
-                        publication().notes().stream().map(LineNote::copyId).toList());
+                .containsExactlyInAnyOrderElementsOf(publication().notes().stream()
+                        .map(InlineComment::copyId)
+                        .toList());
     }
 
     @Test
@@ -611,9 +658,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     private static final String OTHER_MARKER = FeedbackTestMarkers.marker("other-summary", "summary");
 
     /** The package of a later review on the same pull request. */
-    private OnWorkPackage otherPublication() {
-        return new OnWorkPackage(
-                new SummaryContent(
+    private CommentBatch otherPublication() {
+        return new CommentBatch(
+                new SummaryComment(
                         UUID.nameUUIDFromBytes("other-summary".getBytes(StandardCharsets.UTF_8)),
                         "A later review summary.",
                         "other-summary",
@@ -621,9 +668,9 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 List.of(note("other-line", 9), note("other-file", null)));
     }
 
-    private OnWorkPackage publication() {
-        return new OnWorkPackage(
-                new SummaryContent(
+    private CommentBatch publication() {
+        return new CommentBatch(
+                new SummaryComment(
                         UUID.nameUUIDFromBytes("summary".getBytes(StandardCharsets.UTF_8)),
                         "Review summary.",
                         "summary",
@@ -631,17 +678,17 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                 List.of(note("line", 8), note("file", null)));
     }
 
-    private static LineNote note(String key, @Nullable Integer line) {
+    private static InlineComment note(String key, @Nullable Integer line) {
         return note(key, line, "Feedback for @everyone.");
     }
 
-    private static LineNote note(String key, @Nullable Integer line, String body) {
+    private static InlineComment note(String key, @Nullable Integer line, String body) {
         return ScmFeedbackFixtures.workNote(
-                new FeedbackAnchor("src/App.java", line, line, CitationSide.NEW), body, key);
+                new CommentAnchor("src/App.java", line, line, CommentAnchor.Side.NEW), body, key);
     }
 
     private static String delivered(String text, String key) {
-        return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
+        return text + "\n\n" + ScmCommentFormatter.DISCLOSURE + "\n"
                 + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"

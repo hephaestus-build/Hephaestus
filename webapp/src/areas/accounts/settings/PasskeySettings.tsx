@@ -1,7 +1,7 @@
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
-} from "@/areas/accounts/auth/ConfirmAccessDialog";
+} from "@/components/patterns/access/ConfirmAccessDialog";
 import { PasskeySection, type PasskeySectionProps } from "./PasskeySection";
 
 export function PasskeySettings({

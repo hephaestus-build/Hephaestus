@@ -1,26 +1,17 @@
-import { SearchIcon, XIcon } from "lucide-react";
 import { type ReactNode, useId } from "react";
 
 import type { PracticeStanding, ProfileReview, ResultList } from "@/api/types.gen";
-import {
-	AppliedFacetPills,
-	listFacet,
-} from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
 import { REVIEW_FILTER_MAX_LENGTH } from "@/areas/reviews/practice-trace/trace-format";
 import { ReviewFeed } from "@/areas/reviews/profile/ReviewFeed";
 import type { ReviewEntry, ReviewFeedState } from "@/areas/reviews/profile/reviews";
 import { ReviewTimeline } from "@/areas/reviews/profile/ReviewTimeline";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { statusFacetOptions } from "@/components/common/status-def";
+import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { statusFacetOptions } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
-import {
-	InputGroup,
-	InputGroupAddon,
-	InputGroupButton,
-	InputGroupInput,
-} from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
@@ -116,10 +107,10 @@ function observationsShownText(count: number): string {
 
 function emptyDescriptionOf(filtered: boolean, ownFiltered: boolean): string {
 	if (ownFiltered) {
-		return "Clear the filters to see every observation of this practice in this timeframe.";
+		return "Clear the filters to see all observations in this timeframe.";
 	}
 	if (filtered) {
-		return "None falls in this timeframe. Choose a longer one to see earlier observations.";
+		return "Choose a longer timeframe to see earlier observations.";
 	}
 	return "They appear after Hephaestus reviews your work.";
 }
@@ -183,45 +174,24 @@ function ObservationHistory({
 			{showBar && (
 				<>
 					<FilterToolbar hasFilter={ownFiltered} onReset={clearOwn}>
-						{/* The search field of a filter's popover, as the reviews lists' chips open it: a
-						    magnifier in a soft gray field. The browser's own clear button is tinted by the
-						    platform; this one is the foreground, as every other control's icon is. */}
 						<Label htmlFor={queryId} className="sr-only">
 							Search observations
 						</Label>
-						<InputGroup variant="soft" className="w-72 max-w-full">
-							<InputGroupAddon>
-								<SearchIcon className="size-4 shrink-0 opacity-50" aria-hidden />
-							</InputGroupAddon>
-							<InputGroupInput
-								id={queryId}
-								type="search"
-								value={filter.query ?? ""}
-								maxLength={REVIEW_FILTER_MAX_LENGTH}
-								placeholder="Search words or work, such as #15"
-								className="[&::-webkit-search-cancel-button]:appearance-none"
-								onChange={(event) =>
-									onFilterChange(
-										changedObservationFilter(filter, {
-											query: event.target.value === "" ? undefined : event.target.value,
-										}),
-									)
-								}
-							/>
-							{hasText(filter.query) && (
-								<InputGroupAddon align="inline-end">
-									<InputGroupButton
-										size="icon-xs"
-										aria-label="Clear search"
-										onClick={() =>
-											onFilterChange(changedObservationFilter(filter, { query: undefined }))
-										}
-									>
-										<XIcon aria-hidden />
-									</InputGroupButton>
-								</InputGroupAddon>
-							)}
-						</InputGroup>
+						<SearchInput
+							id={queryId}
+							variant="soft"
+							className="w-72 max-w-full"
+							value={filter.query ?? ""}
+							maxLength={REVIEW_FILTER_MAX_LENGTH}
+							placeholder="Search words or work, such as #15"
+							onChange={(event) =>
+								onFilterChange(
+									changedObservationFilter(filter, {
+										query: event.target.value === "" ? undefined : event.target.value,
+									}),
+								)
+							}
+						/>
 						{outcomeFacet.control}
 					</FilterToolbar>
 					<AppliedFacetPills pills={outcomeFacet.pills} />

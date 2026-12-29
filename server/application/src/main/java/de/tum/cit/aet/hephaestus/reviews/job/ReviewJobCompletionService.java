@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,6 +48,7 @@ public class ReviewJobCompletionService {
     /** A pass starts no settlement after this, so it ends well before its scheduler lock. */
     private static final Duration PASS = Duration.ofMinutes(1);
 
+    private final ReviewOccasionPass occasions;
     private final ReviewJobRepository jobs;
     private final AgentRuns runs;
     private final ReviewWriteGuard writeGuard;
@@ -66,6 +69,14 @@ public class ReviewJobCompletionService {
     @SchedulerLock(name = "practice-job-completion", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @WorkspaceAgnostic("Enumerates bounded terminal job identities; each settlement carries its workspace")
     public void tick() {
+        try {
+            occasions.tick();
+        } catch (RuntimeException failure) {
+            telemetry.occasionFailed();
+            log.warn(
+                    "Could not check pending review occasions, failure={}",
+                    failure.getClass().getSimpleName());
+        }
         var stop = clock.instant().plus(PASS);
         int skipped = resumeOffset;
         while (true) {
@@ -167,13 +178,13 @@ public class ReviewJobCompletionService {
         // The composition claim clears the attempt clock. The measuring run's recorded end still proves it ran.
         boolean executionStarted = job.getExecutionStartedAt() != null || (admitted && job.getMeasuredStatus() != null);
         boolean completed = job.getStatus() == ReviewJobStatus.COMPLETED;
-        // A review that the team AI rule stopped ends with the rule's reason, taken only from what a stage recorded:
+        // A review that the board review switch stopped ends with its reason, taken only from what a stage recorded:
         // the cancel of its claim, its scan step or the proxy, a recheck's refusal, or a withhold that a seal or
         // composition claim recorded.
         // Settlement never reads the rule, which can change after the feedback was delivered (#5527).
-        boolean teamRefused = job.getStatus() == ReviewJobStatus.CANCELLED
-                ? job.getCancellationReason() == ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED
-                : outcome == RefusalOutcome.TEAM_AI_NOT_PERMITTED || teamRecorded(job);
+        boolean boardRefused = job.getStatus() == ReviewJobStatus.CANCELLED
+                ? job.getCancellationReason() == ReviewJobCancellationReason.BOARD_REVIEWS_OFF
+                : outcome == RefusalOutcome.BOARD_REVIEWS_OFF || boardRefusalRecorded(job);
         var ended = job.getStatus() == ReviewJobStatus.CANCELLED
                 ? job.getCancellationReason() == ReviewJobCancellationReason.NO_SANDBOX_ROOM
                         ? ReviewStopReason.NO_SANDBOX_ROOM
@@ -194,7 +205,7 @@ public class ReviewJobCompletionService {
                                                                         SandboxLayout.EXIT_WORKSPACE_UNPREPARED)
                                                         ? ReviewStopReason.PREPARATION_FAILED
                                                         : ReviewStopReason.EXECUTION_FAILED;
-        var reason = teamRefused ? ReviewStopReason.TEAM_AI_NOT_PERMITTED : ended;
+        var reason = boardRefused ? ReviewStopReason.BOARD_REVIEWS_OFF : ended;
         // A refusal before measuring has its own reason: too little evidence, or more than a sandbox holds. The review
         // and each practice that the job leaves open take it, so the next edge selects that practice again.
         var refusal = outcome == RefusalOutcome.INSUFFICIENT_EVIDENCE
@@ -206,14 +217,15 @@ public class ReviewJobCompletionService {
         var carried = reason == ReviewStopReason.PREPARATION_FAILED
                 ? PreparationFailure.carriedReason(job.getCapture())
                 : null;
-        var openReason = teamRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
-        // A cancel for room or for the team AI rule ends the practices whether or not a server claimed the job, so a
+        var openReason = boardRefused ? reason : refusal != null ? refusal : carried != null ? carried : reason;
+        // A cancel for room or for the board review switch ends the practices whether or not a server claimed the job,
+        // so a
         // scan stops binding them and each practice says why it has no result.
         if (!admitted
                 && (job.getStatus() != ReviewJobStatus.CANCELLED
                         || job.getStartedAt() != null
                         || reason == ReviewStopReason.NO_SANDBOX_ROOM
-                        || reason == ReviewStopReason.TEAM_AI_NOT_PERMITTED
+                        || reason == ReviewStopReason.BOARD_REVIEWS_OFF
                         || assignments.hasStaged(job)))
             for (var assignment : job.getInput().assignments())
                 members.fail(
@@ -225,19 +237,16 @@ public class ReviewJobCompletionService {
         var capture = job.getCapture();
         ReviewStopReason runtimeStop = null;
         if (admitted && capture != null && !capture.path("nonResults").isEmpty()) {
-            // The seal also lists staged non-results among the withheld assignments.
-            boolean onlyTooLarge = capture.path("withheld")
-                    .valueStream()
-                    .allMatch(row -> ReviewStopReason.EVIDENCE_TOO_LARGE
-                            .name()
-                            .equals(row.path("reason").asString()));
+            var reasons = new HashSet<String>();
+            var stopped = new HashSet<String>();
             var bySlug = assignments.bySlug(job);
             for (var nonResult : capture.path("nonResults")) {
                 var assignment = Objects.requireNonNull(
                         bySlug.get(nonResult.path("practiceSlug").asString()));
                 var runtimeReason =
                         ReviewStopReason.valueOf(nonResult.path("reason").asString());
-                onlyTooLarge &= runtimeReason == ReviewStopReason.EVIDENCE_TOO_LARGE;
+                reasons.add(runtimeReason.name());
+                stopped.add(nonResult.path("practiceSlug").asString());
                 members.fail(
                         job.getWorkspaceId(),
                         assignment,
@@ -245,7 +254,18 @@ public class ReviewJobCompletionService {
                         ReviewWithholdings.unmeasured(runtimeReason),
                         "Runtime execution ended without a result for this practice (" + runtimeReason.name() + ").");
             }
-            runtimeStop = onlyTooLarge ? ReviewStopReason.EVIDENCE_TOO_LARGE : ReviewStopReason.EXECUTION_INCOMPLETE;
+            // The seal also lists staged non-results as withheld, there with the reason that the practice keeps.
+            for (var withheld : capture.path("withheld"))
+                if (!stopped.contains(withheld.path("practiceSlug").asString()))
+                    reasons.add(withheld.path("reason").asString());
+            runtimeStop = reasons.size() == 1
+                    ? switch (reasons.iterator().next()) {
+                        case "DEADLINE" -> ReviewStopReason.DEADLINE;
+                        case "EVIDENCE_TOO_LARGE" -> ReviewStopReason.EVIDENCE_TOO_LARGE;
+                        case "LINKED_WORK_NOT_ACCESSIBLE" -> ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE;
+                        default -> ReviewStopReason.EXECUTION_INCOMPLETE;
+                    }
+                    : ReviewStopReason.EXECUTION_INCOMPLETE;
         }
         job.setProcessingStatus(completed ? ProcessingStatus.DONE : ProcessingStatus.FAILED);
         jobs.saveAndFlush(job);
@@ -253,10 +273,10 @@ public class ReviewJobCompletionService {
         if (kind == ReviewKind.SCAN) return;
         boolean refused = reason == ReviewStopReason.AUTHORITY_CHANGED || reason == ReviewStopReason.PRACTICES_DISABLED;
         // A review that a recheck stopped before it admitted anything says so, never that it failed. A review that the
-        // team AI rule stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
+        // board review switch stopped ends partial only when it keeps a result: one its seal wrote, or one that capture
         // reused, also when its claim cancelled a later attempt. A seal that withheld every candidate still marks the
         // job admitted.
-        var status = teamRefused
+        var status = boardRefused
                 ? keptResults(job) ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED
                 : job.getStatus() == ReviewJobStatus.CANCELLED || (refused && !admitted)
                         ? ReviewStatus.CANCELLED
@@ -268,8 +288,8 @@ public class ReviewJobCompletionService {
                                                 ? ReviewStatus.PARTIAL
                                                 : ReviewStatus.FAILED;
         boolean unconfirmed = outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
-        var stop = teamRefused
-                ? ReviewStopReason.TEAM_AI_NOT_PERMITTED
+        var stop = boardRefused
+                ? ReviewStopReason.BOARD_REVIEWS_OFF
                 : refusal != null
                         ? refusal
                         : refused
@@ -288,7 +308,8 @@ public class ReviewJobCompletionService {
                         status,
                         stop,
                         clock.instant(),
-                        runs.requireFacts(job.run()).availableAt()));
+                        runs.requireFacts(job.run()).availableAt(),
+                        completed && admitted));
     }
 
     /**
@@ -297,6 +318,9 @@ public class ReviewJobCompletionService {
      * still writes.
      */
     private void clearIfCancelled(ReviewJob job) {
+        // Also a claim, a scan or the proxy cancels a job, for a reason that the review does not record as a request.
+        if (job.getStatus() == ReviewJobStatus.CANCELLED)
+            jobs.clearStepsWithoutResult(job.getWorkspaceId(), job.getId());
         if (jobs.isReviewCancelled(job.getWorkspaceId(), job.getReviewId()))
             outputs.clearSettled(job.getWorkspaceId(), List.of(job.getReviewId()));
     }
@@ -310,19 +334,19 @@ public class ReviewJobCompletionService {
     }
 
     /**
-     * Whether a stage of the job recorded a stop for the team AI rule: the composition claim withheld the destinations,
+     * Whether a stage of the job recorded a stop for the board review switch: the composition claim withheld the destinations,
      * or staging or the seal withheld a practice.
      */
-    private static boolean teamRecorded(ReviewJob job) {
+    private static boolean boardRefusalRecorded(ReviewJob job) {
         var capture = job.getCapture();
         if (capture == null || !ResultAdmissionService.isAdmitted(job)) return false;
-        String team = ReviewStopReason.TEAM_AI_NOT_PERMITTED.name();
-        if (team.equals(capture.path("compositionClaim")
+        String off = ReviewStopReason.BOARD_REVIEWS_OFF.name();
+        if (off.equals(capture.path("compositionClaim")
                 .path("snapshot")
                 .path("withholdOnly")
                 .asString(""))) return true;
         for (var withheld : capture.path("withheld"))
-            if (team.equals(withheld.path("reason").asString(""))) return true;
+            if (off.equals(withheld.path("reason").asString(""))) return true;
         return false;
     }
 }

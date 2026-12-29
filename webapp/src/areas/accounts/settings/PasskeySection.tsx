@@ -1,28 +1,29 @@
 import { type ReactNode, useId, useState } from "react";
 
 import type { PasskeyStatus } from "@/api/types.gen";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ItemGroup, Item, ItemTitle, ItemActions, ItemContent } from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { copyToClipboard } from "@/lib/clipboard";
+import type { PanelState } from "@/lib/panel-state";
 
 export type PasskeyAction = "register" | "verify" | "protection" | "remove" | "codes" | "recover";
 
 export interface PasskeySectionProps {
-	status?: PasskeyStatus;
-	loading?: boolean;
-	error?: string;
-	pending?: boolean;
+	state: PanelState<{ passkeys: PasskeyStatus }>;
+	operationError?: string;
 	pendingAction?: PasskeyAction;
 	pendingCredentialId?: string;
 	recoveryCodes?: string[];
 	supported: boolean;
-	onRetry: () => void;
-	retryPending: boolean;
 	onRegister: (label: string) => void;
 	onVerify: () => void;
 	onProtection: (enabled: boolean) => void;
@@ -128,16 +129,12 @@ function passkeyPolicyCopy(assuranceEnforced: boolean) {
 }
 
 export function PasskeySection({
-	status,
-	loading = false,
-	error,
-	pending = false,
+	state,
+	operationError,
 	pendingAction,
 	pendingCredentialId,
 	recoveryCodes,
 	supported,
-	onRetry,
-	retryPending,
 	onRegister,
 	onVerify,
 	onProtection,
@@ -148,6 +145,9 @@ export function PasskeySection({
 	const id = useId();
 
 	const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+	if (state.status !== "ready" && confirmation !== null) {
+		setConfirmation(null);
+	}
 	// The dialog keeps showing its last subject while it closes, so its button keeps that label too.
 	const [confirmLabel, setConfirmLabel] = useState("");
 	const ask = (next: Confirmation) => {
@@ -156,8 +156,31 @@ export function PasskeySection({
 	};
 	const [label, setLabel] = useState("");
 	const [recoveryCode, setRecoveryCode] = useState("");
+	const pending = pendingAction !== undefined;
+	const codes = recoveryCodes && (
+		<div className="space-y-2">
+			<p>
+				Save these recovery codes somewhere safe. Hephaestus shows them only now. Each code works
+				once.
+			</p>
+			<ul aria-label="Recovery codes" data-agent-secret data-agent-hidden>
+				{recoveryCodes.map((code) => (
+					<li key={code}>
+						<code className="break-all">{code}</code>
+					</li>
+				))}
+			</ul>
+			<Button
+				variant="outline"
+				size="sm"
+				onClick={() => copyToClipboard(recoveryCodes.join("\n"), "Recovery codes copied.")}
+			>
+				Copy codes
+			</Button>
+		</div>
+	);
 	let content: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		content = (
 			<div className="space-y-3">
 				<Skeleton className="h-5 w-64" />
@@ -165,22 +188,19 @@ export function PasskeySection({
 				<Skeleton className="h-10 w-40" />
 			</div>
 		);
-	} else if (status === undefined) {
-		const retryLabel = retryPending ? "Retrying…" : "Retry";
+	} else if (state.status === "error") {
 		content = (
 			<>
-				<p role="alert">{error ?? "We could not load your passkeys. Try again."}</p>
-				<Button
-					aria-label={`${retryLabel} (passkeys)`}
-					variant="outline"
-					pending={retryPending}
-					onClick={onRetry}
-				>
-					{retryLabel}
-				</Button>
+				<QueryErrorAlert
+					title="We could not load your passkeys"
+					retrySubject="passkeys"
+					{...state}
+				/>
+				{codes}
 			</>
 		);
 	} else {
+		const { passkeys: status } = state;
 		const { credentials } = status;
 		const policyCopy = passkeyPolicyCopy(status.assuranceEnforced);
 		// The server asks for a recent confirmation before any change to an enrolled account: adding
@@ -194,7 +214,7 @@ export function PasskeySection({
 			(reason) => reason !== undefined,
 		);
 		let verificationStatus = "";
-		if (pending && pendingAction === "protection") {
+		if (pendingAction === "protection") {
 			verificationStatus = "Saving personal protection…";
 		} else if (status.verified) {
 			// `verified` is a recent check, fresh enough for sensitive actions, not a session-long grant.
@@ -219,49 +239,53 @@ export function PasskeySection({
 							protection or create recovery codes.
 						</p>
 						<Button
-							pending={pending && pendingAction === "verify"}
+							pending={pendingAction === "verify"}
 							disabled={pending || !supported}
 							focusableWhenDisabled
 							className="aria-disabled:opacity-50"
-							aria-busy={pending && pendingAction === "verify"}
+							aria-busy={pendingAction === "verify"}
 							onClick={onVerify}
 						>
-							{pending && pendingAction === "verify" ? "Verifying passkey…" : "Verify passkey"}
+							{pendingAction === "verify" ? "Verifying passkey…" : "Verify passkey"}
 						</Button>
 					</div>
 				)}
 				{credentials.length === 0 ? (
 					<p className="text-sm">No passkeys yet. Register a passkey to protect admin access.</p>
 				) : (
-					<ul className="space-y-2">
+					<ItemGroup variant="outline">
 						{credentials.map((credential) => (
-							<li key={credential.id} className="flex items-center justify-between gap-4">
-								<span className="min-w-0 break-words">{credential.label}</span>
-								<Button
-									variant="outline"
-									aria-label={`Remove ${credential.label}`}
-									data-agent-hidden
-									disabled={unavailable || removal.heldBy !== undefined}
-									focusableWhenDisabled
-									className="aria-disabled:opacity-50"
-									aria-describedby={
-										removalReasons.length > 0 ? removalReasons.join(" ") : undefined
-									}
-									onClick={() =>
-										ask({
-											title: `Remove ${credential.label}?`,
-											...removal.copy,
-											action: () => onRemove(credential.id),
-										})
-									}
-								>
-									{pending && pendingAction === "remove" && pendingCredentialId === credential.id
-										? "Removing passkey…"
-										: "Remove"}
-								</Button>
-							</li>
+							<Item key={credential.id} variant="row" role="listitem">
+								<ItemContent>
+									<ItemTitle>{credential.label}</ItemTitle>
+								</ItemContent>
+								<ItemActions>
+									<Button
+										variant="outline"
+										aria-label={`Remove ${credential.label}`}
+										data-agent-hidden
+										disabled={unavailable || removal.heldBy !== undefined}
+										focusableWhenDisabled
+										className="aria-disabled:opacity-50"
+										aria-describedby={
+											removalReasons.length > 0 ? removalReasons.join(" ") : undefined
+										}
+										onClick={() =>
+											ask({
+												title: `Remove ${credential.label}?`,
+												...removal.copy,
+												action: () => onRemove(credential.id),
+											})
+										}
+									>
+										{pendingAction === "remove" && pendingCredentialId === credential.id
+											? "Removing passkey…"
+											: "Remove"}
+									</Button>
+								</ItemActions>
+							</Item>
 						))}
-					</ul>
+					</ItemGroup>
 				)}
 				{removal.heldBy === `${id}-last` && (
 					<p id={removal.heldBy} className="text-sm text-muted-foreground">
@@ -289,7 +313,7 @@ export function PasskeySection({
 						sessions.
 					</p>
 					<Button
-						pending={pending && pendingAction === "register"}
+						pending={pendingAction === "register"}
 						// Once a passkey exists, confirming with it comes first.
 						variant={credentials.length > 0 ? "outline" : "default"}
 						disabled={unavailable || !supported}
@@ -303,7 +327,7 @@ export function PasskeySection({
 						data-agent-hidden
 						onClick={() => onRegister(label.trim())}
 					>
-						{pending && pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
+						{pendingAction === "register" ? "Registering passkey…" : "Register passkey"}
 					</Button>
 				</div>
 				{credentials.length > 0 && (
@@ -326,34 +350,11 @@ export function PasskeySection({
 									})
 								}
 							>
-								{pending && pendingAction === "codes"
+								{pendingAction === "codes"
 									? "Creating recovery codes…"
 									: "Create new recovery codes"}
 							</Button>
-							{recoveryCodes && (
-								<div className="space-y-2">
-									<p>
-										Save these recovery codes somewhere safe. Hephaestus shows them only now. Each
-										code works once.
-									</p>
-									<ul aria-label="Recovery codes">
-										{recoveryCodes.map((code) => (
-											<li key={code}>
-												<code className="break-all">{code}</code>
-											</li>
-										))}
-									</ul>
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={() =>
-											copyToClipboard(recoveryCodes.join("\n"), "Recovery codes copied.")
-										}
-									>
-										Copy codes
-									</Button>
-								</div>
-							)}
+							{codes}
 						</div>
 						<Field orientation="horizontal">
 							<FieldContent>
@@ -377,53 +378,55 @@ export function PasskeySection({
 				<p role="status" className="text-sm text-muted-foreground">
 					{verificationStatus}
 				</p>
-				<details>
-					<summary>Recover passkeys</summary>
-					<div className="mt-3 space-y-2">
-						<p>
-							Recovery removes your passkeys and signs out other sessions. It does not grant admin
-							access.
-						</p>
-						<Label htmlFor={`${id}-recovery`}>Recovery code</Label>
-						<Input
-							id={`${id}-recovery`}
-							type="password"
-							value={recoveryCode}
-							autoComplete="off"
-							onChange={(event) => setRecoveryCode(event.target.value)}
-						/>
-						<Button
-							variant="outline"
-							disabled={pending || recoveryCode.trim().length === 0}
-							data-agent-hidden
-							onClick={() => {
-								ask({
-									title: "Start passkey recovery?",
-									description: policyCopy.recoveryConfirmation,
-									confirmLabel: "Start recovery",
-									action: () => {
-										onRecover(recoveryCode.trim());
-										setRecoveryCode("");
-									},
-								});
-							}}
-						>
-							{pending && pendingAction === "recover" ? "Starting recovery…" : "Start recovery"}
-						</Button>
-					</div>
-				</details>
-				<p role="alert" aria-atomic="true" className="text-destructive">
-					{error}
-				</p>
+				<Collapsible>
+					<CollapsibleSummary>Recover passkeys</CollapsibleSummary>
+					<CollapsibleContent>
+						<div className="space-y-2 py-1">
+							<p>
+								Recovery removes your passkeys and signs out other sessions. It does not grant admin
+								access.
+							</p>
+							<Label htmlFor={`${id}-recovery`}>Recovery code</Label>
+							<Input
+								id={`${id}-recovery`}
+								type="password"
+								data-agent-secret
+								value={recoveryCode}
+								autoComplete="off"
+								onChange={(event) => setRecoveryCode(event.target.value)}
+							/>
+							<Button
+								variant="outline"
+								disabled={pending || recoveryCode.trim().length === 0}
+								data-agent-hidden
+								onClick={() => {
+									ask({
+										title: "Start passkey recovery?",
+										description: policyCopy.recoveryConfirmation,
+										confirmLabel: "Start recovery",
+										action: () => {
+											onRecover(recoveryCode.trim());
+											setRecoveryCode("");
+										},
+									});
+								}}
+							>
+								{pendingAction === "recover" ? "Starting recovery…" : "Start recovery"}
+							</Button>
+						</div>
+					</CollapsibleContent>
+				</Collapsible>
 			</>
 		);
 	}
 	return (
-		<section aria-busy={loading || pending} aria-labelledby={`${id}-heading`} className="space-y-4">
-			<h2 id={`${id}-heading`} className="type-display text-xl">
-				Passkeys
-			</h2>
+		<Section title="Passkeys" size="lg" aria-busy={state.status === "loading" || pending}>
 			{content}
+			{operationError !== undefined && (
+				<p role="alert" className="text-destructive">
+					{operationError}
+				</p>
+			)}
 			<ConfirmDialog
 				subject={confirmation}
 				title={(subject) => subject.title}
@@ -432,6 +435,6 @@ export function PasskeySection({
 				onConfirm={(subject) => subject.action()}
 				onClose={() => setConfirmation(null)}
 			/>
-		</section>
+		</Section>
 	);
 }

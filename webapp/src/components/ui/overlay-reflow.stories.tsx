@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { expect, screen, userEvent } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import {
 	Dialog,
@@ -18,37 +18,14 @@ import {
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelectInput, SelectList } from "@/components/ui/select-search";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow, expectOverlayFollowsTrigger } from "@/stories/reflow";
 
-/**
- * A cross-cutting regression suite, not a component's own stories: six primitives in this kit place
- * a popup beside its trigger, and all six share one reflow hazard. The suite checks all six at the same width.
- *
- * A popup that grows past the viewport and is laid out in the document drags the whole page
- * sideways: a few pixels of `scrollWidth` over `clientWidth` is enough to fail WCAG 2.2 SC 1.4.10
- * (Reflow). UI SDK renders each popup in place on the browser's top layer, placed against the
- * viewport, so an open popup does not widen the document. Tooltips, popovers, hover cards and menus
- * reach the viewport's width in this app (a tooltip's own `max-w-xs` is the narrowest viewport
- * exactly, and the others are handed `w-80` or a label carrying somebody's name). `Select`, with or
- * without a search field, sizes its popup from the anchor. All six are covered, so a change to how a
- * popup is placed shows up here.
- *
- * Each story renders its overlay at the widest shape the app asks for and *opens* it before
- * measuring: the closed state never overflowed, which is exactly why this shipped.
- */
+/** Open each popup at 320 px in Canvas. Check that the page stays within the viewport and that the popup follows its trigger as you scroll. */
 const meta = preview.meta({
-	tags: ["!dev"],
-
 	parameters: {
 		layout: "fullscreen",
 		chromatic: { disableSnapshot: true },
@@ -172,10 +149,7 @@ export const SelectOverlay = meta.story(
 					<SelectTrigger aria-label="Feedback mode" className="w-full">
 						<SelectValue />
 					</SelectTrigger>
-					<SelectContent aria-label="Feedback mode">
-						<SelectItem value="propose">Propose feedback for a reviewer</SelectItem>
-						<SelectItem value="deliver">{optionLabel}</SelectItem>
-					</SelectContent>
+					<SelectContent aria-label="Feedback mode" />
 				</Select>
 			</Page>
 		),
@@ -205,13 +179,7 @@ export const SearchableSelectOverlay = meta.story(
 						aria-label="Feedback modes"
 					>
 						<SelectInput aria-label="Search feedback modes" />
-						<SelectList aria-label="Feedback modes">
-							{["Propose feedback for a reviewer", optionLabel].map((item) => (
-								<SelectItem key={item} value={item}>
-									{item}
-								</SelectItem>
-							))}
-						</SelectList>
+						<SelectList aria-label="Feedback modes" />
 					</SelectContent>
 				</Select>
 			</Page>
@@ -250,6 +218,7 @@ export const FollowsTriggerOnPageScroll = meta.story({
 
 /** And inside a dialog, whose body is its own scroller and whose popup is itself `fixed`. */
 export const FollowsTriggerInDialogBody = meta.story({
+	parameters: { docs: isolatedDocs },
 	globals: { viewport: { value: "mobile" } },
 	render: () => (
 		<Dialog defaultOpen>

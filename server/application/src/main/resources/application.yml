@@ -571,7 +571,7 @@ hephaestus:
     mcp:
         enabled: ${HEPHAESTUS_MCP_ENABLED:false}
 
-    # The mentor takes up the sealed reviews that chose it, such as a project team's (MentorReviewProperties). Off until
+    # The mentor takes up the sealed reviews that chose it, such as a board's (MentorReviewProperties). Off until
     # an operator turns it on. docs/admin/practice-review-operations.mdx.
     mentor:
         review:
@@ -587,28 +587,13 @@ hephaestus:
         from-name: ${HEPHAESTUS_EMAIL_FROM_NAME:Hephaestus}
         reply-to: ${HEPHAESTUS_EMAIL_REPLY_TO:}
 
-    # PAT-mode bootstrap for local dev. init-default only gates PAT workspace creation.
-    # creation-policy decides who creates workspaces, including through a GitHub App installation.
-    # GitHubDefaultWorkspace and GitLabDefaultWorkspace check the settings for each tool.
     workspace:
         creation-policy: ${HEPHAESTUS_WORKSPACE_CREATIONPOLICY:ADMIN_ONLY}
-        init-default: true
-        default:
-            login: ${GITHUB_PAT_LOGIN:hephaestus-build}
-            token: ${GITHUB_PAT:}
-            repositories-to-monitor:
-                - hephaestus-build/Hephaestus
-                - ls1intum/Artemis
-        init-gitlab-default: ${GITLAB_WORKSPACE_INIT_DEFAULT:false}
-        gitlab-default:
-            login: ${GITLAB_GROUP_PATH:}
-            token: ${GITLAB_PAT:}
-            server-url: ${GITLAB_SERVER_URL:}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # FEATURE FLAGS (operational / development toggles)
     # ═══════════════════════════════════════════════════════════════════════════
-    # CONFIG-backed feature flags evaluated by FeatureFlagService.
+    # Deployment switches for the web app and server.
     # Each flag names its own short env var. The long relaxed-binding form
     # (HEPHAESTUS_FEATURES_FLAGS_<FLAG>) also reaches these keys and wins when both are set.
     # Pinned by FeatureFlagEnvBindingTest.
@@ -655,7 +640,7 @@ hephaestus:
     # ═══════════════════════════════════════════════════════════════════════════
     # ITEM EVENT LEDGER (ItemEventLedgerProperties)
     # ═══════════════════════════════════════════════════════════════════════════
-    # The pending-event reaper: what happens to an event the review gate refused. The blockers are
+    # The review occasion pass: what happens to an event the review gate refused. The blockers are
     # operator actions (re-activate a workspace, re-point a binding, wait for a budget month to roll
     # over), so the retry interval is a human timescale — retrying fast only multiplies the refusal.
     # An event still refused after pending-lapse-after expires. An item's quiet window closes at the
@@ -688,13 +673,6 @@ hephaestus:
     # Age at which what Hephaestus says about a person is erased: conversation entries, feedback and practice results.
     # The erasure is irreversible. docs/admin/data-retention.mdx.
     feedback-retention: ${HEPHAESTUS_FEEDBACK_RETENTION:P400D}
-
-    # How long after the default project end its project teams' submitted work is kept: each version ends at the start
-    # of the day after the default project end plus this period (UTC), and never later than 365 days after its
-    # submission.
-    # docs/admin/data-retention.mdx.
-    team-work:
-        keep-after-project-end: ${HEPHAESTUS_TEAM_WORK_KEEP_AFTER_PROJECT_END:P6M}
 
     # ═══════════════════════════════════════════════════════════════════════════
     # REVIEW JOB QUEUE (PostgreSQL-backed)
@@ -905,12 +883,8 @@ hephaestus:
                 cron: ${OUTLINE_SYNC_CRON:0 0 */6 * * *}
                 # Max document exports one workspace reconcile pass may spend; bounds the cost of a huge
                 # corpus's first sync. A collection that ran out of budget stays PENDING (no watermark, no
-                # tombstones) and the catch-up tick resumes it. 500 covers most corpora in one pass.
+                # tombstones) and a later sync continues it. 500 covers most corpora in one pass.
                 export-budget: ${OUTLINE_SYNC_EXPORT_BUDGET:500}
-                # How often the catch-up tick sweeps collections still awaiting a clean pass. Five minutes
-                # converges a freshly registered large collection quickly; a caught-up fleet has no pending
-                # rows, so a tick then costs zero API calls.
-                catch-up-delay: ${OUTLINE_SYNC_CATCH_UP_DELAY:PT5M}
             cache:
                 # Per-workspace cap on the total size of mirrored Markdown bodies; least-recently-materialized
                 # bodies are evicted (the row survives as a directory marker) once the mirror grows past it.

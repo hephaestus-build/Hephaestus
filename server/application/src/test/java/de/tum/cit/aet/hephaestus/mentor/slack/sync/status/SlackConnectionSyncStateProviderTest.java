@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
@@ -88,7 +88,7 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     @Test
     void shouldShowTheLatestWaitOfTheTeamAndNoQuota() {
         var limit = RateLimitSnapshot.observed(
-                null, null, null, NOON.instant(), NOON.instant().plusSeconds(60));
+                null, null, null, NOON.instant(), NOON.instant().plusSeconds(60), NOON.instant());
         when(calls.latestLimit("T123")).thenReturn(Optional.of(limit));
 
         assertThat(provider.describe(REF, CONNECTION_ID).rateLimit()).isEqualTo(limit);

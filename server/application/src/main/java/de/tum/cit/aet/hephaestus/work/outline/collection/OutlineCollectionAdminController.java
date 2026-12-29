@@ -159,6 +159,7 @@ public class OutlineCollectionAdminController {
         return ResponseEntity.created(itemLocation).body(outcome.collection());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PatchMapping("/{collectionId}")
     @Operation(
             operationId = "updateOutlineCollectionState",

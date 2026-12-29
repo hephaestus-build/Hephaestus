@@ -8,10 +8,10 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
@@ -166,6 +166,7 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == byte[].class) return new byte[0];
         if (type == JsonNode.class) return JsonNodeFactory.instance.objectNode();
         if (type == ItemKind.class) return new ItemKind("source.kind");
+        if (type == ItemEventName.class) return new ItemEventName("source.kind.changed");
         // A `TYPE(x) = :type` parameter needs a mapped class, so the placeholder is the declared bound.
         if (type == Class.class)
             return Objects.requireNonNull(declared.getGeneric(0).resolve(), declared::toString);
@@ -175,7 +176,6 @@ class RepositoryMethodsTenancyIntegrationTest extends BaseIntegrationTest {
         if (type == Organization.class) return organization();
         // A route names its payer's terms only for its own payer, so a component-wise placeholder breaks its rule.
         if (type == FrozenRoute.class) return FrozenRoute.workspace(0L, ModelCatalog.WORKSPACE, 0L, 0L);
-        if (type == TeamContent.class) return TeamContent.NONE;
         // An identity refuses a provider id of zero.
         if (type == PersonIdentity.class) return new PersonIdentity(1, "x", null);
         // A fence refuses an epoch of zero.

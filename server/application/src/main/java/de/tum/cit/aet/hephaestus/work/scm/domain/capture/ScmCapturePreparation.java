@@ -12,14 +12,14 @@ import org.jspecify.annotations.Nullable;
 public final class ScmCapturePreparation {
     private final ReentrantLock lock = new ReentrantLock();
     private boolean fetched;
-    private ScmDiffVersionSource.@Nullable Version diffVersion;
+    private @Nullable ScmDiffVersion diffVersion;
 
     private ReviewRepositoryPreparer.@Nullable PreparedReview prepared;
     private @Nullable RuntimeException failure;
     private @Nullable SourceAbsenceReason unavailable;
 
     /** Read version metadata only after a successful clone fetch and before the snapshot transaction. */
-    public void fetchDiffVersion(Supplier<ScmDiffVersionSource.Version> read) {
+    public void fetchDiffVersion(Supplier<ScmDiffVersion> read) {
         lock.lock();
         try {
             if (!fetched) throw new IllegalStateException("The diff version follows the repository fetch");
@@ -29,7 +29,8 @@ public final class ScmCapturePreparation {
         }
     }
 
-    ScmDiffVersionSource.@Nullable Version diffVersion() {
+    @Nullable
+    ScmDiffVersion diffVersion() {
         lock.lock();
         try {
             return diffVersion;

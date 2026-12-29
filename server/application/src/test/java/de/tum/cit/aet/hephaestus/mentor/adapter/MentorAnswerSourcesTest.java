@@ -28,7 +28,6 @@ class MentorAnswerSourcesTest {
                         BasisKind.RESULT, AnswerSourceKind.OBSERVATION,
                         BasisKind.ADVICE, AnswerSourceKind.ADVICE,
                         BasisKind.PROBLEM, AnswerSourceKind.PROBLEM,
-                        BasisKind.DECISION, AnswerSourceKind.DECISION,
                         BasisKind.MESSAGE, AnswerSourceKind.MESSAGE));
     }
 }

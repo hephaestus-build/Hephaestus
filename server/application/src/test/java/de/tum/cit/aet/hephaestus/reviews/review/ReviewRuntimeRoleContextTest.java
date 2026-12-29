@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
@@ -23,11 +24,10 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -82,7 +82,7 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             MembershipReviewSelection.class,
             ReviewScopeModes.class,
             HistoryCustodyQuery.class,
-            TeamAiReviewCheck.class,
+            SharedWorkAiCheck.class,
             ReviewPracticeQueries.class,
             ResultRepository.class,
             ResultMarkRepository.class,
@@ -96,8 +96,8 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             AccountReferenceService.class,
             ResultCommunicationRepository.class,
             ResultFeedback.class,
+            NotReadLines.class,
             ReviewEnded.class,
-            ReviewFeedbackRepairs.class,
             ReviewRepository.class,
             ReviewItemRepository.class,
             ReviewPracticeRepository.class,
@@ -105,7 +105,9 @@ class ReviewRuntimeRoleContextTest extends BaseUnitTest {
             PracticeVersionRepository.class,
             ProductItemQuery.class,
             ReviewFreshness.class,
+            ReviewEngines.class,
             ResultFreshness.class,
+            ReviewOccasions.class,
             ItemEventService.class,
             ItemIndexService.class,
             FeedbackModeQuery.class);

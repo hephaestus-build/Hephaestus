@@ -3,12 +3,10 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
@@ -31,17 +29,11 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     private final GitLabNotesApi http;
     private final GitLabCalls gitlab;
     private final OutboundEgressGuard egressGuard;
-    private final ScmFeedbackTargetResolver targets;
 
-    GitLabThreadResolutionWriter(
-            GitLabNotesApi http,
-            GitLabCalls gitlab,
-            OutboundEgressGuard egressGuard,
-            ScmFeedbackTargetResolver targets) {
+    GitLabThreadResolutionWriter(GitLabNotesApi http, GitLabCalls gitlab, OutboundEgressGuard egressGuard) {
         this.http = http;
         this.gitlab = gitlab;
         this.egressGuard = egressGuard;
-        this.targets = targets;
     }
 
     @Override
@@ -50,8 +42,8 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable String actor(FeedbackTarget target) {
-        long workspaceId = target.item().workspaceId();
+    public @Nullable String actor(MessageOwner.ThreadPlace target) {
+        long workspaceId = target.workspaceId();
         try {
             return actor(gitlab.ofWorkspace(workspaceId));
         } catch (RuntimeException unavailable) {
@@ -72,9 +64,10 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
 
     // A discussion is resolved when its resolvable notes are; the owned note starts it, so its flag is the thread's.
     @Override
-    public ThreadChange resolveThread(FeedbackTarget target, CopyReceipt copy, boolean resolved, String actor) {
-        String subject = targets.subject(target, kind());
-        long workspaceId = target.item().workspaceId();
+    public ThreadChange resolveThread(
+            MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+        String subject = target.subject();
+        long workspaceId = target.workspaceId();
         var locator = locator(copy);
         if (locator == null)
             return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.NOT_OWNED, "Copy has no GitLab thread identity");
@@ -151,9 +144,9 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
     }
 
     @Override
-    public @Nullable Boolean readResolved(FeedbackTarget target, CopyReceipt copy) {
-        String subject = targets.subject(target, kind());
-        long workspaceId = target.item().workspaceId();
+    public @Nullable Boolean readResolved(MessageOwner.ThreadPlace target, MessageOwner.Address copy) {
+        String subject = target.subject();
+        long workspaceId = target.workspaceId();
         var locator = locator(copy);
         if (locator == null) return null;
         GitLabNotesApi.Answer read;
@@ -176,7 +169,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
 
     private record DiscussionLocator(String segment, String type, long noteId) {}
 
-    private static @Nullable DiscussionLocator locator(CopyReceipt copy) {
+    private static @Nullable DiscussionLocator locator(MessageOwner.Address copy) {
         String externalRef = copy.externalRef();
         String thread = copy.threadRef();
         var ref = externalRef == null ? null : GitLabDiscussionNotes.NOTE_REF.matcher(externalRef);

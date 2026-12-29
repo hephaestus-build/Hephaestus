@@ -12,7 +12,6 @@ import { TeamCard } from "./TeamCard";
 const meta = preview.meta({
 	component: TeamCard,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		team: {
 			id: 1,

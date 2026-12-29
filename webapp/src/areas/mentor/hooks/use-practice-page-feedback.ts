@@ -8,16 +8,16 @@ import {
 import type { FeedbackResponse, FeedbackResponseRequest, GroupRef } from "@/api/types.gen";
 import { toCopyOnlyCard, toFeedbackCard } from "@/areas/mentor/feedback/practice-feedback-cards";
 import { useFeedbackResponseWrite } from "@/areas/mentor/hooks/use-feedback-response-write";
-import { type LoadState, queryLoadState } from "@/components/common/panel-state";
 import type { FeedbackUsefulness } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 import type {
 	CopyOnlyFeedbackCardEntry,
-	FeedbackBand,
+	ResponseFormKind,
 	FeedbackRatingProps,
 	PracticeFeedbackCardEntry,
 	ResolvingAnswer,
 	ResponseControl,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
+import { type LoadState, queryLoadState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
@@ -61,7 +61,7 @@ export function nextRating(
 }
 
 // A disagreement owns the comment; opening a rating note would replace its reason.
-export function opensNoteBand(response: FeedbackResponseRequest): boolean {
+export function opensNoteForm(response: FeedbackResponseRequest): boolean {
 	return response.usefulness !== undefined && response.resolution !== "DISAGREE";
 }
 
@@ -82,7 +82,7 @@ export function nextResolution(
 	};
 }
 
-/** The response Send writes: the comment added under the rating it was written for. */
+/** Save a note without changing the rating or resolution. */
 export function withComment(
 	current: FeedbackResponseRequest | undefined,
 	comment: string,
@@ -94,7 +94,7 @@ export function withComment(
 	};
 }
 
-/** Send in the disagreement band: it replaces any earlier answer and keeps the rating. */
+/** A disagreement replaces the previous resolution and keeps the rating. */
 export function withDisagreement(
 	current: FeedbackResponseRequest | undefined,
 	comment: string,
@@ -131,11 +131,11 @@ export function usePracticePageFeedback({
 	enabled = true,
 }: PracticePageFeedbackRequest): PracticePageFeedbackCards {
 	// One per card, by feedback id: a note that is open on one card stays while the reader opens another.
-	const [openBands, setOpenBands] = useState<Readonly<Record<string, FeedbackBand | undefined>>>(
-		{},
-	);
-	const setOpenBand = (feedbackId: string, band: FeedbackBand | undefined) => {
-		setOpenBands((current) => ({ ...current, [feedbackId]: band }));
+	const [openForms, setOpenForms] = useState<
+		Readonly<Record<string, ResponseFormKind | undefined>>
+	>({});
+	const setOpenForm = (feedbackId: string, form: ResponseFormKind | undefined) => {
+		setOpenForms((current) => ({ ...current, [feedbackId]: form }));
 	};
 	const [lastWrite, setLastWrite] = useState<WriteFrom>();
 	const feedbackQuery = useQuery({
@@ -165,7 +165,7 @@ export function usePracticePageFeedback({
 	// The note stays in its field until it is saved, so a failed save loses nothing that the reader typed.
 	const sendNote = async (feedbackId: string, response: FeedbackResponseRequest) => {
 		if (await writeFrom(feedbackId, "send", response)) {
-			setOpenBand(feedbackId, undefined);
+			setOpenForm(feedbackId, undefined);
 		}
 	};
 	const saving = lastWrite !== undefined && pendingResponses.has(lastWrite.feedbackId);
@@ -173,7 +173,7 @@ export function usePracticePageFeedback({
 	const rate = (feedbackId: string, usefulness: FeedbackUsefulness) => {
 		const next = nextRating(responseOf(feedbackId), usefulness);
 		void writeFrom(feedbackId, "rating", next);
-		setOpenBand(feedbackId, opensNoteBand(next) ? "comment" : undefined);
+		setOpenForm(feedbackId, opensNoteForm(next) ? "comment" : undefined);
 	};
 	const resolve = (feedbackId: string, answer: ResolvingAnswer) => {
 		void writeFrom(feedbackId, "answer", nextResolution(responseOf(feedbackId), answer));
@@ -185,10 +185,10 @@ export function usePracticePageFeedback({
 		const current = responseOf(feedbackId);
 		if (current.resolution === "DISAGREE") {
 			void writeFrom(feedbackId, "disagree", withoutDisagreement(current));
-			setOpenBand(feedbackId, undefined);
+			setOpenForm(feedbackId, undefined);
 			return;
 		}
-		setOpenBand(feedbackId, openBands[feedbackId] === "disagreement" ? undefined : "disagreement");
+		setOpenForm(feedbackId, openForms[feedbackId] === "disagreement" ? undefined : "disagreement");
 	};
 	const sendDisagreement = (feedbackId: string, comment: string, removeComment: boolean) => {
 		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment, removeComment));
@@ -229,7 +229,7 @@ export function usePracticePageFeedback({
 		ratingProps: (feedbackId) => ({
 			usefulness: responseOf(feedbackId).usefulness,
 			resolution: responseOf(feedbackId).resolution,
-			openBand: openBands[feedbackId],
+			openForm: openForms[feedbackId],
 			pending: pendingResponses.has(feedbackId),
 			pendingControl: saving && lastWrite.feedbackId === feedbackId ? lastWrite.control : undefined,
 			// Newer feedback replaced this card: the page keeps it for the answer it has, and takes no other.
@@ -237,10 +237,10 @@ export function usePracticePageFeedback({
 				? {}
 				: {
 						onRate: (usefulness: FeedbackUsefulness) => rate(feedbackId, usefulness),
-						onSendComment: (comment: string) => send(feedbackId, comment),
-						onSkipComment: () => setOpenBand(feedbackId, undefined),
+						onSaveNote: (comment: string) => send(feedbackId, comment),
+						onCancelResponse: () => setOpenForm(feedbackId, undefined),
 						onDisagree: () => disagree(feedbackId),
-						onSendDisagreement: (comment: string, removeComment: boolean) =>
+						onSaveDisagreement: (comment: string, removeComment: boolean) =>
 							sendDisagreement(feedbackId, comment, removeComment),
 						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),
 					}),

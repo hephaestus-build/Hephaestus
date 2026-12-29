@@ -11,7 +11,7 @@ import {
 	openAction,
 	previewAction,
 } from "~/background/actions";
-import { AuthenticatedApi, publicApi } from "~/background/api";
+import { AuthenticatedApi, publicApi, requireSupportedExtension } from "~/background/api";
 import {
 	type ContextEnvironment,
 	resultPage,
@@ -21,7 +21,7 @@ import {
 } from "~/background/context";
 import { toRpcError, WorkerError } from "~/background/errors";
 import { discoverInstance } from "~/background/instance";
-import { serverTooOld } from "~/background/server-fit";
+import { versionMismatch } from "~/background/server-fit";
 import { type Credentials, SessionStore } from "~/background/session";
 import { signIn, type SignInMethod } from "~/background/sign-in";
 import {
@@ -124,6 +124,7 @@ async function startSignIn(method: SignInMethod): Promise<AppState> {
 		const snapshot = await session.snapshot();
 		return { instance: selected, epoch: snapshot.epoch };
 	});
+	await requireSupportedExtension(instance.origin);
 	const credentials = await signIn(instance, method);
 	if (!(await session.adopt(credentials, epoch))) {
 		throw new WorkerError("stale", "Something changed while you were signing in. Try again.");
@@ -178,12 +179,12 @@ async function appState(): Promise<AppState> {
 	}));
 	const base = { generation: snapshot.generation, developmentBuild: DEVELOPMENT_BUILD };
 	const shown = snapshot.credentials?.issuer ?? instance;
-	const tooOld = shown === undefined ? undefined : await serverTooOld(shown);
+	const tooOld = shown === undefined ? undefined : await versionMismatch(shown.origin);
 	if (shown !== undefined && tooOld !== undefined) {
 		return {
 			...base,
 			instance: instanceSummaryOf(shown),
-			session: { status: "server-too-old", ...tooOld },
+			session: tooOld,
 		};
 	}
 	const api = AuthenticatedApi.fromSnapshot(snapshot, session);
@@ -329,9 +330,9 @@ async function context(tabId: number, workspaceSlug?: string): Promise<ReviewCon
 		return { status: "not-configured" };
 	}
 	const instanceHost = new URL(instance.origin).host;
-	const tooOld = await serverTooOld(instance);
+	const tooOld = await versionMismatch(instance.origin);
 	if (tooOld !== undefined) {
-		return { status: "server-too-old", instanceHost, ...tooOld };
+		return { instanceHost, ...tooOld };
 	}
 	try {
 		return await resolveContext(await environment(), tabId, workspaceSlug);

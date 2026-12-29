@@ -5,19 +5,13 @@ import { Button } from "@/components/ui/button";
 import {
 	Field,
 	FieldDescription,
+	FieldError,
 	FieldGroup,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
-import {
-	Select,
-	SelectContent,
-	SelectGroup,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
@@ -144,15 +138,7 @@ export function PracticeAppliesWhenEditor({
 								<SelectTrigger className="w-full @md/field-group:w-56">
 									<SelectValue>{presentation.label}</SelectValue>
 								</SelectTrigger>
-								<SelectContent aria-label={`Condition ${index + 1}`}>
-									<SelectGroup>
-										{available.map((option) => (
-											<SelectItem key={option} value={option}>
-												{CONDITIONS[option].label}
-											</SelectItem>
-										))}
-									</SelectGroup>
-								</SelectContent>
+								<SelectContent aria-label={`Condition ${index + 1}`} />
 							</Select>
 						</Field>
 						{kind === "MERGED" ? null : (
@@ -171,15 +157,7 @@ export function PracticeAppliesWhenEditor({
 										<SelectTrigger id={`${controlId}-values`} className="w-full">
 											<SelectValue placeholder="Choose a source" />
 										</SelectTrigger>
-										<SelectContent aria-label={`Source ${index + 1}`}>
-											<SelectGroup>
-												{sources.map((source) => (
-													<SelectItem key={source.source} value={source.source}>
-														{source.label}
-													</SelectItem>
-												))}
-											</SelectGroup>
-										</SelectContent>
+										<SelectContent aria-label={`Source ${index + 1}`} />
 									</Select>
 								) : (
 									<Textarea
@@ -212,9 +190,9 @@ export function PracticeAppliesWhenEditor({
 				);
 			})}
 			{hasText(error) && (
-				<div role="alert" className="text-sm font-normal text-destructive" id={`${id}-error`}>
+				<FieldError match role="alert" id={`${id}-error`}>
 					{error}
-				</div>
+				</FieldError>
 			)}
 			<Button
 				type="button"

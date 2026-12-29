@@ -1,4 +1,3 @@
-import { SearchIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
@@ -11,6 +10,7 @@ import {
 	InputGroupInput,
 	InputGroupText,
 	InputGroupTextarea,
+	SearchInput,
 } from "@/components/ui/input-group";
 import { paintedLayers } from "@/stories/focus";
 import { expectGenuinelyDisabled } from "@/test/controls";
@@ -28,30 +28,26 @@ const meta = preview.meta({
 		InputGroupInput,
 		InputGroupText,
 		InputGroupTextarea,
+		SearchInput,
 	},
-	tags: ["autodocs"],
 	parameters: { layout: "centered" },
+	argTypes: { variant: { control: "inline-radio", options: ["default", "soft"] } },
+	args: { variant: "default" },
 });
 
-/** The clear button returns focus to the search field. Escape also clears it. */
+/** SearchInput adds the magnifier and the clear button. The clear button returns focus to the search field. Escape also clears it. */
 export const SearchWithClear = meta.story({
-	args: { variant: "soft", "aria-label": "Observation filters" },
+	args: { variant: "soft" },
 	globals: { viewport: { value: "reflow" } },
-	render: (args) => (
-		<InputGroup {...args}>
-			<InputGroupAddon>
-				<SearchIcon aria-hidden />
-			</InputGroupAddon>
-			<InputGroupInput
-				type="search"
-				aria-label="Search observations"
-				placeholder="Search observations"
-			/>
-			<InputGroupClear aria-label="Clear search" />
-		</InputGroup>
+	render: ({ variant }) => (
+		<SearchInput
+			variant={variant}
+			aria-label="Search observations"
+			placeholder="Search observations"
+		/>
 	),
 	play: async ({ canvas, userEvent }) => {
-		const group = canvas.getByRole("group", { name: "Observation filters" });
+		const group = canvas.getByRole("group");
 		const search = canvas.getByRole("searchbox", { name: "Search observations" });
 		await expect(canvas.queryByRole("button")).toBeNull();
 		await userEvent.tab();
@@ -156,6 +152,5 @@ export const MessageWithSend = meta.story({
 
 export const DarkMode = meta.story({
 	...SearchWithClear.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

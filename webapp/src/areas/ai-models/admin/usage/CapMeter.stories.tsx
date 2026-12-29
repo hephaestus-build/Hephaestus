@@ -10,11 +10,9 @@ const sharedBudgetMeter = (canvas: StoryContext["canvas"]) =>
 const meta = preview.meta({
 	component: CapMeter,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		spendUsd: 12.4,
 		capUsd: 50,
-		percent: 24.8,
 		paused: false,
 		label: "Shared-model budget used",
 	},

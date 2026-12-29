@@ -1,4 +1,4 @@
-import { isKnownValue } from "@/components/common/status-def";
+import { isKnownValue } from "@/components/patterns/status/status-def";
 import {
 	OWN_REVIEW_STATUS_DEFS,
 	COMPLETED_WITHOUT_TEXT,
@@ -15,6 +15,7 @@ import type {
 	ReadyContext,
 	WorkspaceChoice,
 } from "~/shared/review-context";
+import { EXTENSION_TOO_OLD } from "~/shared/server-version";
 
 /** What the report's one collapsed line says, and how it looks. */
 export interface ReportSummary {
@@ -131,6 +132,9 @@ export function summarizeReport({ state, feedback, activity }: SummaryFacts): Re
 		}
 		case "not-configured": {
 			return { text: "Connect the extension to Hephaestus", tone: "neutral", action: "set-up" };
+		}
+		case "extension-too-old": {
+			return { text: EXTENSION_TOO_OLD, tone: "error" };
 		}
 		case "server-too-old": {
 			return { text: "This server is too old for this extension", tone: "error" };

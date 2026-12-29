@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.ReasoningEffort;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextCheck;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.job.CompositionToolTrace;
 import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -153,8 +152,8 @@ final class CompositionEvalCases {
                                             .map(error -> "- " + error)
                                             .toList()),
                     null);
-        var texts = texts(composed, scenario.turn().restable());
-        var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()), Set.of());
+        var texts = texts(composed);
+        var refused = FeedbackTextCheck.refusal(texts, quotes(scenario.response()));
         if (refused == null) return new Checked(true, List.of(), null, null);
         String reason = refused.correction();
         return new Checked(
@@ -335,13 +334,9 @@ final class CompositionEvalCases {
         return listed.isEmpty() ? List.of(result) : listed;
     }
 
-    /** Why the loop decided nothing: the cause that handed the attempt on, the review's stop, or no decision. */
+    /** Why the loop decided nothing: the cause that handed the attempt on, or no decision. */
     private static String failure(ComposerReplay.Outcome outcome) {
-        if (outcome.handedOn() != null) return outcome.handedOn();
-        String stop = null;
-        for (JsonNode reviewStop : outcome.reviewStops())
-            if (!"COMPLETE".equals(reviewStop.asString())) stop = reviewStop.asString();
-        return Objects.requireNonNullElse(stop, "NO_DECISION");
+        return Objects.requireNonNullElse(outcome.handedOn(), "NO_DECISION");
     }
 
     // ---------------------------------------------------------------- the scenario
@@ -694,14 +689,10 @@ final class CompositionEvalCases {
                 String why = outcome.text() + "; undecided: " + missing;
                 return new Checked(false, List.of(why), why, null);
             }
-            var results = Evidence.byId(admission.results());
-            var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
-            for (int i = 0; i < draft.feedback.size(); i++) {
-                var piece = draft.feedback.get(i);
-                texts.put("feedback[" + i + "]", text(piece.feedbackBody(), piece.basedOn(), results));
-            }
-            var verified = destination.equals("PRACTICE_PAGE") ? supportedItems(response) : Set.<String>of();
-            var refused = FeedbackTextCheck.refusal(texts, quotes(response), verified);
+            var texts = new LinkedHashMap<String, String>();
+            for (int i = 0; i < draft.feedback.size(); i++)
+                texts.put("feedback[" + i + "]", draft.feedback.get(i).feedbackBody());
+            var refused = FeedbackTextCheck.refusal(texts, quotes(response));
             if (refused == null) return new Checked(true, List.of(), null, null);
             String why = refused.correction();
             return new Checked(false, List.of(why), why, refused.rule());
@@ -770,19 +761,7 @@ final class CompositionEvalCases {
                 routes);
     }
 
-    /**
-     * The count that preparation verifies for a practice page card: the distinct items of the practice's support
-     * occurrences, as {@code FeedbackDraftBuilder} reads them from the admitted rows and the support history.
-     */
-    private static Set<String> supportedItems(JsonNode response) {
-        var items = new HashSet<String>();
-        for (JsonNode practice : response.path("practicePageSupport").path("practices"))
-            for (JsonNode occurrence : practice.path("occurrences"))
-                items.add(occurrence.path("itemId").asString());
-        return items.isEmpty() ? Set.of() : Set.of(Integer.toString(items.size()));
-    }
-
-    /** The quotes of the admitted results and their problems, which supply a composed text's links and counts. */
+    /** The quotes of the admitted results and their problems, which supply a composed text's links. */
     static List<String> quotes(JsonNode admission) {
         var quotes = new ArrayList<String>();
         for (JsonNode admitted : admission.path("admitted")) {
@@ -965,29 +944,13 @@ final class CompositionEvalCases {
             throw new IllegalStateException(impossible);
         }
     }
-    /** The review's texts by field, each with the words of the results that it rests on. */
-    private static Map<String, FeedbackTextPolicy.ComposedText> texts(
-            ReviewOnWork.ComposedReview review, Map<String, Evidence.Result> results) {
-        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+    /** The review's texts by field. */
+    private static Map<String, String> texts(ReviewOnWork.ComposedReview review) {
+        var texts = new LinkedHashMap<String, String>();
         var summary = review.summary();
-        if (summary != null) texts.put("summary", text(summary.body(), summary.basedOn(), results));
-        for (int index = 0; index < review.inline().size(); index++) {
-            var note = review.inline().get(index);
-            texts.put("notes[" + index + "]", text(note.body(), note.basedOn(), results));
-        }
+        if (summary != null) texts.put("summary", summary.body());
+        for (int index = 0; index < review.inline().size(); index++)
+            texts.put("notes[" + index + "]", review.inline().get(index).body());
         return texts;
-    }
-
-    private static FeedbackTextPolicy.ComposedText text(
-            String body, List<Evidence.Ref> basedOn, Map<String, Evidence.Result> results) {
-        return new FeedbackTextPolicy.ComposedText(
-                body,
-                basedOn.stream()
-                        .map(Evidence.Ref::resultId)
-                        .distinct()
-                        .map(results::get)
-                        .filter(Objects::nonNull)
-                        .flatMap(result -> result.observations().stream())
-                        .toList());
     }
 }

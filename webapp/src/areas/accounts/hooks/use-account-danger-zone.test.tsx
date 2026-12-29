@@ -419,7 +419,7 @@ describe("useAccountDangerZone — account deletion", () => {
 		fireEvent.click(confirmButton);
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" });
-		expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+		await within(ask).findByText(/within 5 minutes/u);
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		expect(screen.queryByText(/could not delete your account/u)).toBeNull();
 		expect(onAccountDeleted).not.toHaveBeenCalled();

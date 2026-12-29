@@ -1,18 +1,18 @@
 import type { ComponentProps } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import Footer from "@/components/layout/Footer";
-import Header from "@/components/layout/Header";
-import { SkipToContent } from "@/components/layout/SkipToContent";
+import Footer from "@/components/patterns/navigation/Footer";
+import Header from "@/components/patterns/navigation/Header";
+import { SkipToContent } from "@/components/patterns/navigation/SkipToContent";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { LandingPage } from "./LandingPage";
 
 const meta = preview.meta({
 	component: LandingPage,
-	tags: ["autodocs"],
-	parameters: { layout: "fullscreen" },
+	tags: ["page"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	args: { onSignIn: fn() },
 	render: (args: ComponentProps<typeof LandingPage>) => (
 		<>

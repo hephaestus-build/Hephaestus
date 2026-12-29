@@ -1,6 +1,6 @@
 import { type InfiniteData, type QueryKey, useQueryClient } from "@tanstack/react-query";
 
-import { type LoadState, type PanelState, queryLoadState } from "@/components/common/panel-state";
+import { type LoadState, type PanelState, queryLoadState } from "@/lib/panel-state";
 import { problemIsRetryable } from "@/lib/problem-detail";
 
 import { loadedPages, type OffsetPage } from "./list-pages";

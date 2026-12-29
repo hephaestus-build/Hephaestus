@@ -20,26 +20,9 @@ import { errorText } from "./pi-error-text.ts";
 import type { CitableText } from "./pi-folder-index.ts";
 import type { PracticeCoverage } from "./pi-practice-coverage.ts";
 import { ProblemDrafts } from "./pi-problem-drafts.ts";
-import {
-	ANSWER_TOOL,
-	type KeepRefusal,
-	type PracticeQuestion,
-	type QuestionAnswer,
-	type StoredAnswer,
-	reviewByQuestions,
-} from "./pi-question-review.ts";
 import { validateChangeBasis } from "./pi-result-normalize.ts";
 import { RESULT_TOOL_NAMES } from "./pi-result-tools.ts";
-import type { BriefSource, buildBrief } from "./pi-review-brief.ts";
-import {
-	type AcceptedPass,
-	type ReviewPassesTrace,
-	TEAM_PASSES,
-	agreedPass,
-	failedEnd,
-	isTeamWork,
-	unsettledPass,
-} from "./pi-review-passes.ts";
+import type { buildBrief } from "./pi-review-brief.ts";
 import { type Work, canReadBeforeSubmitting, spent, workOf } from "./pi-review-turns.ts";
 import { addAssistantUsage, type UsageLedger } from "./pi-runner-usage.ts";
 import type {
@@ -55,6 +38,7 @@ import { SessionReads, type SessionTree } from "./pi-session-reads.ts";
 import type { taskPaths } from "./pi-task-paths.ts";
 import { hasText } from "./pi-text.ts";
 import { prepareTurnText } from "./pi-turn-context.ts";
+import type { StepPath } from "./review-steps.ts";
 import { DIFF_SOURCE, TREE_SOURCE } from "./work/practice-scripts/kits/scm/sources.ts";
 import type {
 	Candidate,
@@ -76,18 +60,13 @@ import {
 } from "./work/practice-scripts/lib/core/practice-script.ts";
 import {
 	notReached as notReachedOutcome,
-	runPracticeProgram,
-	type PracticeProgram,
+	runPracticeReview,
 	type ProgramOutcome,
-	type RequiredSource,
+	type ProgramSources,
 } from "./work/practice-scripts/lib/core/program-host.ts";
 import type { PracticeIndexEntry } from "./work/practice-scripts/lib/core/runtime-inputs.ts";
 import type { InputReader } from "./work/practice-scripts/lib/core/script-inputs.ts";
-import {
-	abortReasonOf,
-	forkedProgram,
-	RETURN_MS,
-} from "./work/practice-scripts/lib/core/script-run.ts";
+import { abortReasonOf, RETURN_MS } from "./work/practice-scripts/lib/core/script-run.ts";
 
 type CustomTools = NonNullable<
 	NonNullable<Parameters<typeof createAgentSession>[0]>["customTools"]
@@ -113,10 +92,9 @@ export interface ScopeJob {
 	abortSettleMs: number;
 }
 
-/** What one practice may spend, and the run's clock. */
+/** What one practice may spend, and until when the run measures. */
 export interface ScopeLimits {
 	perPracticeWork: Work;
-	processStartMs: number;
 	measureEnd: number;
 	/** Aborts when the run stops measuring. */
 	measuringEnded: AbortSignal;
@@ -127,37 +105,14 @@ export interface ScopeLimits {
 /** What the job knows about each practice, by its slug. */
 export interface ScopePractices {
 	practiceAt: (slug: string) => number | undefined;
-	programOf: (slug: string) => PracticeProgram;
 	briefOf: (slug: string) => ReturnType<typeof buildBrief>;
-	questionsOf: (slug: string) => readonly PracticeQuestion[] | undefined;
 	sourcesForPractice: (slug: string, sources: EvidenceSources) => EvidenceSources;
-	requiredSourcesOf: (slug: string) => RequiredSource[];
+	requiredSourcesOf: (slug: string) => ProgramSources;
+	/** Whether the practice reads linked issues and the capture names one that nobody read. */
+	canReportUnreadIssue: (slug: string) => boolean;
 	jobFiles: (inputs: PracticeInputs, evidence: EvidenceSources) => JobFiles | null;
 	practiceTurnText: (heading: string, slug: string, brief: string, prepared: string) => string;
 	buildReviewResultTools: (review: ActiveReview) => CustomTools;
-	questionTurnText: (
-		heading: string,
-		slug: string,
-		brief: string,
-		questions: readonly PracticeQuestion[],
-		index: number,
-		earlier: readonly QuestionAnswer[],
-		correction: string | null,
-	) => string;
-	buildAnswerTools: (onAnswer: (answer: QuestionAnswer | null) => void) => CustomTools;
-	/** Checks a derived result as submit_result would. Null: it holds; else why not. Throws when it cannot check. */
-	checkDerived: (review: ActiveReview, raw: Record<string, unknown>) => Promise<string | null>;
-	/**
-	 * Keeps a derived result through submit_result's path. Null: the review's draft holds it; else the refusal that a
-	 * correction answers. Throws when its check did not finish.
-	 */
-	submitDerived: (
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	) => Promise<KeepRefusal | null>;
-	citedSourceKinds: (slug: string, citations: readonly Record<string, unknown>[]) => string[];
-	/** The pinned criteria of a practice, as staged. */
-	criteriaTextOf: (slug: string) => string;
 }
 
 /** What the run has recorded for each practice. Every scope writes to the same records. */
@@ -172,10 +127,15 @@ export interface ScopeRecords {
 	skippedPractices: Set<string>;
 	/** runner-debug.json's required brief sources of each practice. */
 	practiceSources: Record<string, RequiredSourceTrace[]>;
-	/** The answers to a practice's questions, staged beside its result for a trial. */
-	questionAnswers: Map<string, StoredAnswer[]>;
-	/** runner-debug.json's account of each practice that was reviewed in passes. */
-	reviewPasses: ReviewPassesTrace[];
+	/** The files that the review sessions of a practice got text of, as the host saw it, relative to the workspace. */
+	sessionFiles: Map<string, Set<string>>;
+	/** The stored step that a workflow package has the result of a practice from. */
+	resultSteps: Map<string, StepPath>;
+	/** Why a practice of a workflow package has no result, if no review session is the cause. */
+	workflowStops: Map<string, "WORKFLOW_FAILED" | "CALL_UNKNOWN">;
+	unreadEvidence: Set<string>;
+	/** The practices of a workflow package that failed again after their one retry. No later attempt tries them. */
+	failedAgain: Set<string>;
 }
 
 /** Writes the records to the output directory, and stages a practice that ended. */
@@ -184,7 +144,8 @@ export interface ScopePersistence {
 	maybeWriteResultFile: () => boolean;
 	persistPracticeCoverage: () => PracticeCoverage;
 	persistRecordedNotes: () => void;
-	stageEnded: (practiceSlug: string) => Promise<void>;
+	/** Whether the practice now has its end. Without one, it stays open for another attempt. */
+	stageEnded: (practiceSlug: string) => Promise<boolean>;
 }
 
 /** The trace of the scope's turn, and the guards that end it. */
@@ -196,7 +157,7 @@ export interface ScopeTurns {
 	owedPractices: (slugs?: readonly string[]) => string[];
 	sessionFacts: (slug: string) => { usage: UsageLedger };
 	countRefusal: (slug: string) => void;
-	/** Forgets the refusals and corrections of a practice, so its next pass starts with none. */
+	/** Forgets the refusals and corrections of a practice, so its next review in a workflow starts with none. */
 	forgetRefusals: (slug: string) => void;
 }
 
@@ -211,8 +172,6 @@ export interface ScopeSessions {
 	openSession: (tools: string[], customTools: CustomTools | undefined) => Promise<OpenedSession>;
 	closeSession: (opened: OpenedSession) => Promise<void>;
 	settleSession: (session: AgentSession, label: string, maxMs: number) => Promise<boolean>;
-	/** Why a later pass of a practice could read an earlier one's transcript, by the practice. */
-	exposedTranscripts: ReadonlyMap<string, Error>;
 	/**
 	 * The first native session that did not stop. Every scope shares it, and a scope that finds it
 	 * set throws it.
@@ -313,89 +272,14 @@ function recordOnceMoreText(slug: string): string {
 	);
 }
 
-export async function runScope(
+/** Asks the server to start each practice. A practice that a newer review replaced is skipped. */
+export async function startedPractices(
 	context: ScopeContext,
-	label: string,
-	heading: string,
-	requestedSlugs: readonly string[],
-): Promise<StopReason | null> {
-	const {
-		cwd,
-		paths,
-		inputPaths,
-		reviewInputRoot,
-		proxy,
-		practiceIndex,
-		evidenceSources,
-		sourceFileSources,
-		completeSourceKinds,
-		capturedTexts,
-		inputReader,
-		recordNudge,
-		abortSettleMs,
-	} = context.job;
-	const { perPracticeWork, processStartMs, measureEnd, measuringEnded } = context.limits;
-	const {
-		practiceAt,
-		programOf,
-		briefOf,
-		questionsOf,
-		sourcesForPractice,
-		requiredSourcesOf,
-		jobFiles,
-		practiceTurnText,
-		buildReviewResultTools,
-		questionTurnText,
-		buildAnswerTools,
-		checkDerived,
-		submitDerived,
-		citedSourceKinds,
-		criteriaTextOf,
-	} = context.practices;
-	const {
-		reviewState,
-		executions,
-		assignedInputs,
-		assignmentReceipts,
-		blockedPractices,
-		hostCheckFailures,
-		skippedPractices,
-		practiceSources,
-		questionAnswers,
-		reviewPasses,
-	} = context.records;
-	const {
-		persistReviewState,
-		maybeWriteResultFile,
-		persistPracticeCoverage,
-		persistRecordedNotes,
-		stageEnded,
-	} = context.persistence;
-	const {
-		placeOf,
-		openTurnTrace,
-		closeTurnTrace,
-		stopTurn,
-		owedPractices,
-		sessionFacts,
-		countRefusal,
-		forgetRefusals,
-	} = context.turns;
-	const {
-		sessionState,
-		openSession,
-		closeSession,
-		settleSession,
-		exposedTranscripts,
-		stopFailure,
-	} = context.sessions;
-	const safetyMs = measureEnd - Date.now();
-	if (safetyMs <= RETURN_MS) {
-		diagnose("turn.near_ceiling", { ...placeOf(label), skipped: true });
-		return "safety";
-	}
+	requested: readonly string[],
+): Promise<string[]> {
+	const { proxy } = context.job;
 	const slugs: string[] = [];
-	for (const slug of requestedSlugs) {
+	for (const slug of requested) {
 		const current = await startPractice(
 			slug,
 			async (body, signal) =>
@@ -413,39 +297,133 @@ export async function runScope(
 			// A start that waits for the gateway stops with the measurement, so a failed sibling ends the run at once.
 			AbortSignal.any([context.limits.gatewayPatience(), context.limits.measuringEnded]),
 		);
-		if (!current) {
-			skippedPractices.add(slug);
-			continue;
+		if (current) {
+			slugs.push(slug);
+		} else {
+			context.records.skippedPractices.add(slug);
 		}
-		slugs.push(slug);
 	}
+	return slugs;
+}
+
+/** Reads and keeps the inputs of a practice. Inputs that are not valid end the practice for this attempt. */
+export async function readAssignedInputs(
+	context: ScopeContext,
+	slug: string,
+): Promise<PracticeInputs | null> {
+	const read = await context.job.inputReader.read(slug).catch((error: unknown) => ({
+		error: `the host could not read them: ${errorText(error)}`,
+	}));
+	if ("error" in read) {
+		diagnose("practice.inputs_invalid", { practice: context.practices.practiceAt(slug) });
+		context.records.executions.set(slug, {
+			...notReachedOutcome("unavailable"),
+			status: "failed",
+			error: `the review's inputs are not valid: ${read.error}`,
+			startedAt: performance.now(),
+			durationMs: 0,
+		});
+		return null;
+	}
+	context.records.assignedInputs.set(slug, read.inputs);
+	return read.inputs;
+}
+
+/** One review that a workflow program asked for. Its practice is started, and the program's run stages the answer. */
+export interface WorkflowReview {
+	options: ReviewOptions;
+	/** Ends with the step of the program. */
+	signal: AbortSignal;
+	/** The row of the open step. */
+	stepId: string;
+}
+
+export async function runScope(
+	context: ScopeContext,
+	label: string,
+	heading: string,
+	requestedSlugs: readonly string[],
+	workflow?: WorkflowReview,
+): Promise<StopReason | null> {
+	const {
+		cwd,
+		paths,
+		inputPaths,
+		reviewInputRoot,
+		practiceIndex,
+		evidenceSources,
+		sourceFileSources,
+		completeSourceKinds,
+		capturedTexts,
+		recordNudge,
+		abortSettleMs,
+	} = context.job;
+	const { perPracticeWork, measureEnd, measuringEnded } = context.limits;
+	const {
+		practiceAt,
+		briefOf,
+		sourcesForPractice,
+		requiredSourcesOf,
+		jobFiles,
+		practiceTurnText,
+		buildReviewResultTools,
+	} = context.practices;
+	const {
+		reviewState,
+		executions,
+		assignedInputs,
+		assignmentReceipts,
+		sessionFiles,
+		blockedPractices,
+		hostCheckFailures,
+		practiceSources,
+	} = context.records;
+	const {
+		persistReviewState,
+		maybeWriteResultFile,
+		persistPracticeCoverage,
+		persistRecordedNotes,
+		stageEnded,
+	} = context.persistence;
+	const {
+		placeOf,
+		openTurnTrace,
+		closeTurnTrace,
+		stopTurn,
+		owedPractices,
+		sessionFacts,
+		countRefusal,
+	} = context.turns;
+	const { sessionState, openSession, closeSession, settleSession, stopFailure } = context.sessions;
+	const safetyMs = measureEnd - Date.now();
+	if (safetyMs <= RETURN_MS) {
+		diagnose("turn.near_ceiling", { ...placeOf(label), skipped: true });
+		return "safety";
+	}
+	const stepId = workflow?.stepId;
+	const slugs =
+		workflow === undefined ? await startedPractices(context, requestedSlugs) : [...requestedSlugs];
 	if (slugs.length === 0) {
 		return null;
 	}
 	const budget = perPracticeWork;
-	const startTrace = () => {
-		diagnose("turn.started", {
-			...placeOf(label),
-			practices: slugs.length,
-			call_budget: budget.modelCalls,
-			output_token_budget: budget.outputTokens,
-			input_token_budget: budget.inputTokens,
-			tokens_per_result: sessionState().tokensPerProblem,
-		});
-		const started = openTurnTrace(label, budget, {
-			owed: () => owedPractices(slugs).length,
-			nudge: recordNudge,
-		});
-		if (slugs.length === 1) {
-			started.practiceSlug = slugs[0];
-		}
-		return started;
-	};
-	// Each pass of a team's work has its own trace, so its own budget, stop and model errors.
-	let trace = startTrace();
+	diagnose("turn.started", {
+		...placeOf(label),
+		practices: slugs.length,
+		call_budget: budget.modelCalls,
+		output_token_budget: budget.outputTokens,
+		input_token_budget: budget.inputTokens,
+		tokens_per_result: sessionState().tokensPerProblem,
+	});
+	const trace = openTurnTrace(label, budget, {
+		owed: () => owedPractices(slugs).length,
+		nudge: recordNudge,
+	});
+	if (slugs.length === 1) {
+		trace.practiceSlug = slugs[0];
+	}
 	const safety = scheduleDeadline(safetyMs, () => stopTurn("safety"));
 	// Native events may stop a turn while awaited work settles or another session opens.
-	const programStop = { stalled: false };
 	const stoppedBy = () => trace.stoppedBy;
 	const pastSafety = () => safety.expired() || Date.now() >= measureEnd;
 	const endedUnrecorded = (slug: string) =>
@@ -534,145 +512,6 @@ export async function runScope(
 		}
 		return blockedPractices.get(slug) ?? unrecordedReason(slug);
 	}
-	/**
-	 * Reviews a practice by its questions: one fresh session per call, whose only tool is the answer tool. Every answer
-	 * cites lines of the brief, so each relevant source must be in it whole. No brief holds the checkout.
-	 */
-	async function reviewQuestions(
-		review: ActiveReview,
-		questions: readonly PracticeQuestion[],
-		practiceHeading: string,
-		brief: string,
-		relevantBrief: readonly BriefSource[],
-		signal: AbortSignal,
-	): Promise<Candidate> {
-		const { slug } = review;
-		// An invariant only: the server refuses questions on a practice that reads the checkout when it is saved.
-		const readsCheckout = practiceIndex
-			.find((practice) => practice.slug === slug)
-			?.readsSources.includes(TREE_SOURCE);
-		if (
-			readsCheckout === true ||
-			relevantBrief.some((source) => !source.supplied || source.omitted !== undefined)
-		) {
-			throw new UnratedError("too-large", `a source of ${slug} is not in its brief whole`);
-		}
-		const ended = () => {
-			if (stopFailure.error !== null) {
-				throw stopFailure.error;
-			}
-			if (stoppedBy() !== null || pastSafety() || signal.aborted || trace.modelError) {
-				throw new UnratedError(
-					noResultReason(slug, signal),
-					`the questions of ${slug} ended early`,
-				);
-			}
-			const blocked = blockedPractices.get(slug);
-			if (blocked !== undefined) {
-				throw new UnratedError(blocked, `this review asks no more about ${slug}`);
-			}
-		};
-		const { usage } = sessionFacts(slug);
-		const outcome = await reviewByQuestions(
-			questions,
-			{
-				criteria: criteriaTextOf(slug),
-				sourceKinds: (citations) => citedSourceKinds(slug, citations),
-			},
-			{
-				ask: async (_question, index, earlier, correction) => {
-					ended();
-					let answered: QuestionAnswer | null = null;
-					review.forcedTool = ANSWER_TOOL;
-					trace.step = "session_open";
-					// The SDK offers a session only the tools these names allow, custom tools too.
-					const opened = await openSession(
-						[ANSWER_TOOL],
-						buildAnswerTools((answer) => {
-							answered = answer;
-						}),
-					);
-					const unsubscribe = opened.session.subscribe((event) => {
-						review.reads.note(event);
-						if (event.type === "message_end") {
-							addAssistantUsage(usage, event.message);
-						}
-					});
-					// One call answers one question: the session ends after it, with or without an answer.
-					opened.session.agent.finishTurn = async () => ({ action: "end" });
-					const interrupted = Promise.withResolvers<undefined>();
-					const stop = () => {
-						interrupted.resolve(undefined);
-						void abortSession(opened.session);
-					};
-					signal.addEventListener("abort", stop, { once: true });
-					try {
-						// A cancel during the open has no listener to call: it must not send the question.
-						signal.throwIfAborted();
-						await Promise.race([
-							promptPractice(
-								opened.session,
-								() =>
-									questionTurnText(
-										practiceHeading,
-										slug,
-										brief,
-										questions,
-										index,
-										earlier,
-										correction,
-									),
-								slug,
-							),
-							safety.elapsed,
-							interrupted.promise,
-						]);
-					} catch (error) {
-						diagnose("practice.failed", {
-							...placeOf(label),
-							practice: practiceAt(slug),
-							error: errorKind(error),
-						});
-					} finally {
-						signal.removeEventListener("abort", stop);
-						trace.step = "session_close";
-						const closed = await closeSession(opened)
-							.then(() => null)
-							.catch((error: unknown) =>
-								error instanceof Error ? error : new Error(String(error)),
-							);
-						unsubscribe();
-						stopFailure.error ??= closed;
-					}
-					ended();
-					return answered;
-				},
-				check: async (raw) => checkDerived(review, raw),
-				keep: async (raw) => submitDerived(review, raw),
-			},
-		);
-		questionAnswers.set(slug, outcome.answers);
-		diagnose("practice.questions", {
-			...placeOf(label),
-			practice: practiceAt(slug),
-			answered: outcome.answers.filter((answer) => answer.answer !== null).length,
-			corrected: outcome.answers.some((answer) => answer.corrected),
-		});
-		if (outcome.kind === "stopped") {
-			throw new UnratedError(outcome.reason, `an answer of ${slug} failed its check`);
-		}
-		review.forcedTool = undefined;
-		// A cancel while the last answer was kept ends the scope: its draft is not this run's result.
-		signal.throwIfAborted();
-		if (review.draft === null) {
-			throw new UnratedError(
-				"unavailable",
-				`the result that the answers of ${slug} decided was not kept`,
-			);
-		}
-		return review.draft;
-	}
-
 	function prepareDiff(
 		review: ActiveReview,
 		isScan: boolean,
@@ -680,10 +519,7 @@ export async function runScope(
 		resultTools: CustomTools,
 	) {
 		const { slug } = review;
-		const diff =
-			!isScan && questionsOf(slug) === undefined && readSources.has(DIFF_SOURCE)
-				? context.job.diff
-				: undefined;
+		const diff = !isScan && readSources.has(DIFF_SOURCE) ? context.job.diff : undefined;
 		const cap = perPracticeWork.modelCalls;
 		const logScope = (lines: number, files: number) => {
 			diagnose("practice.scope", {
@@ -806,6 +642,7 @@ export async function runScope(
 			),
 			reader,
 			domainReads,
+			stepId,
 		};
 		sessionState().activeReview = review;
 		const resultTools = buildReviewResultTools(review);
@@ -824,6 +661,11 @@ export async function runScope(
 					read: readState(review.reads, source.path),
 				}));
 			}
+			const files = sessionFiles.get(slug) ?? new Set();
+			for (const file of review.reads.files) {
+				files.add(file);
+			}
+			sessionFiles.set(slug, files);
 			const { receipts } = review.reads;
 			reads.reads += receipts.reads + domainReads.reads;
 			reads.truncatedReads += receipts.truncatedReads + domainReads.truncatedReads;
@@ -831,21 +673,6 @@ export async function runScope(
 			sessionState().activeReview = null;
 			sessionState().activePractice = null;
 		};
-		const questions = questionsOf(slug);
-		if (questions !== undefined) {
-			try {
-				return await reviewQuestions(
-					review,
-					questions,
-					practiceHeading,
-					brief,
-					relevantBrief,
-					signal,
-				);
-			} finally {
-				endReview();
-			}
-		}
 		let opened: Awaited<ReturnType<typeof openSession>>;
 		try {
 			trace.step = "session_open";
@@ -963,132 +790,28 @@ export async function runScope(
 			return review.draft;
 		}
 		throw new UnratedError(
-			noResultReason(slug, signal),
+			review.refusedCall ?? noResultReason(slug, signal),
 			`the review session of ${slug} ended without a result`,
 		);
 	}
-	/** Ends the trace of one pass and opens the next: the program that runs both goes on in the new one. */
-	function startNextPass(slug: string): void {
-		const { abortProgram, programStep } = trace;
-		delete trace.abortProgram;
-		closeTurnTrace(trace);
-		trace = startTrace();
-		trace.step = "practice_program";
-		if (abortProgram !== undefined) {
-			trace.abortProgram = abortProgram;
-		}
-		if (programStep !== undefined) {
-			trace.programStep = programStep;
-		}
-		forgetRefusals(slug);
-		forgetPass(slug);
-		// The notes show an open review's draft, and the next pass must not read the last one's.
-		persistRecordedNotes();
-	}
-	function forgetPass(slug: string): void {
-		Reflect.deleteProperty(practiceSources, slug);
-		questionAnswers.delete(slug);
-	}
-	/**
-	 * Reviews a practice of a team's work twice, and a third time when the two outcomes differ. The first pass with the
-	 * outcome of most is the result, whole: nothing of two passes is merged. A first or second pass without a result
-	 * ends the practice without one, for that pass's reason.
-	 */
-	async function reviewInPasses(
-		slug: string,
-		practiceHeading: string,
-		options: ReviewOptions,
-		signal: AbortSignal,
-		reads: Receipts,
-	): Promise<Candidate> {
-		const accepted: AcceptedPass[] = [];
-		const passes: ReviewPassesTrace["passes"] = [];
-		const finish = (kept: ReviewPassesTrace["kept"], end: ReviewPassesTrace["end"]) => {
-			reviewPasses.push({ practice: slug, passes, kept, end });
-		};
-		const keep = (pass: AcceptedPass): Candidate => {
-			forgetPass(slug);
-			if (pass.sources !== undefined) {
-				practiceSources[slug] = pass.sources;
-			}
-			if (pass.answers !== undefined) {
-				questionAnswers.set(slug, pass.answers);
-			}
-			Object.assign(reads, pass.reads);
-			return pass.candidate;
-		};
-		for (let number = 1; number <= TEAM_PASSES; number += 1) {
-			const exposed = exposedTranscripts.get(slug);
-			if (exposed !== undefined) {
-				passes.push({ noResult: "error" });
-				finish(null, failedEnd(number));
-				throw exposed;
-			}
-			if (number > 1) {
-				startNextPass(slug);
-			}
-			const passReads = noReceipts();
-			try {
-				const candidate = await reviewPractice(slug, practiceHeading, options, signal, passReads);
-				passes.push({ outcome: candidate.outcome });
-				accepted.push({
-					number,
-					candidate,
-					reads: passReads,
-					sources: practiceSources[slug],
-					answers: questionAnswers.get(slug),
-				});
-			} catch (error) {
-				const unrated = signal.aborted ? abortReasonOf(signal) : "error";
-				passes.push({ noResult: error instanceof UnratedError ? error.reason : unrated });
-				// A session that did not stop fails the run, and an aborted program takes no result.
-				if (number < TEAM_PASSES || stopFailure.error !== null || signal.aborted) {
-					Object.assign(reads, passReads);
-					finish(null, failedEnd(number));
-					throw error;
-				}
-			}
-			const agreed = agreedPass(accepted);
-			if (agreed !== undefined) {
-				finish(agreed.number, number === 2 ? "same_outcome" : "majority");
-				return keep(agreed);
-			}
-		}
-		const { pass, kept } = unsettledPass(accepted);
-		finish(kept, accepted.length === TEAM_PASSES ? "three_outcomes" : failedEnd(TEAM_PASSES));
-		return keep(pass);
-	}
-	async function measureProgram(slug: string, practiceHeading: string): Promise<void> {
-		const program = programOf(slug);
+	async function measurePractice(slug: string, practiceHeading: string): Promise<void> {
 		trace.step = "input_read";
-		const read = await inputReader.read(slug).catch((error: unknown) => ({
-			error: `the host could not read them: ${errorText(error)}`,
-		}));
-		if ("error" in read) {
-			diagnose("practice.inputs_invalid", { practice: practiceAt(slug) });
-			executions.set(slug, {
-				...notReachedOutcome(program, "unavailable"),
-				status: "failed",
-				error: `the review's inputs are not valid: ${read.error}`,
-				startedAt: performance.now(),
-				durationMs: 0,
-			});
+		const inputs = await readAssignedInputs(context, slug);
+		if (inputs === null) {
 			return;
 		}
-		assignedInputs.set(slug, read.inputs);
 		if (
-			read.inputs.scope.kind === "SCAN" &&
+			inputs.scope.kind === "SCAN" &&
 			practiceIndex.find((practice) => practice.slug === slug)?.contextPaths === undefined
 		) {
 			executions.set(slug, {
-				...notReachedOutcome(program, "unavailable"),
+				...notReachedOutcome("unavailable"),
 				status: "withheld",
 				startedAt: performance.now(),
 				durationMs: 0,
 			});
 			return;
 		}
-		const review = isTeamWork(read.inputs.kind) ? reviewInPasses : reviewPractice;
 		const programReads = noReceipts();
 		const sessionReads = noReceipts();
 		const stopped = new AbortController();
@@ -1099,53 +822,22 @@ export async function runScope(
 			Math.max(0, measureEnd - Date.now()),
 		);
 		const sources = sourcesForPractice(slug, evidenceSources);
-		trace.step = "practice_program";
-		trace.abortProgram = () => {
-			if (stopped.signal.aborted || measuringEnded.aborted) {
-				return;
-			}
-			programStop.stalled = true;
-			if (trace.programStep !== undefined) {
-				trace.stalledProgramStep = trace.programStep;
-			}
-			stopped.abort(new UnratedError("unavailable", "the practice program stalled"));
-		};
-		const outcome = await runPracticeProgram(
-			program,
-			{
-				slug,
-				inputs: read.inputs,
-				files: jobFiles(read.inputs, sources),
-				now: new Date(processStartMs).toISOString(),
-				deadline: measureEnd - RETURN_MS,
-			},
+		const outcome = await runPracticeReview(
+			{ inputs, files: jobFiles(inputs, sources), deadline: measureEnd - RETURN_MS },
 			{
 				reader: new EvidenceReader(sources, programReads),
-				start: forkedProgram,
-				review: async (options, signal) =>
-					review(slug, practiceHeading, options, signal, sessionReads),
-				signal: AbortSignal.any([stopped.signal, measuringEnded]),
-				step: (step) => {
-					if (step === trace.programStep) {
-						return;
-					}
-					trace.programStep = step;
-					diagnose("practice.program_step", {
-						...placeOf(label),
-						practice: practiceAt(slug),
-						program_step: step,
-					});
-				},
-				// A practice script can log what it read, so its lines leave the sandbox only as a length.
-				log: (line) => {
-					diagnose("practice.program_log", { practice: practiceAt(slug), chars: line.length });
-				},
+				review: async (signal) =>
+					reviewPractice(slug, practiceHeading, workflow?.options ?? {}, signal, sessionReads),
+				signal: AbortSignal.any([
+					stopped.signal,
+					measuringEnded,
+					...(workflow === undefined ? [] : [workflow.signal]),
+				]),
 				receipts: programReads,
-				requiredSources: requiredSourcesOf(slug),
+				...requiredSourcesOf(slug),
 			},
 		).finally(() => {
 			clearTimeout(safetyTimer);
-			delete trace.abortProgram;
 		});
 		const reached: Receipts = {
 			reads: outcome.coverageReached.reads + sessionReads.reads,
@@ -1158,7 +850,7 @@ export async function runScope(
 		}
 		diagnose("practice.program_finished", {
 			practice: practiceAt(slug),
-			program: program.script === null ? "built_in" : "custom",
+			program: workflow === undefined ? "built_in" : "custom",
 			status: outcome.status,
 			program_stop: outcome.stopReason ?? undefined,
 			error_chars: outcome.error?.length,
@@ -1185,17 +877,15 @@ export async function runScope(
 			});
 			return;
 		}
+		if (workflow !== undefined) {
+			return;
+		}
 		assignmentReceipts.set(slug, outcome.readReceipts ?? []);
 		reviewState.set(slug, candidate);
 		persistReviewState();
 		maybeWriteResultFile();
 		persistPracticeCoverage();
 		persistRecordedNotes();
-	}
-	async function runProgram(slug: string, practiceHeading: string): Promise<void> {
-		await measureProgram(slug, practiceHeading);
-		trace.step = "stage_result";
-		await stageEnded(slug);
 	}
 	try {
 		for (const [index, slug] of slugs.entries()) {
@@ -1205,17 +895,20 @@ export async function runScope(
 			if (executions.has(slug)) {
 				continue;
 			}
-			await runProgram(slug, `${heading}\nPractice ${index + 1} of ${slugs.length} in this turn.`);
+			await measurePractice(
+				slug,
+				`${heading}\nPractice ${index + 1} of ${slugs.length} in this turn.`,
+			);
+			if (workflow === undefined) {
+				trace.step = "stage_result";
+				await stageEnded(slug);
+			}
 		}
 	} finally {
 		clearTimeout(safety.timer);
 		sessionState().activePractice = null;
 		sessionState().currentTurnSlugs = slugs;
 		closeTurnTrace(trace);
-	}
-	// A local program failure leaves this practice open. It does not count toward consecutive provider stalls.
-	if (programStop.stalled) {
-		return null;
 	}
 	if (pastSafety() && stoppedBy() === null) {
 		diagnose("turn.near_ceiling", { ...placeOf(label), rest_not_reached: true });

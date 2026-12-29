@@ -31,9 +31,13 @@ export const OtherUsername = meta.story({
 /** The session request is in flight: the form cannot send a second one. */
 export const Pending = meta.story({
 	args: { onSignIn: fn(pending) },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Continue as dev admin" }));
-		await expect(canvas.getByRole("button", { name: "Continue as dev admin" })).toBeDisabled();
+		const submit = canvas.getByRole("button", { name: "Continue as dev admin" });
+		await expect(submit).toHaveAttribute("aria-busy", "true");
+		await expect(submit).toHaveFocus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onSignIn).toHaveBeenCalledOnce();
 		await expect(canvas.getByRole("textbox", { name: "Dev username" })).toBeDisabled();
 	},
 });
@@ -44,9 +48,10 @@ export const Refused = meta.story({
 			throw new Error("Dev sign-in failed (403)");
 		}),
 	},
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Continue as dev admin" }));
 		await expect(await canvas.findByText("Dev sign-in failed (403)")).toBeVisible();
+		await expect(args.onSignIn).toHaveBeenCalledOnce();
 		await expect(canvas.getByRole("button", { name: "Continue as dev admin" })).toBeEnabled();
 	},
 });

@@ -1,8 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import java.time.Instant;
@@ -68,6 +67,8 @@ public interface ActiveConnections {
     /** Document sources for local reads, also when the operator has disabled calls to the tool. */
     @NamedInterface(name = "connection", propagate = false)
     interface DocumentServers {
+        IntegrationKind kind();
+
         List<DocumentServer> findActive(long workspaceId);
 
         /** The document must belong to this connection, even if another one is active. */

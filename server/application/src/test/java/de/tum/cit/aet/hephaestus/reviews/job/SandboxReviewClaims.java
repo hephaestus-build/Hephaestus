@@ -93,7 +93,7 @@ public final class SandboxReviewClaims {
 
     /**
      * Lets a mocked policy answer as for people who allow AI, or who chose No AI, on every kind of model. The team AI
-     * rule permits the work until the caller stubs {@code refusesTeamWork}.
+     * rule permits the work until the caller stubs {@code refusesBoardReview}.
      */
     public static void answering(ReviewMemberAiPolicy policy, boolean permitsAi) {
         var every = EnumSet.allOf(DataHandlingTier.class);
@@ -102,9 +102,9 @@ public final class SandboxReviewClaims {
         lenient().doReturn(every).when(policy).modelsOfRequester(anyLong(), any());
         lenient().doReturn(every).when(policy).modelsOfPlace(any());
         lenient()
-                .doAnswer(call -> !policy.refusesTeamWork(call.getArgument(0), call.getArgument(1)))
+                .doAnswer(call -> !policy.refusesBoardReview(call.getArgument(0), call.getArgument(1)))
                 .when(policy)
-                .permitsTeamWork(anyLong(), any());
+                .permitsSharedWork(anyLong(), any());
     }
 
     static ReviewPoolAdmission poolAdmission(ApplicationContext context, RunModelPools calls) {
@@ -127,7 +127,10 @@ public final class SandboxReviewClaims {
     /** The hold with its own transaction, as Spring gives it to the dispatch. */
     static ReviewSourceHold sourceHold(ApplicationContext context, ReviewStart starts) {
         var hold = new ReviewSourceHold(
-                context.getBean(ReviewJobRepository.class), starts, context.getBean(AgentRuns.class));
+                context.getBean(ReviewJobRepository.class),
+                starts,
+                context.getBean(AgentRuns.class),
+                context.getBean(ReviewJobAssignments.class));
         return (ReviewSourceHold) context.getAutowireCapableBeanFactory().initializeBean(hold, "reviewSourceHold");
     }
 
@@ -155,7 +158,6 @@ public final class SandboxReviewClaims {
                                 jobs,
                                 terminal(context),
                                 runs,
-                                mock(PracticeScriptRunRecorder.class),
                                 transactions,
                                 mapper,
                                 meters,

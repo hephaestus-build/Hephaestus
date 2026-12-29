@@ -6,15 +6,15 @@ import { withStandardPage } from "@/stories/decorators";
 import { WorkspaceCapabilitiesSettings } from "./WorkspaceCapabilitiesSettings";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: WorkspaceCapabilitiesSettings,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: { workspaceSlug: "ase", practicesEnabled: true },
 });
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^On\./u)).toBeVisible();
+		await expect(canvas.getByText("On")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Review settings" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/practices/review",
@@ -37,13 +37,13 @@ export const WhereToShowPeopleAgain = meta.story({
 			"href",
 			"/w/ase/admin/teams",
 		);
-		await expect(canvas.getByRole("link", { name: "Workspace activity" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Work" })).toHaveAttribute(
 			"href",
-			"/w/ase/workspace-activity",
+			"/w/ase/work?view=workspace",
 		);
 		await expect(canvas.getByRole("link", { name: "Hidden people" })).toHaveAttribute(
 			"href",
-			"/w/ase/admin/settings#hidden-people-heading",
+			"/w/ase/admin/settings#hidden-people",
 		);
 	},
 });
@@ -51,6 +51,6 @@ export const WhereToShowPeopleAgain = meta.story({
 export const PracticeReviewsOff = meta.story({
 	args: { practicesEnabled: false },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/^Off\./u)).toBeVisible();
+		await expect(canvas.getByText("Off")).toBeVisible();
 	},
 });

@@ -21,7 +21,6 @@ const pullRequest = lastWorkOf("bob");
 const meta = preview.meta({
 	component: PersonLastWork,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { lastWork: pullRequest, providerType: "GITHUB" },
 });
 

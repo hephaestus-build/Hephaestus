@@ -334,13 +334,16 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     }
 
     /**
-     * Locks active administrators so concurrent demotions cannot both pass the last-admin guard. The id order is
-     * the one of {@link #lockStatusesForShare}.
+     * PostgreSQL rechecks the predicate after a wait. An admin who lost the role or was blocked drops out,
+     * but the target stays locked even if its role or status changed. A new admin outside this statement's
+     * snapshot can only make the last-admin check conservative.
      */
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT a FROM Account a WHERE a.appRole = :role AND a.status = :status ORDER BY a.id")
-    List<Account> findByAppRoleAndStatusForUpdate(
-            @Param("role") Account.AppRole role, @Param("status") Account.Status status);
+    @Query(value = """
+        SELECT id FROM account
+        WHERE id = :targetId OR (app_role = 'APP_ADMIN' AND status = 'ACTIVE')
+        ORDER BY id FOR NO KEY UPDATE
+        """, nativeQuery = true)
+    List<Long> lockTargetAndActiveAdmins(@Param("targetId") long targetId);
 
     /**
      * Break-glass first-admin promotion (backs {@code POST /auth/bootstrap-admin}). Promotes the
@@ -354,7 +357,7 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
      * the (empty) admin set, so two concurrent break-glass calls promoting DIFFERENT accounts can
      * both see {@code NOT EXISTS} as true and each promote one — yielding two simultaneous
      * first-admins. That is acceptable for this one-time operator-gated path (the demotion guard at
-     * {@link #findByAppRoleAndStatusForUpdate} still serialises with {@code FOR UPDATE}); it is NOT
+     * {@link #lockTargetAndActiveAdmins} still serializes demotions); it is NOT
      * a hard single-winner gate.
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

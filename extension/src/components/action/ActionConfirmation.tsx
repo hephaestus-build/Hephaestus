@@ -102,7 +102,7 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
 				<HephaestusMark size={20} />
 				Hephaestus
 			</header>
-			<h1 className="type-display text-2xl">{title}</h1>
+			<h1 className="text-2xl type-display">{title}</h1>
 			{children}
 		</main>
 	);

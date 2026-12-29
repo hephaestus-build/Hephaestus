@@ -8,9 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ScmIdentityLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRemovals;
-import de.tum.cit.aet.hephaestus.connections.connection.BootstrapPeople;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -21,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ErasureProgress;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -42,17 +41,10 @@ import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
 import de.tum.cit.aet.hephaestus.workspaces.instance.WebAppRelease;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.CitedTeamVersions;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamStandingItems;
-import de.tum.cit.aet.hephaestus.workspaces.project.spi.TeamWorkReads;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiReadiness;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewScopeModes;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamDecisionReferences;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAiAvailability;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSyncStart;
 import java.util.ArrayDeque;
@@ -113,7 +105,6 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final Set<String> MODULES = withItsDeclaredModules("connections");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
-            BootstrapPeople.class,
             ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
@@ -124,16 +115,9 @@ class ConnectionsStartsAloneIntegrationTest {
             SilentModeQuery.class);
 
     private static final List<Class<?>> ASKED_BY_WORKSPACES = List.of(
-            CitedTeamVersions.class,
-            ContentAudienceGuard.class,
             MemberAiReadiness.class,
             MembershipSearch.class,
-            OperatorStatementQuery.class,
             ReviewScopeModes.class,
-            TeamDecisionReferences.class,
-            TeamReviewSetupPractices.class,
-            TeamStandingItems.class,
-            TeamWorkReads.class,
             WorkspaceAiAvailability.class,
             WorkspaceSyncStart.class);
 

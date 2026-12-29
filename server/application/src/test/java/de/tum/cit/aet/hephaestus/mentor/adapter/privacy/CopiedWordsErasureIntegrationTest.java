@@ -434,6 +434,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("the source of the coverage", "host"),
                 outside("the type of the basis", "introduced"),
                 outside("the destination of the feedback", "practice_page"),
+                outside("the audience of the feedback", "open"),
                 outside("the role of the answer", "assistant"),
                 outside("the tool that the answer called", "show_feedback"),
                 outside("the type of a block of the answer", "thinking"),

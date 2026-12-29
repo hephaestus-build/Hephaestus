@@ -34,17 +34,4 @@ public interface FirstSourceRules {
 
     /** Whether a new workspace can follow only some repositories of its account. */
     boolean choosesRepositories();
-
-    /**
-     * Asks the tool who owns the first workspace of a server.
-     *
-     * @param serverUrl the server that {@link #serverUrl} answered
-     * @param account the login or path of the account that the workspace follows
-     */
-    BootstrapOwner findOwner(String serverUrl, String token, String account);
-
-    /** Asks the tool for a repository by its path. */
-    default Optional<SelectedRepository> findRepository(String serverUrl, String token, String nameWithOwner) {
-        throw new IllegalArgumentException("A " + kind() + " workspace starts with its whole account");
-    }
 }

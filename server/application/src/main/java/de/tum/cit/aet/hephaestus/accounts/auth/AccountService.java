@@ -86,9 +86,11 @@ public class AccountService implements AccountDeletion {
     }
 
     public Account requireById(Long id) {
-        return accountRepository
-                .findById(id)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The account was not found."));
+        return accountRepository.findById(id).orElseThrow(AccountService::accountNotFound);
+    }
+
+    private static ResponseStatusException accountNotFound() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "The account was not found.");
     }
 
     /**
@@ -230,13 +232,17 @@ public class AccountService implements AccountDeletion {
         return accountRepository.findAll(PageRequest.of(Math.max(page, 0), capped, Sort.by("id")));
     }
 
+    private boolean lockTargetAndCheckForAnotherAdmin(long accountId) {
+        var locked = accountRepository.lockTargetAndActiveAdmins(accountId);
+        if (!locked.contains(accountId)) throw accountNotFound();
+        return locked.size() > 1;
+    }
+
     @Transactional
     public Account adminSetRole(Long accountId, @Nullable String appRole, Long actingAccountId) {
-        // No target lock up front: two demotions would each hold their target while waiting for the
-        // other
-        // in the admin-set lock below. The role UPDATE holds the row until commit, and every
-        // issuance
-        // re-reads the role once it gets the row, so none can mint the old role after this commits.
+        // A request for USER can be a demotion by the time the target is locked. Read it only after the lock.
+        boolean anotherAdmin =
+                Account.AppRole.USER.name().equals(appRole) && lockTargetAndCheckForAnotherAdmin(accountId);
         Account account = requireById(accountId);
         if (appRole != null) {
             Account.AppRole role;
@@ -255,12 +261,7 @@ public class AccountService implements AccountDeletion {
                             HttpStatus.CONFLICT,
                             "You cannot revoke your own admin access. Ask another admin to do it.");
                 }
-                // Locked (FOR UPDATE) count so concurrent demotions serialize instead of both
-                // passing.
-                List<Account> activeAdmins = accountRepository.findByAppRoleAndStatusForUpdate(
-                        Account.AppRole.APP_ADMIN, Account.Status.ACTIVE);
-                boolean targetIsActiveAdmin = activeAdmins.stream().anyMatch(admin -> accountId.equals(admin.getId()));
-                if (targetIsActiveAdmin && activeAdmins.size() <= 1) {
+                if (account.getStatus() == Account.Status.ACTIVE && !anotherAdmin) {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
                             "You cannot revoke the last admin. Grant admin to another account" + " first.");
@@ -324,12 +325,8 @@ public class AccountService implements AccountDeletion {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "You cannot block your own account. Ask another admin to do it.");
         }
-        // The admin set first, then the target: the order a demotion uses, so the two never wait on
-        // each other. The locked set keeps two admins from blocking each other at the same time.
-        List<Account> activeAdmins = block
-                ? accountRepository.findByAppRoleAndStatusForUpdate(Account.AppRole.APP_ADMIN, Account.Status.ACTIVE)
-                : List.of();
-        sessionRevocation.lockAccount(accountId);
+        boolean anotherAdmin = block && lockTargetAndCheckForAnotherAdmin(accountId);
+        if (!block) sessionRevocation.lockAccount(accountId);
         Account account = requireById(accountId);
         Account.Status previous = account.getStatus();
         if (previous == status) {
@@ -344,7 +341,7 @@ public class AccountService implements AccountDeletion {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT, "Only an active or blocked account can be blocked or unblocked.");
         }
-        if (block && account.getAppRole() == Account.AppRole.APP_ADMIN && activeAdmins.size() <= 1) {
+        if (block && account.getAppRole() == Account.AppRole.APP_ADMIN && !anotherAdmin) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "You cannot block the last instance admin. Grant admin to another account first.");

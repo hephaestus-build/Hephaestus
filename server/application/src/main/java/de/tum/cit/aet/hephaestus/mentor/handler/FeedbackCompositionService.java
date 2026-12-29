@@ -3,10 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.mentor.feedback.DeveloperTextSanitizer;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.ConversationEligibilityDTO;
 import de.tum.cit.aet.hephaestus.mentor.proxy.dto.PracticePageSupportDTO;
@@ -16,7 +12,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
@@ -69,7 +64,6 @@ public class FeedbackCompositionService {
     private final ResultHistoryQuery history;
     private final HistoryCopies copies;
     private final FeedbackHistoryQuery feedbackHistory;
-    private final FeedbackRepair repairs;
     private final ProductReferenceQuery references;
 
     public PreparedPackage prepare(
@@ -123,45 +117,6 @@ public class FeedbackCompositionService {
         checkedDrafts(job, request, admitted, context, publicAlreadyAccepted);
     }
 
-    public boolean ownCopy(ReviewJob job, UUID target) {
-        return target.equals(
-                repairs.status(job.getWorkspaceId(), job.getReviewId()).feedbackId());
-    }
-
-    public @Nullable PreparedPackage repair(
-            ReviewJob job,
-            FeedbackPackage request,
-            AdmittedResultProjectionService.Admitted admitted,
-            Read context,
-            boolean publish) {
-        if (!request.publicComposition() || request.editOf() == null) throw new AdmissionConflictException();
-        var drafts = FeedbackDraftBuilder.build(
-                job, request, admitted.rows(), admitted.publicResults(), context.support(), admitted.anchors());
-        if (drafts.size() != 1) throw new AdmissionConflictException();
-        var draft = drafts.getFirst().withCopiedPeople(context.copiedPeople());
-        Long itemId = draft.itemId();
-        if (draft.destination() != FeedbackDestination.ON_WORK || itemId == null)
-            throw new AdmissionConflictException();
-        var refusal = feedbackHistory.publicationRefusal(
-                job.getWorkspaceId(), itemId, job.getReviewId(), draft.developerId(), request.publicationContext());
-        if (refusal.isPresent()) throw new PublicationContextRefusedException(refusal.get());
-        String draftId = request.draftId(job.getReviewId());
-        if (!publish) {
-            repairs.check(draft, request.editOf(), draftId);
-            return null;
-        }
-        var receipt = repairs.prepare(draft, request.editOf(), draftId);
-        if (records.publicDigest(job.getWorkspaceId(), job.getId()) == null)
-            records.publicReviewAccepted(
-                    job.getWorkspaceId(),
-                    job.getReviewId(),
-                    job.getId(),
-                    job.getAttempt(),
-                    receipt.preparedAt(),
-                    receipt.packageDigest());
-        return receipt;
-    }
-
     private List<FeedbackDraft> checkedDrafts(
             ReviewJob job,
             FeedbackPackage request,
@@ -179,15 +134,11 @@ public class FeedbackCompositionService {
         // An accepted package replays below by its digest; only a first acceptance is checked against current history.
         if (request.publicComposition() && !publicAlreadyAccepted)
             for (var draft : drafts) {
-                Long itemId = draft.itemId();
-                if (draft.destination() != FeedbackDestination.ON_WORK
-                        || draft.state() == FeedbackState.WITHHELD
-                        || draft.copies().isEmpty()
-                        || itemId == null) continue;
-                requireNoteWords(draft);
+                if (draft.destination() != FeedbackDestination.ON_WORK || draft.state() == FeedbackState.WITHHELD)
+                    continue;
                 var refusal = feedbackHistory.publicationRefusal(
                         job.getWorkspaceId(),
-                        itemId,
+                        Objects.requireNonNull(draft.itemId()),
                         job.getReviewId(),
                         draft.developerId(),
                         request.publicationContext());
@@ -195,21 +146,6 @@ public class FeedbackCompositionService {
             }
         feedback.checkPackage(job.getWorkspaceId(), job.getReviewId(), drafts, context.pageAnswerWindow());
         return drafts;
-    }
-
-    /**
-     * Refuses a line note of which preparation would keep nothing, because it removes each sentence that uses an
-     * internal review term. Preparation would skip that note and send the others, so the composer rewrites it instead.
-     */
-    private static void requireNoteWords(FeedbackDraft draft) {
-        var notes = draft.copies().stream()
-                .filter(copy -> copy.kind() == FeedbackCopyKind.LINE_NOTE)
-                .map(FeedbackCopyInput::body)
-                .toList();
-        for (int index = 0; index < notes.size(); index++)
-            if (DeveloperTextSanitizer.sanitize(notes.get(index)).isBlank())
-                throw new FeedbackTextRefusedException(
-                        draft.destination(), "ONLY_REVIEW_TERMS", "notes[" + index + "]");
     }
 
     /** The review on the work that the job's review prepared, as it was composed. */

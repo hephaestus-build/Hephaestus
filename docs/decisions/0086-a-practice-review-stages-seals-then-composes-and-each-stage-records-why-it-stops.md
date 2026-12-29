@@ -12,6 +12,8 @@
 
 **Relates to:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md)
 
+The execution details below are historical. See the [practice review pipeline](../contributor/practice-review-pipeline.mdx) for the current stages. [ADR 0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) records the ownership of results, messages and delivery.
+
 ## Context
 
 Four ADRs described the way from an item change to delivered feedback. ADR 0069 alone had 974 lines and eight updates.
@@ -58,10 +60,10 @@ The [pipeline guide](../contributor/practice-review-pipeline.mdx) and the [revie
     Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldWriteOneResultSetWhenTwoSealRequestsRace`, `#shouldEndAStagedObservationWhenTheWorkMovesBeforeTheSeal` and `#shouldClearStagingWithItsCancellationCauseAtTerminalSettlement`.
 11. **Compose after the seal.** A `REVIEW_COMPOSE` run continues the `REVIEW` run in the review's sandbox and spends no attempt. A scan, a backfill or a review with no eligible destination composes nothing.
     Enforced by: `AgentRunsIntegrationTest#shouldContinueAnEndedRunAsTheNextStepOfItsWorkWithoutSpendingAnAttempt` and `FeedbackCompositionInputsTest#shouldKeepScanBackfillAndUnsupportedRequestsQuiet`.
-12. **The composer has tools and no provider token.** It has `check_package`, `publish_package` and `edit_own`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
-    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `FeedbackRepairIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
-13. **One notifying write, then quiet corrections.** A review makes one GitHub review or one GitLab bulk publication. The composer reads the provider back and corrects with `edit_own`. A composition has at most 3 edits, counted on the feedback row, and an attempt at most 12 model calls. Then `STEP_LIMIT` stops it, and a posted copy stays.
-    Enforced by: `FeedbackRepairIntegrationTest#shouldSpendThreeEditsAcrossRevisionsAndNeverResetTheBudgetOnReplay` and `#shouldKeepImmutableWordsAndEditTheSameProviderObjectWithOneNotification`.
+12. **The composer has tools and no provider token.** It has `check_package` and `publish_package`. The tools refuse an entry without an admitted, current result. They also refuse a claim from a withholding, and a thread that a person resolved. The server writes, and a retry reads back by the draft ID instead of posting again.
+    Enforced by: `ReviewToDeliveryContractIntegrationTest#shouldCheckWithoutPreparingFeedbackAndRefusePublicationAfterItsLeaseExpires` and `EarlierEditIntegrationTest#shouldKeepThePostedCopyWhenARecipientTakesControlBeforeTheEdit`.
+13. **One notifying write.** A review makes one GitHub review or one GitLab bulk publication, and a later review adds a new comment. In each attempt, the review on the work and the first person's private sessions share 12 model calls. Each further person's private sessions share 8. Then `STEP_LIMIT` stops the open sessions, and a posted copy stays.
+    Enforced by: `GitHubLineNoteWriterTest#shouldSubmitSummaryLineAndFileCopiesInOneNotifyingReview`, `GitLabBulkPublicationTest#shouldPublishTheSummaryAndAllDraftNotesWithOneBulkNotification` and the `STEP_LIMIT` cases of `review-composer.spec.ts`.
 14. **Each composition stop is recorded.** A destination that is not composed records `NOT_COMPOSED` or a more specific reason on its feedback row. If no attempt confirms every destination, the review closes Partial with `COMPOSITION_UNCONFIRMED`.
     Enforced by: `AgentOrphanRecoveryIntegrationTest#shouldCloseAnAdmittedReviewAsPartialWhenEveryAttemptIsLost`.
 15. **Delivery checks again.** The check refuses an entry whose result is no longer current. At send, the [delivery check](../contributor/practice-review-pipeline.mdx) withholds feedback and records changes to the sources, the practice or both. A missing proof withholds it with `UNCORROBORATED` and never says that the work changed.
@@ -228,7 +230,8 @@ A reason must say what happened, so the reasons split:
 - `NOT_RUN`: no attempt measured the practice before the run ended, by its deadline, a time-out, a watchdog or a lost sandbox. It says nothing about the work. The run keeps its own stop reason.
 
 All three are carried, so the next readiness edge selects the practice again.
-`NOT_RUN` is not withheld on purpose, so a review that owes it ends with `EXECUTION_INCOMPLETE`.
+`NOT_RUN` is not withheld on purpose, so a review that owes it did not finish.
+It ends with `DEADLINE` when the deadline alone stopped its practices, and with `EXECUTION_INCOMPLETE` otherwise.
 
 A moved source or a spent deadline is no provider event, so nothing would measure such a practice before the work changes.
 An event review of an issue or a pull request can end with a `SOURCES_MOVED` or `NOT_RUN` practice while its work is still at its version.
@@ -303,10 +306,11 @@ This update ships the first part of decision 19: problem lineage for item review
 Thread resolution from lineage, repeats by identity and the composer's view of lineage stay decided, not shipped.
 
 - When the seal writes an item review's result, it compares each problem with the previous comparable result.
-  That is the newest earlier result of the same practice version, item and developer, with the same model method.
-  The comparison writes one `problem_lineage` row for each problem: New, Unchanged or Updated.
-  It writes no rows when there is no such result.
-  The same holds when that result no longer verifies.
+  The seal selects the newest earlier result for the same practice, item, developer, setup lineage and team audience.
+  Both practice versions must have the same meaning key. The model method can differ.
+  The seal skips outranked results and results with an active incorrect mark.
+- The comparison writes one `problem_lineage` row for each problem in the new result, with state New, Unchanged or Updated.
+  It writes no rows if the earlier result is missing or its proof no longer verifies.
 - Identity is the scan comparison's. A problem matches by its key.
   A problem with no key matches by the source and the normalized quote of its first citation.
 - Unchanged and Updated compare the problem's content without line numbers and without the cited commit.
@@ -354,10 +358,9 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   Take the newest lineage row with the problem's identity, in the same practice, item and developer.
   The problem is No longer present now when that row is No longer present.
   Only rows of usable results count: an item review that is no trial, not outranked, and not marked incorrect.
-  A usable result can be newer than the cited problem's own result and measured another way.
-  It has another practice version or model method, or it ended as it was written.
-  Lineage compares only within one measurement, so the chain from the cited problem breaks there.
-  Then the problem has no standing.
+  A newer usable result breaks the chain if it has another meaning key or ended as it was written.
+  A change of model method breaks the chain only without a [link across methods](#update--2026-12-27-problems-are-compared-across-model-methods).
+  A problem with a broken chain has no standing.
   So a note that cites two problems resolves only after both are gone, in one review or in two.
   A lineage row records the problem's identity for this reason.
   From the [update of 2026-11-22](#update--2026-11-22-the-problem-holds-its-identity-and-the-check-finds-repeats) on, the problem holds it, and the row reads it from its problem.
@@ -422,7 +425,6 @@ Repeats by identity and the composer's view of lineage stay decided, not shipped
   - The writer reads who resolved a thread.
     A thread that another account resolved is a person's, even when no event told the server.
     The server hands it over, and it never reopens it.
-  - A readback of a thread that the server resolved itself does not mark its feedback human-controlled.
 - **Permission.** Before it writes, the server checks that the evidence of the note still permits practice feedback delivery.
   It checks again just before the write, after it asked the provider who the account is.
   It also checks that the feedback is not withdrawn and that the developer's data is not held.
@@ -532,33 +534,10 @@ The composer's view of lineage stays decided, not shipped.
   Both quote the opening words of the earlier note.
   The composer merges or drops the entry, or keeps it only when it says what the earlier note does not.
   The composer has no tool that replies in an earlier thread, so the receipt does not offer a reply.
-- **The readback flags a repeat too.** A note of another review can arrive after the check.
-  A review that ran at the same time is an example.
-  So the readback after a send lists such a repeat.
-  It is a found, unresolved note of this piece.
-  A note of another review on the work cites its problem, with the same practice and identity.
-  The other note was posted after this piece's first revision was prepared (`feedback.created_at`).
-  An older note was in the check's history, because preparation refuses a history that changed after the check.
-  A quiet edit is checked against that history too, so its readback keeps the first revision's cutoff.
-  A note counts from the first post of its provider comment.
-  So an edit of that note does not make it new.
-  The other note is the newest revision of its provider comment.
-  It is posted and not retracted, its piece is not withdrawn, and it is not closed as fixed.
-  The mirror does not hold its thread as resolved.
-  Neither the note nor its piece is marked incorrect.
-  Its words follow the public history's rule for words.
-  Pairs inside the piece are not listed again.
-  The item names the other note's path, lines and link.
-  It quotes the opening words of the other note when the read may copy them.
-  It says that the other note raised the problem.
-  The next step is to point this note to the other note with `edit_own`, or to keep it.
-  The readback stays advice: it changes no state and refuses nothing.
 
 Enforced by:
 
 - `ReviewOnWorkRepeatsTest`
-- `FeedbackReadbackRepeatsTest`
-- `FeedbackHistoryQueryIntegrationTest#shouldFlagInTheReadbackANoteWhoseProblemANoteOfAnotherReviewOnTheWorkCites`
 - `ResultAdmissionIntegrationTest#shouldWriteTheIdentityOfEachProblemThatTheSealWrites`
 - `FeedbackHistoryQueryIntegrationTest#shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites`
 - `FeedbackHistoryQueryIntegrationTest#shouldGiveEachNoteTheStateOfItsThreadAsTheMirrorOfTheProviderHoldsIt`
@@ -589,3 +568,56 @@ The review records both outcomes. An internal review starts no delivery.
 
 `ProblemLineageIdentityMigrationTest` and `ProblemIdentityMigrationTest` were removed with the upgrade floor of 1.0.0-rc.26.
 They covered only the conversion of rows from before their change sets. No other decision or confirmation changes.
+
+## Update — 2026-12-27: problems are compared across model methods
+
+This update changes the updates of 2026-11-21. Lineage no longer requires the same model method.
+A new model, a new engine or a check without a model does not change what a problem is.
+
+- The previous comparable result can have another model method. The practice must still expect the same.
+- A model that only finds nothing closes no thread.
+  No longer present still needs complete coverage, and the quoted text must be gone.
+- That proof is now stricter for each new item review result, also within one method.
+  The model chooses the keys, so a later review can use the key of a problem for another text.
+  So every text quoted earlier for the same identity, under the same meaning key, must be gone.
+  A result that is marked as incorrect, outranked or migrated still counts here.
+  A person can remove a mark later, and then its text counts again.
+  The price is a rare thread that stays open until a person resolves it.
+- A newer result with another method breaks the chain from the cited problem, unless a lineage row links it.
+  That row must compare it with the result of the cited problem or with a newer usable one.
+  A person can mark that newer result as incorrect. Then the row links nothing, until the mark is removed.
+- Earlier releases wrote no such rows. So a problem with a later stored result of another method still has no standing.
+  Hephaestus does not calculate old results again.
+- A newer result without problems can have no row, because there is nothing to compare.
+  After a change of the method, a problem cited from a result before the change then has no standing.
+  A team page shows two such reviews as not comparable when neither has a problem.
+  It shows the same when only the older one had problems and nothing proves that they are gone.
+- Reuse of a result still requires the same method.
+
+Enforced by:
+
+- `ResultAdmissionIntegrationTest#shouldKeepProblemHistoryAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWithoutCompleteProofAcrossMethods`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromStoredResultsOfTwoMethodsThatNoRowLinks`
+- `ResultAdmissionIntegrationTest#shouldReadNoStandingFromAStoredRowThatNamesAResultMarkedIncorrect`
+- `ResultAdmissionIntegrationTest#shouldLinkANewResultOnlyToTheNewestStoredResult`
+- `ResultAdmissionIntegrationTest#shouldNotRecordAProblemNoLongerPresentWhileATextThatAnotherSetupQuotedIsStillThere`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileTheTextItCitesIsStillThereUnderAReusedKey`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhileATextOfAResultMarkedIncorrectIsStillThere`
+- `FeedbackThreadResolutionIntegrationTest#shouldResolveAndReopenAThreadAcrossModels`
+- `FeedbackThreadResolutionIntegrationTest#shouldLeaveAThreadOpenWhenAnotherModelFindsNothingWithoutCompleteProof`
+
+## Update — 2026-12-27: model calls for each person in a review
+
+This changes the model call limit in decision 13.
+A review can cover several people. Each person needs separate sessions so that private feedback uses only their results.
+In each attempt, the review on the work and the first person's private sessions share 12 model calls.
+Each further person's private sessions share 8 model calls.
+The limit of one notifying write stays the same.
+
+## Update — 2026-12-28: the composer does not edit its own comments
+
+This changes decisions 12 and 13. The composer had a tool that edited a comment on the work after it was posted, at most 3 times for each review.
+The tool and the composition that started again after each send are removed.
+A later review also adds a new comment, and it does not rewrite an earlier one.
+An edit that an earlier release queued still ends by the rules of the send.

@@ -15,7 +15,6 @@ import { ReportStatusLine } from "./ReportStatusLine";
 const meta = preview.meta({
 	component: ReportStatusLine,
 	args: { report: heldReport },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story();

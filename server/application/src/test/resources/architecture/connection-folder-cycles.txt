@@ -1,3 +1,0 @@
-# debt: shrink-only
-# Folders of the core of Connections that use each other.
-# Remove a line when it no longer holds.

@@ -3,27 +3,13 @@ import { InfoIcon } from "lucide-react";
 import { useState } from "react";
 
 import type { PersonalGoal } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
@@ -78,7 +64,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 	return (
 		<section aria-labelledby="goal-heading" className="max-w-2xl space-y-4">
 			<div className="space-y-1">
-				<h2 id="goal-heading" className="type-display text-xl">
+				<h2 id="goal-heading" className="text-xl type-display">
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
@@ -240,14 +226,7 @@ function GoalForm({
 							<SelectTrigger className="w-full sm:w-72">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-label="Workspaces">
-								{places.map((item) => (
-									<SelectItem key={item.workspaceSlug} value={item.workspaceSlug}>
-										{item.workspaceName}
-									</SelectItem>
-								))}
-								<SelectItem value={NOWHERE}>No workspace</SelectItem>
-							</SelectContent>
+							<SelectContent aria-label="Workspaces" />
 						</Select>
 						<FieldDescription>
 							{unused
@@ -305,32 +284,19 @@ function GoalForm({
 					</p>
 				)}
 			</form>
-			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
+
 			<AlertDialog open={confirmingForget} onOpenChange={setConfirmingForget}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Forget your goal?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Hephaestus removes its words from your account, and new answers do not use it. Answers
-							that already used it stay in your conversation. You cannot undo this. To set a goal
-							again, write a new one.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							variant="destructive"
-							onClick={() => {
-								setConfirmingForget(false);
-								setChangedElsewhere(false);
-								setSent("");
-								onForget(goal.revision);
-							}}
-						>
-							Forget goal
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+				<ConfirmDialogContent
+					title="Forget your goal?"
+					description="Hephaestus removes its words from your account, and new answers do not use it. Answers that already used it stay in your conversation. You cannot undo this. To set a goal again, write a new one."
+					confirmLabel="Forget goal"
+					confirmVariant="destructive"
+					onConfirm={() => {
+						setChangedElsewhere(false);
+						setSent("");
+						onForget(goal.revision);
+					}}
+				/>
 			</AlertDialog>
 		</>
 	);

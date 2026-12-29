@@ -9,7 +9,8 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { firstNonBlank } from "@/lib/text";
+
+import { accountName } from "./account-labels";
 
 export interface AccountStatusDialogProps {
 	/** The account to block or unblock. It stays set while the dialog closes, so the words do not change. */
@@ -37,7 +38,7 @@ export function AccountStatusDialog({
 	onConfirm,
 }: AccountStatusDialogProps) {
 	const blocked = user?.status === "BLOCKED";
-	const name = firstNonBlank(user?.displayName) ?? "this account";
+	const name = accountName(user);
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent>
@@ -45,8 +46,8 @@ export function AccountStatusDialog({
 					<AlertDialogTitle>{blocked ? `Unblock ${name}?` : `Block ${name}?`}</AlertDialogTitle>
 					<AlertDialogDescription>
 						{blocked
-							? "They can sign in again. If the account has a verified email address, Hephaestus tells them by email."
-							: "This signs them out everywhere at once, and they cannot sign in until an instance admin unblocks the account. Their workspaces and data stay as they are."}
+							? "They can sign in again. Hephaestus sends a notice to their verified email address, if they have one."
+							: "This signs them out everywhere. They cannot sign in until an instance admin unblocks the account. Their workspaces and data stay intact."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>

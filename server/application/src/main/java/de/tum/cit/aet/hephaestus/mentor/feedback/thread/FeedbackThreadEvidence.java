@@ -31,7 +31,7 @@ class FeedbackThreadEvidence {
         GONE,
         /** At least one cited problem is present: a later review found it as New, Unchanged or Updated. */
         PRESENT,
-        /** Neither is proven: a problem has no usable lineage, or a newer review measured it another way. */
+        /** Neither is proven: a problem has no usable lineage, or its chain to now is broken, {@code unchained}. */
         UNKNOWN
     }
 

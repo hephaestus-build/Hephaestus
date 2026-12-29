@@ -1,15 +1,15 @@
 import type { WorkspaceGroupSplit } from "@/api/types.gen";
 import { NoSuchGroup } from "@/areas/reviews/practice-profile/practice-profile-blocks";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { getGroupVisual, groupMark } from "@/components/practice-vocabulary/group-visuals";
 import { GroupPill } from "@/components/practice-vocabulary/GroupPill";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
+import type { PanelState } from "@/lib/panel-state";
 
 import { GROUPS_LOAD_ERROR, OPEN_IN_YOUR_PROFILE } from "./across-workspace-copy";
 import { type ComparisonRow, WorkspaceComparisonTable } from "./WorkspaceComparisonTable";
@@ -30,7 +30,7 @@ export interface WorkspaceGroupLevelProps {
 }
 
 /**
- * One practice group over Practices across the workspace: the group's split beside the title, then
+ * One practice group over Workspace practices: the group's split beside the title, then
  * each practice's split. The reader shows only as the You bracket. Their own standing, trend and
  * next step stay in their Practice profile, which every row link and the level's footer open.
  */

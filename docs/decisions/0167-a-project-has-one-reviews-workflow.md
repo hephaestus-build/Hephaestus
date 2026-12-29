@@ -5,7 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Accepted by:** the coordinator, on 2026-12-16, after review in [#6612](https://github.com/hephaestus-build/Hephaestus/pull/6612)
 
-**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
+**Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md), [ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md), [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md)
 
 **Amended by:** The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews) (accepted, Felix 2026-12-07, voice): only current team members read team reviews.
 The [amendment of 2026-12-19](#amendment-of-2026-12-19-the-recurring-check-is-the-one-scheduler) (accepted, the coordinator): the recurring check is the one scheduler, and a review setup is a team's choice of practices.
@@ -71,7 +71,7 @@ Course staff support a team, so they read its work and feedback. Students are to
      - Decisions and guidance never replay the text, evidence or discussion of a review that the person cannot read.
      - The rules for new members and for staff are the maintainer's defaults of 2026-11-30, until the course owner answers. A stricter answer changes this ADR.
    - `PERSONAL`: the readers of the person's work, as today.
-   - Staff read a team's versions, reviews, feedback, decisions and the messages of its review discussions, as a member does. That is team space, and staff are there to support the team. A team's space is not a person's private content. A person's private conversations keep the rule of ADR 0164: the personal mentor and Ask privately.
+   - Staff read a team's versions, reviews, feedback, decisions and the messages of its review discussions, as a member does. That is team space, and staff are there to support the team. A team's space is not a person's private content. A person's own conversations stay private ([ADR 0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) rule 2).
    - Anyone else gets the same answer as for a review that does not exist. This includes the observations, problems, evidence text, discussion and guidance, and the submitted version with its title and snapshots.
    - An export holds only what its reader may read, except the person's own export of what was addressed to them or written by them (above).
    - A `TEAM` review of a repository needs an admin to map the repository to the team project first (`project_team_repository`). When the mapping is removed, later reviews cannot be `TEAM` reviews. No earlier review changes.
@@ -88,6 +88,7 @@ Course staff support a team, so they read its work and feedback. Students are to
    - `setup`: same, or changed. The setup changes when the selector or review digest of a practice changes, or its method. An edit that keeps the review digest, such as a new guide image, keeps the setup the same.
    - Two reviews of one commit with different pinned evidence read "Same commit, evidence changed", never "Code changed".
    - A problem is Absent only by today's rule. The practice is comparable, and the baseline's listing was complete. The newer review judged its pair of a changed version from a complete, trusted read with a decided outcome. Neither observation is marked, and the reader may read both. When the newer review did not review a pair, the pair is Not reviewed. Missing coverage is never improvement.
+   - For an item review, **No longer present** needs proof that the cited text is gone from the changed work. This does not prove a repair. If the check also changed, the comparison says **Work and check changed** and gives no credit.
 7. **At seal, the audience chooses one producer** (ADR 0160 decision 1).
    - `OPERATIONAL`: `OBSERVATIONS`. No composer runs, and no feedback goes out. The report is its view.
    - `TEAM`: `TEAM` for a `REQUEST` review when the conditions of ADR 0165 hold, and `OBSERVATIONS` otherwise. A `SCHEDULE` review never composes.
@@ -107,8 +108,6 @@ Course staff support a team, so they read its work and feedback. Students are to
 - ADR 0165 decision 4: it no longer names a pinned repository commit as a route to a submitted version. A repository at a commit is its own kind of version.
 - ADR 0165 decision 3: receiving-team authority also lets the staff role read.
 - ADR 0165 decision 7: decision 3 names the staff view: staff read what a member reads of the team.
-- [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 1, 3 and 4: staff read a team's space (decision 3). It is the team's space, not a per-person path. It is one more staff view that lists a team's observations, beside approvals and corrections. It does not expire. Decision 4's sweep of staff routes excludes the team routes of decision 3. A team observation is about the team's work and names no person.
-- [ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/98725d8322e5a28e0f53a53ece1312fec810f5c2/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md) decision 8 and its decision drivers: staff also read the words of a team's members, and Hephaestus's words to the team, in that team's space (decision 3). The team routes of decision 3 are a second exception to `StaffRoutesReturnNoPrivateContentTest`, beside the support share read. A person's private conversations keep that ADR's rule.
 - ADR 0165, update of 2026-11-27, decision 12: decision 3 adds one exception for a person's own export. Since 2026-11-30, a new member reads the full history, and the composer has no cut at the latest join.
 - ADR 0165 decision 10: a setup can select practices for its item and for the members of the item.
 
@@ -136,9 +135,7 @@ These checks exist:
 
 - `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
 - `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2.
-- `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
-- `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
-- `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
+- `BoardAudienceIntegrationTest` and `BoardAudienceReadersArchTest`: the content of a board review stays out of reads that do not check its audience.
 
 The list below is the plan from when this ADR was proposed. Where no check above covers an item, a reviewer compares changes to `review`, the scheduler, the scan routes and the review DTOs with decisions 1 to 10.
 
@@ -172,7 +169,6 @@ A reviewed item needs readers that its audience cannot express, a second writer 
   To give a coach access, add the coach to the team.
 - **A workspace admin outside the team reads no team content.**
   - The admin sees the setup and the run status of the team's reviews: states, counts and stop reasons.
-  - Exact times in that status follow [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 14 on linkable fields.
   - For team content, that admin gets the same answer as for a review that does not exist.
 - **No join-date cutoff.** A current member reads the team's full history, as decision 3 says.
   No read compares the date of a join with a review, a seal, a decision or guidance.
@@ -182,7 +178,7 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 - **This replaces these clauses:**
   - In decision 3: "or a workspace admin or owner (staff)", the staff bullet, and the sentence that the rules for new members and for staff are defaults. "A removed member who is not staff reads nothing" now reads "A removed member reads nothing".
   - In § Context: the sentence that course staff read a team's work and feedback.
-  - In § What this changes in other ADRs: the bullets that give staff a read of the team's space. They are the bullets on ADR 0165 decisions 3 and 7, ADR 0125 decisions 1, 3 and 4, and ADR 0164 decision 8. ADR 0125 gains no team staff view, and ADR 0164 gains no exception for team routes.
+  - In § What this changes in other ADRs: the bullets that give staff a read of the team's space. They are the bullets on ADR 0165 decisions 3 and 7.
   - In § Confirmation: the read-model lines on staff. A workspace admin outside the team gets the same answer as for a random id on each read of team content.
   - In § Revisit trigger: what staff of a team see is decided.
 - **ADR 0165** records the same rule in its [amendment of 2026-12-07](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md#amendment-of-2026-12-07-only-current-team-members-read-team-work).
@@ -195,31 +191,6 @@ A reviewed item needs readers that its audience cannot express, a second writer 
 - A member who joins after a review sealed reads that review, as a member who joined earlier does.
 - A removed member reads nothing.
 
-## Update — 2026-12-12: practice review figures
-
-The [December 7 amendment](#amendment-of-2026-12-07-only-current-team-members-read-team-reviews), implemented in [#6245](https://github.com/hephaestus-build/Hephaestus/pull/6245), limits an administrator outside the team to setup and operational status.
-The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) applies the floor to each response and keeps these limits when a reader compares responses.
-A withheld part can also withhold the total that the API names for that part.
-The same review access rule applies when a reader compares rows in one response, including practices that share reviews and a count alongside the exact live `waitingLong`.
-Each review that contributes to an outcome, feedback or timing figure is one that the same reader can open with content.
-
-- A review shows its content when the reader has access to its audience and the review's version has not ended. [`TeamReaders.shows`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/TeamReaders.java#L41-L43)
-- The outcome, feedback, and marked incorrect queries apply the team and ended-review filters. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java)
-- The timing query leaves out hidden reviews, and the timing service leaves out ended reviews. [`ReviewTimingRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingRepository.java) and [`ReviewTimingFactsQueryService.window`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewTimingFactsQueryService.java)
-- `waitingLong` is operational status. A `HIDDEN` review already shows its operational status. [`ReviewContentState`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/dto/ReviewContentState.java)
-
-## Update — 2026-12-15: counts by location and by reason
-
-The counts of feedback by location (`/practices/reviews/feedback/locations`) and by reason (`/practices/reviews/feedback/reasons`) stay exact, also for fewer than 5 reviews.
-The [practice review figures rule](0125-hephaestus-is-never-a-performance-instrument.md#update--2026-12-12-practice-review-figures) does not withhold them.
-
-- Each count groups the rows of the feedback list, with the same filter and for the same reader. The list total with that filter gives the same number. [`FeedbackQueryRepository.counts`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/mentor/feedback/FeedbackQueryRepository.java)
-- A floor on these counts would thus hide nothing from the reader.
-- In the API, an exact count can stand beside an overview total that the floor withholds. The overview page then shows **Not shown** in place of the rows of that total.
-- If the list stops showing a row to a reader, these counts must also leave it out, or get the floor.
-
-**Confirmation:** `TeamReviewFeedbackReadersIntegrationTest` checks that each count by location and by reason equals the list total with the same filter. It checks this for a workspace owner outside the team and again after the owner joins the team.
-
 ## Update — 2026-12-18: team mentoring off
 
 While team mentoring is off in a workspace, no person reads the content of a `TEAM` review.
@@ -231,24 +202,6 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 - The person's own export of decision 3 does not read the guard. It still holds what a `TEAM` review addressed to the person, and what the person wrote.
 - The guard answers one question without the setting: whether a person is in the audience of their own words. Outside the guard, which adds the setting to it for every read, only the withdrawal of the person's own question asks it. That answer reads no content.
 - A member's own conversation stays readable, as their export does.
-
-**Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
-
-## Update — 2026-12-22: personal observations leave the practice review figures
-
-Staff do not read the observations of a `PERSONAL` review ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), amendment of 2026-12-06, item 5).
-The [practice review figures update](#update--2026-12-12-practice-review-figures) permits overlapping windows because the reader can open each review that contributes.
-For the outcome of a personal review, that reason no longer holds.
-Two windows that differ by one personal review would show its outcome.
-
-- The observation, marked incorrect and practice figures of the overview count only observations that the same reader can open. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java) applies `TeamAudience.STAFF_RESULT`.
-- A practice row also leaves out feedback that rests on a personal observation, because that observation gives the feedback its practice.
-- Personal reviews still count in the review statuses, the feedback totals and the timing. The reader can open each of these reviews and pieces of feedback, and sees the same status and times there.
-- If a later change hides feedback or times of a personal review from staff, the same change takes them out of these figures.
-- A workspace with only personal reviews shows no observations and no practice rows in its overview.
-- We declined to keep these outcomes for fixed periods that never overlap (decision 14 of ADR 0125). The 2026-12-12 update of ADR 0125 already declined a form of it, and adopting it needs a new decision.
-
-**Confirmation:** `ReviewFiguresFloorIntegrationTest.shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway`.
 
 ## Amendment of 2026-12-19: the recurring check is the one scheduler
 
@@ -283,9 +236,45 @@ The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues
 **Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
 The recurring check and a request review one commit. Both judge it alike and share one history.
 When the budget ends one review early, the next review starts with the files that it did not reach.
-The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.
+
+## Amendment of 2026-12-27: a corrected check changes the setup
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-27).
+
+An admin can publish a corrected check that expects the same as before ([ADR 0118, amendment of 2026-12-27](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-27-an-admin-saves-publishes-and-uses-a-version)).
+This makes decision 6 more exact:
+
+- **Problems** are compared when both versions of the practice have the same meaning key.
+- **`setup`** reads changed when the version and the review digest of a practice both differ, also if its problems are compared.
+  The digest alone does not count: an upgrade can give the digest of a stored version another form.
+- A change of the workflow package alone does not show in `setup` yet. Reviews do not run packages yet.
+
+`FrozenScanReportTest#shouldSayThatTheSetupChangedWhenACheckWasCorrected` checks the second rule.
 
 ## Update — 2026-12-23: a migration test goes with the upgrade floor
 
 `ReviewAudienceRequiredMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
 It covered only reviews from before the audience columns. No other decision or confirmation changes.
+
+## Update — 2026-12-27: a scan matches problems across model methods
+
+This update changes decision 6 for a practice whose method changed and whose standard did not.
+When the listing of the baseline was complete, its problems are matched with those of the baseline: New, Unchanged or Updated.
+Before, each one was New.
+None is Absent, because a scan does not check that the quoted text is gone.
+The practice still reads Method changed, and the setup still reads changed.
+The SARIF export still gives no baseline for such a review. The report of a closed review does not change.
+
+## Update — 2026-12-27: no team questions, decisions or guidance
+
+Hephaestus no longer stores or shows the questions, decisions or guidance of a team ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
+Decision 3 no longer applies to them. It still decides who reads a team review, its results and the feedback in its discussion.
+The person's own export holds no message of a team discussion, because only Hephaestus writes there.
+
+**Confirmation:** `TeamQuestionsRemovalMigrationTest`.
+
+## Update — 2026-12-28: no team projects
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)), so no review has a team audience, and no review setup exists.
+The rules above for operational reviews and repository reviews hold.
+A board review has its own rules in [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md#amendment-of-2026-12-28-team-projects-are-removed-and-a-board-has-one-audience).

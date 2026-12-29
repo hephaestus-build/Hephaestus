@@ -2,7 +2,7 @@ import { BadgeCheckIcon, CircleSlashIcon } from "lucide-react";
 
 import type { ResultMark } from "@/api/types.gen";
 
-import type { StatusDef } from "@/components/common/status-def";
+import type { StatusDef } from "@/components/patterns/status/status-def";
 
 export type ResultMarkKind = ResultMark["kind"];
 

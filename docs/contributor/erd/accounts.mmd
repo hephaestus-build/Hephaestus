@@ -129,6 +129,12 @@ erDiagram
         VARCHAR(255) research_organization
     }
 
+    DatabaseRestore {
+        BIGINT id PK
+        TIMESTAMPTZ restored_at "NOT NULL"
+        TIMESTAMPTZ restore_point "NOT NULL"
+    }
+
     Identity {
         BIGINT id PK
         BIGINT account_id FK "NOT NULL"
@@ -220,6 +226,15 @@ erDiagram
         VARCHAR(2048) passkey_credential_id
         TIMESTAMPTZ passkey_verified_at
         TIMESTAMPTZ last_used_at
+    }
+
+    OperatorStatement {
+        BIGINT id PK
+        VARCHAR(200) name
+        VARCHAR(2000) statement_url
+        BOOLEAN not_employer "NOT NULL"
+        VARCHAR(4000) support_resources
+        UUID revision "NOT NULL"
     }
 
     PasskeyChallenge {

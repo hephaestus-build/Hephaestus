@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, type SubmitEvent, useId, useRef, useState } from "react";
+import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { z } from "zod";
 import type { ModelAssignment, ModelAssignmentRequest, AvailableLlmModel } from "@/api/types.gen";
@@ -8,8 +8,8 @@ import {
 	type BindingReadiness,
 	bindingReadiness,
 } from "@/areas/ai-models/vocabulary/binding-readiness-defs";
-import { definitionFor } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
@@ -127,7 +127,8 @@ export function ModelAssignmentEditor({
 	const { purpose, tier } = target;
 	const rowId = useId();
 	const headingId = `${rowId}-heading`;
-	const formRef = useRef<HTMLFormElement>(null);
+	const modelId = `${rowId}-model`;
+	const timeoutId = `${rowId}-timeout`;
 
 	const undeclared = tier === "UNDECLARED";
 	const tierLabel = definitionFor(DATA_HANDLING_DEFS, tier, UNKNOWN_DATA_HANDLING_DEF).label;
@@ -169,7 +170,7 @@ export function ModelAssignmentEditor({
 					setShowAdvanced(true);
 				}
 			});
-			formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+			event.currentTarget.reportValidity();
 			return;
 		}
 		setSubmitted(selection);
@@ -192,13 +193,15 @@ export function ModelAssignmentEditor({
 				tier={tier}
 				readiness={binding && !practiceReviewsOff ? bindingReadiness(binding) : null}
 			/>
-			<form ref={formRef} onSubmit={handleSubmit} noValidate className="space-y-2">
+			<form onSubmit={handleSubmit} noValidate className="space-y-2">
 				{/* Picker, switch and buttons on one line from `md`; the switch and buttons sit level
 				    with the picker, below its label, whatever hint grows under it. */}
 				<div className="grid items-start gap-x-6 gap-y-4 md:grid-cols-[minmax(0,32rem)_auto_1fr]">
 					<Field invalid={Boolean(modelError ?? refusal)}>
 						<FieldLabel id={modelLabelId}>Model{forRow}</FieldLabel>
 						<ModelPicker
+							required
+							id={modelId}
 							aria-labelledby={modelLabelId}
 							availableModels={availableModels}
 							tier={pickerTier}
@@ -259,7 +262,11 @@ export function ModelAssignmentEditor({
 										onValueChange={(next) => setTimeoutSeconds(next === null ? "" : String(next))}
 										disabled={pending}
 									>
-										<NumberInputControl inputMode="numeric" />
+										<NumberInputControl
+											id={timeoutId}
+											inputMode="numeric"
+											ref={(control) => control?.setCustomValidity(timeoutError ?? "")}
+										/>
 									</NumberInput>
 									{hasText(timeoutError) && <FieldError match>{timeoutError}</FieldError>}
 								</Field>

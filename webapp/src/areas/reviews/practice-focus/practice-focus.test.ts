@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseDetailStack } from "@/components/layout/detail-drawer/detail-stack";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 
 import {
 	ALL_GROUPS_FOCUS,

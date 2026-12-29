@@ -1,26 +1,49 @@
 # debt: shrink-only
-Mentor ConversationContextFence x1
-Mentor ConversationEntryService x1
-Mentor ConversationService x1
-Mentor MentorWorkspaceErasure x1
-Mentor Producer x1
-Mentor SlackChannelMessageHandler x1
-Mentor SlackIngestService x3
-Mentor SlackMessageService x6
-Mentor SlackMessageTime x1
-Mentor SlackParticipantConsentGate x1
-Mentor SlackPersonalContextGrantRepository x1
-Mentor SlackSendException x4
-Mentor team_advice_revision database-reads x1
-Mentor team_advice_revision database-writes x1
-Mentor team_advice_source database-reads x1
-Mentor team_message database-reads x1
-Mentor team_message database-writes x1
-Mentor team_message_source database-reads x1
-Mentor team_message_source database-writes x1
-Reviews ReviewCompleted x1
-Reviews ReviewRepositoryScope x1
-Reviews ReviewRepositoryTarget x1
-Reviews ReviewService x1
-Reviews ReviewSnapshot x1
-Reviews review reads x1
+Connections ConnectableTool
+Connections ConnectionLocks
+Connections ConnectionState
+Connections GitHubApp
+Connections GitHubEventResources
+Connections GitHubInstallationAction
+Connections GitHubTokenAccounts
+Connections GitLabWebhookRoute
+Connections InstallationConnections
+Connections InstallationNotFoundException
+Connections InstallationRefusedException
+Connections IntegrationDispatchScope
+Connections LockedConnection
+Connections OutlineApiException
+Connections OutlineChanges
+Connections OutlineDeletion
+Connections OutlineDeletionCheck
+Connections OutlineEventResources
+Connections OutlineEventType
+Connections PayloadParsingException
+Connections ProcessedEventListener
+Connections ProviderEvent
+Connections ProviderEventInterceptor
+Connections RecordedConnection
+Connections RecordedConnections
+Connections RepositorySelection
+Connections SyncConnections
+Connections UnprovenDeliveryException
+Connections WebhookDeliveryAuthority
+Connections connection database-reads
+Mentor ConversationContextFence
+Mentor ConversationEntryService
+Mentor ConversationService
+Mentor MentorWorkspaceErasure
+Mentor Producer
+Mentor SlackChannelMessageHandler
+Mentor SlackIngestService
+Mentor SlackMessageService
+Mentor SlackMessageTime
+Mentor SlackParticipantConsentGate
+Mentor SlackPersonalContextGrantRepository
+Mentor SlackSendException
+Reviews ReviewCompleted
+Reviews ReviewRepositoryScope
+Reviews ReviewRepositoryTarget
+Reviews ReviewService
+Reviews ReviewSnapshot
+Reviews review reads

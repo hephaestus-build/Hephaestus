@@ -1,5 +1,6 @@
 import { ChevronDownIcon, DatabaseIcon, GaugeIcon, WebhookIcon, ZapOffIcon } from "lucide-react";
 import { Fragment, type ReactElement, type ReactNode, useState } from "react";
+import type { LoadState } from "@/lib/panel-state";
 
 import type {
 	ConnectionSyncStatus,
@@ -7,13 +8,12 @@ import type {
 	RateLimitSnapshot,
 	SyncJob,
 } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { useNow } from "@/components/common/use-now";
+
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -21,9 +21,10 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
-import { Separator } from "@/components/ui/separator";
+import { Separator, DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useNow } from "@/hooks/use-now";
 import { asDate } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import { rendersContent } from "@/lib/react-node";
@@ -41,7 +42,6 @@ import {
 } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
 
 /** Under this share of the budget a rate limit is a thing that will break the next sync, not a stat. */
@@ -200,11 +200,10 @@ function ConnectionDiagnostics({ status }: { status: ConnectionSyncStatus }) {
 	);
 }
 
-/** Which lookup failed, since the alert names it: the connection itself, or its sync status. */
-export interface SyncStatusHeaderError {
-	failedQuery: "connection" | "status";
-	cause: unknown;
-}
+/** A failed lookup names the operation the admin can retry. */
+type SyncHeaderState =
+	| Exclude<LoadState, { status: "error" }>
+	| (Extract<LoadState, { status: "error" }> & { failedQuery: "connection" | "status" });
 
 interface SyncRunReceiptProps {
 	job?: SyncJob;
@@ -269,8 +268,7 @@ export interface WorkspaceSyncStatusHeaderProps {
 	/** The integration's name, for copy that has to name it ("No GitHub connection found"). */
 	label: string;
 	status?: ConnectionSyncStatus;
-	loading?: boolean;
-	error?: SyncStatusHeaderError;
+	state: SyncHeaderState;
 	isConnectionActive: boolean;
 	/**
 	 * What the server offers next. Only `SYNC` shows the triggers. A running job can still be canceled without it.
@@ -279,15 +277,8 @@ export interface WorkspaceSyncStatusHeaderProps {
 	nextAction?: IntegrationNextAction;
 	/** The instance has this integration turned off. Nothing syncs, so the header claims no health. */
 	notEnabled?: boolean;
-	/**
-	 * Which trigger the admin just pressed, or `null` when none is in flight. Sync and Backfill are
-	 * served by one mutation, so a bare `isPending` cannot name the operation the button should
-	 * announce; the caller discriminates on the in-flight variables and passes the answer here.
-	 */
-	triggeringType?: SyncTriggerType | null;
-	isCancelling?: boolean;
-	onRetry?: () => void;
-	pending: boolean;
+	/** Only the command submitted for this connection should announce progress. */
+	pendingCommand?: SyncTriggerType | "CANCEL" | null;
 	onSync: () => void;
 	onBackfill?: () => void;
 	onCancel: () => void;
@@ -310,15 +301,11 @@ export interface WorkspaceSyncStatusHeaderProps {
 export function WorkspaceSyncStatusHeader({
 	label,
 	status,
-	loading = false,
-	error,
+	state,
 	isConnectionActive,
 	nextAction,
 	notEnabled = false,
-	triggeringType = null,
-	isCancelling = false,
-	onRetry,
-	pending,
+	pendingCommand = null,
 	onSync,
 	onBackfill,
 	onCancel,
@@ -331,22 +318,24 @@ export function WorkspaceSyncStatusHeader({
 	const receipt = syncRun && <SyncRunReceipt {...syncRun} />;
 	const tracksRuns = syncRun != null;
 
-	const readError = error && (
+	const cancelling = pendingCommand === "CANCEL";
+	const triggeringType = cancelling ? null : pendingCommand;
+	const readError = state.status === "error" && (
 		<QueryErrorAlert
-			error={error.cause}
+			error={state.error}
 			title={
-				error.failedQuery === "connection"
+				state.failedQuery === "connection"
 					? `We could not load the ${label} connection`
 					: `We could not load ${label} sync status`
 			}
-			pending={pending}
-			onRetry={onRetry}
+			pending={state.pending}
+			onRetry={state.onRetry}
 		/>
 	);
-	if (readError && (!followedJob || !status)) {
+	if (state.status === "error" && (!followedJob || !status)) {
 		return <ConnectionCard receipt={receipt}>{readError}</ConnectionCard>;
 	}
-	if (loading) {
+	if (state.status === "loading") {
 		// Mirrors the loaded layout — a headline line, a diagnostics row, a button row — so
 		// resolving swaps text into boxes already the right size instead of shifting the page.
 		return (
@@ -380,9 +369,9 @@ export function WorkspaceSyncStatusHeader({
 	const cancel = cancelControl(
 		activeJob,
 		focusedCancelJobId,
-		isCancelling,
+		cancelling,
 		tracksRuns,
-		error != null,
+		state.status === "error",
 	);
 	const canBackfill = status.backfillSupported && onBackfill != null;
 	const offersSync = nextAction === "SYNC";
@@ -390,7 +379,7 @@ export function WorkspaceSyncStatusHeader({
 	// A stopping job may be retried only as its own type: INITIAL is the server's to run, and a
 	// backfill is never replayed as a reconciliation.
 	let onRecover: (() => void) | undefined;
-	if (activeJob?.cancelRequested === true && !isCancelling) {
+	if (activeJob?.cancelRequested === true && !cancelling) {
 		if (activeJob.type === "RECONCILIATION") {
 			onRecover = onSync;
 		} else if (activeJob.type === "BACKFILL" && canBackfill) {
@@ -405,9 +394,8 @@ export function WorkspaceSyncStatusHeader({
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 				{!notEnabled && (
 					<WorkspaceConnectionHealthBadge
-						health={status.health}
+						health={activeJob == null ? status.health : "SYNCING"}
 						synced={status.lastSuccessfulSyncAt != null}
-						isSyncing={activeJob != null}
 						announce={!tracksRuns}
 					/>
 				)}
@@ -452,7 +440,7 @@ export function WorkspaceSyncStatusHeader({
 									onClick={onSync}
 									triggeringType={triggeringType}
 									activeJob={activeJob}
-									disabled={error != null}
+									disabled={state.status === "error"}
 									announce={!tracksRuns}
 									onRecover={onRecover}
 								/>
@@ -464,7 +452,7 @@ export function WorkspaceSyncStatusHeader({
 											<Button
 												variant="outline"
 												size="sm"
-												disabled={isTriggerBusy || error != null}
+												disabled={isTriggerBusy || state.status === "error"}
 												aria-label="More sync options"
 											>
 												<ChevronDownIcon className="size-4" />
@@ -505,7 +493,7 @@ function ConnectionCard({ children, receipt }: { children: ReactNode; receipt?: 
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading>Connection</WorkspaceIntegrationCardHeading>
+				<CardTitle render={<h2>Connection</h2>} />
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{children}

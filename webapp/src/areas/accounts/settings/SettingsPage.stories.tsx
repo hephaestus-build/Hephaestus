@@ -1,8 +1,8 @@
-import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import { expect, fn, screen, waitFor, within } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
+import { SettingsSections } from "@/components/patterns/page/SettingsSections";
 import { TIME_ZONES } from "@/lib/dates";
-import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { storySessions } from "@/stories/sessions-story-mock-data";
@@ -26,6 +26,7 @@ const emailReady: Extract<EmailPreferencesSectionProps["state"], { status: "read
 
 const meta = preview.meta({
 	component: SettingsPage,
+	subcomponents: { SettingsSections },
 	args: {
 		emailPreferencesProps: { isAppAdmin: false, state: emailReady },
 		sessionsProps: {
@@ -39,27 +40,18 @@ const meta = preview.meta({
 			},
 		},
 		leaveWorkspaceProps: {
-			workspaces: [{ slug: "hephaestustest", name: "Hephaestus Test" }],
+			state: { status: "ready", workspaces: [{ slug: "hephaestustest", name: "Hephaestus Test" }] },
 			onLeave: fn(async () => undefined),
 			onDismissError: fn(),
 		},
 	},
-	parameters: {
-		layout: "fullscreen",
-	},
-	decorators: [
-		withStandardPage,
-		(Story) => (
-			<AuthProvider>
-				<Story />
-			</AuthProvider>
-		),
-	],
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
+	decorators: [withStandardPage],
+	tags: ["page"],
 });
 
 const defaultLinkedAccountsProps = {
-	pending: false,
+	state: { status: "ready" as const },
 	identities: [
 		{
 			id: 1,
@@ -86,8 +78,7 @@ const defaultPublicActivityProps = {
 
 const defaultAiChoiceProps = {
 	pending: false,
-	retryPending: false,
-	choice: "CLOUD",
+	state: { status: "ready", choice: "CLOUD" },
 	onSave: fn(),
 } satisfies AiChoiceSectionProps;
 
@@ -108,12 +99,8 @@ const dangerZoneProps = {
 		confirmation: {
 			open: false,
 			onOpenChange: fn(),
-			providers: [],
-			loading: false,
-			error: false,
+			state: { status: "ready" as const, providers: [] },
 			onSignIn: fn(),
-			retrying: false,
-			onRetry: fn(),
 		},
 	},
 } satisfies SettingsPageProps["dangerZoneProps"];
@@ -123,7 +110,7 @@ const operatorStatementProps = {
 } satisfies SettingsPageProps["operatorStatementProps"];
 
 const defaultSlackPreferencesProps = {
-	pending: false,
+	state: { status: "ready" as const, pending: false, onReload: fn() },
 	workspaces: [
 		{
 			workspaceSlug: "hephaestustest",
@@ -152,6 +139,7 @@ const timeZoneProps = {
 	onChangeTimeZone: fn(),
 };
 
+/** The section index follows the page order and includes only available settings. */
 export const Default = meta.story({
 	args: {
 		practiceFeedbackProps: {
@@ -161,7 +149,7 @@ export const Default = meta.story({
 		timeZoneProps,
 		showResearchSection: true,
 		researchProps: {
-			retryPending: false,
+			state: { status: "ready" },
 			organization: "AET",
 			participateInResearch: true,
 			onToggleResearch: fn(),
@@ -173,13 +161,24 @@ export const Default = meta.story({
 		operatorStatementProps,
 		dangerZoneProps,
 	},
-	play: async ({ canvas }) => {
-		// Each link leads to a group that is on the page; no passkeys are passed here, so none is listed.
+	play: async ({ canvas, userEvent }) => {
 		const nav = within(canvas.getByRole("navigation", { name: "Settings sections" }));
-		const links = nav.getAllByRole("link");
+		const compact = nav.queryByRole("button", { name: "Jump to a section" });
+		if (compact) {
+			await userEvent.click(compact);
+			await screen.findByRole("menuitem", { name: "Connected accounts" });
+		}
+		const links = compact ? screen.getAllByRole("menuitem") : nav.getAllByRole("link");
+		await waitFor(async () => expect(links[0]).toHaveAttribute("aria-current", "location"));
 		await expect(links.map((link) => link.textContent)).toStrictEqual([
 			"Connected accounts",
-			"Preferences",
+			"Active sessions",
+			"Practice feedback",
+			"Time zone",
+			"Your AI choice",
+			"Public activity pages",
+			"Email notifications",
+			"Slack",
 			"Research participation",
 			"Workspaces",
 			"Who runs this server",
@@ -187,7 +186,10 @@ export const Default = meta.story({
 		]);
 		for (const link of links) {
 			const target = link.getAttribute("href")?.slice(1) ?? "";
-			await expect(document.getElementById(target)).not.toBeNull();
+			await expect(document.getElementById(target)).toHaveAttribute("tabindex", "-1");
+		}
+		if (compact) {
+			await userEvent.keyboard("{Escape}");
 		}
 	},
 });
@@ -212,53 +214,25 @@ export const EmailNotConfigured = meta.story({
 	},
 });
 
-export const AllTogglesDisabled = meta.story({
+/** These independent choices can both be off while email and Slack stay on. */
+export const CommentsAndResearchOff = meta.story({
 	args: {
+		...Default.input.args,
 		practiceFeedbackProps: {
+			...Default.input.args.practiceFeedbackProps,
 			practiceFeedbackDeliveryEnabled: false,
-			onTogglePracticeFeedback: fn(),
 		},
-		timeZoneProps,
-		showResearchSection: true,
-		researchProps: {
-			retryPending: false,
-			organization: "AET",
-			participateInResearch: false,
-			onToggleResearch: fn(),
-		},
-		aiChoiceProps: defaultAiChoiceProps,
-		publicActivityProps: defaultPublicActivityProps,
-		linkedAccountsProps: defaultLinkedAccountsProps,
-		slackPreferencesProps: defaultSlackPreferencesProps,
-		operatorStatementProps,
-		dangerZoneProps,
+		researchProps: { ...Default.input.args.researchProps, participateInResearch: false },
 	},
 });
 
 export const Loading = meta.story({
 	args: {
-		practiceFeedbackProps: {
-			practiceFeedbackDeliveryEnabled: true,
-			onTogglePracticeFeedback: fn(),
-			loading: true,
-		},
-		timeZoneProps,
-		showResearchSection: true,
-		researchProps: {
-			retryPending: false,
-			organization: "AET",
-			participateInResearch: true,
-			onToggleResearch: fn(),
-		},
-		aiChoiceProps: defaultAiChoiceProps,
-		publicActivityProps: defaultPublicActivityProps,
-		linkedAccountsProps: defaultLinkedAccountsProps,
-		slackPreferencesProps: defaultSlackPreferencesProps,
-		operatorStatementProps,
-		dangerZoneProps,
+		...Default.input.args,
+		practiceFeedbackProps: { ...Default.input.args.practiceFeedbackProps, loading: true },
+		timeZoneProps: { ...timeZoneProps, loading: true },
 	},
 	play: async ({ canvas }) => {
-		// Only the setting the preferences read holds waits on it: every other section has its read.
 		await expect(canvas.getByRole("switch", { name: "Comments on your work" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -274,8 +248,7 @@ export const Loading = meta.story({
 });
 
 /**
- * The preferences read failed. Only the setting it holds gives way to Retry: the research choice is
- * read on its own, so it can still be withdrawn.
+ * Practice feedback and time zone share one request. You can still withdraw from research if it fails.
  */
 export const PreferencesUnavailable = meta.story({
 	args: {
@@ -285,41 +258,26 @@ export const PreferencesUnavailable = meta.story({
 	},
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(
-			canvas.getByText(
-				"We could not load your preferences, so your practice feedback setting is not shown.",
-			),
+			canvas.getByText("We could not load your practice feedback and time zone settings."),
 		).toBeVisible();
 		await expect(canvas.queryByRole("switch", { name: "Comments on your work" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Retry" }));
+		await expect(args.onRetrySettings).toHaveBeenCalledOnce();
 		await userEvent.click(canvas.getByRole("switch", { name: "Allow research use of my data" }));
 		await expect(args.researchProps.onToggleResearch).toHaveBeenCalledWith(false);
 	},
 });
 
-export const ResearchHidden = meta.story({
+export const OptionalSectionsHidden = meta.story({
 	args: {
-		practiceFeedbackProps: {
-			practiceFeedbackDeliveryEnabled: true,
-			onTogglePracticeFeedback: fn(),
-		},
-		timeZoneProps,
+		...Default.input.args,
 		showResearchSection: false,
-		researchProps: {
-			retryPending: false,
-			organization: "AET",
-			participateInResearch: true,
-			onToggleResearch: fn(),
-		},
-		aiChoiceProps: defaultAiChoiceProps,
-		publicActivityProps: defaultPublicActivityProps,
-		linkedAccountsProps: defaultLinkedAccountsProps,
-		slackPreferencesProps: defaultSlackPreferencesProps,
-		operatorStatementProps,
-		dangerZoneProps,
+		showSlackPreferencesSection: false,
 	},
 	play: async ({ canvas }) => {
-		// No research on this instance: neither the section nor a link to it.
 		const nav = within(canvas.getByRole("navigation", { name: "Settings sections" }));
 		await expect(nav.queryByRole("link", { name: "Research participation" })).toBeNull();
+		await expect(nav.queryByRole("link", { name: "Slack" })).toBeNull();
 		await expect(canvas.queryByRole("region", { name: "Research participation" })).toBeNull();
 	},
 });
@@ -357,5 +315,22 @@ export const MobileReflow = meta.story({
 		chromatic: { viewports: [320] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	play: expectNoPageOverflow,
+	play: async ({ canvas, userEvent }) => {
+		await expectNoPageOverflow();
+		const trigger = canvas.getByRole("button", { name: "Jump to a section" });
+		await userEvent.click(trigger);
+		const link = await screen.findByRole("menuitem", { name: "Active sessions" });
+		await expect(link).toHaveAttribute("href", "#sessions");
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(trigger).toHaveFocus());
+		canvas.getByRole("region", { name: "Research participation" }).scrollIntoView();
+		await waitFor(async () =>
+			expect(trigger.getBoundingClientRect().top).toBeGreaterThanOrEqual(0),
+		);
+		await userEvent.click(trigger);
+		await expect(
+			await screen.findByRole("menuitem", { name: "Research participation" }),
+		).toHaveAttribute("aria-current", "location");
+		await userEvent.keyboard("{Escape}");
+	},
 });

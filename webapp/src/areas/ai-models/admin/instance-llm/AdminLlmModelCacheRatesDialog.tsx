@@ -1,9 +1,7 @@
 import { type SubmitEvent, useState } from "react";
 
 import type { CompleteLlmModelPriceRequest, LlmModel, LlmModelPrice } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -24,8 +22,10 @@ import {
 } from "@/components/ui/field";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate } from "@/lib/dates";
 import { formatRateUsd } from "@/lib/money";
+import type { PanelState } from "@/lib/panel-state";
 
 const TITLE_ID = "llm-model-cache-rates-title";
 
@@ -60,12 +60,12 @@ export function AdminLlmModelCacheRatesDialog({
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle id={TITLE_ID} tabIndex={-1}>
-						Missing cache rates of {model.displayName}
+						Missing cache rates for {model.displayName}
 					</DialogTitle>
 					<DialogDescription>
-						A call that reports cache tokens has no cost while its price lacks the cache rate, and
-						that can pause a budget. Enter the rate that the provider billed at the time. You cannot
-						change a saved cache rate.
+						Without a cache rate, Hephaestus cannot calculate the cost of calls that use cached
+						tokens. This can pause spending. Enter the rate the provider charged at the time. You
+						cannot change a saved rate.
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody className="flex flex-col gap-6 py-1">
@@ -88,9 +88,9 @@ function CacheRatesBody({
 }: Pick<AdminLlmModelCacheRatesDialogProps, "prices" | "savingPriceIds" | "onSave">) {
 	if (prices.status === "loading") {
 		return (
-			<div role="status" aria-label="Loading prices" className="space-y-3">
-				<Skeleton className="h-5 w-48" />
-				<Skeleton className="h-8 w-full" />
+			<div role="group" aria-busy aria-label="Loading prices" className="space-y-3">
+				<Skeleton aria-hidden className="h-5 w-48" />
+				<Skeleton aria-hidden className="h-8 w-full" />
 			</div>
 		);
 	}
@@ -105,9 +105,7 @@ function CacheRatesBody({
 		);
 	}
 	if (prices.prices.length === 0) {
-		return (
-			<p className="text-sm text-muted-foreground">No price of this model lacks a cache rate.</p>
-		);
+		return <p className="text-sm text-muted-foreground">All prices include cache rates.</p>;
 	}
 	return (
 		<>

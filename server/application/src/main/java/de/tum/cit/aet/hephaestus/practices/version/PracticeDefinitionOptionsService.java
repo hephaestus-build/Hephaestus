@@ -47,7 +47,7 @@ public class PracticeDefinitionOptionsService {
                 .toList();
         return new PracticeItemTypeOptionDTO(
                 item.kind().value(),
-                item.displayName(),
+                item.words().displayName(),
                 item.events().stream()
                         .filter(event -> event.bindableForAuthoring())
                         .map(event -> new ItemEventOptionDTO(

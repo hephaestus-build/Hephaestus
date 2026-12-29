@@ -24,7 +24,6 @@ const meta = preview.meta({
 		// A discriminated union renders as a free-text box, which cannot produce a valid value.
 		guidance: { control: false },
 	},
-	tags: ["autodocs"],
 });
 
 /** "At a glance" leads with the introduction and its picture; the guide follows, each with its read time. */

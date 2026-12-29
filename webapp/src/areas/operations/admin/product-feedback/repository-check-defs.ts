@@ -1,7 +1,7 @@
 import { CircleCheck, CircleDashed, CircleX, Eye, EyeOff, Split } from "lucide-react";
 
 import type { ProductFeedbackDestinations } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** What the server found when it checked one destination repository. */
 export const REPOSITORY_CHECK_DEFS: StatusDefs<ProductFeedbackDestinations["publicCheck"]> = {

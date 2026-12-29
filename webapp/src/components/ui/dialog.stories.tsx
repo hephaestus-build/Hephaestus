@@ -24,14 +24,20 @@ import { expectSettledVisible } from "@/stories/overlay";
 
 const workspaceLink = "https://example.org/workspaces/atlas";
 
+type DialogOptions = Pick<ComponentProps<typeof DialogContent>, "showCloseButton" | "motion">;
+
 function ShareWorkspace({
-	content,
+	showCloseButton,
+	motion,
+	placement,
 	...props
-}: ComponentProps<typeof Dialog> & { content?: ComponentProps<typeof DialogContent> }) {
+}: ComponentProps<typeof Dialog> &
+	DialogOptions &
+	Pick<ComponentProps<typeof DialogContent>, "placement">) {
 	return (
 		<Dialog {...props}>
 			<DialogTrigger render={<Button variant="outline" />}>Share workspace</DialogTrigger>
-			<DialogContent {...content}>
+			<DialogContent showCloseButton={showCloseButton} motion={motion} placement={placement}>
 				<DialogHeader>
 					<DialogTitle>Copy workspace link</DialogTitle>
 					<DialogDescription>Only workspace members can open this link.</DialogDescription>
@@ -45,13 +51,13 @@ function ShareWorkspace({
 					/>
 					<CopyButton value={workspaceLink} aria-label="Copy link" />
 				</DialogBody>
-				{content?.showCloseButton === false && <DialogFooter showCloseButton />}
+				{showCloseButton === false && <DialogFooter showCloseButton />}
 			</DialogContent>
 		</Dialog>
 	);
 }
 
-const meta = preview.meta({
+const meta = preview.type<{ args: DialogOptions }>().meta({
 	component: Dialog,
 	subcomponents: {
 		DialogBody,
@@ -64,14 +70,23 @@ const meta = preview.meta({
 		DialogTitle,
 		DialogTrigger,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	args: { onOpenChange: fn() },
+	argTypes: {
+		closeOnOutsidePress: { control: "boolean" },
+		motion: { control: "inline-radio", options: ["default", "none"] },
+		showCloseButton: {
+			control: "boolean",
+			description: "Show the corner close button. Turning it off moves Close to the footer.",
+		},
+	},
+	parameters: { controls: { include: ["closeOnOutsidePress"] }, layout: "centered" },
+	args: { closeOnOutsidePress: true, onOpenChange: fn() },
 	render: (args) => <ShareWorkspace {...args} />,
 });
 
 /** The open dialog follows the WAI-ARIA dialog pattern. */
 export const Default = meta.story({
+	parameters: { controls: { include: ["motion", "showCloseButton", "closeOnOutsidePress"] } },
+	args: { motion: "default", showCloseButton: true },
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Share workspace" }));
 		const dialog = await screen.findByRole("dialog");
@@ -82,7 +97,6 @@ export const Default = meta.story({
 
 /** Escape restores focus and reports why the dialog closed. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Share workspace" });
 		await userEvent.tab();
@@ -119,6 +133,7 @@ export const Keyboard = meta.story({
 
 /** The trigger opens a named dialog. */
 export const Open = meta.story({
+	...Default.input,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Share workspace" }));
 		await expect(await screen.findByRole("dialog", { name: "Copy workspace link" })).toBeVisible();
@@ -127,17 +142,16 @@ export const Open = meta.story({
 /** Keyboard shortcuts can open the dialog without a transition. */
 export const WithoutMotion = meta.story({
 	...Open.input,
-	render: (args) => <ShareWorkspace {...args} content={{ motion: "none" }} />,
+	args: { ...Open.input.args, motion: "none" },
 });
 /** A footer action replaces the corner close button. */
 export const FooterClose = meta.story({
 	...Open.input,
-	render: (args) => <ShareWorkspace {...args} content={{ showCloseButton: false }} />,
+	args: { ...Open.input.args, showCloseButton: false },
 });
 /** The open dialog uses the dark theme. */
 export const DarkMode = meta.story({
 	...Open.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 /** The actions stay in reach at 320 px. */
@@ -189,7 +203,7 @@ export const LongContent = meta.story({
 	},
 });
 
-function DockedPanel() {
+function DockedPanel(props: ComponentProps<typeof Dialog>) {
 	const [note, setNote] = useState("");
 	const [expanded, setExpanded] = useState(false);
 	return (
@@ -199,7 +213,7 @@ function DockedPanel() {
 				<Button variant="outline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
 					{expanded ? "Hide example" : "Show example"}
 				</Button>
-				<Dialog modal={false}>
+				<Dialog {...props} modal={false}>
 					<DialogTrigger render={<Button />}>{note ? "Edit note" : "Add note"}</DialogTrigger>
 					<DialogContent placement="docked">
 						<DialogHeader>
@@ -228,7 +242,8 @@ function DockedPanel() {
 /** Keep the example available while writing a note. Escape closes the panel and keeps the draft. */
 export const Docked = meta.story({
 	parameters: { layout: "padded" },
-	render: () => <DockedPanel />,
+	args: { closeOnOutsidePress: false },
+	render: (args) => <DockedPanel {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Add note" });
 		await userEvent.click(trigger);
@@ -307,5 +322,29 @@ export const InitialField = meta.story({
 		await waitFor(async () =>
 			expect(within(dialog).getByRole("textbox", { name: "Workspace name" })).toHaveFocus(),
 		);
+	},
+});
+
+/** The panel shares a row with the page. A press outside the panel keeps it open. */
+export const Inline = meta.story({
+	args: { closeOnOutsidePress: false },
+	render: (args) => (
+		<div className="flex gap-6">
+			<Button variant="outline">Previous result</Button>
+			<ShareWorkspace {...args} modal={false} placement="inline" />
+		</div>
+	),
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Share workspace" }));
+		const dialog = await canvas.findByRole("dialog");
+		await expect(dialog).not.toHaveAttribute("aria-modal");
+		await expect(getComputedStyle(dialog).position).toBe("relative");
+		const page = canvas.getByRole("button", { name: "Previous result" });
+		await userEvent.click(page);
+		await expect(page).toHaveFocus();
+		await userEvent.keyboard("{Escape}");
+		await expect(dialog).toBeVisible();
+		await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+		await waitFor(async () => expect(canvas.queryByRole("dialog")).toBeNull());
 	},
 });

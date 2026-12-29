@@ -47,7 +47,9 @@ class SharedEventRecorderConventionTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.testconfig.ClosedTestContextReleaser",
             "a spring.factories listener that releases closed test contexts, not a context bean",
             "de.tum.cit.aet.hephaestus.platform.logging.PersonalDataLogScan$Reattach",
-            "a spring.factories listener that reattaches the log scan, not a context bean");
+            "a spring.factories listener that reattaches the log scan, not a context bean",
+            "de.tum.cit.aet.hephaestus.testconfig.AsyncResultClasses",
+            "a spring.factories listener that links two Spring classes before a context starts, not a context bean");
 
     @Test
     void testsRecordEventsOnlyThroughTheSharedRecorder() {

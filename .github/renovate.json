@@ -213,13 +213,6 @@
 			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
 			"matchManagers": ["npm"],
 			"matchDepTypes": ["pnpm-workspace.overrides"],
-			"matchDepNames": ["glob@>=9.0.0 <14.0.2"],
-			"allowedVersions": "14.x"
-		},
-		{
-			"description": "Compatibility override for older transitive consumers: retain patched releases within the supported major, rather than forcing a breaking API",
-			"matchManagers": ["npm"],
-			"matchDepTypes": ["pnpm-workspace.overrides"],
 			"matchDepNames": ["postcss-selector-parser@<6.1.5"],
 			"allowedVersions": "6.x"
 		},
@@ -365,11 +358,6 @@
 			"description": "The Playwright image version must match the installed package",
 			"matchDepNames": ["mcr.microsoft.com/playwright"],
 			"matchUpdateTypes": ["major", "minor", "patch"],
-			"enabled": false
-		},
-		{
-			"description": "Ichnaea is pinned to a commit of its build branch, and only the pin step moves it: verify-build rebuilds that commit from its signed source commit first. A github: specifier has the repository as its package name, so the rule matches the manifest key. docs/contributor/dependencies.mdx § Exceptions to the bar",
-			"matchDepNames": ["@hephaestus-build/ichnaea"],
 			"enabled": false
 		},
 		{

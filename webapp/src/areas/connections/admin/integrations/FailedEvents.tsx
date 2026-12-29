@@ -2,19 +2,16 @@ import { CircleCheckIcon, CircleXIcon, RotateCcwIcon, TriangleAlertIcon } from "
 import { useId } from "react";
 
 import type { FailedEvent } from "@/api/types.gen";
-import { EmptyState } from "@/components/common/EmptyState";
-import { InfiniteListEnd, LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
-import { useNow } from "@/components/common/use-now";
 import { getProviderIcon } from "@/components/icons/integration-provider-icons";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Button } from "@/components/ui/button";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -22,6 +19,9 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useNow } from "@/hooks/use-now";
+import type { PanelState } from "@/lib/panel-state";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
@@ -81,7 +81,7 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 		return (
 			<Table bordered aria-label="Failed events" aria-busy>
 				<FailedEventsHeader />
-				<TableRowsSkeleton columns={SKELETON_COLUMNS} />
+				<TableSkeleton columns={SKELETON_COLUMNS} />
 			</Table>
 		);
 	}
@@ -96,7 +96,7 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 					icon={<CircleCheckIcon />}
 					title="No failed events"
 					headingLevel={2}
-					description="An event that Hephaestus stops trying to handle appears here."
+					description="Events appear here when Hephaestus stops retrying them."
 				/>
 			) : (
 				<>
@@ -118,14 +118,10 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 							))}
 						</TableBody>
 						{more.isLoadingMore && (
-							<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+							<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 						)}
 					</Table>
-					<InfiniteListEnd
-						{...more}
-						moreLabel="View more failed events"
-						failedLabel="We could not load more failed events."
-					/>
+					<LoadMore {...more} items="more failed events" />
 				</>
 			)}
 		</div>

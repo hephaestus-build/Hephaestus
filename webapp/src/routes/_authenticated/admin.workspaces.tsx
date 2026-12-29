@@ -1,8 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Building2 } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { z } from "zod";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { queryLoadState } from "@/lib/panel-state";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	adminListWorkspacesOptions,
@@ -11,17 +13,15 @@ import {
 	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
-import { WORKSPACE_ROLE_LABELS } from "@/areas/workspaces/admin/members/workspace-members";
 import { AdminWorkspacesTable } from "@/areas/workspaces/admin/workspaces/AdminWorkspacesTable";
 import {
 	AppointOwnerDialog,
 	type OwnerCandidate,
 } from "@/areas/workspaces/admin/workspaces/AppointOwnerDialog";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { accountName } from "@/lib/account-name";
@@ -34,10 +34,11 @@ import {
 } from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { toast } from "@/lib/toast";
+import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/workspaces")({
-	head: instanceAdminHead("Workspaces"),
+	head: instanceAdminHead(PAGE_LABELS["instance-workspaces"]),
 	validateSearch: z.object({ q: z.string().max(200).optional().catch(undefined) }),
 	component: AdminWorkspacesPage,
 });
@@ -50,18 +51,8 @@ function AdminWorkspacesPage() {
 	const listOptions = adminListWorkspacesOptions();
 	const listQuery = useQuery(listOptions);
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
-	// A retryable failed refresh keeps the workspaces this key last read, with the failure beside
-	// them. A refusal, or a read that never succeeded, shows none.
-	const retained = listQuery.isRefetchError && queryErrorIsRetryable(listQuery.error);
-	const failed = listQuery.isError && !retained;
-	const failure = {
-		error: listQuery.error,
-		pending: listQuery.isFetching,
-		onRetry: () => {
-			void listQuery.refetch();
-		},
-	};
-	const all: AdminWorkspaceView[] = failed ? [] : (listQuery.data ?? []);
+	const list = retainedRead(listQuery);
+	const all: AdminWorkspaceView[] = list.data ?? [];
 
 	const term = deferredSearch.trim().toLowerCase();
 	const workspaces = term
@@ -86,21 +77,16 @@ function AdminWorkspacesPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<Building2 />}
-				title="Workspaces"
+				title={PAGE_LABELS["instance-workspaces"]}
 				description="View every workspace on this instance, with its owner and status."
 			/>
 
-			<InputGroup className="w-full sm:max-w-sm">
+			<div className="w-full sm:max-w-sm">
 				<Label htmlFor="admin-workspaces-search" className="sr-only">
 					Search workspaces
 				</Label>
-				<InputGroupAddon>
-					<Building2 aria-hidden />
-				</InputGroupAddon>
-				<InputGroupInput
+				<SearchInput
 					id="admin-workspaces-search"
-					type="search"
 					placeholder="Search by name, short name, owner, provider, or status…"
 					value={search}
 					onChange={(event) => {
@@ -111,13 +97,11 @@ function AdminWorkspacesPage() {
 						});
 					}}
 				/>
-			</InputGroup>
+			</div>
 
 			<AdminWorkspacesTable
 				workspaces={workspaces}
-				loading={listQuery.isLoading}
-				loadFailure={failed ? failure : undefined}
-				refreshFailure={retained ? failure : undefined}
+				state={list.state}
 				hasSearch={term.length > 0}
 				onAppointOwner={appoint.open}
 			/>
@@ -212,28 +196,12 @@ function useAppointOwner(onAppointed: () => void) {
 		},
 		challenge,
 		clearChallenge: () => setChallenge(undefined),
-		confirmAccess: {
-			providers: confirmAccess.providers,
-			loading: confirmAccess.loading,
-			error: confirmAccess.error,
-			onRetry: confirmAccess.retry,
-			retrying: confirmAccess.retrying,
-			onSignIn: confirmAccess.signIn,
-		},
+		confirmAccess,
 		dialog: {
 			workspace: target,
 			candidates,
 			unlisted,
-			loading: members.isLoading,
-			loadFailure: members.isError
-				? {
-						error: members.error,
-						pending: members.isFetching,
-						onRetry: () => {
-							void members.refetch();
-						},
-					}
-				: undefined,
+			state: queryLoadState(members),
 			search,
 			onSearchChange: setSearch,
 			pending: appointOwner.isPending,

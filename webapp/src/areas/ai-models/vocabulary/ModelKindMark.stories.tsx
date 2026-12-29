@@ -7,7 +7,6 @@ import { ModelKindMark } from "./ModelKindMark";
 const meta = preview.meta({
 	component: ModelKindMark,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { purpose: "PRACTICE_REVIEW", size: "sm", label: "visible" },
 });
 

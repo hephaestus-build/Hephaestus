@@ -34,14 +34,7 @@ public record GitHubPullRequestReviewThreadEventDTO(
         return repository;
     }
 
-    /**
-     * DTO for the thread within the event.
-     *
-     * <p>Note: GitHub's pull_request_review_thread webhook does NOT provide a numeric {@code id}
-     * on the thread object - only {@code node_id} and {@code comments}. Hephaestus uses the first
-     * comment's database ID as the thread's primary key (see GitHubPullRequestReviewCommentSyncService).
-     * Use {@link #getFirstCommentId()} to get the thread ID for database lookups.</p>
-     */
+    /** GitHub supplies the node id and current comments. The first comment can change after a deletion. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record GitHubThreadDTO(
             @JsonProperty("node_id") String nodeId,
@@ -50,13 +43,6 @@ public record GitHubPullRequestReviewThreadEventDTO(
             @JsonProperty("line") Integer line,
             @JsonProperty("start_line") Integer startLine,
             @JsonProperty("path") String path) {
-        /**
-         * Gets the ID of the first comment in the thread, which serves as the thread's
-         * primary key in Hephaestus. This matches how threads are stored during sync
-         * (see GitHubPullRequestReviewCommentSyncService lines 608-614).
-         *
-         * @return the first comment's ID, or null if no comments exist
-         */
         public @Nullable Long getFirstCommentId() {
             if (comments == null || comments.isEmpty()) {
                 return null;

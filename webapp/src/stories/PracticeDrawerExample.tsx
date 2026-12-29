@@ -1,13 +1,10 @@
 import { BookOpenIcon, ChevronRightIcon, GitPullRequestIcon } from "lucide-react";
 import { useState } from "react";
-import {
-	DetailDrawerHeader,
-	LevelPathRow,
-} from "@/components/layout/detail-drawer/DetailDrawerHeader";
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { levelPathAt } from "@/components/layout/detail-drawer/level-path";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { Button } from "@/components/ui/button";
-import { DrawerBody, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { DrawerBody } from "@/components/ui/drawer";
 
 const levels = [
 	{
@@ -33,18 +30,18 @@ const levels = [
 ];
 
 /** The Practice profile's stack, with the open path held locally for Storybook. */
-export function PracticeDrawerExample() {
+export function PracticeDrawerExample({ startDepth = 1 }: { startDepth?: number }) {
 	const [count, setCount] = useState(0);
 	const stack = levels.slice(0, count);
 	const pathAt = levelPathAt(stack, {
-		pageLabel: "Practice profile",
+		pageLabel: "Practices",
 		labelOf: (entry) => entry.title,
 	});
 	return (
 		<>
-			<Button size="sm" variant="outline" onClick={() => setCount(1)}>
+			<Button size="sm" variant="outline" onClick={() => setCount(startDepth)}>
 				<BookOpenIcon aria-hidden />
-				Practice profile
+				Practices
 			</Button>
 			<DetailDrawerStack stack={stack} onClose={setCount}>
 				{(entry, drawer) => {
@@ -56,13 +53,13 @@ export function PracticeDrawerExample() {
 					const next = levels[depth + 1];
 					return (
 						<>
-							<DetailDrawerHeader nested={nested} dismiss="inPath">
-								<div className="min-w-0 flex-1 space-y-2">
-									<LevelPathRow {...pathAt(drawer)} current={entry.kind} />
-									<DrawerTitle size="lg">{level.title}</DrawerTitle>
-									<DrawerDescription>{level.description}</DrawerDescription>
-								</div>
-							</DetailDrawerHeader>
+							<LevelHeader
+								nested={nested}
+								path={pathAt(drawer)}
+								current={entry.kind}
+								title={level.title}
+								description={level.description}
+							/>
 							<DrawerBody>
 								{next ? (
 									<div className="space-y-2">

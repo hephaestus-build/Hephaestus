@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon, HourglassIcon, SearchXIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ProblemChanges, ScanReportProblem } from "@/api/types.gen";
 import { citationLocation } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
@@ -12,15 +12,15 @@ import {
 	type ProblemBaselineState,
 	SCAN_BASELINE_DEFS,
 } from "@/areas/reviews/vocabulary/scan-baseline-defs";
-import { EmptyState } from "@/components/common/EmptyState";
-import { type FilterOption, FilterToggle } from "@/components/common/FilterToggle";
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { type FilterOption, FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -30,15 +30,15 @@ import {
 } from "@/components/ui/table";
 import { itemName } from "@/lib/item-kinds";
 
+import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import type { ReportProgress } from "./report-display";
-import { ReportListMore, type ReportListState } from "./report-list-state";
 
 type BaselineFilter = ProblemBaselineState | "ALL";
 
 export interface ReportProblemTableProps {
 	/** Each row opens its problem in Practice reviews in this workspace. */
 	workspaceSlug: string;
-	state: ReportListState<ScanReportProblem>;
+	state: PagedListState<ScanReportProblem>;
 	filter: ProblemBaselineState | undefined;
 	onFilterChange: (filter: ProblemBaselineState | undefined) => void;
 	changes: ProblemChanges;
@@ -121,7 +121,7 @@ function ReportProblemResults({
 	progress,
 }: {
 	workspaceSlug: string;
-	state: ReportListState<ScanReportProblem>;
+	state: PagedListState<ScanReportProblem>;
 	filtered: boolean;
 	pairsWithoutResult: number;
 	progress: ReportProgress;
@@ -136,7 +136,7 @@ function ReportProblemResults({
 			/>
 		);
 	}
-	if (state.status === "ready" && state.entries.length === 0) {
+	if (state.status === "ready" && state.rows.length === 0) {
 		if (filtered) {
 			return (
 				<EmptyState icon={<SearchXIcon />} headingLevel={2} title="No problems match this filter" />
@@ -182,7 +182,7 @@ function ReportProblemResults({
 			<Table
 				bordered
 				aria-label="Problems in this review"
-				aria-busy={state.status === "loading" || state.loadingMore || undefined}
+				aria-busy={state.status === "loading" || state.isLoadingMore || undefined}
 			>
 				<TableHeader>
 					<TableRow>
@@ -196,10 +196,10 @@ function ReportProblemResults({
 					</TableRow>
 				</TableHeader>
 				{state.status === "loading" ? (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={5} />
+					<TableSkeleton columns={SKELETON_COLUMNS} />
 				) : (
 					<TableBody>
-						{state.entries.map((entry) => {
+						{state.rows.map((entry) => {
 							const comparison =
 								entry.baselineState === null
 									? undefined
@@ -219,10 +219,10 @@ function ReportProblemResults({
 										),
 									}}
 								>
-									<TableCell className="max-w-md">
+									<TableCell className="max-w-md min-w-64 whitespace-normal">
 										<div className="flex flex-wrap items-start gap-2">
 											<StatusBadge def={definitionFor(SEVERITY_DEFS, entry.problem.severity)} />
-											<span className="min-w-0 flex-1">{entry.problem.summary}</span>
+											<span className="min-w-0 flex-1 wrap-anywhere">{entry.problem.summary}</span>
 										</div>
 									</TableCell>
 									<TableCell className="max-w-xs">
@@ -231,7 +231,7 @@ function ReportProblemResults({
 									<TableCell className="max-w-48 text-sm">
 										<span className="block truncate">{entry.practiceName}</span>
 									</TableCell>
-									<TableCell className="text-sm">
+									<TableCell className="max-w-56 min-w-40 text-sm whitespace-normal">
 										{comparison === undefined ? (
 											<span className="text-muted-foreground">Not compared</span>
 										) : (
@@ -248,17 +248,19 @@ function ReportProblemResults({
 						})}
 					</TableBody>
 				)}
-				{state.status === "ready" && state.loadingMore && (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+				{state.status === "ready" && state.isLoadingMore && (
+					<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 				)}
 			</Table>
 			{state.status === "ready" && (
-				<ReportListMore
-					hasNext={state.hasNext}
-					loadingMore={state.loadingMore}
+				<LoadMore
+					hasMore={state.hasMore}
+					isLoadingMore={state.isLoadingMore}
+					isRefreshing={state.isRefreshing}
 					loadMoreError={state.loadMoreError}
 					onLoadMore={state.onLoadMore}
-					noun="problems"
+					loadOnPress
+					items="more problems"
 				/>
 			)}
 		</div>

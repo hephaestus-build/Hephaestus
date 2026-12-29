@@ -73,12 +73,8 @@ class CommitMetadataEnrichmentServiceQueryTest extends BaseUnitTest {
                 .isEqualTo(1);
     }
 
-    /**
-     * The overflow follow-up assumes the batch already fetched exactly this many, so a page size that
-     * drifts from the fragment silently re-fetches or skips authors/PRs on every commit that overflows.
-     */
     @Test
-    void fragmentPageSizesMatchTheConstantsTheOverflowFollowUpCountsFrom() {
+    void fragmentAndFollowUpQueriesUseTheSamePageSizes() {
         String fragment = CommitMetadataEnrichmentService.commitEnrichmentFragment();
 
         assertThat(fragment).contains("authors(first: " + CommitMetadataEnrichmentService.AUTHORS_PAGE_SIZE + ")");

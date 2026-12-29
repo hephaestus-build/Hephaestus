@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,6 +20,8 @@ import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewOccasionPass;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
@@ -60,6 +63,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 class ReviewJobCompletionServiceTest extends BaseUnitTest {
+    private final ReviewOccasionPass occasions = mock(ReviewOccasionPass.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
@@ -96,6 +100,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(manager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(runs.requireFacts(any())).thenReturn(RuntimeJobTestData.facts(RuntimeReviewTestData.job(), 0));
         return new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),
@@ -212,12 +217,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void terminalScanProcessingSettlesBeforeTheDriverClosesTheProductReview() {
+    void shouldSettleFinishedScanEvenIfCheckingDueOccasionsFails() {
+        doThrow(new IllegalStateException()).when(occasions).tick();
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         service(job, ReviewKind.SCAN).tick();
+        assertThat(meters.get(PracticeMetrics.REVIEW_OCCASION_FAILURES)
+                        .counter()
+                        .count())
+                .isEqualTo(1);
         assertThat(job.getProcessingStatus()).isEqualTo(ProcessingStatus.DONE);
         verify(jobs).saveAndFlush(job);
         verifyNoInteractions(members, reviews);
@@ -288,7 +298,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TIMED_OUT));
+                                && completion.reason() == ReviewStopReason.TIMED_OUT
+                                && !completion.completedAndSealed()));
     }
 
     @Test
@@ -437,11 +448,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "AUTHORITY_CHANGED, NOT_RUN",
-        "PRACTICES_DISABLED, NOT_RUN",
-        "TEAM_AI_NOT_PERMITTED, TEAM_AI_NOT_PERMITTED"
-    })
+    @CsvSource({"AUTHORITY_CHANGED, NOT_RUN", "PRACTICES_DISABLED, NOT_RUN", "BOARD_REVIEWS_OFF, BOARD_REVIEWS_OFF"})
     void shouldCancelARefusedReviewBeforeItAdmittedAndSayWhatItsPracticesWaitFor(
             ReviewStopReason refused, ReviewStopReason practice) {
         var job = RuntimeReviewTestData.job();
@@ -488,12 +495,20 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource({
-        "BUDGET,false,EXECUTION_INCOMPLETE",
-        "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
-        "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
+        "DEADLINE,NOT_RUN,false,DEADLINE",
+        "DEADLINE,NOT_RUN,true,EXECUTION_INCOMPLETE",
+        "EXECUTION_FAILED,EXECUTION_FAILED,false,EXECUTION_INCOMPLETE",
+        "EXECUTION_INCOMPLETE,NOT_RUN,false,EXECUTION_INCOMPLETE",
+        "BUDGET,BUDGET,false,EXECUTION_INCOMPLETE",
+        "WORKFLOW_FAILED,WORKFLOW_FAILED,false,EXECUTION_INCOMPLETE",
+        "EVIDENCE_NOT_READ,EVIDENCE_NOT_READ,false,EXECUTION_INCOMPLETE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,false,LINKED_WORK_NOT_ACCESSIBLE",
+        "LINKED_WORK_NOT_ACCESSIBLE,LINKED_WORK_NOT_ACCESSIBLE,true,EXECUTION_INCOMPLETE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
+        "EVIDENCE_TOO_LARGE,EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
     })
     void shouldCloseAnAdmittedPartialRunWithItsRuntimeNonResultReason(
-            ReviewStopReason reason, boolean separateRefusal, ReviewStopReason expected) {
+            ReviewStopReason reason, ReviewStopReason practice, boolean separateRefusal, ReviewStopReason expected) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
@@ -504,7 +519,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .put("practiceSlug", "clear-names")
                 .put("reason", reason.name());
         var withheld = capture.putArray("withheld");
-        withheld.addObject().put("practiceSlug", "clear-names").put("reason", reason.name());
+        withheld.addObject().put("practiceSlug", "clear-names").put("reason", practice.name());
         if (separateRefusal) withheld.addObject().put("practiceSlug", "other").put("reason", "malformed_candidate");
         job.setCapture(capture);
         var service = service(job, ReviewKind.ITEM);
@@ -516,12 +531,13 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         assignment.id(),
                         job.getId(),
-                        reason,
+                        practice,
                         "Runtime execution ended without a result for this practice (" + reason.name() + ").");
         var completion = ArgumentCaptor.forClass(ReviewCompletion.class);
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(expected);
+        assertThat(completion.getValue().completedAndSealed()).isTrue();
     }
 
     /**
@@ -547,16 +563,17 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         verify(reviews).complete(ArgumentMatchers.eq(1L), ArgumentMatchers.eq(job.getReviewId()), completion.capture());
         assertThat(completion.getValue().status()).isEqualTo(ReviewStatus.PARTIAL);
         assertThat(completion.getValue().reason()).isEqualTo(reason);
+        assertThat(completion.getValue().completedAndSealed()).isFalse();
     }
 
     /**
-     * #5527 row 1: a claim that cancelled a team job for the team AI rule, before it started, ends every practice with
+     * #5527 row 1: a claim that cancelled a board job for the board switch, before it started, ends every practice with
      * that reason and gives the review the same stop reason.
      */
     @Test
-    void shouldWithholdEveryPracticeOfATeamJobThatItsClaimCancelledBeforeItStarted() {
+    void shouldWithholdEveryPracticeOfABoardJobThatItsClaimCancelledBeforeItStarted() {
         var job = RuntimeReviewTestData.job();
-        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
+        job.cancel(ReviewJobCancellationReason.BOARD_REVIEWS_OFF, "Board work.", Instant.now());
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -565,28 +582,28 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
-                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+                        ReviewStopReason.BOARD_REVIEWS_OFF,
+                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
         verify(reviews)
                 .complete(
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * #5527 row 2: a composition that the team AI rule withheld keeps the sealed results, and the review ends partial with
-     * the team reason, not complete.
+     * #5527 row 2: a composition that the board switch withheld keeps the sealed results, and the review ends partial with
+     * the board reason, not complete.
      */
     @Test
-    void shouldEndAReviewWhoseCompositionTheTeamAiRuleWithheldAsPartialWithItsReason() {
+    void shouldEndAReviewWhoseCompositionTheBoardSwitchWithheldAsPartialWithItsReason() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
-        capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "TEAM_AI_NOT_PERMITTED");
+        capture.putObject("compositionClaim").putObject("snapshot").put("withholdOnly", "BOARD_REVIEWS_OFF");
         keptResult(capture);
         job.setCapture(capture);
 
@@ -598,11 +615,11 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     @Test
-    void shouldKeepTheTeamStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
+    void shouldKeepTheBoardStopWhenAnAdmittedMeasurementTimedOutBeforeComposition() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.TIMED_OUT);
         job.setAdmissionAttempt(0);
@@ -611,7 +628,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var capture = new JsonMapper().createObjectNode();
         capture.putObject("compositionClaim")
                 .putObject("snapshot")
-                .put("withholdOnly", "TEAM_AI_NOT_PERMITTED")
+                .put("withholdOnly", "BOARD_REVIEWS_OFF")
                 .put("withheld", true);
         keptResult(capture);
         job.setCapture(capture);
@@ -624,21 +641,21 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * #5527 rows 6 and 7, #5772: a running job whose model call the proxy refused for the team AI rule is cancelled with
+     * #5527 rows 6 and 7, #5772: a running job whose model call the proxy refused for the board switch is cancelled with
      * the rule's reason, so its practices are withheld with it and the review ends cancelled with it, never with a runtime
      * or provider reason, whatever the setting says by the time it settles.
      */
     @Test
-    void shouldEndAJobThatTheProxyCancelledForTheTeamRuleWithTheTeamReason() {
+    void shouldEndAJobThatTheProxyCancelledForTheBoardSwitchWithTheBoardReason() {
         var job = RuntimeReviewTestData.job();
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
         job.dropReport(RefusalOutcome.PROVIDER_UNAVAILABLE);
-        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
+        job.cancel(ReviewJobCancellationReason.BOARD_REVIEWS_OFF, "Board work.", Instant.now());
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -647,29 +664,29 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
-                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+                        ReviewStopReason.BOARD_REVIEWS_OFF,
+                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
         verify(reviews)
                 .complete(
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * #5527 row 7: a job whose seal withheld a practice for the team rule keeps the results it wrote before; the review
-     * ends partial with the team reason, never complete and never with a composition or runtime reason.
+     * #5527 row 7: a job whose seal withheld a practice for the board switch keeps the results it wrote before; the review
+     * ends partial with the board reason, never complete and never with a composition or runtime reason.
      */
     @Test
-    void shouldEndAnAdmittedJobOfRefusedTeamWorkAsPartialWithTheTeamReason() {
+    void shouldEndAnAdmittedJobOfRefusedBoardWorkAsPartialWithTheBoardReason() {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.COMPLETED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
         var capture = new JsonMapper().createObjectNode();
         keptResult(capture);
-        teamWithheld(capture);
+        boardWithheld(capture);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -680,12 +697,12 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * A team review's seal hands it off and completes the job. A practice that staging or the seal withheld for the team
-     * rule names the review, from the seal's record and with no read of the rule, which may have changed since.
+     * A board review's seal hands it off and completes the job. A practice that staging or the seal withheld for the board
+     * switch names the review, from the seal's record and with no read of the rule, which may have changed since.
      */
     @Test
     void shouldCancelARefusedReviewWhenItsSealAdmittedNothing() {
@@ -697,7 +714,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         var receipt = capture.putObject("admission");
         receipt.putArray("resultIds");
         receipt.putArray("withheldItems");
-        teamWithheld(capture);
+        boardWithheld(capture);
         job.setCapture(capture);
 
         service(job, ReviewKind.ITEM).tick();
@@ -707,7 +724,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /** #5527 row 7: results that capture reused stay, so a refused review that keeps only those ends partial. */
@@ -718,7 +735,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("reused-only");
         var capture = new JsonMapper().createObjectNode();
-        teamWithheld(capture);
+        boardWithheld(capture);
         job.setCapture(capture);
         when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
 
@@ -729,18 +746,18 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * P2 row 9: a result that capture reused stays when the claim of a later attempt cancels the job for the team rule,
-     * so the review ends partial with the team reason, not cancelled.
+     * P2 row 9: a result that capture reused stays when the claim of a later attempt cancels the job for the board switch,
+     * so the review ends partial with the board reason, not cancelled.
      */
     @Test
-    void shouldEndAReviewThatKeepsAReusedResultAsPartialWhenItsClaimCancelledItForTheTeamRule() {
+    void shouldEndAReviewThatKeepsAReusedResultAsPartialWhenItsClaimCancelledItForTheBoardSwitch() {
         var job = RuntimeReviewTestData.job();
         job.setStartedAt(Instant.now());
-        job.cancel(ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED, "Team work.", Instant.now());
+        job.cancel(ReviewJobCancellationReason.BOARD_REVIEWS_OFF, "Board work.", Instant.now());
         when(members.reusedPractices(1L, job.getReviewId(), job.getId())).thenReturn(Set.of(7L));
 
         service(job, ReviewKind.ITEM).tick();
@@ -750,23 +767,23 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.TEAM_AI_NOT_PERMITTED,
-                        "The execution ended without an admitted result (TEAM_AI_NOT_PERMITTED).");
+                        ReviewStopReason.BOARD_REVIEWS_OFF,
+                        "The execution ended without an admitted result (BOARD_REVIEWS_OFF).");
         verify(reviews)
                 .complete(
                         anyLong(),
                         any(),
                         argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.TEAM_AI_NOT_PERMITTED));
+                                && completion.reason() == ReviewStopReason.BOARD_REVIEWS_OFF));
     }
 
     /**
-     * P2 row 7: an admin can turn the team mentor off after a review delivered its feedback. A job that completed, or that
-     * admitted and then failed, records no team stop, so settlement keeps its own outcome and does not read the rule.
+     * P2 row 7: an admin can turn board reviews off after a review delivered its feedback. A job that completed, or that
+     * admitted and then failed, records no stop of the board, so settlement keeps its own outcome and does not read the rule.
      */
     @ParameterizedTest
     @CsvSource({"COMPLETED,,COMPLETE,", "FAILED,COMPOSITION_UNCONFIRMED,PARTIAL,COMPOSITION_UNCONFIRMED"})
-    void shouldNotRelabelADeliveredReviewWhenTheTeamAiRuleChangesAfterwards(
+    void shouldNotRelabelADeliveredReviewWhenTheBoardSwitchChangesAfterwards(
             ReviewJobStatus ended,
             @Nullable RefusalOutcome outcome,
             ReviewStatus status,
@@ -797,18 +814,18 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .add(UUID.randomUUID().toString());
     }
 
-    /** A practice that staging or the seal withheld for the team rule, as the seal records it in the capture. */
-    private static void teamWithheld(ObjectNode capture) {
+    /** A practice that staging or the seal withheld for the board switch, as the seal records it in the capture. */
+    private static void boardWithheld(ObjectNode capture) {
         capture.putArray("withheld")
                 .addObject()
-                .put("practiceSlug", "team-practice")
+                .put("practiceSlug", "board-practice")
                 .put("itemId", "7")
-                .put("reason", ReviewStopReason.TEAM_AI_NOT_PERMITTED.name());
+                .put("reason", ReviewStopReason.BOARD_REVIEWS_OFF.name());
     }
 
-    /** A person's cancel keeps its own reason, also for team work. */
+    /** A person's cancel keeps its own reason, also for board work. */
     @Test
-    void shouldKeepTheReasonOfACancelThatThePersonAskedForWhenTheTeamAiRuleRefuses() {
+    void shouldKeepTheReasonOfACancelThatThePersonAskedForWhenTheBoardSwitchRefuses() {
         var job = RuntimeReviewTestData.job();
         job.cancel(ReviewJobCancellationReason.CANCELLED_BY_REQUESTER, "Cancelled.", Instant.now());
 
@@ -835,6 +852,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
         when(jobs.findActiveId(eq(job.getReviewId()), eq(1L), anyCollection())).thenReturn(Optional.of(job.getId()));
         var lifecycle = mock(ReviewJobLifecycleService.class);
         var service = new ReviewJobCompletionService(
+                occasions,
                 jobs,
                 runs,
                 mock(ReviewWriteGuard.class),

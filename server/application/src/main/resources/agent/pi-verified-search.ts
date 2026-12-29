@@ -1,9 +1,9 @@
 // pi-verified-search.ts — whether a search that the tools side ran can stand as proof.
 //
-// A receipt for a search proves an absence: a result may say that the work has no such thing. The tools side is not
+// A result stores its proved searches, so that a reader can see what the review searched for. The tools side is not
 // trusted, and no hash shows a match that it left out, so the loop searches the same files itself. Anything that it
-// cannot settle in time proves nothing, and the result then rests on what it read. A command in the sandbox can change
-// the files, so the proof also names the digest of the bytes it searched, and admission compares that with the capture.
+// cannot settle in time proves nothing, and the result then stores no receipt of it. A command in the sandbox can
+// change the files, so the proof also names the digest of the bytes it searched.
 
 import { once } from "node:events";
 import { readFileSync } from "node:fs";

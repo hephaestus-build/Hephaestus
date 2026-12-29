@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 
-import { primitiveId } from "./primitive-groups";
 import { PrimitiveCatalog } from "./PrimitiveCatalog";
 import { previews } from "./PrimitivePreviews";
+import { primitiveFile, primitiveDocs } from "./story-groups";
 
 afterEach(cleanup);
 
@@ -13,9 +13,7 @@ it("renders a live example and a docs link for each library entry", () => {
 	expect(headings).toHaveLength(Object.keys(previews).length);
 	for (const heading of headings) {
 		const link = within(heading).getByRole("link");
-		expect(link.getAttribute("href")).toBe(
-			`./?path=/docs/ui-${primitiveId(link.textContent)}--docs`,
-		);
+		expect(link.getAttribute("href")).toBe(primitiveDocs(primitiveFile(link.textContent)));
 		expect(heading.nextElementSibling?.childElementCount).toBeGreaterThan(0);
 	}
 });
@@ -25,14 +23,14 @@ it("finds controls by task and recovers from an empty search", () => {
 	const search = screen.getByRole("searchbox", { name: "Find a primitive" });
 	fireEvent.input(search, { target: { value: "  DECISION " } });
 	expect(screen.getByRole("link", { name: "Dialog" }).getAttribute("href")).toBe(
-		"./?path=/docs/ui-dialog--docs",
+		"./?path=/docs/ui-overlays-dialog--docs",
 	);
 	expect(screen.queryByRole("link", { name: "Input" })).toBeNull();
 	fireEvent.input(search, { target: { value: "missing control" } });
 	expect(screen.getByText(/No matching controls/u).textContent).toContain("No matching controls");
 	fireEvent.input(search, { target: { value: "" } });
 	expect(screen.getByRole("link", { name: "Tree" }).getAttribute("href")).toBe(
-		"./?path=/docs/ui-tree--docs",
+		"./?path=/docs/ui-navigation-tree--docs",
 	);
 });
 

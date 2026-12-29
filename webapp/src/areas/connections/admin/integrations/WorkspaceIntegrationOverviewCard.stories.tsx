@@ -33,7 +33,6 @@ const runningJob: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceIntegrationOverviewCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		statusState: { status: "ready" },
 		workspaceSlug: "demo",
@@ -427,7 +426,11 @@ export const ScmNotConnected = meta.story({
 		status: undefined,
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/source control is selected when the workspace is created/iu);
+		canvas.getByText(/keeps the source control that it was created with/iu);
+		await expect(canvas.getByRole("link", { name: "Create another workspace" })).toHaveAttribute(
+			"href",
+			"/workspaces/new",
+		);
 		await expect(canvas.queryByRole("link", { name: /connect/iu })).not.toBeInTheDocument();
 	},
 });

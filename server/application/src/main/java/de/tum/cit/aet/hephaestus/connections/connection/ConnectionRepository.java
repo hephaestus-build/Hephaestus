@@ -32,6 +32,9 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    @NativeQuery("SELECT id FROM connection WHERE workspace_id = :workspaceId ORDER BY id FOR SHARE")
+    List<Long> shareForNotices(long workspaceId);
+
     record SourceConnectionRow(
             long id,
             IntegrationKind kind,
@@ -238,6 +241,14 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             FROM Connection c WHERE c.workspaceId = :workspaceId AND c.id = :connectionId
             """)
     Optional<SyncConnections.Source> findSyncSource(long workspaceId, long connectionId);
+
+    @WorkspaceAgnostic("The sync timer asks for the connections of every workspace, and scopes what it does with each")
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.SyncConnections$Active(
+                c.workspaceId, c.id, c.kind, COALESCE(c.activatedAt, c.createdAt))
+            FROM Connection c WHERE c.state = ACTIVE AND c.kind IN :kinds ORDER BY c.id
+            """)
+    List<SyncConnections.Active> findActiveSyncSources(Collection<IntegrationKind> kinds);
 
     /** Locks an existing connection; admission can discard one removed while it waited for this lock. */
     @Query(

@@ -17,12 +17,12 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewPasses;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.reviews.scan.ScanBudget;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepCalls;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -31,8 +31,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /** Reviews' real answers to the model proxy, over a proxy test's own mocks. */
 public final class ReviewCallFixtures {
-    public static final int WORK_MARGIN = ReviewCallLimits.WORK_MARGIN;
-    public static final int TEAM_PASSES = ReviewPasses.TEAM;
+    public static final int WORK_MARGIN = PracticeReviewProperties.WORK_MARGIN;
 
     private ReviewCallFixtures() {}
 
@@ -47,6 +46,7 @@ public final class ReviewCallFixtures {
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
+                mock(ReviewStepCalls.class),
                 transactions());
     }
 
@@ -60,6 +60,7 @@ public final class ReviewCallFixtures {
                 mock(ReviewJobLifecycleService.class),
                 mock(AttemptCopyReceipts.class),
                 mock(ReviewRunKind.class),
+                mock(ReviewStepCalls.class),
                 transactions());
     }
 
@@ -102,6 +103,7 @@ public final class ReviewCallFixtures {
                 lifecycle,
                 receipts,
                 reviewRuns,
+                mock(ReviewStepCalls.class),
                 transactions);
     }
 

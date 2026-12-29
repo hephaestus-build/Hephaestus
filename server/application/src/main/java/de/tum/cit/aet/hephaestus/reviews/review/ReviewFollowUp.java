@@ -23,6 +23,7 @@ class ReviewFollowUp {
     private final ProductItemQuery items;
     private final ItemIndexService itemLocks;
     private final ItemEventService itemEvents;
+    private final ReviewOccasions occasions;
     private final Clock clock;
 
     /**
@@ -46,7 +47,7 @@ class ReviewFollowUp {
         reviews.flush();
         // A review still open, or an occasion still waiting, at this version ends later and decides then.
         if (reviews.existsOtherOpenReviewAtVersion(workspace, itemId, version, review.getId())
-                || itemEvents.open(workspace, itemId).stream().anyMatch(open -> version.equals(open.itemVersion()))
+                || occasions.pendingAt(workspace, itemId, version)
                 || owed.atVersion(workspace, itemId, version, ReviewWithholdings.FOLLOW_UP)
                         .isEmpty()) return;
         var occasion =

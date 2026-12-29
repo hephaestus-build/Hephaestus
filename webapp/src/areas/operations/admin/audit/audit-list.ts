@@ -1,4 +1,4 @@
-import type { PanelState } from "@/components/common/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 /** An audit trail as a table shows it: its rows and its paging. */

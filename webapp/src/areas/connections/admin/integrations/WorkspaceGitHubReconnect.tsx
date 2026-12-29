@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
 
 export interface WorkspaceGitHubReconnectProps {
@@ -21,9 +20,11 @@ export function WorkspaceGitHubReconnect({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading id={SCM_CONNECTION_HEADING_ID} tabIndex={-1}>
-					GitHub is disconnected
-				</WorkspaceIntegrationCardHeading>
+				<CardTitle
+					id={SCM_CONNECTION_HEADING_ID}
+					tabIndex={-1}
+					render={<h2>GitHub is disconnected</h2>}
+				/>
 				<CardDescription>
 					{onReconnect === undefined
 						? "This instance has no GitHub App that you can install. Ask your instance operator to set it up."

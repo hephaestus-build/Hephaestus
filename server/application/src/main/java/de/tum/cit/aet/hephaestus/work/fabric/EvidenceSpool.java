@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.fabric;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceCopies;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -359,7 +360,7 @@ public final class EvidenceSpool {
         }
     }
 
-    public static final class Copy implements AutoCloseable {
+    public static final class Copy implements EvidenceCopies.Copy {
         private final EvidenceSpool owner;
         private final Path entry;
         private final Path path;
@@ -386,6 +387,7 @@ public final class EvidenceSpool {
             this.capture = capture;
         }
 
+        @Override
         public Path path() {
             return path;
         }

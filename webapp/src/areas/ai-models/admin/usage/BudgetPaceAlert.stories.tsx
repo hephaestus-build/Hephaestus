@@ -16,7 +16,6 @@ const eur: FxRateInfo = {
 const meta = preview.meta({
 	component: BudgetPaceAlert,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		purse: "OWN_PROVIDER",
 		subjectName: null,

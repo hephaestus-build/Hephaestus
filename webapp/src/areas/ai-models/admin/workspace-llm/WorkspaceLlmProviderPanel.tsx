@@ -11,21 +11,15 @@ import { LlmConnectionApi } from "@/areas/ai-models/admin/llm/LlmConnectionApi";
 import { apiKeyLine } from "@/areas/ai-models/admin/llm/LlmConnectionFields";
 import { LlmKeyRefusedAlert } from "@/areas/ai-models/admin/llm/LlmKeyRefusedAlert";
 import { MODEL_READINESS_DEFS } from "@/areas/ai-models/vocabulary/model-readiness-defs";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { Section } from "@/components/layout/Section";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { Section } from "@/components/patterns/page/Section";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 
 import { WorkspaceLlmModelsTable } from "./WorkspaceLlmModelsTable";
 
@@ -83,8 +77,7 @@ function testOutcome(test: ProviderTestResult): TestOutcome {
 const NO_IDS: ReadonlySet<number> = new Set();
 
 const TITLE = "Your providers";
-const DESCRIPTION =
-	"Connect a provider account to run models on your own key. Its usage is billed to that account.";
+const DESCRIPTION = "When you use your own API key, the provider bills the account that owns it.";
 
 function ProviderPanelSkeleton() {
 	return (
@@ -156,30 +149,26 @@ export function WorkspaceLlmProviderPanel({
 							<CircleAlert aria-hidden />
 							<AlertTitle>New workspace providers and models are disabled</AlertTitle>
 							<AlertDescription>
-								An instance admin controls this setting. Providers and models you already have keep
-								working, and you can still change them.
+								Ask an instance admin to allow new providers and models.
+								{connections.length > 0 &&
+									" You can still use and edit existing providers and models."}
 							</AlertDescription>
 						</Alert>
 					)}
 					{state.status === "ready" &&
 						(connections.length === 0 ? (
-							<Empty variant="outlined">
-								<EmptyHeader>
-									<EmptyMedia variant="icon">
-										<Plug />
-									</EmptyMedia>
-									<EmptyTitle>Connect your own provider</EmptyTitle>
-									<EmptyDescription>
-										The API key is encrypted and used only for this workspace. Usage is billed by
-										the provider account that owns the key.
-									</EmptyDescription>
-								</EmptyHeader>
-								{registrationAllowed && (
-									<Button disabled={addingConnection} onClick={onAddConnection}>
-										<Plus className="size-4" aria-hidden /> Add provider
-									</Button>
-								)}
-							</Empty>
+							<EmptyState
+								icon={<Plug />}
+								title={registrationAllowed ? "Connect your own provider" : "No workspace providers"}
+								description="Hephaestus encrypts your API key and uses it only for this workspace."
+								action={
+									registrationAllowed && (
+										<Button disabled={addingConnection} onClick={onAddConnection}>
+											<Plus className="size-4" aria-hidden /> Add provider
+										</Button>
+									)
+								}
+							/>
 						) : (
 							connections.map((connection) => (
 								<ProviderSection

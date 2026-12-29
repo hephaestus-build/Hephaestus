@@ -1,11 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import {
 	expectPendingKeepsFocus,
 	openConfirmByKeyboard,
@@ -53,16 +53,15 @@ function InCatalogDrawer({ slug, children }: { slug: string | undefined; childre
 
 const meta = preview.meta({
 	component: CatalogGroupForm,
-	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
+	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
-	args: { pending: false, onSubmit: fn(), cancel: <LevelCancel /> },
+	args: { onSubmit: fn(), cancel: <LevelCancel /> },
 	argTypes: { cancel: { control: false } },
 	render: (args) => (
 		<InCatalogDrawer slug={args.mode === "edit" ? args.group.slug : undefined}>
 			<CatalogGroupForm {...args} />
 		</InCatalogDrawer>
 	),
-	tags: ["autodocs"],
 });
 
 export const Create = meta.story({
@@ -70,6 +69,33 @@ export const Create = meta.story({
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
+	},
+});
+
+/** Show both errors on submit and move focus to the first field that needs a correction. */
+export const InvalidGroup = meta.story({
+	args: { mode: "create" },
+	play: async ({ args }) => {
+		const panel = within(await settledDrawerPanel());
+		const name = panel.getByRole("textbox", { name: /Name/u });
+		const slug = panel.getByRole("textbox", { name: /Identifier/u });
+		const create = panel.getByRole("button", { name: "Create group" });
+		await userEvent.type(name, "  A ");
+		await userEvent.click(create);
+		await expect(name).toHaveFocus();
+		await expect(panel.getByRole("heading", { name: "There are 2 problems" })).toBeVisible();
+		await userEvent.clear(name);
+		await userEvent.type(name, "Code review");
+		await userEvent.clear(slug);
+		await userEvent.type(slug, "code--review");
+		await userEvent.click(create);
+		await expect(slug).toHaveFocus();
+		await expect(args.onSubmit).not.toHaveBeenCalled();
+		await userEvent.clear(slug);
+		await userEvent.type(slug, "code-review");
+		await expect(panel.queryByRole("alert")).toBeNull();
+		await userEvent.click(create);
+		await expect(args.onSubmit).toHaveBeenCalledTimes(1);
 	},
 });
 
@@ -140,7 +166,7 @@ export const StaleEdit = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { mode: "edit", group, pending: true },
+	args: { mode: "edit", group, pending: "save" },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("textbox", { name: /Name/u })).toBeDisabled();
@@ -170,8 +196,7 @@ function RestoreThatRemounts({ onRestore }: { onRestore: () => void }) {
 				key={state.generation}
 				mode="edit"
 				group={state.group}
-				pending={false}
-				isResetPending={state.restoring}
+				pending={state.restoring ? "restore" : undefined}
 				onSubmit={fn()}
 				cancel={<LevelCancel />}
 				onUseHephaestusVersion={() => {

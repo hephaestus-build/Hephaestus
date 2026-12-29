@@ -41,7 +41,6 @@ const expired: ResearchOpenDataset = {
 const meta = preview.meta({
 	component: InstanceResearchDisclosureList,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", revision: 1, datasets: [withdrawn, expired] },
 		onCheck: fn(),

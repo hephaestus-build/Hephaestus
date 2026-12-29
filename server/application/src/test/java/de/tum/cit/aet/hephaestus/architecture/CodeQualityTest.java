@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
-import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLockStatement;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -168,8 +167,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // Repository native SQL methods require individual @Param annotations and cannot use
             // parameter objects. These are atomic upsert operations that map directly to DB columns.
             Set<String> nativeSqlRepositoryMethods = Set.of(
-                    "TeamAdviceRevisionRepository.insertWritten",
-                    "TeamAdviceSourceRepository.insertSource",
                     // Native INSERT ... ON CONFLICT DO NOTHING of the sources of one file; each column is a distinct
                     // @Param.
                     "AnswerSourceRepository.bindDocument",
@@ -469,10 +466,12 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // another role no module keeps an admin's removal
                     "EvidenceCaptures", // Exists on every server, but only the agent runtime, which has AgentSandboxes,
                     // starts a capture.
-                    "PracticeService", // Only deletion needs PracticeDeletion, which exists on the server role.
+                    "PracticeService", // Only a catalog practice with a workflow needs WorkflowVersionService, which
+                    // exists on the server role.
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
+                    "SyncJobWorkspacePurgeGuard", // Exists wherever workspaces are purged; SyncRuns is server-only.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
                     "ExactPersonIdentityResolver",
@@ -517,13 +516,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // answer
                     "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
                     // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "ConversationBasis", // Redaction runs on every role. Only the server can check submitted team work
-                    // through TeamEvidenceAccess.
-                    "TeamDiscussionReader", // TeamQuestionAnswers is the mentor's port; a server without it shows
-                    // no answer state
-                    "TeamQuestionService", // TeamQuestionAnswers is the mentor's port; a server without it stores
-                    // no question
-                    "TeamQuestionWithdrawals", // The same port; a question is still emptied without it
                     "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
                     // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
@@ -603,7 +595,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .and()
                     .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
-                    .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
+                    .doNotBelongToAnyOf(EventPublicationStore.class)
                     .and()
                     .areNotAssignableTo(Repository.class)
                     .and(DescribedPredicate.not(CONFIGURATION))

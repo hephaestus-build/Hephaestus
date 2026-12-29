@@ -8,7 +8,6 @@ import { CatalogSummary } from "./CatalogSummary";
 const meta = preview.meta({
 	component: CatalogSummary,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		onReviewChanges: fn(),
 		counts: { reviewRules: 0, wording: 0, groupAppearance: 0, removedDefaults: 0 },

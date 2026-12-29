@@ -8,7 +8,6 @@ const PROMISE = "Your employer sees nothing about you.";
 const meta = preview.meta({
 	component: OperatorStatementSection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -53,7 +52,7 @@ export const Empty = meta.story({
 	args: { state: { status: "ready", statement: { notEmployer: false } } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("The people who run this server have not said who they are."),
+			canvas.getByText("No operator details are available for this server."),
 		).toBeVisible();
 		await expect(canvas.getByText("No support resources are set for this server.")).toBeVisible();
 	},

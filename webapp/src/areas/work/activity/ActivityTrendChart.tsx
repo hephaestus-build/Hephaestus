@@ -1,15 +1,17 @@
-import { ChevronRightIcon } from "lucide-react";
 import { useId } from "react";
 import { Bar, BarChart, ReferenceLine, XAxis, YAxis } from "recharts";
-import { definitionFor } from "@/components/common/status-def";
+import {
+	type DateSpan,
+	utcBucketLabel,
+	utcStartLabel,
+} from "@/components/patterns/metrics/time-buckets";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useNow } from "@/components/common/use-now";
-import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { type ChartConfig, ChartContainer, ChartTooltip } from "@/components/ui/chart";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	Table,
@@ -19,28 +21,21 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { useNow } from "@/hooks/use-now";
 import { formatUtcShortDay } from "@/lib/dates";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 import { capitalise, hasText } from "@/lib/text";
 
-import {
-	averagePerBucket,
-	BUCKET_SIZE_DEFS,
-	busiestWeek,
-	type DateSpan,
-	utcWeekLabel,
-	utcWeekStartLabel,
-	countedWeeksSummary,
-} from "./activity-buckets";
+import { BAR_RADIUS, BarTooltip, MAX_BAR_SIZE } from "@/components/patterns/metrics/bar-chart";
+import { averagePerBucket, busiestWeek, countedWeeksSummary } from "./activity-buckets";
 import type { ActivityCategoryChart, ActivityCategoryChartState } from "./activity-category-chart";
-import { BAR_RADIUS, BarTooltip, MAX_BAR_SIZE } from "./activity-chart";
 import {
 	UNKNOWN_ACTIVITY_KIND_DEF,
 	ACTIVITY_CATEGORY_DEFS,
 	ACTIVITY_KIND_DEFS,
 	type ActivityCategoryDef,
 } from "./activity-kind-defs";
-import { ACTIVITY_TONES, markTone, STALE } from "./activity-tones";
+import { ACTIVITY_TONES, markTone } from "./activity-tones";
 
 export interface ActivityTrendChartProps {
 	state: ActivityCategoryChartState;
@@ -82,7 +77,6 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 	const span = state.stale ? undefined : state.span;
 	const previous = state.stale ? undefined : state.previous;
 	const def: ActivityCategoryDef = ACTIVITY_CATEGORY_DEFS[chart.category];
-	const size = BUCKET_SIZE_DEFS.WEEK;
 	const headline = chart.total;
 	const busiest = busiestWeek(chart.weeks);
 	const difference = previous && headline - previous.total;
@@ -100,18 +94,15 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 		)
 		.map(({ kind }) => kind);
 	const lastPlottedKind = plottedKinds.at(-1);
-	const label = (start: Date) => capitalise(utcWeekLabel(start, span));
+	const label = (start: Date) => capitalise(utcBucketLabel(start, "WEEK", span));
 	return (
-		<div aria-busy={state.stale || undefined} className={cn("space-y-5", state.stale && STALE)}>
+		<div aria-busy={state.stale || undefined} className="space-y-5" data-stale={state.stale}>
 			<dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
 				<Figure term={capitalise(def.headline.qualifier ?? "total")} value={String(headline)} />
-				<Figure
-					term={`Average per ${size.noun}`}
-					value={averagePerBucket(headline, chart.weeks.length)}
-				/>
+				<Figure term="Average per week" value={averagePerBucket(headline, chart.weeks.length)} />
 				{busiest && (
 					<Figure
-						term={`Busiest ${size.noun}`}
+						term="Busiest week"
 						value={String(busiest.count)}
 						note={label(busiest.week.start)}
 					/>
@@ -137,13 +128,7 @@ export function ActivityTrendChart({ state, providerType }: ActivityTrendChartPr
 						/>
 					))}
 				</ul>
-				{plottedKinds.length === 0 && (
-					<Empty>
-						<EmptyHeader>
-							<EmptyTitle>None in this range</EmptyTitle>
-						</EmptyHeader>
-					</Empty>
-				)}
+				{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
 				<figcaption id={summaryId} className="sr-only">
 					{countedWeeksSummary(chart.total, chart.weeks, span, def.headline.noun(providerType))}
 				</figcaption>
@@ -245,7 +230,7 @@ function KindRow({
 								// The first tick carries the year when it is not this one, so a year of months
 								// never reads "Sep" … "Sep".
 								index === 0
-									? utcWeekStartLabel(new Date(start), nowMs)
+									? utcStartLabel(new Date(start), "WEEK", nowMs)
 									: formatUtcShortDay(new Date(start))
 							}
 						/>
@@ -294,35 +279,22 @@ function BucketTable({
 	span: DateSpan | undefined;
 	providerType: ProviderType;
 }) {
-	const size = BUCKET_SIZE_DEFS.WEEK;
 	return (
 		<Collapsible>
-			<CollapsibleTrigger render={<Button variant="ghost" size="sm" className="group -ml-2" />}>
-				<ChevronRightIcon
-					aria-hidden
-					className="size-4 transition-transform group-aria-expanded:rotate-90 motion-reduce:transition-none"
-				/>
-				Show as table
-			</CollapsibleTrigger>
+			<CollapsibleSummary>Show as table</CollapsibleSummary>
 			<CollapsibleContent className="pt-2">
-				<Table bordered aria-label={`${def.label(providerType)} by ${size.noun}`}>
+				<Table bordered aria-label={`${def.label(providerType)} by week`}>
 					<TableHeader>
 						<TableRow variant="static">
 							<TableHead className="sticky left-0 z-20 bg-card">
-								<span className="block min-w-28 wrap-anywhere whitespace-normal">
-									{capitalise(size.noun)}
-								</span>
+								<span className="block min-w-28 wrap-anywhere whitespace-normal">Week</span>
 							</TableHead>
 							{chart.kinds.map(({ kind }) => (
-								<TableHead key={kind} numeric className="text-right">
+								<TableHead key={kind} numeric>
 									{definitionFor(ACTIVITY_KIND_DEFS, kind, UNKNOWN_ACTIVITY_KIND_DEF).label}
 								</TableHead>
 							))}
-							{hasText(def.headline.column) && (
-								<TableHead numeric className="text-right">
-									{def.headline.column}
-								</TableHead>
-							)}
+							{hasText(def.headline.column) && <TableHead numeric>{def.headline.column}</TableHead>}
 						</TableRow>
 					</TableHeader>
 					<TableBody>
@@ -330,7 +302,7 @@ function BucketTable({
 							<TableRow key={week.start.getTime()} variant="static">
 								<TableCell className="sticky left-0 z-20 bg-card">
 									<span className="block min-w-28 wrap-anywhere whitespace-normal">
-										{capitalise(utcWeekLabel(week.start, span))}
+										{capitalise(utcBucketLabel(week.start, "WEEK", span))}
 									</span>
 								</TableCell>
 								{week.kinds.map(({ kind, count }) => (
@@ -349,7 +321,7 @@ function BucketTable({
 /** A count in the table: a zero stays, for a reader who reads every cell, but steps back in grey. */
 function CountCell({ count }: { count: number }) {
 	return (
-		<TableCell numeric className={cn("text-right", count === 0 && "text-muted-foreground")}>
+		<TableCell numeric className={cn(count === 0 && "text-muted-foreground")}>
 			{count}
 		</TableCell>
 	);

@@ -1,36 +1,21 @@
 import { CircleCheck } from "lucide-react";
 import { type ReactNode, useId } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ProductFeedbackCleanupAction, ProductFeedbackNeedsAction } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-	AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 
-import { FEEDBACK_KIND_DEFS } from "./feedback-kind-defs";
+import { FEEDBACK_KIND_DEFS } from "@/areas/operations/product-feedback/feedback-kind-defs";
 
 export type AdminProductFeedbackNeedsActionState =
 	| { status: "loading" }
@@ -51,9 +36,9 @@ export interface AdminProductFeedbackNeedsActionListProps {
 }
 
 const ROUTE_WORDS: Record<ProductFeedbackNeedsAction["route"], string> = {
-	PUBLIC: "a public issue",
-	PRIVATE: "a private issue",
-	ADMINS: "the instance admins in Reports",
+	PUBLIC: "Public issue",
+	PRIVATE: "Private issue",
+	ADMINS: "Instance admins in Reports",
 };
 
 const SKELETON_ROWS = 2;
@@ -92,20 +77,7 @@ export function AdminProductFeedbackNeedsActionList({
 		);
 	}
 	if (state.items.length === 0 && state.cleanups.length === 0) {
-		return (
-			<Empty variant="outlined">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<CircleCheck />
-					</EmptyMedia>
-					<EmptyTitle>Nothing needs action</EmptyTitle>
-					<EmptyDescription>
-						A report that fails to file on GitHub appears here, and so does an erased report whose
-						issue needs a maintainer.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
-		);
+		return <EmptyState icon={<CircleCheck />} title="Nothing needs action" />;
 	}
 	return (
 		<ul className="flex flex-col divide-y rounded-lg border">
@@ -149,9 +121,10 @@ function NeedsActionRow({
 						<RelativeTime value={item.stoppedAt} />
 					</span>
 				</div>
-				<p className="break-words">
-					Stopped because of: {item.reason}. It was going to {ROUTE_WORDS[item.route]}
-					{hasText(item.repository) ? ` in ${item.repository}` : ""}.
+				<p className="break-words">{item.reason}</p>
+				<p className="break-words text-muted-foreground">
+					{ROUTE_WORDS[item.route]}
+					{hasText(item.repository) ? ` in ${item.repository}` : ""}
 				</p>
 			</div>
 			<Button
@@ -187,16 +160,15 @@ function CleanupRow({
 	if (cleanup.step === "EDIT_HISTORY") {
 		task = (
 			<>
-				The app removed the text of {issue ?? cleanup.repository} and closed it, but its edit
-				history still shows the erased text, and its timeline the earlier title. Delete the issue.
-				If you only delete its earlier revisions, the title stays in the timeline.
+				Delete the closed issue {issue ?? cleanup.repository}. Its edit history still shows the
+				erased text. Deleting individual revisions leaves the original title in the timeline.
 			</>
 		);
 	} else if (issue === undefined) {
 		task = (
 			<>
-				An issue in {cleanup.repository} may still show the erased text, but the app could not find
-				it. Look for an issue whose body contains{" "}
+				An issue in {cleanup.repository} may still show the erased text, but Hephaestus could not
+				find it. Look for an issue whose body contains{" "}
 				<code className="break-all">{cleanup.marker}</code>, or that has the same title as the
 				report’s other issues. Steps with the same erasure date can link to them, and the timeline
 				of an erased issue shows its earlier title. Remove the issue if it exists.
@@ -205,7 +177,7 @@ function CleanupRow({
 	} else {
 		task = (
 			<>
-				The app could not finish removing {issue} within 30 days. Transfer it to a private
+				Hephaestus could not finish removing {issue} within 30 days. Transfer it to a private
 				repository, remove its text and edit history, and close it, or delete the issue.
 			</>
 		);
@@ -236,19 +208,13 @@ function CleanupRow({
 						</Button>
 					}
 				/>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Is the erased text gone from GitHub?</AlertDialogTitle>
-						<AlertDialogDescription>
-							After you confirm, Hephaestus no longer keeps the location of this issue and cannot
-							show it again.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction onClick={() => onConfirm(cleanup)}>Confirm done</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+				<ConfirmDialogContent
+					title="Is the erased text gone from GitHub?"
+					description="Hephaestus will forget the issue’s location and can no longer show you the link."
+					confirmVariant="default"
+					confirmLabel="Confirm done"
+					onConfirm={() => onConfirm(cleanup)}
+				/>
 			</AlertDialog>
 		</li>
 	);

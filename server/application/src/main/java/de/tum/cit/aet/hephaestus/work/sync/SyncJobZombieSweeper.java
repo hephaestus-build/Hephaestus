@@ -15,7 +15,8 @@ import org.springframework.stereotype.Component;
  * Thin scheduling shell around {@link SyncJobService#reapAbandonedJobs}: once at startup (catches
  * anything abandoned by a restart while nothing was watching) and hourly thereafter. The manual-trigger
  * path additionally runs a connection-scoped reap inline (see {@link SyncJobService#beginJob}), so a
- * crashed prior run never blocks "Sync now" for the full hour between sweeps.
+ * crashed prior run never blocks "Sync now" for the full hour between sweeps. It leaves out the tools whose jobs
+ * {@link SyncRuns} continues.
  *
  * <p>{@link ConditionalOnServerRole} rather than relying solely on {@code @EnableScheduling} being
  * server-scoped: the startup {@link EventListener} fires on every runtime role (it's a generic Spring
@@ -31,8 +32,10 @@ public class SyncJobZombieSweeper {
     private static final Logger log = LoggerFactory.getLogger(SyncJobZombieSweeper.class);
 
     private final SyncJobService syncJobService;
+    private final SyncRuns syncRuns;
 
-    public SyncJobZombieSweeper(SyncJobService syncJobService) {
+    public SyncJobZombieSweeper(SyncJobService syncJobService, SyncRuns syncRuns) {
+        this.syncRuns = syncRuns;
         this.syncJobService = syncJobService;
     }
 
@@ -48,7 +51,7 @@ public class SyncJobZombieSweeper {
 
     private void sweep() {
         try {
-            int reaped = syncJobService.reapAbandonedJobs();
+            int reaped = syncJobService.reapAbandonedJobs(syncRuns.kindsThatDoNotContinue());
             if (reaped > 0) {
                 log.info("Sync job zombie sweep reaped {} abandoned job(s)", reaped);
             }

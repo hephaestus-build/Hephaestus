@@ -132,6 +132,24 @@ const untilAborted: KindRunner = async ({ signal }) => {
 	return { leaseLost: true };
 };
 
+void test("the sandbox sends its image's engine build when it asks for a run", async (t) => {
+	const previous = process.env.HEPHAESTUS_REVIEW_ENGINE;
+	t.after(() => {
+		if (previous === undefined) {
+			delete process.env.HEPHAESTUS_REVIEW_ENGINE;
+		} else {
+			process.env.HEPHAESTUS_REVIEW_ENGINE = previous;
+		}
+	});
+	const digest = "f1".repeat(32);
+	process.env.HEPHAESTUS_REVIEW_ENGINE = digest;
+	const calls = await driveOnce({}, gateway({ runs: [] }));
+	assert.equal(
+		calls.find((call) => call.path === "/internal/agent/next")?.headers["x-review-engine"],
+		digest,
+	);
+});
+
 void test("a run is handed to its kind with its claim's headers, and the driver ends it", async () => {
 	let seen: Parameters<KindRunner>[0] | undefined;
 	const calls = await driveOnce(

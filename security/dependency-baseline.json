@@ -33,7 +33,7 @@
 	},
 	"pnpm-lock.yaml": {
 		"envPackages": 15,
-		"packages": 1802,
+		"packages": 1797,
 		"importers": {
 			".": {
 				"direct": {
@@ -51,8 +51,8 @@
 					"dev": 10
 				},
 				"transitive": {
-					"prod": 653,
-					"all": 798
+					"prod": 648,
+					"all": 793
 				}
 			},
 			"evals": {

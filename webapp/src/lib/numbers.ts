@@ -9,6 +9,11 @@ export function formatNumber(value: number): string {
 	return NUMBER_FORMAT.format(value);
 }
 
+/** Keep an unrecorded count distinct from a measured zero. */
+export function formatOptionalNumber(value: number | null | undefined): string {
+	return value == null ? "—" : formatNumber(value);
+}
+
 /** A count for a slot that holds at most five digits: {@link formatNumber} up to 99,999, then "1.23M". */
 export function formatCompactNumber(value: number): string {
 	return value > 99_999 ? COMPACT_FORMAT.format(value) : formatNumber(value);

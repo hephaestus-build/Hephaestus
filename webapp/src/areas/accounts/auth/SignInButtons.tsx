@@ -1,6 +1,7 @@
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
-import { SignInProviderButton } from "@/areas/accounts/auth/SignInProviderButton";
+import { SignInProviderButton } from "@/components/patterns/access/SignInProviderButton";
+import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DEV_PROVIDER_TYPE, isSignInProvider } from "@/lib/sign-in-providers";
@@ -17,15 +18,18 @@ export interface SignInButtonsProps {
 	onDevSignIn: (username: string) => Promise<void>;
 }
 
+/** Lists providers that can start a session. Link-only providers stay in Settings. */
 export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsProps) {
 	if (options.status === "error") {
 		return (
-			<div className="space-y-3">
-				<p role="alert">We could not load the sign-in options.</p>
-				<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
-					{options.pending ? "Retrying…" : "Retry"}
-				</Button>
-			</div>
+			<Alert variant="destructive">
+				<AlertTitle>We could not load the sign-in options.</AlertTitle>
+				<AlertAction>
+					<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
+						{options.pending ? "Retrying…" : "Retry"}
+					</Button>
+				</AlertAction>
+			</Alert>
 		);
 	}
 	if (options.status === "loading") {
@@ -45,9 +49,10 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	);
 	if (oauthProviders.length === 0 && !hasDevSignIn) {
 		return (
-			<p className="text-sm text-muted-foreground">
-				No sign-in options are configured. Contact your instance operator.
-			</p>
+			<Alert>
+				<AlertTitle>No sign-in options are configured.</AlertTitle>
+				<AlertDescription>Contact your instance operator.</AlertDescription>
+			</Alert>
 		);
 	}
 	// A signed-out sign-in through single sign-on creates a new account, and accounts are never joined by

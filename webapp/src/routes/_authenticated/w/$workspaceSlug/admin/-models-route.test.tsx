@@ -49,7 +49,6 @@ const MODELS: Wire<AvailableLlmModel>[] = [
 		connectionDisplayName: "Shared OpenAI",
 		pricingMode: "NO_CHARGE",
 		dataHandlingTier: "IN_HOUSE",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 	},
 	{
 		id: 21,
@@ -58,7 +57,6 @@ const MODELS: Wire<AvailableLlmModel>[] = [
 		connectionDisplayName: "Shared OpenAI",
 		pricingMode: "NO_CHARGE",
 		dataHandlingTier: "CLOUD",
-		purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 	},
 ];
 
@@ -493,7 +491,6 @@ it("updates navigation and the conversation after adding and clearing an Ask Hep
 					connectionDisplayName: "Test provider",
 					pricingMode: "NO_CHARGE",
 					dataHandlingTier: "UNDECLARED",
-					purposes: ["CONVERSATION"],
 				} satisfies AvailableLlmModel,
 			]),
 		),
@@ -663,7 +660,7 @@ const OWN_CONNECTION = {
 	displayName: "Own OpenAI",
 	authMode: "BEARER",
 	apiProtocol: "openai-completions",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	baseUrl: "https://llm.example.test/v1",
 	enabled: true,
 	hasApiKey: true,
@@ -852,7 +849,7 @@ describe("the workspace's own providers", () => {
 		] as const) {
 			await sendForm(open, title, fields, submit);
 			const ask = await screen.findByRole("dialog", { name: "Confirm access" });
-			expect(ask.textContent).toContain("sign-in from the last 5 minutes");
+			await within(ask).findByText(/within 5 minutes/u);
 			await within(ask).findByRole("button", { name: "Continue with GitLab" });
 			// The ask replaces the form it came from rather than stacking on top of it.
 			expect(screen.queryByRole("dialog", { name: title })).toBeNull();
@@ -927,7 +924,6 @@ function mockOwnModelAssigned() {
 								connectionDisplayName: own.connectionDisplayName,
 								pricingMode: own.pricingMode,
 								dataHandlingTier: "CLOUD",
-								purposes: ["CONVERSATION"],
 							},
 						]
 					: []),
@@ -975,7 +971,6 @@ describe("the workspace's own models", () => {
 					connectionDisplayName: added.connectionDisplayName,
 					pricingMode: added.pricingMode,
 					dataHandlingTier: added.dataHandlingTier,
-					purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
 				},
 			]);
 			return HttpResponse.json({ ...added, toolChoiceTestError: "AUTH" });
@@ -1125,9 +1120,11 @@ describe("the workspace's own models", () => {
 		await waitFor(() => expect(fastDeletes.requests).toHaveLength(1));
 		// The fast delete's success reads the models again; by then it has done all it does.
 		await waitFor(() => expect(models.requests.length).toBeGreaterThan(before));
-		expect(deleteSlow().disabled).toBe(true);
+		expect(waitsOn(deleteSlow())).toBe("true");
+		fireEvent.click(deleteSlow());
+		expect(screen.queryByRole("alertdialog")).toBeNull();
 		slowDelete.resolve();
-		await waitFor(() => expect(deleteSlow().disabled).toBe(false));
+		await waitFor(() => expect(waitsOn(deleteSlow())).toBeNull());
 		expect(deletes.requests).toHaveLength(1);
 	});
 });

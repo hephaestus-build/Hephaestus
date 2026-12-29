@@ -62,7 +62,9 @@ public class WebAppIndex {
             WebAppRelease release,
             @Value("${spring.application.version}") String version,
             @Value("${hephaestus.webapp.url}") String clientUrl,
-            @Value("${hephaestus.features.flags.browser-fault-reports:false}") boolean browserFaultReports)
+            @Value("${hephaestus.features.flags.browser-fault-reports:false}") boolean browserFaultReports,
+            @Value("${hephaestus.features.flags.page-experience-metrics:false}") boolean pageExperienceMetrics,
+            @Value("${hephaestus.features.flags.page-tools:false}") boolean pageTools)
             throws IOException {
         this.publicUsage = publicUsage;
         Resource index = resources.getResource(properties.location() + "index.html");
@@ -87,6 +89,8 @@ public class WebAppIndex {
                 release.environment(),
                 release.commit(),
                 browserFaultReports,
+                pageExperienceMetrics,
+                pageTools,
                 false);
         String template = withFullPictureAddress(index.getContentAsString(StandardCharsets.UTF_8), clientUrl);
         requireNoncePlaceholder(template);

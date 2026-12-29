@@ -72,7 +72,7 @@ Option 6.
      - a server path that runs a change that an assistant proposed
      - an `allow` that returns `true` without a read of `step.confirm`.
 3. **Every consequential control has `data-agent-confirm`.**
-   - A consequential control is a control whose press, committed change or opening writes to the server or sends a message. An example of the last kind is the conversation drawer of the header: opening it marks the conversation read, and nothing can undo that read. It carries `data-agent-confirm` on its trigger, the **Ask Hephaestus** button, so the page tools never open it. While the drawer is closed, its content is not on the page, so the bridge checks only the trigger.
+   - A consequential control is a control whose press, committed change or opening writes to the server or sends a message. Opening the conversation marks its answers as read. The person cannot undo that change. The **Ask Hephaestus** link in the sidebar and the actions that open a question from **Search** carry `data-agent-confirm`.
    - The mark is one sentence in the product voice that says what the control does.
    - It goes on the control itself. A mark covers all that its element holds, so a mark on a dialog also stops the page tools at the fields in the dialog.
    - The pull request that adds or changes the write of a control adds its mark.
@@ -94,7 +94,7 @@ Option 6.
    - A browser assistant gets the page tools on every page. The hidden marks apply on each page, but a sweep checks them only on the Practice profile. Why: the assistant can read a page from the DOM anyway, and its own model is the person's choice.
    - The AI choice In-house does not limit a browser assistant, because the person chose that assistant and its model. Only No AI registers nothing.
    - `open_page` opens a page from the command list of the app, such as a practice, a review or a setting. It takes only commands that navigate, never an action. Its ids and labels are the fixed ones of the command list, never text from data such as a practice name.
-   - `open_page` opens no page on the list of pages whose load writes. Today that list holds the practice page and the conversation page: a load of the practice page records the first read of its feedback, and an open conversation marks the conversation read. The conversation drawer in the header is the same read on every page, so decision 3 marks it. For those, the assistant gives the person a link. Why: a load by an assistant would record a read that the person never made, and the unread count and the reminders would stop. ADR 0136 decision 5 says that a host changes no record.
+   - `open_page` opens no page on the list of pages whose load writes. Today that list holds the practice page and the conversation page: a load of the practice page records the first read of its feedback, and an open conversation marks the conversation read. The conversation drawer records the same read. Decision 3 covers the actions that open it. For those, the assistant gives the person a link. Why: a load by an assistant would record a read that the person never made, and the unread count and the reminders would stop. ADR 0136 decision 5 says that a host changes no record.
    - `open_page` reads no data that the page does not show. Why: a tool that read feedback from the API would send it to a destination that the delivery rules do not know.
    - No tool takes a workspace argument. `open_page` opens only pages of the workspace of the current page, or the person's own settings. A switch of the workspace registers the tools again with the new list.
    - `open_page` sets `untrustedContentHint`.
@@ -139,7 +139,7 @@ A value that a browser assistant sets is not an action of ADR 0148: it writes no
 
 Partly enforced, by the lint rules and the tests below.
 The flag `PAGE_TOOLS` stays off until the existing controls that save on a change carry their marks.
-Examples are research participation, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer of the header.
+Examples are research participation, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer.
 It also stays off until the app offers the undo of decision 8. No code calls `undoSource` or clears the history yet.
 
 - `no-restricted-imports` refuses `@ui-sdk/*/agent` outside `src/lib/page-tools/`. In `extension/`, a rule refuses `@ui-sdk/*/agent` and `modelContext`.

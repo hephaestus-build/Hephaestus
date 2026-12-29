@@ -38,7 +38,10 @@ public final class PracticeDefinitionMerge {
                 .filter(FieldChange::offeredChanged)
                 .map(FieldChange::field)
                 .collect(Collectors.toSet());
-        if (!required.equals(choices.keySet()) || choices.values().stream().anyMatch(Objects::isNull)) {
+        var available = changes.stream().map(FieldChange::field).collect(Collectors.toSet());
+        if (!choices.keySet().containsAll(required)
+                || !available.containsAll(choices.keySet())
+                || choices.values().stream().anyMatch(Objects::isNull)) {
             throw new InvalidInputException("Choose the current or offered value for every changed catalog field.");
         }
         return new PracticeDefinition(
@@ -59,9 +62,7 @@ public final class PracticeDefinitionMerge {
                 source(PracticeDefinitionField.LINE_NOTES, current, offered, choices)
                         .lineNotes(),
                 source(PracticeDefinitionField.GUIDANCE, current, offered, choices)
-                        .guidance(),
-                source(PracticeDefinitionField.QUESTIONS, current, offered, choices)
-                        .questions());
+                        .guidance());
     }
 
     private static PracticeDefinition source(
@@ -85,7 +86,6 @@ public final class PracticeDefinitionMerge {
             case SCAN -> definition.scan();
             case LINE_NOTES -> definition.lineNotes();
             case GUIDANCE -> definition.guidance();
-            case QUESTIONS -> definition.questions();
         };
     }
 }

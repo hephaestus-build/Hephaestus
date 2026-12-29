@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { CircleDollarSign } from "lucide-react";
 
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatTileSkeleton } from "@/components/common/StatTile";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import type { PanelState } from "@/lib/panel-state";
 
 import { LlmUsageByJobTypeTable } from "./LlmUsageBreakdownTables";
 import { MonthNavigator } from "./MonthNavigator";
@@ -38,8 +38,7 @@ export function WorkspaceLlmUsagePage({
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<CircleDollarSign />}
-				title="AI usage"
+				title={PAGE_LABELS["workspace-ai-usage"]}
 				description="Track model spend and usage for this workspace."
 				actions={
 					<MonthNavigator

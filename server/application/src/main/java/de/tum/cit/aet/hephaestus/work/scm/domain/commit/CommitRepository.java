@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.RepositoryItemCountProjection;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -374,21 +375,46 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("changedFiles") int changedFiles,
             @Param("now") Instant now);
 
+    default List<String> findShasForMetadata(Long repositoryId) {
+        var shas = new ArrayList<>(findPendingAndFailedShas(repositoryId));
+        shas.addAll(findUntrackedShasWithoutContributors(repositoryId));
+        return shas;
+    }
+
+    @Query(value = """
+        SELECT gc.sha FROM git_commit gc
+        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IN ('PENDING', 'FAILED')
+        ORDER BY CASE WHEN gc.metadata_state = 'PENDING' THEN 0 ELSE 1 END, gc.id DESC
+        """, nativeQuery = true)
+    List<String> findPendingAndFailedShas(@Param("repositoryId") Long repositoryId);
+
     /**
-     * Find SHAs of commits that have no contributor rows yet.
-     * These commits need metadata enrichment (multi-author data + PR links).
-     * A commit of an erased author can stay without a row for good, so an answer that brought the parents ends its
-     * enrichment.
+     * The older commits that no sync read yet. For a GitHub commit, only this read stores the parent count. A commit
+     * that was read can have no contributor, for example after an erasure, and it is not read again.
      */
     @Query(value = """
         SELECT gc.sha FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId
-          AND NOT (gc.author_erased AND gc.parent_count IS NOT NULL)
+        WHERE gc.repository_id = :repositoryId AND gc.metadata_state IS NULL
+          AND gc.parent_count IS NULL
           AND NOT EXISTS (
               SELECT 1 FROM commit_contributor cc WHERE cc.commit_id = gc.id
           )
         """, nativeQuery = true)
-    List<String> findShasWithoutContributorsByRepositoryId(@Param("repositoryId") Long repositoryId);
+    List<String> findUntrackedShasWithoutContributors(@Param("repositoryId") Long repositoryId);
+
+    /** A concurrent webhook or sync that fails must not reopen a finished commit. */
+    @WorkspaceAgnostic("GitHub sync records the result for the requested SHAs within one shared repository")
+    @Modifying
+    @Transactional
+    @Query(value = """
+        UPDATE git_commit SET metadata_state = :#{#state.name()}
+        WHERE repository_id = :repositoryId AND sha IN (:shas)
+          AND (metadata_state IS NULL OR metadata_state IN ('PENDING', 'FAILED'))
+        """, nativeQuery = true)
+    void recordMetadataState(
+            @Param("repositoryId") Long repositoryId,
+            @Param("shas") List<String> shas,
+            @Param("state") Commit.MetadataState state);
 
     /** Links a commit to pull requests by PR number within the same repository. Idempotent ({@code ON CONFLICT DO NOTHING}). */
     @WorkspaceAgnostic("Commit sync resolves the stored commit and its repository before linking mirror rows")

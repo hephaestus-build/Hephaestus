@@ -2,7 +2,6 @@ import { fuzzyScore } from "@ui-sdk/core/text-match";
 import { ArrowUpRightIcon, RotateCcwIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 
-import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Button } from "@/components/ui/button";
 import {
 	InputGroup,
@@ -10,19 +9,15 @@ import {
 	InputGroupAddon,
 	InputGroupClear,
 } from "@/components/ui/input-group";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
+import { GuideHeader } from "@/stories/GuideHeader";
 
 import { previews } from "./PrimitivePreviews";
 import styles from "./PrimitiveCatalog.module.css";
 
-import { groups, primitiveId } from "./primitive-groups";
+import { groups } from "./primitive-groups";
+import { primitiveDocs, primitiveFile } from "./story-groups";
 
 const categories = ["All components", ...groups.map(({ name }) => name)].map((label) => ({
 	label,
@@ -30,44 +25,37 @@ const categories = ["All components", ...groups.map(({ name }) => name)].map((la
 }));
 
 /** The live library. Activate a control in place or open its heading for the complete examples. */
-export function PrimitiveCatalog() {
+export function PrimitiveCatalog({ exportsByFile }: { exportsByFile?: Record<string, string[]> }) {
 	const [query, setQuery] = useState("");
 	const [category, setCategory] = useState("All components");
 	const [rtl, setRtl] = useState(false);
 	const [revision, setRevision] = useState(0);
 	const term = query.trim().toLowerCase();
+	const symbol = term.replaceAll(/[\s_-]/gu, "");
 	const visible = groups
 		.filter((group) => category === "All components" || category === group.name)
 		.map(({ name, hint, parts }) => {
 			const byTask = `${name} ${hint}`.toLowerCase().includes(term);
 			const matches = parts
-				.map((part) => ({ part, score: fuzzyScore(part, term) }))
-				.filter(({ score }) => byTask || score > 0)
+				.map((part) => {
+					const match =
+						symbol.length >= 3 && !part.toLowerCase().replaceAll(" ", "").includes(symbol)
+							? exportsByFile?.[primitiveFile(part)]?.find((exported) =>
+									exported.toLowerCase().startsWith(symbol),
+								)
+							: undefined;
+					return { part, match, score: fuzzyScore(part, term) };
+				})
+				.filter(({ score, match }) => byTask || match !== undefined || score > 0)
 				.sort((a, b) => b.score - a.score);
-			return { name, hint, parts: matches.map(({ part }) => part), rank: matches[0]?.score ?? 0 };
+			return { name, hint, parts: matches, rank: matches[0]?.score ?? 0 };
 		})
 		.filter(({ parts }) => parts.length > 0)
 		.sort((a, b) => b.rank - a.rank);
 	const count = visible.reduce((total, group) => total + group.parts.length, 0);
 	return (
 		<div className={styles.library}>
-			<header className="flex flex-wrap items-center justify-between gap-4">
-				<div className="flex min-w-0 items-center gap-3">
-					<HephaestusMark size={44} />
-					<div>
-						<p className="text-sm font-medium text-muted-foreground">Hephaestus</p>
-						<h1 className="type-display text-2xl leading-tight sm:text-4xl">Component library</h1>
-					</div>
-				</div>
-				<a
-					target="_top"
-					href="./?path=/docs/design-system-foundations--docs"
-					className={styles.guide}
-				>
-					Foundations
-					<ArrowUpRightIcon aria-hidden className="size-4" />
-				</a>
-			</header>
+			<GuideHeader page="library" />
 			<div className={styles.tools}>
 				<div className="min-w-0 flex-auto">
 					<InputGroup aria-label="Component search">
@@ -98,13 +86,7 @@ export function PrimitiveCatalog() {
 					<SelectTrigger aria-label="Component group">
 						<SelectValue />
 					</SelectTrigger>
-					<SelectContent aria-label="Component group">
-						{categories.map(({ label, value }) => (
-							<SelectItem key={value} value={value}>
-								{label}
-							</SelectItem>
-						))}
-					</SelectContent>
+					<SelectContent aria-label="Component group" />
 				</Select>
 				<Toggle
 					pressed={rtl}
@@ -129,19 +111,24 @@ export function PrimitiveCatalog() {
 				{visible.map(({ name, hint, parts }) => (
 					<section key={name}>
 						<header className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-							<h2 className="type-display text-xl">{name}</h2>
+							<h2 className="text-xl type-display">{name}</h2>
 							<p className="text-sm text-muted-foreground">{hint}</p>
 						</header>
 						<div className={styles.grid}>
-							{parts.map((part) => (
+							{parts.map(({ part, match }) => (
 								<div key={part} className={styles.tile}>
 									<h3 className="text-sm font-medium">
 										<a
 											target="_top"
-											href={`./?path=/docs/ui-${primitiveId(part)}--docs`}
+											href={primitiveDocs(primitiveFile(part))}
 											className={styles.link}
 										>
-											{part}
+											<span className="flex min-w-0 flex-wrap items-baseline gap-x-2 wrap-anywhere">
+												<span>{part}</span>
+												{match !== undefined && (
+													<code className="text-xs text-muted-foreground">{match}</code>
+												)}
+											</span>
 											<ArrowUpRightIcon aria-hidden className="size-4" />
 										</a>
 									</h3>

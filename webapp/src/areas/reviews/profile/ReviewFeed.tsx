@@ -1,19 +1,11 @@
 import { PulseIcon } from "@primer/octicons-react";
 import type { ReactNode } from "react";
 
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { EarlierReviews } from "@/components/practice-vocabulary/EarlierReviews";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+
 import { Skeleton } from "@/components/ui/skeleton";
-import { rendersContent } from "@/lib/react-node";
 
 import type { ReviewEntry, ReviewFeedState } from "./reviews";
 import { ReviewTimeline, type ReviewTimelineProps } from "./ReviewTimeline";
@@ -92,7 +84,7 @@ export function ReviewFeed({
 				{emptyAction}
 				{/* The earlier reviews will appear here, so their placeholders do. */}
 				{loadingMore !== undefined && <ReviewTimeline reviews={[]} loadingMore={loadingMore} />}
-				<EarlierReviews {...feed} />
+				<LoadMore {...feed} items="earlier reviews" />
 			</div>
 		);
 	}
@@ -100,16 +92,13 @@ export function ReviewFeed({
 		return (
 			<>
 				{refreshAlert}
-				<Empty>
-					<EmptyHeader>
-						<EmptyMedia variant="icon">
-							<PulseIcon />
-						</EmptyMedia>
-						<EmptyTitle>{emptyTitle}</EmptyTitle>
-						<EmptyDescription>{emptyDescription}</EmptyDescription>
-					</EmptyHeader>
-					{rendersContent(emptyAction) && <EmptyContent>{emptyAction}</EmptyContent>}
-				</Empty>
+				<EmptyState
+					variant="plain"
+					icon={<PulseIcon />}
+					title={emptyTitle}
+					description={emptyDescription}
+					action={emptyAction}
+				/>
 			</>
 		);
 	}
@@ -127,7 +116,7 @@ export function ReviewFeed({
 				continues={feed.hasMore}
 				loadingMore={loadingMore}
 			/>
-			<EarlierReviews {...feed} />
+			<LoadMore {...feed} items="earlier reviews" />
 		</>
 	);
 }

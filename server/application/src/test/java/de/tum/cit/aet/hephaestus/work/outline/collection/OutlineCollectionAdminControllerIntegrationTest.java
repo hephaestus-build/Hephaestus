@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -127,6 +128,63 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         lenient()
                 .when(outlineApiClient.listCollectionDocuments(any(), anyString()))
                 .thenReturn(List.of());
+    }
+
+    @Test
+    void shouldRequireTheFirstCollectionReadAndKeepItAcrossAnotherSourceFailure() {
+        var reader = persistUser("testuser");
+        ensureMembership(workspace, reader, WorkspaceRole.ADMIN);
+        var other = createWorkspace(
+                "setup-other-docs", "Engineering", "setup-other-docs", AccountType.ORG, persistUser("other-owner"));
+        ensureMembership(other, reader, WorkspaceRole.ADMIN);
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(workspace.getId());
+        collection.setConnectionId(connectionId);
+        collection.setCollectionId("handbook");
+        collectionRepository.saveAndFlush(collection);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(true);
+        collection.setDocumentsSyncedAt(Instant.now());
+        collection.setSyncStatus(OutlineCollection.SyncStatus.COMPLETE);
+        collectionRepository.saveAndFlush(collection);
+        readSetup(workspace).expectBody().jsonPath("$.open").isEqualTo(false);
+        readSetup(other).expectBody().jsonPath("$.open").isEqualTo(true);
+        connectActivitySource(workspace, ensureGitHubProvider());
+        var failed = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        ConnectionFixtures.report(failed, ConnectionProblemType.PROVIDER_SUSPENDED, Instant.now());
+        connectionRepository.saveAndFlush(failed);
+        readSetup(workspace)
+                .expectBody()
+                .jsonPath("$.open")
+                .isEqualTo(false)
+                .jsonPath("$.sources[?(@.provider == 'GITHUB')].failed")
+                .isEqualTo(List.of(true))
+                .jsonPath("$.sources[?(@.provider == 'GITHUB')].ready")
+                .isEqualTo(List.of(false))
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].ready")
+                .isEqualTo(List.of(true));
+        var refused = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.OUTLINE)
+                .orElseThrow();
+        ConnectionFixtures.report(refused, ConnectionProblemType.CREDENTIAL_REFUSED, Instant.now());
+        connectionRepository.saveAndFlush(refused);
+        readSetup(workspace)
+                .expectBody()
+                .jsonPath("$.open")
+                .isEqualTo(true)
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].firstRead")
+                .isEqualTo(List.of(true))
+                .jsonPath("$.sources[?(@.provider == 'OUTLINE')].usable")
+                .isEqualTo(List.of(false));
+    }
+
+    private WebTestClient.ResponseSpec readSetup(Workspace workspace) {
+        return webTestClient
+                .get()
+                .uri("/workspaces/{slug}/setup", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-test-user"))
+                .exchange();
     }
 
     @Test
@@ -271,8 +329,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(resumed).isNotNull();
         assertThat(resumed.state()).isEqualTo(MirrorState.ENABLED);
         // The response reflects the synchronous transition: resume marks the drifted mirror PENDING so
-        // the reconcile has something to converge. The targeted sync itself is kicked only after this
-        // transaction commits (onCollectionResumed), so it cannot have run yet when the DTO is built.
+        // the reconcile has something to converge. The sync is asked for only after this is committed, so it cannot
+        // have run yet when the DTO is built.
         assertThat(resumed.syncStatus()).isEqualTo(SyncStatus.PENDING);
 
         OutlineCollection stored = collectionRepository

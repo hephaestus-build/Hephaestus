@@ -1,7 +1,8 @@
 import type { ActivityAction } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
+import type { PanelState } from "@/lib/panel-state";
 
-import type { ActivityOverviewState, DateSpan } from "./activity-buckets";
+import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
+import type { ActivityOverviewState } from "./activity-buckets";
 import { ACTIVITY_CATEGORY_DEFS, type ActivityCategory } from "./activity-kind-defs";
 
 /** A chart carries only the kinds its source counts, including their quiet weeks. */

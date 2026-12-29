@@ -6,7 +6,6 @@ import { WorkspaceGitHubReconnect } from "./WorkspaceGitHubReconnect";
 const meta = preview.meta({
 	component: WorkspaceGitHubReconnect,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { account: "acme", onReconnect: fn(), pending: false },
 });
 

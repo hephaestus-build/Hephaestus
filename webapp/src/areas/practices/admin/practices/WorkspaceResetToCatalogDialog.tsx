@@ -1,13 +1,12 @@
 import { CircleAlert } from "lucide-react";
+import { useState } from "react";
+import { WorkspaceExpectation, type Answer, reasonProblem } from "./WorkspaceExpectation";
 
-import type { GroupDefinition, PracticeDefinition } from "@/api/types.gen";
-import {
-	definitionDifferences,
-	PRACTICE_DEFINITION_FIELDS,
-} from "@/areas/practices/admin/practices/practice-definition-fields";
+import type { GroupDefinition, PracticeDefinition, PracticeReleaseProposal } from "@/api/types.gen";
+import { definitionDifferences } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PracticePackageChanges } from "@/components/practice-vocabulary/PracticePackageChanges";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -20,17 +19,21 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-	Table,
-	TableBody,
-	TableCell,
-	TableHead,
-	TableHeader,
-	TableRow,
-} from "@/components/ui/table";
+import type { PanelState } from "@/lib/panel-state";
+import { PRACTICE_DEFINITION_FIELDS } from "@/lib/practice-definition";
+import { PracticeChange } from "./PracticeChange";
 
 export type ResetComparison =
-	| { kind: "practice"; current: PracticeDefinition; offered: PracticeDefinition }
+	| {
+			kind: "practice";
+			current: PracticeDefinition;
+			offered: PracticeDefinition;
+			packageChanges?: PracticeReleaseProposal["packageChanges"];
+			workflow?: { current: string; offered: string };
+			needsExpectation?: boolean;
+			tag?: string;
+			blockedReason?: string;
+	  }
 	| { kind: "group"; current: GroupDefinition; offered: GroupDefinition };
 
 export type ResetToCatalogState = PanelState<{ comparison: ResetComparison }>;
@@ -42,14 +45,14 @@ export interface WorkspaceResetToCatalogDialogProps {
 	state: ResetToCatalogState;
 	pending: boolean;
 	stale: boolean;
-	onConfirm: () => void;
+	onConfirm: (answer?: Answer) => void;
 }
 
 const GROUP_FIELDS = [
 	{ key: "name", label: "Name" },
 	{ key: "description", label: "Description" },
 	{ key: "icon", label: "Icon" },
-	{ key: "color", label: "Colour" },
+	{ key: "color", label: "Color" },
 ] as const satisfies readonly { key: keyof GroupDefinition; label: string }[];
 
 interface Difference {
@@ -61,11 +64,15 @@ interface Difference {
 function differences(comparison: ResetComparison): Difference[] {
 	if (comparison.kind === "practice") {
 		const { current, offered } = comparison;
-		return definitionDifferences(current, offered).map((field) => ({
+		const fields: Difference[] = definitionDifferences(current, offered).map((field) => ({
 			label: PRACTICE_DEFINITION_FIELDS[field].label,
 			current: <PracticeDefinitionFieldValue definition={current} field={field} />,
 			offered: <PracticeDefinitionFieldValue definition={offered} field={field} />,
 		}));
+		if (comparison.workflow && comparison.workflow.current !== comparison.workflow.offered) {
+			fields.push({ label: "Workflow", ...comparison.workflow });
+		}
+		return fields;
 	}
 	const { current, offered } = comparison;
 	return GROUP_FIELDS.filter(({ key }) => current[key] !== offered[key]).map(({ key, label }) => ({
@@ -85,7 +92,23 @@ export function WorkspaceResetToCatalogDialog({
 	onConfirm,
 }: WorkspaceResetToCatalogDialogProps) {
 	const ready = state.status === "ready" ? state : undefined;
+	const comparison = ready?.comparison.kind === "practice" ? ready.comparison : undefined;
+	const [answer, setAnswer] = useState<Answer>({ reason: "" });
+	const [seen, remember] = useState(comparison?.tag);
+	if (seen !== comparison?.tag) {
+		remember(comparison?.tag);
+		setAnswer({ reason: answer.reason });
+	}
+	if (!open && (answer.reason !== "" || answer.expectation !== undefined)) {
+		setAnswer({ reason: "" });
+	}
+	const ask = comparison?.needsExpectation === true;
+	const blocked = comparison?.blockedReason;
+	const missing =
+		ask && (answer.expectation === undefined || reasonProblem(answer.reason) !== null);
+	const packages = comparison?.packageChanges;
 	const rows = ready ? differences(ready.comparison) : [];
+	const unchanged = rows.length === 0 && !packages;
 	const practice = ready?.comparison.kind !== "group";
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
@@ -124,34 +147,44 @@ export function WorkspaceResetToCatalogDialog({
 							onRetry={state.onRetry}
 						/>
 					)}
-					{ready &&
-						(rows.length === 0 ? (
-							<p className="text-sm text-muted-foreground">Nothing differs from the catalog.</p>
-						) : (
-							<Table bordered className="table-fixed">
-								<caption className="sr-only">What the reset changes</caption>
-								<TableHeader>
-									<TableRow variant="static">
-										<TableHead scope="col" className="w-32">
-											Field
-										</TableHead>
-										<TableHead scope="col">Yours</TableHead>
-										<TableHead scope="col">Catalog</TableHead>
-									</TableRow>
-								</TableHeader>
-								<TableBody>
-									{rows.map((row) => (
-										<TableRow key={row.label} variant="static">
-											<TableHead scope="row" variant="body">
-												{row.label}
-											</TableHead>
-											<TableCell className="align-top whitespace-normal">{row.current}</TableCell>
-											<TableCell className="align-top whitespace-normal">{row.offered}</TableCell>
-										</TableRow>
-									))}
-								</TableBody>
-							</Table>
-						))}
+					{packages && (
+						<Alert variant="warning">
+							<AlertTitle>
+								{packages.after == null
+									? "Resetting removes the workflow package from this practice"
+									: "Resetting changes the workflow package"}
+							</AlertTitle>
+							<AlertDescription>
+								<PracticePackageChanges changes={packages} />
+							</AlertDescription>
+						</Alert>
+					)}
+					{ready && unchanged && (
+						<p className="text-sm text-muted-foreground">Nothing differs from the catalog.</p>
+					)}
+					{ready && rows.length > 0 && (
+						<div role="group" aria-label="What the reset changes" className="divide-y">
+							{rows.map((row) => (
+								<PracticeChange
+									key={row.label}
+									label={row.label}
+									versions={[
+										{ label: "Yours", value: row.current },
+										{ label: "Catalog", value: row.offered },
+									]}
+								/>
+							))}
+						</div>
+					)}
+					{blocked !== undefined && <p>{blocked}</p>}
+					{ask && (
+						<WorkspaceExpectation
+							name={name}
+							answer={answer}
+							onChange={setAnswer}
+							disabled={pending}
+						/>
+					)}
 				</div>
 
 				<AlertDialogFooter>
@@ -159,8 +192,8 @@ export function WorkspaceResetToCatalogDialog({
 					<AlertDialogAction
 						pending={pending}
 						variant="destructive"
-						disabled={!ready || rows.length === 0 || pending}
-						onClick={onConfirm}
+						disabled={!ready || unchanged || pending || missing || blocked !== undefined}
+						onClick={() => onConfirm(ask ? { ...answer, reason: answer.reason.trim() } : undefined)}
 					>
 						{pending ? "Resetting…" : "Reset to catalog"}
 					</AlertDialogAction>

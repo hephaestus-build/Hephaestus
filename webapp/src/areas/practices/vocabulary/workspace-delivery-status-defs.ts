@@ -1,6 +1,6 @@
 import { CircleCheckIcon, CirclePauseIcon } from "lucide-react";
 import type { FeedbackSettings } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type WorkspaceDeliveryStatus = FeedbackSettings["deliveryStatus"];
 

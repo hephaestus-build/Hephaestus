@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PageError } from "@/components/common/PageError";
+import { PageError } from "@/components/patterns/status/PageError";
 import { pageHead } from "@/lib/page-title";
 
 // Any address no other route matches. A route, rather than the root's `notFoundComponent`, because

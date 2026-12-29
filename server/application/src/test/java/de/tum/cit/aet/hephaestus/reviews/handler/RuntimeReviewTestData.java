@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobInput;
@@ -23,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowInvocation;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -40,7 +40,14 @@ public final class RuntimeReviewTestData {
     private RuntimeReviewTestData() {}
 
     public static ReviewAssignmentSnapshot assignment(@Nullable Long developer, @Nullable String script) {
-        var method = new ReviewMethod(1, "b".repeat(64), List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
+        return assignment(
+                developer,
+                script,
+                new ReviewMethod(1, "b".repeat(64), List.of(new BoundModelSlot("review", ModelKind.CHAT, null))));
+    }
+
+    public static ReviewAssignmentSnapshot assignment(
+            @Nullable Long developer, @Nullable String script, ReviewMethod method) {
         var practice = new PinnedPractice(
                 31,
                 32,
@@ -67,25 +74,6 @@ public final class RuntimeReviewTestData {
                 practice);
     }
 
-    /** {@code assignment} with {@code questions} on its pinned practice, whose criteria read "Use clear names.". */
-    public static ReviewAssignmentSnapshot asking(
-            ReviewAssignmentSnapshot assignment, List<PracticeQuestion> questions) {
-        var p = assignment.practice();
-        return new ReviewAssignmentSnapshot(
-                assignment.id(),
-                assignment.item(),
-                assignment.version(),
-                assignment.developerId(),
-                assignment.practiceSlug(),
-                new PinnedPractice(
-                        p.practiceId(),
-                        p.practiceVersionId(),
-                        DefinitionTestFixtures.withQuestions(p.definition(), questions),
-                        p.reviewDigest(),
-                        p.method(),
-                        p.level()));
-    }
-
     /** {@code assignment} with its practice at {@code level}: a file of a scan, or the item itself. */
     public static ReviewAssignmentSnapshot atLevel(ReviewAssignmentSnapshot assignment, PracticeLevel level) {
         var p = assignment.practice();
@@ -102,6 +90,22 @@ public final class RuntimeReviewTestData {
     public static ReviewSnapshot review(ReviewKind kind, ReviewAssignmentSnapshot assignment) {
         return new ReviewSnapshot(
                 REVIEW, 1, ITEM, kind, assignment.version(), ReviewOrigin.REQUEST, 1, List.of(assignment.practice()));
+    }
+
+    /** {@code review} whose stored runs of workflow packages are {@code runs}. */
+    public static ReviewSnapshot packaged(ReviewSnapshot review, WorkflowInvocation... runs) {
+        return new ReviewSnapshot(
+                review.id(),
+                review.workspaceId(),
+                review.item(),
+                review.kind(),
+                review.version(),
+                review.origin(),
+                review.rolloutRevision(),
+                review.practices(),
+                List.of(runs),
+                review.eventId(),
+                review.evidenceExpiresAt());
     }
 
     /** AI Models' answer for a run whose attempts may work for {@code timeoutSeconds}. */

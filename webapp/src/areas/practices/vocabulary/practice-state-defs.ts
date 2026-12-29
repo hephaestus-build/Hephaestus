@@ -1,7 +1,7 @@
 import { CircleDashed, CircleStop, CircleCheck } from "lucide-react";
 
 import type { PracticeState } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /**
  * Whether a practice is in use (ADR 0118). Practice setup lists practices in use only, so it shows

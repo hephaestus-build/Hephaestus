@@ -52,11 +52,6 @@
       "description": "Set the webapp's base URL for generated links."
     },
     {
-      "name": "hephaestus.workspace.init-default",
-      "type": "java.lang.Boolean",
-      "description": "Whether to bootstrap a PAT-based workspace on startup (for local development)"
-    },
-    {
       "name": "hephaestus.integration.slack.enabled",
       "type": "java.lang.Boolean",
       "description": "Master toggle for the Slack integration (OAuth install, event intake, outbound messaging)"
@@ -113,13 +108,7 @@
       "name": "hephaestus.integration.outline.sync.cron",
       "type": "java.lang.String",
       "description": "Cron expression for the full reconcile of each workspace's Outline document mirror. Uses six fields: second, minute, hour, day of month, month and day of week.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler"
-    },
-    {
-      "name": "hephaestus.integration.outline.sync.catch-up-delay",
-      "type": "java.time.Duration",
-      "description": "Pause between the catch-up passes that resume Outline collections still awaiting a complete sync. A pass without pending collections makes no API calls. Accepts an ISO-8601 duration such as PT5M.",
-      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler"
+      "sourceType": "de.tum.cit.aet.hephaestus.work.outline.sync.OutlineIntegrationSyncRunner"
     },
     {
       "name": "hephaestus.privacy.restricted-sweep.cron",
@@ -150,18 +139,6 @@
       "name": "hephaestus.integration.slack.channel-messages.enabled",
       "type": "java.lang.Boolean",
       "description": "Lets workspaces ingest Slack channel messages for conversation reviews. Nothing is read until a workspace admin activates a channel. Set it to false to turn off channel ingestion for the whole instance."
-    },
-    {
-      "name": "hephaestus.workspace.default.login",
-      "type": "java.lang.String",
-      "description": "GitHub organization or user login that the startup PAT workspace syncs. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
-    },
-    {
-      "name": "hephaestus.workspace.default.token",
-      "type": "java.lang.String",
-      "description": "GitHub personal access token for the startup PAT workspace. Required when hephaestus.workspace.init-default turns on the startup workspace.",
-      "sourceType": "de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubDefaultWorkspace$Account"
     },
     {
       "name": "hephaestus.database.allow-insecure-remote",

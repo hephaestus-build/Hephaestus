@@ -16,7 +16,6 @@ on:
       - "CI / Kubernetes nightly"
       - "CI / Profile"
       - "CI / Server clean-build reference"
-      - "CI / Story plays nightly"
       - "Docs / Practice guidance links"
       - "Release / Host watch"
       - "Release / Promote"

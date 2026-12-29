@@ -13,7 +13,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-import { currentDefinition } from "./practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 export interface WorkspaceStopPracticeDialogProps {
 	/** The practice to stop. Non-null opens the dialog. */
@@ -40,11 +40,13 @@ export function WorkspaceStopPracticeDialog({
 	return (
 		<AlertDialog
 			open={practice !== null}
-			onOpenChange={(open) => {
+			onOpenChange={(open, details) => {
 				// A dismissal while the request runs would hide whether it worked.
-				if (!pending) {
-					onOpenChange(open);
+				if (pending) {
+					details.cancel();
+					return;
 				}
+				onOpenChange(open);
 			}}
 		>
 			<AlertDialogContent>

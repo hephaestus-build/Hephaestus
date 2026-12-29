@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -32,7 +33,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabInstanceProperties;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
-import de.tum.cit.aet.hephaestus.testconfig.TestEventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -70,7 +70,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRepositoryMonit
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmWorkspaceContentEraser;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabStoppedProjectService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -88,7 +87,6 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.nio.charset.StandardCharsets;
@@ -124,7 +122,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -181,9 +178,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private WorkspaceRepositoryMonitorService monitorService;
-
-    @Autowired
-    private GitLabRepositorySelectionService selectionService;
 
     @Autowired
     private GitLabRepositoryMonitors gitLabMonitors;
@@ -564,7 +558,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldStoreTheTimeOfEachPartOnItsOwnAndGoOnToFollowEveryProject() {
-        long id = workspace("sync-times", persistUser("sync-times-owner")).getId();
+        Workspace own = workspace("sync-times", persistUser("sync-times-owner"));
+        long id = own.getId();
         Instant teams = Instant.parse("2026-10-22T08:00:00Z");
         Instant issueTypes = teams.plusSeconds(1);
         Instant issueDependencies = teams.plusSeconds(2);
@@ -582,43 +577,12 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(syncStates.followsSelectedOnly(id))
                 .as("a workspace that stored times and no choice")
                 .isFalse();
-    }
 
-    @Test
-    void shouldKeepTheProjectSelectionWhenASyncTimestampWriterLoadedTheWorkspaceBeforeTheChange() throws Exception {
-        User owner = persistUser("stale-selection-owner");
-        Workspace own = workspace("stale-selection", owner);
-        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.ALL);
-        connect(own, provider("https://stale-selection.example.test"));
-        monitor(own, NATIVE_ID);
-        Instant syncedAt = Instant.parse("2026-10-22T08:00:00Z");
-        CountDownLatch loaded = new CountDownLatch(1);
-        CompletableFuture<Boolean> resume = new CompletableFuture<>();
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var sync = executor.submit(() -> transactions.executeWithoutResult(status -> {
-                // The sync's transaction manages the workspace as it stood before the admin's change.
-                assertThat(workspaces.findById(own.getId())).isPresent();
-                assertThat(syncStates.followsSelectedOnly(own.getId())).isFalse();
-                loaded.countDown();
-                resume.join();
-                syncTargets.updateScopeSyncTimestamp(own.getId(), SyncType.SUB_ISSUES, syncedAt);
-            }));
-            try {
-                assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
-                assertThat(selectionService.updateGitLabRepositorySelection(
-                                WorkspaceContext.fromWorkspace(own, null, null), RepositorySelection.SELECTED))
-                        .isEqualTo(RepositorySelection.SELECTED);
-                assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.SELECTED);
-                resume.complete(true);
-                sync.get(20, TimeUnit.SECONDS);
-
-                assertThat(syncStates.times(own.getId()).subIssues()).isEqualTo(syncedAt);
-                assertThat(WorkspaceTestFixtures.selectionOf(own.getId())).isEqualTo(RepositorySelection.SELECTED);
-            } finally {
-                resume.complete(true);
-                sync.cancel(true);
-            }
-        }
+        WorkspaceTestFixtures.selectRepositories(own, RepositorySelection.SELECTED);
+        syncStates.recordSynced(id, WorkspaceSyncStates.Part.SUB_ISSUES, subIssues.plusSeconds(1));
+        assertThat(syncStates.followsSelectedOnly(id))
+                .as("a later time keeps the choice")
+                .isTrue();
     }
 
     @Test
@@ -813,8 +777,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 new ProviderEvent.Details(origin, sender, List.of(), null, null, Map.of()));
         try (var executor = Executors.newSingleThreadExecutor()) {
             var handled = new AtomicBoolean();
-            var attempt = new TestEventAttempt(event, TransactionOperations.withoutTransaction(), false);
-            var result = executor.submit(() -> eventInterceptor.admit(own.getId(), attempt, () -> handled.set(true)));
+            var result = executor.submit(
+                    () -> eventInterceptor.admit(own.getId(), event, EventSteps.untracked(), () -> handled.set(true)));
             try {
                 assertThat(requested.await(10, TimeUnit.SECONDS)).isTrue();
                 monitorService.removeRepositoryFromMonitor(own.getWorkspaceSlug(), NAME);

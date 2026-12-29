@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import type { ReactNode } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, assert, expect, it } from "vitest";
 
 import { currentUser } from "@/mocks/fixtures/auth";
 import { server } from "@/mocks/server";
@@ -37,25 +37,32 @@ it("reads again only the sign-in options that failed, and stays retrying until t
 			<QueryClientProvider client={client}>{children}</QueryClientProvider>
 		),
 	});
-	await waitFor(() => expect(result.current.error).toBe(true));
+	await waitFor(() => expect(result.current.state.status).toBe("error"));
 	const userReads = reads.user;
 
 	providers.hold = held.promise;
 	providers.answer = () => HttpResponse.json([]);
 	act(() => {
-		result.current.retry();
+		const { state } = result.current;
+		assert(state.status === "error");
+		state.onRetry();
 	});
-	await waitFor(() => expect(result.current.retrying).toBe(true));
-	expect(result.current.error).toBe(true);
+	await waitFor(() =>
+		expect(result.current.state).toMatchObject({ status: "error", pending: true }),
+	);
+	expect(result.current.state.status).toBe("error");
 	act(() => {
-		result.current.retry();
+		const { state } = result.current;
+		assert(state.status === "error");
+		state.onRetry();
 	});
 	expect(reads.providers).toBe(2);
 
 	await act(async () => {
 		held.resolve();
 	});
-	await waitFor(() => expect(result.current.error).toBe(false));
-	expect(result.current.retrying).toBe(false);
+	await waitFor(() =>
+		expect(result.current.state).toStrictEqual({ status: "ready", providers: [] }),
+	);
 	expect(reads.user).toBe(userReads);
 });

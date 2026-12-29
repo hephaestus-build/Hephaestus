@@ -5,7 +5,6 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./
 
 const meta = preview.meta({
 	component: Accordion,
-	tags: ["autodocs"],
 	subcomponents: { AccordionContent, AccordionItem, AccordionTrigger },
 	parameters: { layout: "padded" },
 	decorators: [
@@ -15,7 +14,12 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	args: { "aria-label": "Practice review details", onValueChange: fn() },
+	args: {
+		multiple: false,
+		disabled: false,
+		"aria-label": "Practice review details",
+		onValueChange: fn(),
+	},
 	render: (args) => (
 		<Accordion {...args}>
 			<AccordionItem value="decides">
@@ -37,7 +41,6 @@ const meta = preview.meta({
 export const Default = meta.story();
 
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		const script = canvas.getByRole("button", { name: "What can I change?" });
@@ -64,9 +67,8 @@ export const Keyboard = meta.story({
 
 /** Under a record sheet's `h3` section, the trigger is an `h4`. */
 export const HeadingLevel = meta.story({
-	tags: ["!dev", "!autodocs"],
-	render: () => (
-		<Accordion>
+	render: (args) => (
+		<Accordion {...args}>
 			<AccordionItem value="decides">
 				<AccordionTrigger headingLevel={4}>How it decides</AccordionTrigger>
 				<AccordionContent>
@@ -136,7 +138,6 @@ export const Disabled = meta.story({
 
 /** UI SDK issue #1057: a panel closed while it opens must not stay on the page. */
 export const ClosedWhileOpening = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const decides = canvas.getByRole("button", { name: "How it decides" });
 		decides.click();
@@ -171,7 +172,6 @@ export const Multiple = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: ["decides"] },
 	globals: { theme: "dark" },
 });

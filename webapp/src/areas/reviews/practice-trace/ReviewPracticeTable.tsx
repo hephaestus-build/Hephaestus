@@ -3,17 +3,13 @@ import { type ReactNode, useId, useState } from "react";
 import { cn } from "cn";
 
 import type { GroupRef, ResultList } from "@/api/types.gen";
-import {
-	AppliedFacetPills,
-	listFacet,
-} from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
+import { AppliedFacetPills, listFacet } from "@/areas/reviews/vocabulary/AppliedFacetPills";
 import { OPEN_ROW_BAR } from "@/areas/reviews/vocabulary/PracticeTable";
 import { RESULT_MARK_DEFS } from "@/areas/reviews/vocabulary/result-mark-defs";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { ResultCount } from "@/components/common/ResultCount";
-import { SelectFilter } from "@/components/common/SelectFilter";
-import { definitionFor, statusFacetOptions } from "@/components/common/status-def";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
+import { definitionFor, statusFacetOptions } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import {
 	getGroupVisual,
 	type GroupMark,
@@ -24,10 +20,18 @@ import { GroupName } from "@/components/practice-vocabulary/GroupName";
 import { type Outcome, OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { PracticePill } from "@/components/practice-vocabulary/PracticePill";
 import { StatusLabel, StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
+import { CurrentList, CurrentListItem } from "@/components/ui/current-list";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
+	Select,
+	SelectContent,
+	SelectItems,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -116,6 +120,7 @@ export function ReviewPracticeTable({
 			(filters.outcome === undefined || filters.outcome.includes(result.outcome)),
 	);
 	const hasFilter = hasText(filters.group) || needle !== "" || filters.outcome !== undefined;
+	const groupFilterId = useId();
 	const practiceFilterId = useId();
 	// The observation the reader opened last: the level stays under the practice it opened, so its
 	// row is still marked when the reader comes back.
@@ -136,13 +141,33 @@ export function ReviewPracticeTable({
 	return (
 		<div className="flex min-w-0 flex-col gap-3">
 			<FilterToolbar hasFilter={hasFilter} onReset={() => onFiltersChange({})}>
-				<SelectFilter
-					label="Group"
-					allLabel="All groups"
-					options={groupNames.map((group) => ({ value: group, label: group }))}
-					value={filters.group}
-					onChange={(group) => onFiltersChange({ ...filters, group })}
-				/>
+				<div className="flex min-w-0 items-center gap-2">
+					<Label
+						id={`${groupFilterId}-label`}
+						htmlFor={groupFilterId}
+						className="shrink-0 text-muted-foreground"
+					>
+						Group
+					</Label>
+					<Select
+						id={groupFilterId}
+						items={[
+							{ value: "", label: "All groups" },
+							...groupNames.map((name) => ({ value: name, label: name })),
+						]}
+						value={filters.group ?? ""}
+						onValueChange={(group) =>
+							onFiltersChange({ ...filters, group: hasText(group) ? group : undefined })
+						}
+					>
+						<SelectTrigger className="w-56">
+							<SelectValue placeholder="All groups" />
+						</SelectTrigger>
+						<SelectContent aria-labelledby={`${groupFilterId}-label`} alignItemWithTrigger={false}>
+							<SelectItems wrap />
+						</SelectContent>
+					</Select>
+				</div>
 				<div className="flex min-w-0 items-center gap-2">
 					<Label htmlFor={practiceFilterId} className="shrink-0 text-muted-foreground">
 						Practice
@@ -186,7 +211,7 @@ export function ReviewPracticeTable({
 					const visual =
 						group === undefined ? UNASSIGNED_GROUP_VISUAL : getGroupVisual(group.icon, group.color);
 					return (
-						<TableBody key={name}>
+						<CurrentList key={name} currentId={openedId} render={<TableBody />}>
 							<TableRow variant="static">
 								{/* `border-t`: a body's last row drops its border, so the line above a group is
 								    the heading's. */}
@@ -215,11 +240,11 @@ export function ReviewPracticeTable({
 									earlierReviewLink={earlierReviewLink}
 									observationLink={observationLink}
 									plainState={plainState}
-									marked={result.id === openedId}
+
 									onOpened={() => setOpenedId(result.id)}
 								/>
 							))}
-						</TableBody>
+						</CurrentList>
 					);
 				})}
 			</PracticesFrame>
@@ -271,11 +296,7 @@ interface ResultRowProps {
 	earlierReviewLink?: (reviewId: string) => ReactNode;
 	observationLink?: (result: ResultList) => ReactNode;
 	plainState: boolean;
-	/**
-	 * The row of the observation the reader opened last: marked by the accent bar on its leading edge
-	 * alone, as a tint under the outcome badges would cost them their contrast.
-	 */
-	marked: boolean;
+
 	/** Called when the row's observation is opened, from the link or the row. */
 	onOpened: () => void;
 }
@@ -288,38 +309,43 @@ function ResultRow({
 	earlierReviewLink,
 	observationLink,
 	plainState,
-	marked,
 	onOpened,
 }: ResultRowProps) {
 	const earlierReview = earlierReviewOf(result, reviewId);
 	return (
 		// The row's hover lights its "Open observation" link, as a record row lights its own.
-		<TableRow
-			aria-current={marked || undefined}
-			className={cn("group/row", observationLink !== undefined && "cursor-pointer")}
-			// Every way to the observation passes through its link, the row's forwarded press too.
-			onClickCapture={(event) => {
-				if (
-					event.target instanceof Element &&
-					event.target.closest("[data-observation-link] a") !== null
-				) {
-					onOpened();
-				}
-			}}
-			// A press anywhere on the row opens its observation, as its link does. The link stays the
-			// keyboard's way; a press on another control is that control's.
-			onClick={
-				observationLink === undefined
-					? undefined
-					: (event) => {
-							if (
-								event.target instanceof Element &&
-								event.target.closest("a, button, input, select") !== null
-							) {
-								return;
-							}
-							event.currentTarget.querySelector<HTMLElement>("[data-observation-link] a")?.click();
+		<CurrentListItem
+			itemId={result.id}
+			render={
+				<TableRow
+					className={cn("group/row", observationLink !== undefined && "cursor-pointer")}
+					// Every way to the observation passes through its link, the row's forwarded press too.
+					onClickCapture={(event) => {
+						if (
+							event.target instanceof Element &&
+							event.target.closest("[data-observation-link] a") !== null
+						) {
+							onOpened();
 						}
+					}}
+					// A press anywhere on the row opens its observation, as its link does. The link stays the
+					// keyboard's way; a press on another control is that control's.
+					onClick={
+						observationLink === undefined
+							? undefined
+							: (event) => {
+									if (
+										event.target instanceof Element &&
+										event.target.closest("a, button, input, select") !== null
+									) {
+										return;
+									}
+									event.currentTarget
+										.querySelector<HTMLElement>("[data-observation-link] a")
+										?.click();
+								}
+					}
+				/>
 			}
 		>
 			{/* The practice names the row, so it leads it as the row's header, and carries the accent bar
@@ -372,7 +398,7 @@ function ResultRow({
 					)}
 				</span>
 			</TableCell>
-		</TableRow>
+		</CurrentListItem>
 	);
 }
 
@@ -435,21 +461,7 @@ function PracticesFrame({
 export function ReviewPracticeTableSkeleton({ rows }: { rows: number }) {
 	return (
 		<PracticesFrame busy>
-			<TableBody>
-				{Array.from({ length: rows }, (_, index) => (
-					<TableRow key={index} variant="static" aria-hidden>
-						<TableCell className="align-middle">
-							<Skeleton className="h-5 w-40" />
-						</TableCell>
-						<TableCell className="align-middle">
-							<Skeleton className="h-5 w-20" />
-						</TableCell>
-						<TableCell className="align-middle">
-							<Skeleton className="h-4 w-64" />
-						</TableCell>
-					</TableRow>
-				))}
-			</TableBody>
+			<TableSkeleton rows={rows} columns={["w-40", "w-20", "w-64"]} />
 		</PracticesFrame>
 	);
 }

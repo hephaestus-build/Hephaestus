@@ -47,15 +47,12 @@ class LifecycleSetterArchTest extends HephaestusArchitectureTest {
             Map.entry("CommitIdentityResolution.state", "integration: resolver writes it directly"),
             Map.entry("Feedback.state", "practices: feedback store writes it directly"),
             Map.entry("GitHubInstallation.status", "integration: installation flow"),
-            Map.entry("ItemEvent.state", "practices: item event decisions"),
             Map.entry("McpClientGrant.status", "core: MCP client grants"),
             Map.entry("ConversationTurn.status", "conversation: turn service writes it directly"),
             Map.entry("OutlineCollection.state", "integration: collection selection"),
             Map.entry("PersonEvidenceCopy.state", "core: evidence custody"),
             Map.entry("ProductFeedbackFiling.state", "productfeedback: filing service"),
-            Map.entry("TeamDecision.state", "project: an append-only record; a new record supersedes it"),
             Map.entry("ProviderResourceOperation.state", "integration: repair worker"),
-            Map.entry("ScriptRun.status", "agent: script runs"),
             Map.entry("SyncJob.status", "integration: sync jobs"));
 
     /** The provider owns these values; the mirror copies what it reports, so they have no transitions of ours. */

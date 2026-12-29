@@ -317,11 +317,11 @@ class ReportIssuesMigrationTest {
     }
 
     /**
-     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a later release
-     * before this change set, and a release that already has it.
+     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a release on
+     * each side of the conversion to one action per issue, and a release that already stores confirmed places.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"baseline", "before", "after"})
+    @ValueSource(strings = {"baseline", "before", "actions", "after"})
     void shouldGiveEachSeededIssueItsAction(String release) throws Exception {
         String name = name();
         var database = PostgreSQLTestContainer.createDatabase(name);
@@ -335,12 +335,69 @@ class ReportIssuesMigrationTest {
                 }
             }
             case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+            case "actions" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", "-refactor-report-issue-state.xml");
             default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         }
         PracticeMigrationFixture.execute(owner, file("report-issues.seed.sql"));
 
+        // The 26 December migration rebuilds #22 from the filing even after retention removed its action.
+        if (!release.equals("after")) {
+            PracticeMigrationFixture.execute(owner, """
+                    UPDATE product_feedback_filing SET issue_open = CASE right(feedback_id::text, 2)
+                        WHEN '01' THEN false WHEN '02' THEN NULL WHEN '04' THEN true END
+                    WHERE right(feedback_id::text, 2) IN ('01', '02', '04')
+                      AND feedback_id::text LIKE '00000000-0000-4000-8000-0000009832%'
+                    """);
+        }
+
+        // The release seed includes open issues and writes with live leases. Add every state before hand-over.
+        PracticeMigrationFixture.execute(owner, """
+                WITH states AS (
+                    SELECT gen_random_uuid() AS id, state, n FROM unnest(ARRAY[
+                        'DRAFT_QUEUED', 'DRAFTING', 'DRAFT_WAITING', 'ANSWERED', 'HELD', 'QUEUED', 'SAVED'
+                    ]) WITH ORDINALITY AS s(state, n)
+                ), reports AS (
+                    INSERT INTO product_feedback (id, account_id, kind, message, created_at, submission_minute)
+                    SELECT id, 983200, 'BUG', state, now(), '2026-01-06T10:00:00Z'::timestamptz + n * interval '1 minute'
+                      FROM states RETURNING id, message
+                )
+                INSERT INTO product_feedback_filing (feedback_id, state, allow_public, risk_latch, attempt,
+                        next_attempt_at, input_tokens, output_tokens, created_at, updated_at, file_disclosed)
+                SELECT id, message, true, false, 1, now(), 0, 0, now(), now(), true FROM reports
+                """);
+
         PostgreSQLTestContainer.migrateDatabase(owner, "prod");
         PracticeMigrationFixture.execute(owner, file("report-issues.expect.sql"));
+        assertThat(lifecycleTrigger(owner)).containsExactly("O");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT concat_ws(' ', state, count(*), count(issue_open))
+                  FROM product_feedback_filing f JOIN product_feedback p ON f.feedback_id = p.id
+                 WHERE p.account_id = 983200 GROUP BY state
+                """))
+                .containsExactlyInAnyOrder(
+                        "DRAFT_QUEUED 1 0",
+                        "DRAFTING 1 0",
+                        "DRAFT_WAITING 1 0",
+                        "ANSWERED 1 0",
+                        "HELD 1 0",
+                        "QUEUED 1 0",
+                        "SAVED 1 0",
+                        "STOPPED 2 0",
+                        release.equals("after") ? "HANDED_OVER 11 8" : "HANDED_OVER 11 9");
+        if (!release.equals("after")) {
+            assertThat(PracticeMigrationFixture.column(owner, """
+                    SELECT right(feedback_id::text, 2) || ' ' || state || ' ' || COALESCE(issue_open::text, 'null')
+                    FROM product_feedback_filing
+                    WHERE feedback_id::text BETWEEN '00000000-0000-4000-8000-000000983201'
+                                              AND '00000000-0000-4000-8000-000000983204'
+                    ORDER BY feedback_id
+                    """))
+                    .containsExactly(
+                            "01 HANDED_OVER false",
+                            "02 HANDED_OVER true",
+                            "03 HANDED_OVER null",
+                            "04 HANDED_OVER true");
+        }
     }
 
     private static TestDatabase before() throws Exception {

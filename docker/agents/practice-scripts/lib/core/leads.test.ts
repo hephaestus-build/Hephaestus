@@ -24,7 +24,7 @@ async function plainSources(t: TestContext): Promise<EvidenceSources> {
 		treeSourceFile: "repos/reviewed/.git/HEAD",
 		contextReference: "context",
 		change: null,
-		sourceKindOf: () => undefined,
+		sourceKindOf: (file) => (file === "context/large.txt" ? "docs.document.core" : undefined),
 	};
 }
 
@@ -79,12 +79,37 @@ async function sources(t: TestContext) {
 		contextDir,
 		contextReference: "context",
 		change: { base: earlier, head: "a".repeat(40), files: CHANGE },
-		sourceKindOf: () => undefined,
+		sourceKindOf: (file) =>
+			file === "context/comments.json" ? "scm.pull-request.comments" : undefined,
 	};
 	return { sources: given, earlier };
 }
 
 void describe("the leads of a review input", () => {
+	void test("a lead quotes the listed record in the captured inputs and refuses an unlisted one", async (t) => {
+		const given = await plainSources(t);
+		const root = given.repo;
+		assert.ok(root !== null);
+		const file = "inputs/context/document.md";
+		await mkdir(path.dirname(path.join(root, file)), { recursive: true });
+		await writeFile(path.join(root, file), "Read the guide.");
+		await writeFile(path.join(root, "private.txt"), "Outside the manifest");
+		const staged = {
+			...given,
+			records: { root, paths: new Map([[file, "context/document.md"]]) },
+			sourceKindOf: (target: string) => (target === file ? "docs.document.core" : undefined),
+		};
+		const [lead] = await resolveLeads(
+			[{ at: { record: "document.md", line: 1 }, label: "Guide" }],
+			staged,
+		);
+		assert.equal(lead?.quote, "Read the guide.");
+		await assert.rejects(
+			resolveLeads([{ at: { record: "private.txt", line: 1 }, label: "Other" }], staged),
+			/not a captured source/u,
+		);
+	});
+
 	void test("file leads and evidence citations both refuse Git files, including an alias", async (t) => {
 		const given = await plainSources(t);
 		assert.ok(given.repo !== null);

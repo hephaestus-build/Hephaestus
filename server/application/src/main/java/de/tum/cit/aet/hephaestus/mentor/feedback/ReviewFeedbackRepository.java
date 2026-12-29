@@ -2,12 +2,12 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
@@ -16,6 +16,13 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
+
+    @Modifying
+    @Query(value = """
+        UPDATE review_feedback SET state='SILENT', reason='NOT_WRITTEN', changed_at=clock_timestamp()
+        WHERE workspace_id=:workspaceId AND review_id=:reviewId AND state='OPEN'
+        """, nativeQuery = true)
+    int stopComposition(long workspaceId, UUID reviewId);
 
     /** A record and the delivery facts that can supersede it. Never reads the feedback text. */
     interface Fact {
@@ -53,7 +60,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
         FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.review_id IN (:reviews)
           AND (f.destination = 'ON_WORK' OR f.person_account_id = :accountId)
-          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+          AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
     List<Fact> facts(long workspaceId, Collection<UUID> reviews, @Nullable Long accountId);
 
     /** What a record says. */
@@ -69,7 +76,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
 
     /**
      * Writes the record of one audience, or leaves a stronger one: a text replaces a reason, and either replaces an open
-     * record. A team's record that has ended never changes. The database function writes under any owner, because the
+     * record. A board's record that has ended never changes. The database function writes under any owner, because the
      * transaction of a person's request cannot also bind the workspace.
      *
      * @param mayCreate without it, only a record that is there can change
@@ -90,7 +97,19 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
             @Param("reason") @Nullable String reason,
             @Param("mayCreate") boolean mayCreate);
 
-    /** The one record of the work or of a team. The caller binds the workspace. */
+    /** The reviews whose record of the audience has the state. */
+    @Query("""
+        SELECT r.reviewId FROM ReviewFeedback r
+        WHERE r.workspaceId = :workspaceId AND r.reviewId IN (:reviewIds) AND r.audience = :audience
+          AND r.state = :state
+        """)
+    Set<UUID> findOpen(
+            @Param("workspaceId") long workspaceId,
+            @Param("reviewIds") Collection<UUID> reviewIds,
+            @Param("audience") ReviewFeedbackAudience audience,
+            @Param("state") ReviewFeedbackState state);
+
+    /** The one record of the work or of a board. The caller binds the workspace. */
     Optional<ReviewFeedback> findByWorkspaceIdAndReviewIdAndAudience(
             long workspaceId, UUID reviewId, ReviewFeedbackAudience audience);
 
@@ -101,7 +120,7 @@ interface ReviewFeedbackRepository extends Repository<ReviewFeedback, UUID> {
 
     /**
      * Deletes the people's records whose last change passed {@code cutoff} and whose feedback is gone. The records of
-     * the work and of a team name nobody and go with their review. The caller binds the workspace.
+     * the work and of a board name nobody and go with their review. The caller binds the workspace.
      */
     @Modifying
     @Query(value = """

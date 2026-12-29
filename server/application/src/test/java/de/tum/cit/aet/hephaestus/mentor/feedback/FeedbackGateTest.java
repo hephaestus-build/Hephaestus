@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -102,6 +103,7 @@ class FeedbackGateTest {
                 mock(FeedbackCopyRepository.class),
                 mock(ResultRepository.class),
                 mock(Practices.class),
+                mock(FeedbackPractices.class),
                 mock(ResultFreshness.class),
                 reviews,
                 mock(StoppedPractices.class),

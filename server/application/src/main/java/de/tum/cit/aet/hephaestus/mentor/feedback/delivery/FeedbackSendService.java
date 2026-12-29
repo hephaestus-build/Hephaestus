@@ -6,28 +6,28 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackProviderReadback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
 import java.time.Duration;
@@ -63,10 +63,9 @@ public class FeedbackSendService {
 
     private final FeedbackSendTransactions transactions;
     private final FeedbackTargetResolver targets;
-    private final List<LineNoteWriter> notes;
+    private final List<InlineCommentWriter> notes;
     private final PostedCopyCorrector corrector;
     private final FeedbackReadbackMeters readbacks;
-    private final FeedbackProviderReadback providerReadback;
     private final FeedbackOwnCopyEditor editor;
     private final FeedbackGate gate;
     private final SilentModeQuery silentMode;
@@ -105,13 +104,15 @@ public class FeedbackSendService {
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
         if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
+        if (action == FeedbackSendAction.RETRACT && !corrector.hasRemoval(attempt, owner))
+            return transactions.finish(workspaceId, feedbackId, owner);
         boolean issueCopyUnconfirmed = false;
         var writes = new FirstWrite(owner);
         try {
             var target = attempt.actsOnTheWork()
                     ? targets.resolveExisting(attempt.feedback())
                     : targets.resolve(attempt.feedback());
-            // A readback only reads the provider back, below.
+            // Only an earlier release queued a readback. It writes nothing, and the finish settles it.
             switch (attempt.action()) {
                 case READBACK -> {}
                 case EDIT -> {
@@ -138,7 +139,7 @@ public class FeedbackSendService {
                 }
                 case RETRACT -> corrector.correct(attempt, target, owner);
                 case POST -> {
-                    if (target.item().kind().value().equals("scm.pull_request")) {
+                    if (target.item().kind().equals("scm.pull_request")) {
                         var waiting = packageOnWork(attempt, target, owner, writes);
                         if (waiting != null) return waiting;
                     } else issueCopyUnconfirmed = endIssueCopies(attempt, owner);
@@ -170,16 +171,6 @@ public class FeedbackSendService {
                     && TransientFailures.isTransientDatabase(failure)) throw failure;
             transactions.error(workspaceId, feedbackId, owner);
             log.warn("Feedback send did not settle: workspaceId={}, feedbackId={}", workspaceId, feedbackId);
-        }
-        try {
-            if (attempt.action() != FeedbackSendAction.RETRACT)
-                providerReadback.capture(workspaceId, feedbackId, owner);
-        } catch (RuntimeException failure) {
-            log.warn(
-                    "Feedback readback capture failed: workspaceId={}, feedbackId={}, errorType={}",
-                    workspaceId,
-                    feedbackId,
-                    failure.getClass().getName());
         }
         var result = transactions.finish(workspaceId, feedbackId, owner);
         // The copy cannot be read back, so waiting would spend every attempt on the same answer.
@@ -241,7 +232,7 @@ public class FeedbackSendService {
      * package may still land.
      */
     private @Nullable ActionResult packageOnWork(
-            FeedbackSendTransactions.Attempt attempt, FeedbackTarget target, ActionAttempt owner, FirstWrite writes) {
+            FeedbackSendTransactions.Attempt attempt, CommentTarget target, ActionAttempt owner, FirstWrite writes) {
         long workspaceId = attempt.feedback().getWorkspaceId();
         UUID feedbackId = attempt.feedback().getId();
         var unresolved = copies(attempt, FeedbackCopyState.WRITE_STARTED);
@@ -401,11 +392,11 @@ public class FeedbackSendService {
                 .toList();
     }
 
-    private static OnWorkPackage publication(FeedbackSendTransactions.Attempt attempt, List<FeedbackCopy> copies) {
+    private static CommentBatch publication(FeedbackSendTransactions.Attempt attempt, List<FeedbackCopy> copies) {
         var summary = copies.stream()
                 .filter(copy -> copy.getKind() == FeedbackCopyKind.SUMMARY)
                 .findFirst()
-                .map(copy -> new SummaryContent(
+                .map(copy -> new SummaryComment(
                         copy.getId(),
                         Objects.requireNonNull(attempt.feedback().getBody()),
                         Objects.requireNonNull(copy.getWriteKey()),
@@ -413,7 +404,7 @@ public class FeedbackSendService {
                         null,
                         attempt.feedback().getProvenance()))
                 .orElse(null);
-        return new OnWorkPackage(
+        return new CommentBatch(
                 summary,
                 copies.stream()
                         .filter(copy -> copy.getKind() != FeedbackCopyKind.SUMMARY)
@@ -421,11 +412,14 @@ public class FeedbackSendService {
                         .toList());
     }
 
-    static LineNote line(FeedbackCopy copy) {
-        return new LineNote(
+    static InlineComment line(FeedbackCopy copy) {
+        return new InlineComment(
                 copy.getId(),
-                new FeedbackAnchor(
-                        Objects.requireNonNull(copy.getPath()), copy.getStartLine(), copy.getEndLine(), copy.getSide()),
+                new CommentAnchor(
+                        Objects.requireNonNull(copy.getPath()),
+                        copy.getStartLine(),
+                        copy.getEndLine(),
+                        CommentSides.forComment(copy.getSide())),
                 Objects.requireNonNull(copy.getBody()),
                 providerWriteKey(copy),
                 Objects.requireNonNull(copy.getWriteMarker()),

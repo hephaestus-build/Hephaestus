@@ -9,8 +9,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;
@@ -132,7 +132,7 @@ class FeedbackTargetResolverTest extends BaseUnitTest {
 
         var target = resolver.resolve(feedback);
         assertThat(target.reachable())
-                .isEqualTo(new FeedbackTarget.Place("https://gitlab.com", "group/project!42", 42L, "base", "head"));
+                .isEqualTo(new CommentTarget.Place("https://gitlab.com", "group/project!42", 42L, "base", "head"));
         assertThat(resolver.resolveExisting(feedback)).isEqualTo(target);
 
         placedAt("group/renamed!42", IntegrationKind.GITLAB);

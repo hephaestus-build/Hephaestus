@@ -23,7 +23,6 @@ const productLanguage = countsOf("product-language");
 const meta = preview.meta({
 	component: PracticeResultsSummary,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		practiceSlug: thinControllers.practiceSlug,

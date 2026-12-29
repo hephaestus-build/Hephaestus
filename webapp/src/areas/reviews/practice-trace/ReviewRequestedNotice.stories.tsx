@@ -1,8 +1,8 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { reviewLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { levelsOpenedBy } from "@/test/detail-stack";
 
 import { ReviewRequestedNotice } from "./ReviewRequestedNotice";
@@ -13,7 +13,6 @@ const REQUESTED_ID = "0f2b7c1e-9a3d-4c5b-8e1f-2d6a7b8c9d01";
 const meta = preview.meta({
 	component: ReviewRequestedNotice,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		review: <DetailStackLink entry={reviewLevel(REQUESTED_ID)} single />,
 	},

@@ -1,6 +1,6 @@
 import type { MyProductFeedback } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { InlineLink } from "@/components/ui/inline-link";
 import { hasText } from "@/lib/text";
 
 import { closedAs } from "./sharing-copy";
@@ -26,7 +26,7 @@ export function ReportStatusLine({ report }: ReportStatusLineProps) {
 				<>
 					{" · Filed as "}
 					{hasText(report.issueUrl) ? (
-						<InlineLink href={report.issueUrl} external className="underline">
+						<InlineLink href={report.issueUrl} external tone="prose">
 							{issueName(report)}
 						</InlineLink>
 					) : (

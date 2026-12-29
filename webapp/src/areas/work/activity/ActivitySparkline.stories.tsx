@@ -10,7 +10,6 @@ import { ActivitySparkline } from "./ActivitySparkline";
 const meta = preview.meta({
 	component: ActivitySparkline,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { weeks: PEOPLE[0]?.weeks ?? [], span: spanOf("90d") },
 });
 

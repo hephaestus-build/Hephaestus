@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
 import java.util.Objects;
@@ -37,25 +38,20 @@ public class GitHubPullRequestReviewThreadProcessor {
     }
 
     /**
-     * @param nodeId the thread's GraphQL node id as the event names it
+     * @param event the thread and its current comments
      * @param resolvedAt when the event says the thread was resolved — the only source of that moment
      *     on GitHub, whose GraphQL thread carries none
      * @param eventAt the event's own date, which orders it against the thread's other resolve and unresolve events
      */
     @Transactional
     public boolean resolve(
-            Long threadId,
-            @Nullable String nodeId,
+            Long pullRequestId,
+            GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
             @Nullable User resolvedBy,
             Instant resolvedAt,
             @Nullable Instant eventAt,
             @NonNull ProcessingContext context) {
-        if (threadId == null) {
-            log.debug("Skipped thread resolve: reason=nullThreadId");
-            return false;
-        }
-
-        return lockAndFind(threadId, nodeId, context)
+        return lockAndFind(pullRequestId, event, context)
                 .map(thread -> {
                     if (isOlderThanStoredChange(eventAt, thread, "resolve")) {
                         return true;
@@ -63,7 +59,7 @@ public class GitHubPullRequestReviewThreadProcessor {
                     // A redelivered resolve changes nothing and records no second activity. Sync marks a
                     // thread resolved without a date or an event, so a resolve after it still records one.
                     if (thread.getState() == PullRequestReviewThread.State.RESOLVED && thread.getResolvedAt() != null) {
-                        log.debug("Skipped thread resolve: reason=alreadyResolved, threadId={}", threadId);
+                        log.debug("Skipped thread resolve: reason=alreadyResolved, nodeId={}", event.nodeId());
                         recordChange(thread, eventAt);
                         return true;
                     }
@@ -78,36 +74,34 @@ public class GitHubPullRequestReviewThreadProcessor {
                             .ifPresent(threadData -> eventPublisher.publishEvent(
                                     new ScmDomainEvent.ReviewThreadResolved(threadData, EventContext.from(context))));
                     log.info(
-                            "Resolved thread: threadId={}, resolvedById={}",
-                            threadId,
+                            "Resolved thread: nodeId={}, resolvedById={}",
+                            event.nodeId(),
                             resolvedBy != null ? resolvedBy.getId() : null);
                     return true;
                 })
                 .orElseGet(() -> {
-                    log.debug("Skipped thread resolve: reason=threadNotFound, threadId={}", threadId);
+                    log.debug("Skipped thread resolve: reason=threadNotFound, nodeId={}", event.nodeId());
                     return false;
                 });
     }
 
     /**
-     * @param nodeId the thread's GraphQL node id as the event names it
+     * @param event the thread and its current comments
      * @param eventAt the event's own date, which orders it against the thread's other resolve and unresolve events
      */
     @Transactional
     public boolean unresolve(
-            Long threadId, @Nullable String nodeId, @Nullable Instant eventAt, @NonNull ProcessingContext context) {
-        if (threadId == null) {
-            log.debug("Skipped thread unresolve: reason=nullThreadId");
-            return false;
-        }
-
-        return lockAndFind(threadId, nodeId, context)
+            Long pullRequestId,
+            GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
+            @Nullable Instant eventAt,
+            @NonNull ProcessingContext context) {
+        return lockAndFind(pullRequestId, event, context)
                 .map(thread -> {
                     if (isOlderThanStoredChange(eventAt, thread, "unresolve")) {
                         return true;
                     }
                     if (thread.getState() == PullRequestReviewThread.State.UNRESOLVED) {
-                        log.debug("Skipped thread unresolve: reason=alreadyUnresolved, threadId={}", threadId);
+                        log.debug("Skipped thread unresolve: reason=alreadyUnresolved, nodeId={}", event.nodeId());
                         recordChange(thread, eventAt);
                         return true;
                     }
@@ -119,11 +113,11 @@ public class GitHubPullRequestReviewThreadProcessor {
                     ScmEventPayload.ReviewThreadData.from(thread)
                             .ifPresent(threadData -> eventPublisher.publishEvent(
                                     new ScmDomainEvent.ReviewThreadUnresolved(threadData, EventContext.from(context))));
-                    log.info("Unresolved thread: threadId={}", threadId);
+                    log.info("Unresolved thread: nodeId={}", event.nodeId());
                     return true;
                 })
                 .orElseGet(() -> {
-                    log.debug("Skipped thread unresolve: reason=threadNotFound, threadId={}", threadId);
+                    log.debug("Skipped thread unresolve: reason=threadNotFound, nodeId={}", event.nodeId());
                     return false;
                 });
     }
@@ -134,11 +128,22 @@ public class GitHubPullRequestReviewThreadProcessor {
      * event's node id completes it before any change is announced.
      */
     private Optional<PullRequestReviewThread> lockAndFind(
-            Long threadId, @Nullable String nodeId, ProcessingContext context) {
+            Long pullRequestId,
+            GitHubPullRequestReviewThreadEventDTO.GitHubThreadDTO event,
+            ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
+        var ids = event.comments().stream()
+                .filter(Objects::nonNull)
+                .map(comment -> comment.id())
+                .filter(Objects::nonNull)
+                .toList();
+        var threadId = threadRepository
+                .findNativeIdByNodeOrComments(providerId, pullRequestId, event.nodeId(), ids, ids.getFirst())
+                .orElse(null);
+        if (threadId == null) return Optional.empty();
         threadRepository.lockByNativeIdAndProviderId(threadId, providerId);
         Optional<PullRequestReviewThread> found = threadRepository.findByNativeIdAndProviderId(threadId, providerId);
-        found.ifPresent(thread -> recordNodeId(thread, nodeId));
+        found.ifPresent(thread -> recordNodeId(thread, event.nodeId()));
         return found;
     }
 

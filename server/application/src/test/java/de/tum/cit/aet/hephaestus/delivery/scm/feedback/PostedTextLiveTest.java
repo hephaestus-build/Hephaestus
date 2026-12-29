@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Renders each fixture case, raw and as posted, with GitHub {@code POST /markdown} and GitLab
- * {@code POST /api/v4/markdown}, and checks what {@link PostedTextTest} checks on the frozen copy. With
+ * {@code POST /api/v4/markdown}, and checks what {@link CommentTextTest} checks on the frozen copy. With
  * {@code POSTED_TEXT_RECORD} set it writes the renders back into the fixture.
  *
  * <p>Needs {@code GITHUB_TOKEN}, {@code GITLAB_URL} and {@code GITLAB_TOKEN}. {@code POSTED_TEXT_GITHUB_REPOSITORY}
@@ -42,29 +42,29 @@ class PostedTextLiveTest {
                 RestClient.builder().baseUrl("https://api.github.com").build();
         RestClient gitlabClient = RestClient.builder().baseUrl(gitlabUrl).build();
 
-        var recorded = new ArrayList<PostedTextTest.Case>();
-        for (var text : PostedTextTest.cases()) {
+        var recorded = new ArrayList<CommentTextTest.Case>();
+        for (var text : CommentTextTest.cases()) {
             String wire = text.wire();
-            var onGitHub = new PostedTextTest.Rendered(
+            var onGitHub = new CommentTextTest.Rendered(
                     gitHub(githubClient, github, repository, text.raw()),
                     gitHub(githubClient, github, repository, wire));
-            var onGitLab = new PostedTextTest.Rendered(
+            var onGitLab = new CommentTextTest.Rendered(
                     gitLab(gitlabClient, gitlab, project, text.raw()), gitLab(gitlabClient, gitlab, project, wire));
-            PostedTextTest.assertQuiet(onGitHub.posted());
-            PostedTextTest.assertQuiet(onGitLab.posted());
-            recorded.add(new PostedTextTest.Case(text.body(), text.header(), text.marker(), wire, onGitHub, onGitLab));
+            CommentTextTest.assertQuiet(onGitHub.posted());
+            CommentTextTest.assertQuiet(onGitLab.posted());
+            recorded.add(new CommentTextTest.Case(text.body(), text.header(), text.marker(), wire, onGitHub, onGitLab));
         }
         assertThat(recorded.stream()
-                        .filter(c -> PostedTextTest.live(
+                        .filter(c -> CommentTextTest.live(
                                 Objects.requireNonNull(c.github()).raw())))
                 .hasSizeGreaterThanOrEqualTo(10);
         assertThat(recorded.stream()
-                        .filter(c -> PostedTextTest.live(
+                        .filter(c -> CommentTextTest.live(
                                 Objects.requireNonNull(c.gitlab()).raw())))
                 .hasSizeGreaterThanOrEqualTo(10);
         if (System.getenv("POSTED_TEXT_RECORD") != null) {
             Files.writeString(
-                    Path.of("src/test/resources", PostedTextTest.FIXTURE),
+                    Path.of("src/test/resources", CommentTextTest.FIXTURE),
                     JsonMapper.builder()
                                     .enable(SerializationFeature.INDENT_OUTPUT)
                                     .build()

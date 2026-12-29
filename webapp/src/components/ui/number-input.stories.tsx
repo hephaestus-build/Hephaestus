@@ -16,10 +16,24 @@ import { expectInvalidFieldBorder } from "@/test/controls";
 const meta = preview.meta({
 	component: NumberInput,
 	subcomponents: { NumberInputControl },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
-	args: { defaultValue: 5, onValueChange: fn(), onValueCommit: fn() },
-	render: ({ ...args }) => (
+	parameters: {
+		layout: "padded",
+		controls: { include: ["step", "locale", "disabled", "readOnly"] },
+	},
+	args: {
+		defaultValue: 5,
+		step: 1,
+		locale: "en-US",
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+		onValueCommit: fn(),
+	},
+	argTypes: {
+		step: { control: "inline-radio", options: [1, 5, 10] },
+		locale: { control: "select", options: ["en-US", "de-DE", "fr-FR"] },
+	},
+	render: (args) => (
 		<Field className="max-w-60">
 			<FieldLabel>Daily draft limit</FieldLabel>
 			<NumberInput {...args}>
@@ -29,7 +43,7 @@ const meta = preview.meta({
 	),
 });
 
-/** The role, the name, the value and the look of the border and the focus ring; typing reaches the callback with its details. */
+/** Use the arrow keys to step between 0 and 100. Home and End jump to the limits. */
 export const Default = meta.story({
 	args: { min: 0, max: 100 },
 	play: async ({ args, canvas, userEvent }) => {
@@ -52,12 +66,12 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The label names the field and a click on it moves focus there; the description is announced with it. */
 export const InAField = meta.story({
+	args: { min: 0, max: 1440 },
 	render: (args) => (
 		<Field className="max-w-60">
 			<FieldLabel>Time between reviews (minutes)</FieldLabel>
@@ -77,7 +91,6 @@ export const InAField = meta.story({
 
 /** With bounds, arrow keys step by one, Page keys by ten, Home and End go to the bounds, and text that is not a number is not kept. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: { defaultValue: 50, min: 0, max: 100 },
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
@@ -119,6 +132,7 @@ export const OutOfRangeIsKept = meta.story({
 
 /** A decimal that the step does not hold is kept too: 25.004 is not rounded to 25. */
 export const UnroundedIsKept = meta.story({
+	argTypes: { step: { options: [0.01, 0.1, 1] } },
 	args: { defaultValue: 1, step: 0.01 },
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
@@ -135,7 +149,6 @@ export const UnroundedIsKept = meta.story({
 
 /** The mouse wheel never changes the value, even while the field has focus. */
 export const WheelDoesNotStep = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Daily draft limit" });
 		await userEvent.click(field);
@@ -157,6 +170,7 @@ export const Disabled = meta.story({
 
 /** An invalid field is marked, and its error is part of its description. */
 export const Invalid = meta.story({
+	args: { defaultValue: 1200 },
 	render: (args) => (
 		<Field className="max-w-60" invalid>
 			<FieldLabel>Daily draft limit</FieldLabel>
@@ -176,12 +190,11 @@ export const Invalid = meta.story({
 
 export const InvalidDark = meta.story({
 	...Invalid.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
-function Controlled(args: React.ComponentProps<typeof NumberInput>) {
-	const [value, setValue] = useState<number | null>(19.99);
+function Controlled({ defaultValue, ...args }: React.ComponentProps<typeof NumberInput>) {
+	const [value, setValue] = useState(defaultValue ?? null);
 	return (
 		<Field className="max-w-60">
 			<FieldLabel>Monthly cap</FieldLabel>
@@ -201,7 +214,8 @@ function Controlled(args: React.ComponentProps<typeof NumberInput>) {
 
 /** An amount keeps its decimals: the field shows the currency and `onValueChange` hands over the number. */
 export const Currency = meta.story({
-	args: { min: 0, step: 0.01, format: { style: "currency", currency: "USD" }, locale: "en-US" },
+	args: { defaultValue: 19.99, min: 0, step: 0.01, format: { style: "currency", currency: "USD" } },
+	argTypes: { step: { options: [0.01, 0.1, 1] } },
 	render: (args) => <Controlled {...args} />,
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Monthly cap" });

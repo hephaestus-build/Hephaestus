@@ -2,8 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertCircleIcon } from "lucide-react";
 import { type SubmitEvent, useState } from "react";
 
-import { InlineLink } from "@/components/common/InlineLink";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,14 +24,9 @@ import {
 	FieldLabel,
 	FieldTitle,
 } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonitoredRepositoryOptions } from "@/hooks/use-monitored-repositories";
 import { formatCapUsd } from "@/lib/money";
 import { reviewBudgetError } from "@/lib/review-budget";
@@ -137,13 +131,7 @@ function ReviewRepositoryForm({
 											}
 										/>
 									</SelectTrigger>
-									<SelectContent aria-label="Monitored repositories">
-										{options.map((option) => (
-											<SelectItem key={option.itemId} value={option.itemId}>
-												{option.name}
-											</SelectItem>
-										))}
-									</SelectContent>
+									<SelectContent aria-label="Monitored repositories" />
 								</Select>
 							</>
 						)}

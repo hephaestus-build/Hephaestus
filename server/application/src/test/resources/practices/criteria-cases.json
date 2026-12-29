@@ -2556,6 +2556,20 @@
 		"workType": "pull_request"
 	},
 	{
+		"id": "verification-result-in-unread-issue",
+		"expected": {
+			"states-how-to-verify-the-change": "LINKED_WORK_NOT_ACCESSIBLE"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Change export handling\", \"body\": \"Closes org/lib#7. Test by opening Export and selecting Save. The expected result is in that issue.\", \"source_branch\": \"export\", \"state\": \"OPEN\", \"is_merged\": false, \"pr_url\": \"https://github.com/org/app/pull/42\", \"repository_full_name\": \"org/app\"}",
+			"context/description.md": "Closes org/lib#7. Test by opening Export and selecting Save. The expected result is in that issue.\n",
+			"context/linked_work_items.json": "{\"workItems\": [], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"org/lib#7\", \"closing\": true}]}",
+			"repo/Export.swift": "import SwiftUI\nstruct Export: View {\n    var body: some View { Button(\"Save\") { exportSelection() } }\n}\n"
+		},
+		"reason": "The author adopts the issue and gives the entry and action. The check needs the expected result from the unread issue.",
+		"workType": "pull_request"
+	},
+	{
 		"id": "ev-states-how-to-verify-the-change-14",
 		"expected": {
 			"states-how-to-verify-the-change": "NOT_MET"
@@ -2720,16 +2734,16 @@
 	{
 		"id": "ev-links-the-change-to-its-issue-05",
 		"expected": {
-			"links-the-change-to-its-issue": "MET"
+			"links-the-change-to-its-issue": "LINKED_WORK_NOT_ACCESSIBLE"
 		},
 		"files": {
-			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Use the shared rounded button style\", \"body\": \"Implements team/shared-ui#7 in the sample app.\\n\\nThe sample app now uses the shared rounded button style instead of its own copy.\", \"source_branch\": \"shared-button-style\", \"state\": \"OPEN\", \"is_merged\": false}\n",
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Use the shared rounded button style\", \"body\": \"Implements team/shared-ui#7 in the sample app.\\n\\nThe sample app now uses the shared rounded button style instead of its own copy.\", \"source_branch\": \"shared-button-style\", \"state\": \"OPEN\", \"is_merged\": false, \"repository_full_name\": \"team/sample\", \"pr_url\": \"https://git.example/team/sample/-/merge_requests/3\"}\n",
 			"context/description.md": "Implements team/shared-ui#7 in the sample app.\n\nThe sample app now uses the shared rounded button style instead of its own copy.\n",
-			"context/linked_work_items.json": "{\"workItems\": [{\"number\": 7, \"title\": \"Shared rounded button style\", \"state\": \"OPEN\", \"how\": \"mentions\", \"body\": \"Provide one rounded button style that every app in the organisation can import.\", \"url\": \"https://example.org/team/shared-ui/issues/7\", \"labels\": []}], \"unresolvedReferences\": [], \"truncated\": false}\n",
+			"context/linked_work_items.json": "{\"workItems\": [], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"team/shared-ui#7\", \"closing\": false}]}",
 			"context/commits.json": "{\"commits\": [{\"sha\": \"fc3e4ee4bba43fb2c24adce6844e4be63f0b793a\", \"message\": \"Use the shared rounded button style\\n\", \"parents\": [\"0000000000000000000000000000000000000000\"], \"files\": [{\"status\": \"M\", \"path\": \"Sources/Sample/PrimaryButton.swift\", \"additions\": 4, \"deletions\": 1}]}]}\n",
 			"repo/Sources/Sample/PrimaryButton.swift": "import SwiftUI\nimport SharedUI\n\nstruct PrimaryButton: View {\n    let title: String\n    let action: () -> Void\n\n    var body: some View {\n        Button(title, action: action).buttonStyle(.sharedRounded)\n    }\n}\n"
 		},
-		"reason": "The body names a deliberate cross-project issue, team/shared-ui#7, and its captured target (with its own URL) concerns the same style.",
+		"reason": "The author names team/shared-ui#7 as the issue for this change. Hephaestus did not read it, so it cannot verify the link.",
 		"workType": "pull_request"
 	},
 	{
@@ -2855,19 +2869,16 @@
 	{
 		"id": "ev-links-the-change-to-its-issue-13",
 		"expected": {
-			"links-the-change-to-its-issue": "NOT_MET"
-		},
-		"expectedSeverity": {
-			"links-the-change-to-its-issue": "MINOR"
+			"links-the-change-to-its-issue": "LINKED_WORK_NOT_ACCESSIBLE"
 		},
 		"files": {
-			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Add search history to the sample app\", \"body\": \"Closes team/shared-ui#7\\n\\nThe sample app now remembers the last five searches.\", \"source_branch\": \"search-history\", \"state\": \"OPEN\", \"is_merged\": false}\n",
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Add search history to the sample app\", \"body\": \"Closes team/shared-ui#7\\n\\nThe sample app now remembers the last five searches.\", \"source_branch\": \"search-history\", \"state\": \"OPEN\", \"is_merged\": false, \"repository_full_name\": \"team/sample\", \"pr_url\": \"https://git.example/team/sample/-/merge_requests/3\"}\n",
 			"context/description.md": "Closes team/shared-ui#7\n\nThe sample app now remembers the last five searches.\n",
-			"context/linked_work_items.json": "{\"workItems\": [{\"number\": 7, \"title\": \"Deprecate the legacy Toast component\", \"state\": \"OPEN\", \"how\": \"closesOnMerge\", \"body\": \"Mark Toast as deprecated and point users to the new Banner component.\", \"url\": \"https://example.org/team/shared-ui/issues/7\", \"labels\": []}], \"unresolvedReferences\": [], \"truncated\": false}\n",
+			"context/linked_work_items.json": "{\"workItems\": [], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"team/shared-ui#7\", \"closing\": true}]}",
 			"context/commits.json": "{\"commits\": [{\"sha\": \"475c95caa89413ffe52b04787597678d0a351906\", \"message\": \"Add search history to the sample app\\n\", \"parents\": [\"0000000000000000000000000000000000000000\"], \"files\": [{\"status\": \"M\", \"path\": \"Sources/Sample/SearchHistory.swift\", \"additions\": 4, \"deletions\": 1}]}]}\n",
 			"repo/Sources/Sample/SearchHistory.swift": "import Foundation\n\nstruct SearchHistory {\n    private(set) var terms: [String] = []\n\n    mutating func record(_ term: String) {\n        terms.removeAll { $0 == term }\n        terms.insert(term, at: 0)\n        terms = Array(terms.prefix(5))\n    }\n}\n"
 		},
-		"reason": "The body names a cross-project issue, but the captured target (with its own URL) is a Toast deprecation; a cross-project link is accepted only when the target concerns the same work.",
+		"reason": "The author names team/shared-ui#7 as the issue for this change. Hephaestus did not read it, so it cannot verify the link.",
 		"workType": "pull_request"
 	},
 	{
@@ -2981,6 +2992,56 @@
 		},
 		"reason": "The captured work merges one long-lived branch into another, which answers no issue by convention.",
 		"workType": "pull_request"
+	},
+	{
+		"id": "gitlab-issue-in-title",
+		"expected": {
+			"links-the-change-to-its-issue": "LINKED_WORK_NOT_ACCESSIBLE"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"group/docs#7 Add the export button\", \"body\": \"The button starts an export of the selected rows.\", \"source_branch\": \"export\", \"state\": \"OPEN\", \"is_merged\": false, \"pr_url\": \"https://git.example/group/app/-/merge_requests/3\", \"repository_full_name\": \"group/app\"}",
+			"context/description.md": "The button starts an export of the selected rows.\n",
+			"context/linked_work_items.json": "{\"workItems\": [], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"group/docs#7\", \"closing\": false}]}",
+			"context/commits.json": "{\"commits\": [{\"sha\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"message\": \"Add the Export button\", \"parents\": [\"0000000000000000000000000000000000000000\"], \"files\": [{\"status\": \"A\", \"path\": \"Export.swift\"}]}]}",
+			"repo/Export.swift": "import SwiftUI\nstruct Export: View {\n    var body: some View { Button(\"Export\") { startExport() } }\n}\n"
+		},
+		"reason": "The title identifies the issue in another GitLab project. Hephaestus did not read it.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "other-project-target-in-the-work",
+		"expected": {
+			"links-the-change-to-its-issue": "MET"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Export the selected rows\", \"body\": \"Implements group/docs#7 in the app. See #23 for the planning notes.\", \"source_branch\": \"export\", \"state\": \"OPEN\", \"is_merged\": false, \"pr_url\": \"https://git.example/group/app/-/merge_requests/3\", \"repository_full_name\": \"group/app\"}",
+			"context/description.md": "Implements group/docs#7 in the app. See #23 for the planning notes.\n",
+			"context/linked_work_items.json": "{\"workItems\": [{\"number\": 23, \"title\": \"Planning notes\", \"state\": \"OPEN\", \"how\": \"mentions\", \"body\": \"The export request is [group/docs#7](https://git.example/group/docs/-/issues/7). Its requirement reads “Add an Export button for the selected rows.”\", \"url\": \"https://git.example/group/app/-/issues/23\"}], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"group/docs#7\", \"closing\": false}]}",
+			"context/commits.json": "{\"commits\": [{\"sha\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"message\": \"Add the Export button\", \"parents\": [\"0000000000000000000000000000000000000000\"], \"files\": [{\"status\": \"A\", \"path\": \"Export.swift\"}]}]}",
+			"repo/Export.swift": "import SwiftUI\nstruct Export: View {\n    var body: some View { Button(\"Export\") { startExport() } }\n}\n",
+			"context/linked_work_items/23.md": "#23 Planning notes\n\nThe export request is [group/docs#7](https://git.example/group/docs/-/issues/7). Its requirement reads “Add an Export button for the selected rows.”\n"
+		},
+		"reason": "The author names group/docs#7 as the target. The local planning issue identifies that exact target and quotes the request for the button. The reviewer can verify the link without opening the other project.",
+		"workType": "pull_request"
+	},
+	{
+		"id": "unrelated-issue-in-release-notes",
+		"expected": {
+			"states-how-to-verify-the-change": "NOT_MET"
+		},
+		"files": {
+			"context/metadata.json": "{\"author\": \"author\", \"title\": \"Add export\", \"body\": \"Closes #7. Test by opening Export and pressing the button.\\n\\nLibrary release notes mention group/docs#7.\", \"source_branch\": \"export\", \"state\": \"OPEN\", \"is_merged\": false, \"pr_url\": \"https://git.example/group/app/-/merge_requests/3\", \"repository_full_name\": \"group/app\"}",
+			"context/description.md": "Closes #7. Test by opening Export and pressing the button.\n\nLibrary release notes mention group/docs#7.\n",
+			"context/linked_work_items.json": "{\"workItems\": [{\"number\": 7, \"title\": \"Add export\", \"state\": \"OPEN\", \"how\": \"closesOnMerge\", \"body\": \"Wire up the button.\", \"url\": \"https://git.example/group/app/-/issues/7\"}], \"unresolvedReferences\": [], \"otherRepositories\": [{\"reference\": \"group/docs#7\", \"closing\": false}]}",
+			"context/commits.json": "{\"commits\": [{\"sha\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"message\": \"Add the Export button\", \"parents\": [\"0000000000000000000000000000000000000000\"], \"files\": [{\"status\": \"A\", \"path\": \"Export.swift\"}]}]}",
+			"repo/Export.swift": "import SwiftUI\nstruct Export: View {\n    var body: some View { Button(\"Export\") { startExport() } }\n}\n",
+			"context/linked_work_items/7.md": "#7 Add export\n\nWire up the button.\n"
+		},
+		"reason": "Neither the check nor the adopted local issue states what the reviewer should see after pressing Export. The release notes mention a different issue.",
+		"workType": "pull_request",
+		"expectedSeverity": {
+			"states-how-to-verify-the-change": "MINOR"
+		}
 	},
 	{
 		"id": "ev-commit-subjects-explain-each-change-01",

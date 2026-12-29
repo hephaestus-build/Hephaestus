@@ -1,13 +1,20 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { DRAFT_PLAN, MEMBERS, PUBLISHED_PLAN } from "./fixtures";
 import { PlanAudienceDialog } from "./PlanAudienceDialog";
 
 const meta = preview.meta({
 	component: PlanAudienceDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onClose={args.onClose}>
+			{({ open, onClose }) => (
+				<PlanAudienceDialog {...args} plan={open ? args.plan : null} onClose={onClose} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: {
 		plan: DRAFT_PLAN,
 		members: { status: "ready", members: MEMBERS },

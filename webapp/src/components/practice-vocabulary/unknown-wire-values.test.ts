@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import {
-	WITHDRAWN_EVENT_LABEL,
-	withdrawnEvents,
-} from "@/areas/practices/admin/practice-editor/review-events";
-import { facetPills } from "@/areas/reviews/admin/practice-reviews/AppliedFacetPills";
 import { itemKindLabel, itemKindNoun, itemName } from "@/lib/item-kinds";
-import { mockDocumentItemType } from "@/mocks/fixtures/practice";
 
-import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import { isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/patterns/status/status-def";
 
 import { claimCurrentnessNote, currentnessCopy, UNKNOWN_CURRENTNESS } from "./claim-currentness";
 import { evidenceSourceDef } from "./evidence-source-defs";
@@ -34,18 +28,8 @@ describe("a value this build has no words for", () => {
 		expect(itemName({ kind: unknownKind, label: "T-88" })).toBe("Other work");
 	});
 
-	it("names an event generically", () => {
-		const [withdrawn] = withdrawnEvents(mockDocumentItemType, ["docs.document.forked"]);
-		expect(withdrawn?.label).toBe(WITHDRAWN_EVENT_LABEL);
-	});
-
 	it("names a read source generically", () => {
 		expect(evidenceSourceDef("scm.future-source").label).toBe("Another source");
-	});
-
-	it("keeps a filter pill whose value the options cannot name, without printing the value", () => {
-		const [pill] = facetPills("Group", [], ["code-quality"], () => undefined);
-		expect(pill?.label).toBe("Selected");
 	});
 });
 

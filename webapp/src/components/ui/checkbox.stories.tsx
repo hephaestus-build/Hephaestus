@@ -21,8 +21,8 @@ function Choice({ label, ...props }: ComponentProps<typeof Checkbox> & { label: 
 
 const meta = preview.meta({
 	component: Checkbox,
-	tags: ["autodocs"],
-	args: { onCheckedChange: fn() },
+	parameters: { layout: "padded" },
+	args: { disabled: false, readOnly: false, required: false, onCheckedChange: fn() },
 	render: (args) => <Choice {...args} label="Include archived repositories" />,
 });
 
@@ -127,6 +127,5 @@ export const LongLabel = meta.story({
 /** A selected box retains its check mark on a dark surface. */
 export const DarkMode = meta.story({
 	...Checked.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

@@ -311,10 +311,7 @@ public class GitLabReviewReconciler {
     /**
      * Produces a deterministic positive Long native ID for a COMMENTED review.
      * <p>
-     * Uses FNV-1a over {@code key + "|" + authorNativeId}. Collisions
-     * with the bit-packed approval native IDs ({@code (mr<<32)|user}) are
-     * astronomically unlikely because the two schemes occupy different hash spaces;
-     * any collision would surface as a DB unique-constraint violation and is logged.
+     * Uses FNV-1a over {@code key + "|" + authorNativeId}. The caller checks attribution on a key hit.
      */
     public static long generateCommentedReviewNativeId(String discussionGlobalId, long authorNativeId) {
         return deterministicNativeId(discussionGlobalId, authorNativeId);

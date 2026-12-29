@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useLocation } from "@tanstack/react-router";
-import { readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { readRetry } from "@/lib/panel-state";
 
 import {
 	dismissMemberOnboardingMutation,
@@ -34,7 +35,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/onboarding")({
-	head: pageHead("Your AI choice"),
+	head: pageHead(PAGE_LABELS["ai-choice"]),
 	validateSearch: (search): { returnTo?: string; step?: "accounts" } => ({
 		returnTo: typeof search.returnTo === "string" ? search.returnTo : undefined,
 		step: search.step === "accounts" ? "accounts" : undefined,

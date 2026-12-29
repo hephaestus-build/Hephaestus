@@ -1,8 +1,8 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
 import type { ReviewFeedback } from "@/api/types.gen";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
@@ -11,22 +11,8 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 
 import { FeedbackListPage } from "./FeedbackListPage";
-import {
-	manyFeedback,
-	practiceGroups,
-	reviewFeedback,
-	selects,
-	workspacePractices,
-} from "./fixtures";
-import { practiceFacetOptions } from "./ResultFilters";
+import { manyFeedback, reviewFeedback, selects } from "./fixtures";
 import { type FeedbackSearch, feedbackQuery, REVIEW_PAGE_SIZE } from "./review-search";
-import { STORY_GROUPS } from "./story-scope-sources";
-
-const PRACTICES: FacetSource = {
-	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	loading: false,
-	isError: false,
-};
 
 const loadMoreFeedback = fn();
 const listed = (row: ReviewFeedback) => row.destination !== "CONVERSATION";
@@ -75,7 +61,7 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 768, 1440] },
 	},
 	decorators: [withWidePage, withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		search: {
 			state: undefined,
@@ -86,7 +72,7 @@ const meta = preview.meta({
 		onSearchChange: fn(),
 		feedback: pool(listedFeedback),
 		groups: STORY_GROUPS,
-		practices: PRACTICES,
+		practices: STORY_PRACTICES,
 	},
 	// The screen is controlled: with a frozen `search` prop every facet reads as dead. The rows are
 	// recomputed from that search the way the route's query would be re-run.
@@ -124,7 +110,7 @@ export const Default = meta.story({
 		await canvas.findByText("18 pieces of feedback.");
 		// The same order as on every tab: the scope, which applies to every tab, with the time order
 		// after its date, then this list's own facets, all in one row.
-		const scope = canvas.getByRole("group", { name: "Applies to every tab" });
+		const scope = canvas.getByRole("group", { name: "Scope" });
 		await expect(facets(scope, ["Group", "Practice"])).toStrictEqual(["Group", "Practice"]);
 		within(scope).getByRole("button", { name: "Composed" });
 		within(scope).getByRole("combobox", { name: /Sort/u });

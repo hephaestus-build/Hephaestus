@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.directory;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.requireDigest;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.safePath;
-import static de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles.CHECKOUTS;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
@@ -84,7 +83,7 @@ public class EvidenceFileReads {
 
     /**
      * Adds host reads only when both their source witness and staged content digest still match. A search's digest
-     * names the checkout it searched, not a file, so admission checks it against {@link #capturedCheckoutDigest}.
+     * names the checkout it searched, not a file.
      */
     public JobFolderIndex registerReadReceipts(
             ReviewJob job,
@@ -153,19 +152,6 @@ public class EvidenceFileReads {
                 if (root.endsWith("/") && sourcePath.startsWith(root)) roots.add(root);
             }
         return roots.size() == 1 ? Optional.of(roots.getFirst()) : Optional.empty();
-    }
-
-    /**
-     * The checkout digest that the capture recorded for the checkout a search receipt of the whole checkout searched
-     * ({@link JobEvidenceFiles#checkoutDigests}). Empty for any other receipt, and for a checkout past the bound of a
-     * search proof.
-     */
-    public Optional<String> capturedCheckoutDigest(ReviewJob job, ReadReceipt search) {
-        JsonNode capture = job.getCapture();
-        if (capture == null || search.status() != ReadReceiptStatus.SEARCHED || !".".equals(search.path()))
-            return Optional.empty();
-        return capturedDirectory(job, search.sourcePath())
-                .map(root -> capture.path(CHECKOUTS).path(root).asString(null));
     }
 
     public Optional<String> readText(ReviewJob job, String path, String sha) {

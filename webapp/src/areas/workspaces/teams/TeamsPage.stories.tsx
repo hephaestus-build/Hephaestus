@@ -133,7 +133,7 @@ const mockTeams: TeamInfo[] = [
 
 const meta = preview.meta({
 	component: TeamsPage,
-	tags: ["autodocs"],
+	tags: ["page"],
 	parameters: {
 		layout: "fullscreen",
 	},

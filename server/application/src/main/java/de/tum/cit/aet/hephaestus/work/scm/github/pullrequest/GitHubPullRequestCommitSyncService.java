@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommit;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHGitActor;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommit;
+import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.time.Duration;
 import java.time.Instant;
@@ -98,6 +99,7 @@ public class GitHubPullRequestCommitSyncService {
     private final SourceWrites sourceWrites;
     private final GitHubSyncProperties syncProperties;
     private final SyncSchedulerProperties schedulerProperties;
+    private final StartedReviews reviews;
 
     /** The commits that GitHub listed so far for one head and target, by their SHA. */
     private record Listed(String head, String base, int total, SortedMap<String, GHCommit> commits) {
@@ -108,7 +110,19 @@ public class GitHubPullRequestCommitSyncService {
     }
 
     /**
-     * Reads the commits of each pull request that {@link PullRequestRepository#findNumbersWithUnreadCommits} names. A
+     * The pull requests whose commits GitHub is asked for: those that changed since {@code changedSince}, and those for
+     * which an event started a review in this workspace. The others stay out, because each list brings the names and
+     * addresses of more people.
+     */
+    List<Integer> unread(long workspaceId, long repositoryId, Instant changedSince) {
+        var unchanged = pullRequests.findUnchangedItemsWithUnreadCommits(workspaceId, repositoryId, changedSince);
+        var reviewed = reviews.startedByEvent(workspaceId, unchanged);
+        return pullRequests.findNumbersWithUnreadCommits(
+                workspaceId, repositoryId, changedSince, reviewed.toArray(Long[]::new));
+    }
+
+    /**
+     * Reads the commits of each pull request that {@link #unread} names. A
      * critical rate limit and {@link #MAX_FAILED_CALLS} end the run. If a call fails, its pull requests are asked next, one
      * by one, so one that GitHub cannot answer does not keep the others out.
      *
@@ -123,7 +137,7 @@ public class GitHubPullRequestCommitSyncService {
             Instant window = lastSyncedAt.minus(syncProperties.incrementalSyncBuffer());
             if (window.isBefore(changedSince)) changedSince = window;
         }
-        List<Integer> numbers = pullRequests.findNumbersWithUnreadCommits(scopeId, repository.getId(), changedSince);
+        List<Integer> numbers = unread(scopeId, repository.getId(), changedSince);
         if (numbers.isEmpty()) return;
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);

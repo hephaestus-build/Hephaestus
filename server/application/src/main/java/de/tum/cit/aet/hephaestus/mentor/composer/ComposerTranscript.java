@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscriptPart.Kind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -71,8 +70,12 @@ public class ComposerTranscript implements CallTranscript {
 
     /** Records a session that the server gave the claim, and the turns it may send. */
     @Transactional
-    public void issued(AgentRunFence fence, CompositionSessions.Session session) {
+    public @Nullable String issued(AgentRunFence fence, CompositionSessions.Session session) {
         String digest = requests.session(session);
+        String input = requests.textDigest(session.input());
+        // A previous gateway knows only the settings digest. It must not authorize a scoped session.
+        String scope = session.scope();
+        if (scope != null) digest = ComposerRequests.link(digest, "user", input);
         parts.add(
                 fence.workspaceId(),
                 fence.runId(),
@@ -80,10 +83,23 @@ public class ComposerTranscript implements CallTranscript {
                 Kind.SESSION.name(),
                 digest,
                 session.destination().name());
-        add(fence, Kind.TEXT, ComposerRequests.link(digest, "input", requests.textDigest(session.input())));
+        if (scope == null) add(fence, Kind.TEXT, ComposerRequests.link(digest, "input", input));
+        else
+            add(
+                    fence,
+                    Kind.TEXT,
+                    ComposerRequests.link(digest, session.destination().name(), scope));
         add(fence, Kind.TEXT, ComposerRequests.link(digest, "nudge", requests.textDigest(session.nudge())));
         String finish = session.finish();
         if (finish != null) add(fence, Kind.TEXT, ComposerRequests.link(digest, "finish", requests.textDigest(finish)));
+        return scope == null ? null : digest;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean issuedTo(AgentRunFence fence, String id, String destination, String scope) {
+        String binding = ComposerRequests.link(id, destination, scope);
+        return parts.known(fence.workspaceId(), fence.runId(), fence.epoch()).stream()
+                .anyMatch(part -> Kind.TEXT.name().equals(part.getKind()) && binding.equals(part.getDigest()));
     }
 
     /** Records a tool's answer that the server gave the claim for one call of a session of this destination. */
@@ -124,14 +140,15 @@ public class ComposerTranscript implements CallTranscript {
                 case CALL -> {}
             }
         }
-        String session = read.session();
-        String destination = sessions.get(session);
+        var turns = read.turns();
+        if (turns.isEmpty() || !(turns.getFirst() instanceof User input)) return new Refuse("input");
+        String conversation = ComposerRequests.link(read.session(), "user", input.text());
+        boolean scoped = sessions.containsKey(conversation);
+        String session = scoped ? conversation : read.session();
+        String destination = scoped ? conversation : sessions.get(session);
         if (destination == null) return new Refuse("session");
-        List<ComposerRequests.Turn> turns = read.turns();
-        if (turns.isEmpty()
-                || !(turns.getFirst() instanceof User input)
-                || !texts.contains(ComposerRequests.link(session, "input", input.text()))) return new Refuse("input");
-        String conversation = ComposerRequests.link(session, "user", input.text());
+        if (!scoped && !texts.contains(ComposerRequests.link(session, "input", input.text())))
+            return new Refuse("input");
         int at = 1;
         boolean finished = false;
         boolean nudged = false;

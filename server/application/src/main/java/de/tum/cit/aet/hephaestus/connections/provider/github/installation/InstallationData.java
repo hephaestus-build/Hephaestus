@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 

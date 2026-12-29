@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -51,10 +51,10 @@ public class ManualMonitorGrants {
      * another workspace stored on the same origin is shared data, never this workspace's authority to read it.
      */
     public RepositoryIdentity confirmWithOwnCredential(
-            IntegrationKind kind, Workspace workspace, String nameWithOwner) {
+            IntegrationKind kind, SyncedWorkspace workspace, String nameWithOwner) {
         RepositoryIdentityLookup lookup = repositoryIdentityLookups.get(kind);
-        if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
-        return lookup.resolve(workspace.getId(), nameWithOwner)
+        if (lookup == null) throw new RepositoryProviderNotConnectedException(workspace.slug());
+        return lookup.resolve(workspace.id(), nameWithOwner)
                 .filter(reported -> nameWithOwner.equalsIgnoreCase(reported.fullPath()))
                 .orElseThrow(() -> new EntityNotFoundException("Repository", nameWithOwner));
     }

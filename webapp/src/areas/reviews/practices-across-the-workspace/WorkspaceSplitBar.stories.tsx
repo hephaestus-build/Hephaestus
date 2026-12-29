@@ -12,7 +12,6 @@ import { LevelSplit, WorkspaceSplitBar } from "./WorkspaceSplitBar";
  */
 const meta = preview.meta({
 	component: WorkspaceSplitBar,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	decorators: [
 		(Story) => (

@@ -1,11 +1,10 @@
-import { type ReactElement, type ReactNode, useId } from "react";
+import { type ReactElement, type ReactNode, useRef } from "react";
 
 import { cn } from "cn";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
-import { FOCUS_RING, HIT_AREA_24 } from "@/components/common/focus";
-import { type StatusDef, statusToneClass } from "@/components/common/status-def";
-import { TipPopover } from "@/components/common/TipPopover";
+import { type StatusDef, statusToneClass } from "@/components/patterns/status/status-def";
+import { FOCUS_RING, HIT_AREA_24 } from "@/components/ui/focus";
 
 export interface StatusTooltipProps {
 	/** The registry entry the trigger stands for; the tooltip says its words and its sentence. */
@@ -16,24 +15,22 @@ export interface StatusTooltipProps {
 	 * already a button, where the words are visible beside it and the sentence is the pointer's bonus.
 	 */
 	render: ReactElement;
-	/** Classes for the trigger; with `openOnTap` the `render` element carries its own instead. */
 	className?: string;
 	/** What the trigger shows; left out when the rendered element draws itself, as a badge does. */
 	children?: ReactNode;
 	/**
-	 * A tap opens and closes the sentence too: it is drawn as a popover ({@link TipPopover}), for a
-	 * trigger a touch screen must explain. Left off where the trigger sits inside another control
-	 * that a tap belongs to; there it stays a tooltip.
+	 * A tap opens and closes the sentence too, for a trigger a touch screen must explain. Left off
+	 * where the trigger sits inside another control that a tap belongs to.
 	 */
 	openOnTap?: boolean;
-	/** The panel says the sentence alone, where the trigger already shows the label. */
+	/** The tooltip says the sentence alone, where the trigger already shows the label. */
 	bare?: boolean;
 }
 
 /**
  * The registry's label and one-line description over a status icon, so an icon that only its
  * colour and shape distinguish explains itself on hover or focus, and with `openOnTap` on a tap
- * too. A screen reader hears the sentence as the trigger's description: the popup is portalled.
+ * too. A screen reader hears the sentence as the trigger's description.
  */
 export function StatusTooltip({
 	def,
@@ -43,45 +40,36 @@ export function StatusTooltip({
 	openOnTap = false,
 	bare = false,
 }: StatusTooltipProps) {
-	const descriptionId = useId();
-	// A span trigger sits inside another control; text beside it would join that control's name.
-	const describe = render.type !== "span";
-	const sentence = bare ? (
-		def.description
-	) : (
-		<>
-			<span className="font-semibold">{def.label}</span> · {def.description}
-		</>
-	);
+	const pointer = useRef("mouse");
 	return (
-		<>
-			{openOnTap ? (
-				<TipPopover
-					label={def.label}
-					trigger={render}
-					aria-describedby={descriptionId}
-					content={<p>{sentence}</p>}
-				>
-					{children}
-				</TipPopover>
-			) : (
-				<Tooltip>
-					<TooltipTrigger
-						render={render}
-						className={className}
-						aria-describedby={describe ? descriptionId : undefined}
-					>
-						{children}
-					</TooltipTrigger>
-					<TooltipContent className="max-w-xs">{sentence}</TooltipContent>
-				</Tooltip>
-			)}
-			{describe && (
-				<span id={descriptionId} className="sr-only">
-					{def.description}
-				</span>
-			)}
-		</>
+		<Tooltip toggleable={openOnTap} type="description">
+			<TooltipTrigger
+				render={render}
+				className={className}
+				// Not every browser reports the pointer on the click, so the press before it does.
+				onPointerDown={(event) => {
+					pointer.current = event.pointerType;
+				}}
+				// In a row that opens on a press, a mouse has read the sentence on hover, so its press is
+				// the row's. A tap is how touch reads the sentence, so it stops here.
+				onClick={(event) => {
+					if (openOnTap && event.detail > 0 && pointer.current !== "mouse") {
+						event.stopPropagation();
+					}
+				}}
+			>
+				{children}
+			</TooltipTrigger>
+			<TooltipContent>
+				{/* The trigger's name says the label already. */}
+				{!bare && (
+					<span aria-hidden>
+						<span className="font-semibold">{def.label}</span> ·{" "}
+					</span>
+				)}
+				{def.description}
+			</TooltipContent>
+		</Tooltip>
 	);
 }
 

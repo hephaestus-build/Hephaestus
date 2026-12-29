@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 
 import { MODEL_READINESS_DEFS } from "./model-readiness-defs";
 import { ModelReadinessStatus } from "./ModelReadinessStatus";
@@ -13,7 +13,6 @@ import { ModelReadinessStatus } from "./ModelReadinessStatus";
 const meta = preview.meta({
 	component: ModelReadinessStatus,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { readiness: "READY" },
 });
 

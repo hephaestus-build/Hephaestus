@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.report.ScanEvidencePolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
@@ -29,14 +30,15 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
 
 /**
  * Records how the problems of a newly written item review result compare with the previous comparable result (ADR 0069
  * L12). Identity, comparability and the proof of absence are the scan comparison's: a problem matches by its key or its
  * first citation, and No longer present needs a judged result of a changed version, unmarked and with
  * trusted coverage. An item review adds one condition, because its problems can cite any path and the model chooses
- * their keys: every text that the previous problem quoted must be gone from the newer capture. A renamed key or a
- * problem the model left out is then never mistaken for a repair. A row reads its identity from its problem. Rows
+ * their keys: every text that an earlier problem with that identity quoted must be gone from the newer capture. A renamed key, or a
+ * problem that this or another model left out, is then never mistaken for a repair. A row reads its identity from its problem. Rows
  * written publish {@link ProblemLineageRecorded}, so the threads of the item's feedback follow them after the commit.
  */
 @Component
@@ -51,7 +53,7 @@ class ProblemLineageWriter {
     private final ProblemRepository problems;
     private final ApplicationEventPublisher events;
     private final SubmittedBaseline baseline;
-    private final PracticeMeanings meanings;
+    private final Practices meanings;
 
     void record(
             long ws,
@@ -65,7 +67,7 @@ class ProblemLineageWriter {
         // current decision: a newer result compares instead.
         var version = result.getPracticeVersionId();
         if (review.getKind() != ReviewKind.ITEM || result.getEndedAt() != null || version == null) return;
-        var alike = meanings.keys(ws, Set.of(result.getPracticeId())).alike(Set.of(version));
+        var alike = meanings.meanings(ws, Set.of(result.getPracticeId())).alike(Set.of(version));
         var prior = results.findPreviousComparable(ws, result.getId(), alike).orElse(null);
         if (prior == null || prior.isMigratedHistory() || !prior.isAdmissibleProof()) return;
         if (!baseline.admits(review, result.getPracticeId(), prior.getItemVersion())) return;
@@ -73,7 +75,7 @@ class ProblemLineageWriter {
         AdmittedResultSnapshot before;
         try {
             before = proof.snapshot(prior);
-        } catch (IllegalArgumentException unverifiable) {
+        } catch (IllegalArgumentException | JacksonException unverifiable) {
             // Proof that no longer verifies, such as a problem without a basis from before 1.0, compares with nothing.
             return;
         }
@@ -99,10 +101,8 @@ class ProblemLineageWriter {
         if (ProblemComparison.provesAbsence(before.candidate(), written, true, true, !unmarked, true))
             for (var entry : previousKeys.entrySet()) {
                 if (currentKeys.containsKey(entry.getKey())) continue;
-                var cited = entry.getValue().candidate().citations();
-                if (!cited.isEmpty()
-                        && cited.stream()
-                                .allMatch(citation -> captured.presence(citation) == CapturedTextProbe.Presence.GONE))
+                if (gone(entry.getValue().candidate().citations(), captured)
+                        && everyEarlierTextGone(ws, result, alike, entry.getKey(), captured))
                     recorded.add(row(result, prior, null, entry.getValue().id(), ProblemBaselineState.ABSENT)
                             .recordedAt(at)
                             .build());
@@ -111,6 +111,26 @@ class ProblemLineageWriter {
         lineage.saveAll(recorded);
         recordPriorIdentities(ws, previousKeys);
         events.publishEvent(new ProblemLineageRecorded(ws, result.getId()));
+    }
+
+    /**
+     * A row speaks for each earlier problem with its identity, and a feedback thread can cite any of them. The model
+     * chooses the keys, so two problems with one key can quote two texts: each text must be gone, not only the last one.
+     */
+    private boolean everyEarlierTextGone(
+            long ws, Result result, Set<Long> alike, String identity, CapturedTextProbe captured) {
+        var earlier = problems.findIdsOfSameIdentity(ws, result.getId(), alike, identity);
+        try {
+            return problems.findByWorkspaceIdAndIdIn(ws, earlier).stream()
+                    .allMatch(problem -> gone(proof.citations(problem), captured));
+        } catch (IllegalArgumentException | JacksonException unreadable) {
+            return false;
+        }
+    }
+
+    private static boolean gone(List<EvidenceCitation> cited, CapturedTextProbe captured) {
+        return !cited.isEmpty()
+                && cited.stream().allMatch(citation -> captured.presence(citation) == CapturedTextProbe.Presence.GONE);
     }
 
     /**

@@ -8,6 +8,10 @@ name: CI / Build images
 on:
   workflow_call:
     inputs:
+      review-engine:
+        description: Review engine build packaged in the server
+        type: string
+        required: true
       server:
         type: boolean
         default: false
@@ -296,6 +300,7 @@ jobs:
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
         env:
           DOCKER_BUILD_RECORD_UPLOAD: false
+          REVIEW_ENGINE: ${{ inputs.review-engine }}
           REGISTRY: ${{ inputs.registry }}
           PLATFORM_PAIR: ${{ steps.prep.outputs.platform_pair }}
           PUBLISH: ${{ inputs.publish }}

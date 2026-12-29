@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ActivityAction } from "@/api/types.gen";

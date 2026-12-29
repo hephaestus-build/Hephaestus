@@ -12,7 +12,7 @@ import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 beforeAll(async () => {
-	await loadRouteCode("/settings", "/w/acme/workspace-activity", "/w/acme/teams");
+	await loadRouteCode("/settings", "/w/acme/work?view=workspace", "/w/acme/people");
 	await import("@/routes/-ProductFeedbackComposer");
 	await import("@/routes/-KeyboardShortcutsContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -24,14 +24,12 @@ beforeEach(() => setCharacterKeyShortcutsOn(true));
 describe("command palette", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
@@ -39,6 +37,7 @@ describe("command palette", () => {
 			http.get("*/workspaces/:workspaceSlug/activity/*", () =>
 				HttpResponse.json(null, { status: 503 }),
 			),
+			...new ConversationFake("acme").handlers(),
 		);
 	});
 
@@ -88,7 +87,7 @@ describe("command palette", () => {
 		await user.type(field, "workspace activity");
 		await user.keyboard("{Enter}");
 
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/workspace-activity"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
 		expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull();
 	});
 
@@ -163,14 +162,12 @@ describe("command palette", () => {
 describe("keyboard shortcuts without a modifier", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
@@ -192,9 +189,9 @@ describe("keyboard shortcuts without a modifier", () => {
 			expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeNull();
 		}, ROUTE_RENDER_WAIT);
 		const sheet = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
-		expect(within(sheet).getByRole("region", { name: "You" })).not.toBeNull();
-		expect(within(sheet).getByText("Teams")).not.toBeNull();
-		expect(within(sheet).queryByText("Members")).toBeNull();
+		expect(within(sheet).getByRole("region", { name: "Navigation" })).not.toBeNull();
+		expect(within(sheet).getByText("People")).not.toBeNull();
+		expect(within(sheet).queryByText("People: Members")).toBeNull();
 
 		await user.keyboard("{Escape}");
 		await waitFor(() =>
@@ -210,7 +207,7 @@ describe("keyboard shortcuts without a modifier", () => {
 
 		await waitFor(async () => {
 			await user.keyboard("gt");
-			expect(router.state.location.pathname).toBe("/w/acme/teams");
+			expect(router.state.location.pathname).toBe("/w/acme/people");
 		}, ROUTE_RENDER_WAIT);
 	});
 
@@ -241,7 +238,7 @@ describe("keyboard shortcuts without a modifier", () => {
 			expect(screen.queryByRole("dialog", { name: "Search pages and actions" })).toBeNull(),
 		);
 		await user.keyboard("gt");
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/teams"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/people"));
 	});
 });
 
@@ -249,14 +246,12 @@ describe("keyboard shortcuts without a modifier", () => {
 describe("character key shortcuts turned off", () => {
 	beforeEach(() => {
 		server.use(
-			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
 			http.get("*/workspaces/:workspaceSlug/members/me", () =>
 				HttpResponse.json(ownMembership("MEMBER")),
 			),
-			// Teams reads the workspace to know whether to list the reader's team projects.
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
@@ -331,7 +326,7 @@ describe("character key shortcuts turned off", () => {
 
 		// Search still reaches the sheet, which says the shortcuts are off and turns them back on.
 		const sheet = await openSheetFromSearch(user);
-		expect(within(sheet).getByText(/Letters and the question mark are off/u)).not.toBeNull();
+		expect(within(sheet).getByRole("region", { name: "Navigation shortcuts off" })).not.toBeNull();
 		await user.click(within(sheet).getByRole("switch", { name: "Character key shortcuts" }));
 		await closeSheet(user);
 
@@ -340,7 +335,7 @@ describe("character key shortcuts turned off", () => {
 		await screen.findByRole("dialog", sheetName, ROUTE_RENDER_WAIT);
 		await closeSheet(user);
 		await user.keyboard("ga");
-		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
 	});
 
 	it("stays off after a reload", async () => {

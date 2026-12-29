@@ -16,11 +16,11 @@ import {
 	withholdingFamily,
 	withholdingReasonSentence,
 } from "@/areas/reviews/vocabulary/withholding-defs";
-import { definitionFor, statusToneClass } from "@/components/common/status-def";
-import { useNow } from "@/components/common/use-now";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
 import { TableCell } from "@/components/ui/table";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime } from "@/lib/dates";
 
 import { RecordResults, type RecordResultsStatus, type RecordResultsWords } from "./RecordResults";

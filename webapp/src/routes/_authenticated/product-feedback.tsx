@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
-import { MessageSquarePlus } from "lucide-react";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 
 import { listMyProductFeedbackOptions } from "@/api/@tanstack/react-query.gen";
 import { useMyProductFeedbackActions } from "@/areas/operations/hooks/use-my-product-feedback";
@@ -13,9 +12,9 @@ import {
 	isSettling,
 	type ProductFeedbackAction,
 } from "@/areas/operations/product-feedback/sharing-copy";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 import type { Route as RootRoute } from "@/routes/__root";
 
@@ -25,7 +24,7 @@ export const Route = createFileRoute("/_authenticated/product-feedback")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
-	head: pageHead("Your reports"),
+	head: pageHead(PAGE_LABELS["feedback-history"]),
 	component: YourProductFeedbackPage,
 });
 
@@ -62,12 +61,7 @@ function YourProductFeedbackPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				back={<PageBack parent={HOME_BACK_PARENT} />}
-				icon={<MessageSquarePlus />}
-				title="Your reports"
-				description="What you sent, and where each report is now."
-			/>
+			<PageHeader title={PAGE_LABELS["feedback-history"]} />
 			<MyProductFeedbackList
 				state={state}
 				pending={pending}

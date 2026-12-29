@@ -37,34 +37,44 @@ const meta = preview.meta({
 		CodeBlockLine,
 		CodeBlockFooter,
 	},
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+	parameters: { controls: { include: ["size", "variant"] }, layout: "padded" },
 	args: { size: "default", variant: "default" },
 	argTypes: {
 		size: { control: "inline-radio", options: ["default", "sm"] },
 		variant: { control: "inline-radio", options: ["default", "destructive"] },
 	},
-	render: (args) => (
-		<CodeBlock {...args}>
-			<CodeBlockHeader>
-				<CodeBlockTitle>src/page-size.ts</CodeBlockTitle>
-				<CodeBlockActions>
-					<CopyButton value={source} />
-				</CodeBlockActions>
-			</CodeBlockHeader>
-			<CodeBlockContent lineNumbers>{source}</CodeBlockContent>
-		</CodeBlock>
-	),
+	render: ({ children, ...args }) => {
+		const code = typeof children === "string" ? children : source;
+		return (
+			<CodeBlock {...args}>
+				<CodeBlockHeader>
+					<CodeBlockTitle>src/page-size.ts</CodeBlockTitle>
+					<CodeBlockActions>
+						<CopyButton value={code} />
+					</CodeBlockActions>
+				</CodeBlockHeader>
+				<CodeBlockContent lineNumbers>{code}</CodeBlockContent>
+			</CodeBlock>
+		);
+	},
 });
 
 /** The copy button names its action, and says when the copy has landed. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	parameters: { controls: { include: ["children", "size", "variant"] } },
+	args: { children: source },
+	argTypes: {
+		children: {
+			control: "text",
+			description: "The snippet shown in the block and copied without line numbers.",
+		},
+	},
+	play: async ({ args, canvas }) => {
 		await expect(canvas.getByText("src/page-size.ts")).toBeVisible();
 		const writeText = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 		try {
 			await userEvent.click(canvas.getByRole("button", { name: "Copy" }));
-			await expect(writeText).toHaveBeenLastCalledWith(source);
+			await expect(writeText).toHaveBeenLastCalledWith(args.children);
 			await expect(
 				await canvas.findByText("Copied", { selector: "[aria-live=polite]" }),
 			).toHaveTextContent("Copied");
@@ -74,19 +84,15 @@ export const Default = meta.story({
 	},
 });
 
-function NumberedSource({ startLine }: { startLine: number }) {
-	return (
-		<CodeBlock>
-			<CodeBlockContent lineNumbers startLine={startLine}>
+/** A passage from the middle of a file is numbered from the line it starts on. */
+export const StartLine = meta.story({
+	render: (args) => (
+		<CodeBlock {...args}>
+			<CodeBlockContent lineNumbers startLine={60}>
 				{source}
 			</CodeBlockContent>
 		</CodeBlock>
-	);
-}
-
-/** A passage from the middle of a file is numbered from the line it starts on. */
-export const StartLine = meta.story({
-	render: () => <NumberedSource startLine={60} />,
+	),
 	play: async () => {
 		// The code is a tab stop of its own, so a keyboard can scroll it.
 		await userEvent.tab();
@@ -268,6 +274,5 @@ export const Empty = meta.story({
 
 export const DarkMode = meta.story({
 	...Diff.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

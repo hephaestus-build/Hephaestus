@@ -1,13 +1,13 @@
 import { Globe } from "lucide-react";
 import { useId } from "react";
 
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import type { PanelState } from "@/lib/panel-state";
 import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
 
 export type InstancePublicActivityState = PanelState<{

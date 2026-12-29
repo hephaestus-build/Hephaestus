@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 
 import type { ScanExcludedFile } from "@/api/types.gen";
-import type { StatusDef, StatusDefs } from "@/components/common/status-def";
+import type { StatusDef, StatusDefs } from "@/components/patterns/status/status-def";
 
 // File status describes one practice-file pair in the scan report.
 export type ScanEntryStatus = "JUDGED" | "REUSED" | "WITHHELD" | "LISTED" | "NOT_REVIEWED";

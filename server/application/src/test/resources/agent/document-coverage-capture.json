@@ -1,0 +1,96 @@
+{
+  "contents" : {
+    "inputs/context/document_texts/2.txt" : "Release notes",
+    "inputs/context/document.md" : "Run the checks.",
+    "inputs/context/document.json" : "{\"title\":\"Release notes\"}"
+  },
+  "manifest" : {
+    "contractVersion" : "3.3.0",
+    "catalogDigest" : "01c229c68723ff56be5f0324e0e6ad92e520df2fc52351d638e3ac308746f8bf",
+    "itemKind" : "docs.document",
+    "capturedAt" : "2026-10-14T00:00:00Z",
+    "sources" : [ {
+      "kind" : "docs.document.core",
+      "state" : {
+        "availability" : "AVAILABLE",
+        "content" : "NON_EMPTY",
+        "completeness" : "COMPLETE",
+        "facts" : {
+          "capturedAt" : "2026-10-14T00:00:00Z",
+          "sourceEffectiveAt" : null,
+          "observedAt" : "2026-10-14T00:00:00Z",
+          "immutableIdentity" : "body-version"
+        },
+        "limitations" : [ ]
+      },
+      "citation" : {
+        "side" : "FORBIDDEN",
+        "commit" : "FORBIDDEN"
+      },
+      "files" : [ {
+        "path" : "inputs/context/document_texts/2.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "1254829bd9996472de64de2e8c130a27d2a3841c0209bfeefcad382cd3609ace",
+        "bytes" : 13
+      }, {
+        "path" : "inputs/context/document.md",
+        "mediaType" : "text/plain",
+        "sha256" : "76780e87e2ae1f923de442748d41ae48d35c5da79c9c24aeac71aad34b9c96bb",
+        "bytes" : 15
+      }, {
+        "path" : "inputs/context/document.json",
+        "mediaType" : "application/json",
+        "sha256" : "73567d7909a1bf8bbbedbcc84b05893089c102893ea64e8acda88031a2a9f451",
+        "bytes" : 25
+      } ]
+    } ],
+    "refusals" : [ ],
+    "files" : [ {
+      "kind" : "docs.document.core",
+      "file" : {
+        "path" : "inputs/context/document_texts/2.txt",
+        "mediaType" : "text/plain",
+        "sha256" : "1254829bd9996472de64de2e8c130a27d2a3841c0209bfeefcad382cd3609ace",
+        "bytes" : 13
+      }
+    }, {
+      "kind" : "docs.document.core",
+      "file" : {
+        "path" : "inputs/context/document.md",
+        "mediaType" : "text/plain",
+        "sha256" : "76780e87e2ae1f923de442748d41ae48d35c5da79c9c24aeac71aad34b9c96bb",
+        "bytes" : 15
+      }
+    }, {
+      "kind" : "docs.document.core",
+      "file" : {
+        "path" : "inputs/context/document.json",
+        "mediaType" : "application/json",
+        "sha256" : "73567d7909a1bf8bbbedbcc84b05893089c102893ea64e8acda88031a2a9f451",
+        "bytes" : 25
+      }
+    } ],
+    "citableTexts" : [ {
+      "source" : "docs.document.core",
+      "path" : "context/document.md",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/document.md",
+      "sha256" : "76780e87e2ae1f923de442748d41ae48d35c5da79c9c24aeac71aad34b9c96bb"
+    }, {
+      "source" : "docs.document.core",
+      "path" : "context/document.json",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/document.json",
+      "sha256" : "73567d7909a1bf8bbbedbcc84b05893089c102893ea64e8acda88031a2a9f451"
+    }, {
+      "source" : "docs.document.core",
+      "path" : "context/document.json#/title",
+      "side" : "NEW",
+      "commit" : null,
+      "stagedPath" : "inputs/context/document_texts/2.txt",
+      "sha256" : "1254829bd9996472de64de2e8c130a27d2a3841c0209bfeefcad382cd3609ace"
+    } ]
+  }
+}

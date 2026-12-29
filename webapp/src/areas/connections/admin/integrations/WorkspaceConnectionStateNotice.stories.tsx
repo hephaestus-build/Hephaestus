@@ -14,7 +14,6 @@ import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice
 const meta = preview.meta({
 	component: WorkspaceConnectionStateNotice,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { displayName: "Slack", kind: "SLACK" },
 });
 

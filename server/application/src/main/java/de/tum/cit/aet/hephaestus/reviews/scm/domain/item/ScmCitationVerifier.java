@@ -68,13 +68,11 @@ public class ScmCitationVerifier implements CitationVerifier {
         if (!kinds().contains(check.item().kind())) throw new IllegalArgumentException("Unsupported SCM citation kind");
         boolean change = ScmItemEvents.CHANGES.contains(check.item().kind());
         String head = null;
-        String base = null;
         try {
             if (change) {
                 if (!check.version().value().startsWith(check.item().kind().value() + ":v1:"))
                     throw new IllegalArgumentException("The SCM version does not belong to this item kind");
                 head = ScmVersion.reviewedHead(check.version());
-                base = Objects.requireNonNull(check.version().baseVersion());
             } else if (check.item().kind().equals(ScmItemEvents.FILE)) {
                 head = Objects.requireNonNull(check.version().baseVersion());
             } else if (check.item().kind().equals(ScmItemEvents.REPOSITORY))
@@ -87,6 +85,10 @@ public class ScmCitationVerifier implements CitationVerifier {
         if (check.baseVersion() != null
                 && !check.baseVersion().value().equals(check.version().baseVersion()))
             return List.of(refusal(-1, "The supplied base version contradicts the pinned SCM item"));
+        boolean readsChange =
+                !check.bases().isEmpty() || check.citations().stream().anyMatch(ScmCitationVerifier::code);
+        var captured = change && head != null && readsChange ? capturedChange(check, head) : null;
+        String base = captured == null ? null : captured.path("base_sha").asString();
         List<CitationRefusal> refused = new ArrayList<>();
         for (var citation : check.citations()) {
             if (!code(citation)) {
@@ -110,14 +112,14 @@ public class ScmCitationVerifier implements CitationVerifier {
                     ? change
                             && expected != null
                             && (citation.commit() == null || expected.equals(citation.commit()))
-                            && capturedRange(check, base, head)
+                            && captured != null
                             && capturedPath(check, citation)
                     : citation.side() == CitationSide.NEW
                             && (citation.commit() == null || citation.commit().matches("[0-9a-f]{40}|[0-9a-f]{64}"))
                             && (change || citation.commit() == null || head.equals(citation.commit()));
             if (!valid) refused.add(refusal(citation.index(), "The citation refers to another SCM commit or side"));
         }
-        var changedFiles = capturedEdits(check, base, head);
+        var changedFiles = check.bases().isEmpty() ? List.<FileHeader>of() : capturedEdits(captured);
         for (BasisToCheck basis : check.bases()) {
             CitationToCheck newest = find(check.citations(), basis.headCitation());
             CitationToCheck oldest =
@@ -144,17 +146,14 @@ public class ScmCitationVerifier implements CitationVerifier {
         return List.copyOf(refused);
     }
 
-    private List<? extends FileHeader> capturedEdits(
-            CitationCheck check, @Nullable String base, @Nullable String head) {
-        if (head == null || !capturedRange(check, base, head)) return List.of();
+    private static List<? extends FileHeader> capturedEdits(@Nullable JsonNode change) {
+        if (change == null) return List.of();
         try {
-            var change = mapper.readTree(
-                    Files.readAllBytes(check.evidence().source().resolve(PullRequestContentSource.CHANGE_FILE)));
             var patch = new Patch();
             byte[] bytes = change.path("diff").asString("").getBytes(StandardCharsets.UTF_8);
             patch.parse(bytes, 0, bytes.length);
             return patch.getErrors().isEmpty() ? patch.getFiles() : List.of();
-        } catch (IOException | RuntimeException failed) {
+        } catch (RuntimeException failed) {
             return List.of();
         }
     }
@@ -172,19 +171,21 @@ public class ScmCitationVerifier implements CitationVerifier {
         return false;
     }
 
-    private boolean capturedRange(CitationCheck check, @Nullable String base, String head) {
+    private @Nullable JsonNode capturedChange(CitationCheck check, String head) {
         Path root = check.evidence().source();
         Path path = root.resolve(PullRequestContentSource.CHANGE_FILE).normalize();
         try {
             if (!path.startsWith(root)
                     || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                     || Files.size(path) > 64L * 1024 * 1024
-                    || !path.toRealPath().startsWith(root.toRealPath())) return false;
+                    || !path.toRealPath().startsWith(root.toRealPath())) return null;
             var range = mapper.readTree(Files.readAllBytes(path));
-            return Objects.equals(base, range.path("base_sha").asString())
-                    && head.equals(range.path("head_sha").asString());
+            return head.equals(range.path("head_sha").asString())
+                            && range.path("base_sha").asString("").matches("[0-9a-f]{40}|[0-9a-f]{64}")
+                    ? range
+                    : null;
         } catch (IOException | RuntimeException failed) {
-            return false;
+            return null;
         }
     }
 

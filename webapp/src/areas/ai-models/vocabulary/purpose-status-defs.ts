@@ -7,7 +7,7 @@ import {
 
 import type { ModelAssignment } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type PurposeStatus = "PARTLY_SET" | "NOT_SET" | "NEEDS_ATTENTION" | "OFF";
 

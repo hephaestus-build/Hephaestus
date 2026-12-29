@@ -12,7 +12,7 @@ import {
 	UNKNOWN_STATUS_DEF,
 	type BadgeVariant,
 	type StatusDef,
-} from "@/components/common/status-def";
+} from "@/components/patterns/status/status-def";
 
 import { deliveryOutcome } from "@/areas/reviews/vocabulary/delivery-state-defs";
 import {

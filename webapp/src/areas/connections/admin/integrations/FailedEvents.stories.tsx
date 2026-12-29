@@ -40,7 +40,6 @@ const paging = { hasMore: false, isLoadingMore: false, onLoadMore: fn() };
 const meta = preview.meta({
 	component: FailedEvents,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", events: [failed, failedAgain, replayed], ...paging },
 		replaying: new Set<number>(),
@@ -170,7 +169,7 @@ export const ManyEvents = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getAllByRole("button", { name: /^Replay event/u })).toHaveLength(50);
 		await expect(canvas.getByRole("row", { name: /Another provider event 5004/u })).toBeVisible();
-		await expect(canvas.getByText("We could not load more failed events.")).toBeVisible();
+		await expect(canvas.getByText("We could not load more failed events")).toBeVisible();
 	},
 });
 

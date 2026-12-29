@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-import { ReviewFactGrid } from "./ReviewFactGrid";
+import { DescriptionList } from "@/components/ui/description-list";
 
 /**
  * The body every record level resolves into — a grid of facts, then sections of prose and rows —
@@ -9,7 +9,7 @@ import { ReviewFactGrid } from "./ReviewFactGrid";
 export function LevelBodySkeleton() {
 	return (
 		<div className="space-y-8" aria-hidden>
-			<ReviewFactGrid>
+			<DescriptionList variant="grid">
 				{Array.from({ length: 3 }, (_, index) => (
 					// Each blank sits in the line box its text will fill, so the facts land without a jump.
 					<div key={index} className="space-y-0.5">
@@ -21,7 +21,7 @@ export function LevelBodySkeleton() {
 						</dd>
 					</div>
 				))}
-			</ReviewFactGrid>
+			</DescriptionList>
 			<div className="space-y-3">
 				<Skeleton className="h-5 w-48" />
 				<Skeleton className="h-4 w-full" />

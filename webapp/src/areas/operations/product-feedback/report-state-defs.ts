@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 
 import type { MyProductFeedback } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Where one of the person's reports is, as Your product feedback badges it. */
 export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
@@ -35,10 +35,10 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 			"Its issue is drafted. It waits a few minutes before it becomes public, so you can still keep it private or edit it.",
 	},
 	FILING: {
-		label: "Filing",
+		label: "Updating GitHub",
 		icon: Send,
 		badgeVariant: "outline",
-		description: "Hephaestus is filing it on GitHub.",
+		description: "Hephaestus has a change to send or confirm on GitHub.",
 	},
 	FILED: {
 		label: "On GitHub",
@@ -51,14 +51,12 @@ export const REPORT_STATE_DEFS: StatusDefs<MyProductFeedback["state"]> = {
 		icon: CircleAlert,
 		badgeVariant: "warning",
 		description:
-			"We could not confirm that it reached GitHub. It is saved for the admins of this instance, who can try again.",
+			"GitHub did not confirm the change. If filing stopped, an instance admin can try again.",
 	},
 };
 
-/** Who can read a report on GitHub: now, or once it files. */
-export type ReportVisibility = "PUBLIC" | "CAN_BECOME_PUBLIC" | "PRIVATE";
-
-export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
+/** Who can read the report now. */
+export const REPORT_VISIBILITY_DEFS: StatusDefs<MyProductFeedback["visibility"]> = {
 	PUBLIC: {
 		label: "Public",
 		icon: Globe,
@@ -66,10 +64,16 @@ export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 		description: "It is a public issue on GitHub. Anyone can read it.",
 	},
 	CAN_BECOME_PUBLIC: {
-		label: "Can become public",
+		label: "Private for now",
 		icon: LockOpen,
 		badgeVariant: "outline",
 		description: "It can become a public issue on GitHub. A check can still keep it private.",
+	},
+	UNKNOWN: {
+		label: "Visibility unknown",
+		icon: CircleAlert,
+		badgeVariant: "warning",
+		description: "The issue may be public. GitHub has not confirmed who can read it.",
 	},
 	PRIVATE: {
 		label: "Private",
@@ -78,13 +82,3 @@ export const REPORT_VISIBILITY_DEFS: StatusDefs<ReportVisibility> = {
 		description: "It is not public.",
 	},
 };
-
-/** A report heads for a public issue only on the public route, and it is public once it is filed there. */
-export function reportVisibility(
-	report: Pick<MyProductFeedback, "state" | "route">,
-): ReportVisibility {
-	if (report.route !== "PUBLIC") {
-		return "PRIVATE";
-	}
-	return report.state === "FILED" ? "PUBLIC" : "CAN_BECOME_PUBLIC";
-}

@@ -19,7 +19,6 @@ const none: TrendSupport = {
 const meta = preview.meta({
 	component: PracticeTrendChip,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { scope: "practice" },
 });
 

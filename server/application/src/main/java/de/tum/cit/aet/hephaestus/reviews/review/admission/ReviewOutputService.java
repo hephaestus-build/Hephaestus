@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -32,7 +33,6 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -48,18 +48,11 @@ public class ReviewOutputService {
     public static final Set<SourceKind> READ_THROUGH_GIT =
             Set.of(new SourceKind("scm.pull-request.diff"), new SourceKind("scm.repository.tree"));
 
-    /** The refusals that a correction can answer: what a session can fix by citing, searching or claiming again. */
+    /** The refusals that a correction can answer: what a session can fix by citing or claiming again. */
     static final Set<CandidateRefusal> CORRECTABLE = Set.of(
             CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
             CandidateRefusal.QUOTE_UNVERIFIED,
-            CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
-            CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
-            CandidateRefusal.CONSULTED_SOURCE_UNREAD,
-            CandidateRefusal.ABSENCE_NOT_SEARCHED,
-            CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
-            CandidateRefusal.ABSENCE_UNBOUNDED,
-            CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
-            CandidateRefusal.PROBLEM_UNCONFIRMED);
+            CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE);
 
     private final AnswerCheck answers;
     private final ResultStore results;
@@ -94,7 +87,7 @@ public class ReviewOutputService {
             Supplier<ReviewKind> reviewKind,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
-        var pinned = pinned(assignments, entries, nonResults);
+        var pinned = pinned(files, assignments, entries, nonResults);
         var kind = reviewKind.get();
         var questions = new AnswerCheck.Questions(pinned, () -> kind);
         var resolvedManifest =
@@ -111,7 +104,7 @@ public class ReviewOutputService {
                 case AnswerCheck.Accepted accepted -> admitted.add(result(assignment, accepted.candidate()));
                 case AnswerCheck.Rejected rejected -> {
                     var first = rejected.first();
-                    refusals.add(new WithheldAssignment(assignment, first.reason(), first.message(), rejected.gap()));
+                    refusals.add(new WithheldAssignment(assignment, first.reason(), first.message()));
                 }
             }
         }
@@ -137,12 +130,9 @@ public class ReviewOutputService {
 
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
-     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
-     * quote the criteria, a basis that points past its citations, a claim about the whole checkout without a search of
-     * it, an absence that no search names or whose matches the result does not explain, a Met that claims more than an
-     * incomplete capture shows, and a problem that states a part the review did not read. It reads as staging reads and
-     * writes nothing. A refusal that no correction answers is left for staging to record. An example on the lines of a
-     * problem is no refusal: the verifier leaves it out.
+     * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, and a basis that points
+     * past its citations. It reads as staging reads and writes nothing. A refusal that no correction answers is left for
+     * staging to record. An example on the lines of a problem is no refusal: the verifier leaves it out.
      */
     public List<Refused> check(
             ReviewEvidence files,
@@ -150,7 +140,7 @@ public class ReviewOutputService {
             Supplier<ReviewKind> reviewKind,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
-        var pinned = pinned(assignments, entries, nonResults);
+        var pinned = pinned(files, assignments, entries, nonResults);
         if (entries.size() != 1) return List.of();
         var entry = entries.getFirst();
         var checked = answers.check(
@@ -182,7 +172,8 @@ public class ReviewOutputService {
     /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
     public record Refused(CandidateRefusal reason, String message) {}
 
-    private static Map<String, ReviewAssignmentSnapshot> pinned(
+    private Map<String, ReviewAssignmentSnapshot> pinned(
+            ReviewEvidence files,
             List<ReviewAssignmentSnapshot> assignments,
             List<SubmittedResultDTO> entries,
             List<RuntimeNonResultDTO> nonResults) {
@@ -198,8 +189,20 @@ public class ReviewOutputService {
         for (var nonResult : nonResults) {
             if (!seen.add(nonResult.practiceSlug()))
                 throw new ResultsRefusedException("ambiguous_practice_results", "A practice repeats in the submission");
-            if (!pinned.containsKey(nonResult.practiceSlug()))
+            var assignment = pinned.get(nonResult.practiceSlug());
+            if (assignment == null)
                 throw new ResultsRefusedException("practice_not_admitted", "The practice is not assigned to this job");
+            if (nonResult.reason() == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE) {
+                var capture = files.capture();
+                if (capture == null
+                        || !capture.path("unreadIssues").isArray()
+                        || capture.path("unreadIssues").isEmpty()
+                        || !answers.readsLinkedIssues(assignment)) {
+                    throw new ResultsRefusedException(
+                            "linked_work_not_recorded",
+                            "The practice has no captured link to an issue of another repository.");
+                }
+            }
         }
         return pinned;
     }
@@ -270,12 +273,8 @@ public class ReviewOutputService {
         }
     }
 
-    /** One withheld result, with the source gap that withheld it when a capture left part of a source out. */
-    public record WithheldAssignment(
-            ReviewAssignmentSnapshot assignment,
-            CandidateRefusal reason,
-            String message,
-            @Nullable SourceGap gap) {
+    /** One withheld result. */
+    public record WithheldAssignment(ReviewAssignmentSnapshot assignment, CandidateRefusal reason, String message) {
         /** The message is stored and can quote the result or a search, so it repeats no key. */
         public WithheldAssignment {
             message = CredentialForm.withoutValues(message);

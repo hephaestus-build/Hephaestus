@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
@@ -153,12 +154,11 @@ public class ScanReportTestData {
                         List.of(),
                         List.of("**/*"),
                         new PracticeReads(
-                                "3.2.0",
+                                "3.3.0",
                                 List.of(new PracticeReadSource(
                                         new SourceKind("scm.repository.tree"), ReadNeed.COMPLETE)))),
                 false,
-                original.guidance(),
-                null);
+                original.guidance());
         var owner = data.scenario(definition);
         var repository = new Item();
         repository.setWorkspaceId(owner.workspace().getId());
@@ -232,7 +232,8 @@ public class ScanReportTestData {
                 .status(status == ReviewStatus.COMPLETE ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.READY)
                 .itemsListed(1)
                 .listingComplete(true)
-                .method(new ReviewMethod(1, digest, slots))
+                .method(new ReviewMethod(
+                        1, digest, slots, status.isTerminal() ? ReviewEngineBuild.CURRENT.digest() : null))
                 .build());
         members.saveAndFlush(ReviewItem.builder()
                 .workspaceId(review.getWorkspaceId())
@@ -344,6 +345,39 @@ public class ScanReportTestData {
     }
 
     /**
+     * Adds to {@code review} another practice that reviews its files, with the method that the scan's first practice has:
+     * done without a file, or withheld for {@code reason} and not listed yet, as planning leaves it.
+     */
+    @Transactional
+    public Practice filePractice(Scenario scenario, Review review, @Nullable String reason) {
+        var like = scenario.owner().practice();
+        var practice = versions.create(new PracticeVersionService.NewPractice(
+                review.getWorkspaceId(),
+                "files-" + UUID.randomUUID().toString().substring(0, 8),
+                like.getKind(),
+                versions.definitionOf(like.getCurrentVersion()),
+                null,
+                0,
+                null));
+        assignments.saveAndFlush(ReviewPractice.builder()
+                .reviewId(review.getId())
+                .workspaceId(review.getWorkspaceId())
+                .practiceId(practice.getId())
+                .practiceVersionId(practice.getCurrentVersion().getId())
+                .level(PracticeLevel.MEMBER)
+                .status(reason == null ? ReviewPracticeStatus.DONE : ReviewPracticeStatus.WITHHELD)
+                .reason(reason)
+                .itemsListed(reason == null ? 0 : null)
+                .listingComplete(reason == null ? true : null)
+                .method(assignments
+                        .findByWorkspaceIdAndReviewIdOrderByPracticeIdAsc(review.getWorkspaceId(), review.getId())
+                        .getFirst()
+                        .getMethod())
+                .build());
+        return practice;
+    }
+
+    /**
      * Adds to {@code review} a practice of the repository itself with its one pair on the repository at the commit.
      * When {@code notMet}, the pair is judged Not met with one keyed problem; otherwise it stays listed.
      */
@@ -366,8 +400,7 @@ public class ScanReportTestData {
                         null,
                         null,
                         false,
-                        fixture.guidance(),
-                        null),
+                        fixture.guidance()),
                 null,
                 0,
                 null));

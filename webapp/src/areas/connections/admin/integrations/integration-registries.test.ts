@@ -8,6 +8,7 @@ import {
 	SyncJobTriggerSchema,
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import {
 	connectionProblemCopy,
 	PROBLEM_COPY,
@@ -15,7 +16,7 @@ import {
 	TOOL_WORDS,
 } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
-import { DETAIL_ROUTE, KIND_ICON } from "./WorkspaceIntegrationOverviewCard";
+import { KIND_ICON } from "./WorkspaceIntegrationOverviewCard";
 
 describe("integration registries", () => {
 	it("does not offer a settings page for submitted Figma work", () => {

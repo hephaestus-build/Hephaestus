@@ -2,27 +2,42 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
-
-    private static final long WORKSPACE = 7L;
+    private static final DocumentGrant GRANT = new DocumentGrant(
+            7L,
+            "team-1",
+            "https://wiki.example.test",
+            new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 6L));
+    private static final WorkspaceConnectionRef REF = GRANT.ref();
 
     @Mock
-    private OutlineDocumentSyncScheduler syncScheduler;
+    private DocumentRequests access;
+
+    @Mock
+    private OutlineDocumentSyncService syncService;
+
+    @Mock
+    private OutlineCollectionRepository collections;
 
     @Mock
     private SyncJobHandle handle;
@@ -31,59 +46,36 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        runner = new OutlineIntegrationSyncRunner(syncScheduler);
+        when(access.find(REF)).thenReturn(Optional.of(GRANT));
+        runner = new OutlineIntegrationSyncRunner(access, syncService, collections, "0 0 3 * * *");
     }
 
-    @Test
-    void reconcile_delegatesToTheWorkspacePass_threadingTheJobHandle() {
-        WorkspaceConnectionRef ref = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
+    /** The type decides whether a document that Outline did not list is deleted here, so an INITIAL job must keep it. */
+    @ParameterizedTest
+    @EnumSource(
+            value = SyncJobType.class,
+            names = {"INITIAL", "RECONCILIATION"})
+    void shouldReadTheWholeConnectionWithTheTypeOfTheJob(SyncJobType type) {
+        runner.reconcile(REF, handle, type);
 
-        runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
-
-        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.RECONCILIATION);
+        verify(syncService).syncWorkspace(eq(GRANT), eq(handle), eq(type), any());
         verify(handle, never()).reportCancelled();
     }
 
     @Test
-    void reconcile_reportsCancelledWhenTheHandleIsStillCancelledOnReturn() {
-        WorkspaceConnectionRef ref = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
+    void shouldReadOnlyTheCollectionsThatWait() {
+        runner.readWaiting(REF, handle);
+
+        verify(syncService).syncPendingCollections(GRANT, handle);
+        verify(syncService, never()).syncWorkspace(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldReportACancelledJobWhenTheReadStopsEarly() {
         when(handle.isCancellationRequested()).thenReturn(true);
 
-        runner.reconcile(ref, handle, SyncJobType.RECONCILIATION);
+        runner.reconcile(REF, handle, SyncJobType.RECONCILIATION);
 
-        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.RECONCILIATION);
         verify(handle).reportCancelled();
-    }
-
-    @Test
-    void reconcile_forwardsTheJobTypeRatherThanDroppingIt() {
-        // The type gates tombstone-by-absence for Outline: an INITIAL run must not reach the sync path as a
-        // RECONCILIATION sweep, or it would tombstone documents merely absent from a half-built mirror.
-        WorkspaceConnectionRef ref = new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L);
-
-        runner.reconcile(ref, handle, SyncJobType.INITIAL);
-
-        verify(syncScheduler).syncWorkspaceNow(ref, handle, SyncJobType.INITIAL);
-    }
-
-    @Test
-    void reconcile_propagatesPartialFailuresAsWarnings() {
-        doAnswer(invocation -> {
-                    SyncExecutionHandle threaded = invocation.getArgument(1);
-                    threaded.reportWarnings();
-                    return null;
-                })
-                .when(syncScheduler)
-                .syncWorkspaceNow(
-                        eq(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L)),
-                        any(SyncExecutionHandle.class),
-                        eq(SyncJobType.RECONCILIATION));
-
-        runner.reconcile(
-                new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE, "team-1", 71L),
-                handle,
-                SyncJobType.RECONCILIATION);
-
-        verify(handle).reportWarnings();
     }
 }

@@ -401,15 +401,14 @@ public class GitHubCollaboratorSyncService {
     public int storeCollaborators(Long repositoryId, CollaboratorListing listing) {
         if (listing.outcome() != CollaboratorListing.Outcome.COMPLETE
                 && listing.outcome() != CollaboratorListing.Outcome.NOT_LISTABLE) {
-            sourceWrites.write(listing.grant(), () -> {
+            sourceWrites.writeWithRetry(listing.grant(), () -> {
                 observations.readersUnlisted(repositoryId);
                 return null;
             });
             return 0;
         }
-        // A database failure propagates, so the caller's transient-failure retry gets a fresh transaction.
         Instant listedFrom = Objects.requireNonNull(listing.listedFrom());
-        CollaboratorWrite written = sourceWrites.write(
+        CollaboratorWrite written = sourceWrites.writeWithRetry(
                 listing.grant(),
                 () -> writeCollaborators(repositoryId, listing.collaborators(), listedFrom, listing.generation()));
         log.info(

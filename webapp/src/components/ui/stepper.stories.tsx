@@ -23,8 +23,20 @@ const meta = preview.meta({
 		StepperPrevious,
 		StepperNext,
 	},
-	tags: ["autodocs"],
-	args: { "aria-label": "Plan a practice", onValueChange: fn(), linear: true },
+	argTypes: {
+		orientation: { control: "inline-radio", options: ["horizontal", "vertical"] },
+		linear: {
+			control: "boolean",
+			description: "Require each preceding step before the next becomes available.",
+		},
+	},
+	args: {
+		orientation: "horizontal",
+		loop: true,
+		"aria-label": "Plan a practice",
+		onValueChange: fn(),
+		linear: true,
+	},
 	parameters: { layout: "padded" },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
@@ -94,6 +106,7 @@ export const Vertical = meta.story({
 
 /** Returning to a kept panel restores a draft without saving it. */
 export const KeepDraft = meta.story({
+	parameters: { controls: { include: ["orientation", "loop"] } },
 	render: (args) => (
 		<Stepper {...args}>
 			<StepperList>
@@ -120,7 +133,6 @@ export const KeepDraft = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 	args: { defaultValue: "example" },
 });

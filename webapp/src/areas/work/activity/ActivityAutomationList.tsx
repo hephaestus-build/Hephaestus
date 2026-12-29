@@ -1,12 +1,19 @@
 import type { ActivityPerson } from "@/api/types.gen";
-import { InlineLink } from "@/components/common/InlineLink";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { Badge } from "@/components/ui/badge";
-import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { InlineLink } from "@/components/ui/inline-link";
+import {
+	ItemGroup,
+	Item,
+	ItemContent,
+	ItemDescription,
+	ItemMedia,
+	ItemTitle,
+} from "@/components/ui/item";
 import { nameOrder } from "@/lib/text";
 
+import { PersonAvatar } from "@/components/ui/avatar";
 import { personLevel } from "./activity-search";
-import { MemberAvatar } from "./MemberAvatar";
 
 export interface ActivityAutomationListProps {
 	/** Bot accounts, and accounts a workspace admin treats as automation. */
@@ -20,17 +27,18 @@ export interface ActivityAutomationListProps {
 export function ActivityAutomationList({ automation }: ActivityAutomationListProps) {
 	const sorted = [...automation].sort((a, b) => nameOrder.compare(a.person.name, b.person.name));
 	return (
-		<ul className="overflow-hidden rounded-xl border bg-card">
+		<ItemGroup variant="outline" render={<ul />}>
 			{sorted.map(({ person, counts, kind }) => (
 				<Item key={person.id} render={<li />} variant="row" size="sm" className="relative">
 					<ItemMedia>
-						<MemberAvatar user={person} />
+						<PersonAvatar person={person} />
 					</ItemMedia>
 					<ItemContent className="min-w-0">
 						<ItemTitle className="min-w-0">
 							<InlineLink
 								render={<DetailStackLink entry={personLevel(person.login)} />}
-								className="truncate after:absolute after:inset-0"
+								lines={1}
+								className="after:absolute after:inset-0"
 							>
 								{person.name}
 							</InlineLink>
@@ -42,6 +50,6 @@ export function ActivityAutomationList({ automation }: ActivityAutomationListPro
 					</ItemContent>
 				</Item>
 			))}
-		</ul>
+		</ItemGroup>
 	);
 }

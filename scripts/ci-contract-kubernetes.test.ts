@@ -114,7 +114,6 @@ void test("one pinned Helm installer verifies the official archive before it ext
 		const key = platform
 			.replace("Linux", "linux")
 			.replace("macOS", "darwin")
-			.replace("Windows", "win32")
 			.replace("/X64", "-x64")
 			.replace("/ARM64", "-arm64");
 		const asset = asRecord(assets[key], "Helm asset");
@@ -127,29 +126,23 @@ void test("one pinned Helm installer verifies the official archive before it ext
 	);
 	const compared = script.indexOf('if [ "$actual" != "$checksum" ]; then');
 	assert.ok(compared > 0, "the archive checksum must be compared");
-	for (const extraction of ['/tar.exe" -xf', "tar -xzf"]) {
-		assert.ok(script.indexOf(extraction) > compared, `${extraction} must follow the checksum`);
-	}
-	assert.match(
-		script,
-		/"\$\(cygpath -S\)\/tar\.exe" -xf "\$\(cygpath -w "\$work\/\$archive"\)" -C "\$\(cygpath -w "\$work"\)" "\$platform\/\$binary"/u,
-	);
-	assert.match(script, /tar -xzf "\$work\/\$archive" -C "\$work" "\$platform\/\$binary"/u);
+	assert.ok(script.indexOf("tar -xzf") > compared, "extraction must follow the checksum");
+	assert.match(script, /tar -xzf "\$work\/\$archive" -C "\$work" "\$platform\/helm"/u);
 	assert.match(script, /trap 'rm -rf "\$work"' EXIT/u);
 	// Its own directory under the runner's temporary space, first on PATH, never a system location.
-	assert.match(script, /install_dir="\$runner_temp\/helm-\$HELM_VERSION\/bin"/u);
+	assert.match(script, /install_dir="\$RUNNER_TEMP\/helm-\$HELM_VERSION\/bin"/u);
 	assert.match(
 		script,
-		/installed=\$\("\$install_dir\/\$binary" version --template '\{\{\.Version\}\}'\)/u,
+		/installed=\$\("\$install_dir\/helm" version --template '\{\{\.Version\}\}'\)/u,
 	);
-	assert.match(script, /cygpath -w "\$install_dir" >> "\$GITHUB_PATH"/u);
+	assert.match(script, /echo "\$install_dir" >> "\$GITHUB_PATH"/u);
 	assert.doesNotMatch(script, /\bsudo\b|\/usr\/local\/bin|\bhelm version --short\b/u);
 	// The PATH check reads the one version from the install step instead of repeating it.
 	const check = namedStep(action, ["runs"], "Check the Helm on PATH");
 	assert.equal(check.getIn(["env", "HELM_VERSION"]), `\${{ steps.install.outputs.version }}`);
 	assert.match(
 		runScript(action, ["runs"], "Check the Helm on PATH"),
-		/\*\/helm-"\$HELM_VERSION"\/bin\/helm \|/u,
+		/\*\/helm-"\$HELM_VERSION"\/bin\/helm\) ;;/u,
 	);
 	for (const file of await posixGlob(".github/{actions,workflows}/**/*.{yml,yaml}")) {
 		if (file !== ".github/actions/setup-helm/action.yml") {
@@ -158,7 +151,7 @@ void test("one pinned Helm installer verifies the official archive before it ext
 	}
 });
 
-void test("every job that runs Helm installs the pinned one first, and the render gate runs on Linux and Windows", async () => {
+void test("every job that runs Helm installs the pinned one first, and the render gate runs on Linux", async () => {
 	const release = parseDocument(await readFile(".github/workflows/release.yml", "utf8"));
 	const helmJobs: string[] = [];
 	const jobs = release.get("jobs");
@@ -185,7 +178,7 @@ void test("every job that runs Helm installs the pinned one first, and the rende
 	const leg = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
 	const setup = namedStep(leg, ["jobs", "quality"], "Setup Helm");
 	assert.equal(setup.get("uses"), "./.github/actions/setup-helm");
-	assert.equal(setup.get("if"), "env.QUALITY_LEG == 'tooling' || env.QUALITY_LEG == 'windows'");
+	assert.equal(setup.get("if"), "env.QUALITY_LEG == 'tooling'");
 	const legSteps = leg.getIn(["jobs", "quality", "steps"]);
 	assert.ok(isSeq(legSteps));
 	assert.ok(
@@ -215,7 +208,7 @@ void test("every job that runs Helm installs the pinned one first, and the rende
 	}
 	assert.ok(dependencies("gate:tooling-tests").includes("test:tooling"));
 	assert.ok(dependencies("gate:agents").includes("gate:tooling-tests"));
-	for (const entry of ["quality", "ci:windows", "affected:agents"]) {
+	for (const entry of ["quality", "affected:agents"]) {
 		assert.ok(dependencies(entry).includes("gate:agents"), `${entry} must run gate:agents`);
 	}
 	// The tooling leg runs the suite in its test jobs, which install Helm like its gates job.

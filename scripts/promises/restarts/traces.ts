@@ -1,14 +1,14 @@
 /** What two people of one workspace leave behind. Only one of them is deleted, so what the other left must stay. */
 import { randomUUID } from "node:crypto";
 
-import { asRecord, asString } from "../../lib/json.ts";
+import { asString } from "../../lib/json.ts";
 import type { everyRecord } from "../every-record.ts";
 import { connectWebhook, memberEvent, mergeRequestEvent } from "../gitlab-events.ts";
 import { exportOf } from "../own-data.ts";
 import { boardTexts, reviewed, reviewedBoard } from "../reviewed-workspace.ts";
 import { eventually, marker, type Person } from "../server.ts";
 import { addProject } from "../stand-in.ts";
-import { accountOf, openMergeRequest, places, savedCheckIn } from "../state.ts";
+import { accountOf, listedReaders, openMergeRequest, places, savedCheckIn } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
 
@@ -24,13 +24,10 @@ async function sameSteps(
 	{ place, workspace, values }: Workspace,
 	person: Person,
 	review: Reviewed,
-	decision: string,
-): Promise<{ traces: Traces; decision: string }> {
+): Promise<Traces> {
 	const texts = {
 		report: marker("report"),
 		answer: marker("answer"),
-		note: marker("note"),
-		teamQuestion: marker("teamquestion"),
 	};
 	const [onPage = ""] = review.privateIds;
 	await person.json("PUT", "/product-feedback/sharing", { allowPublic: true, mention: true });
@@ -39,24 +36,6 @@ async function sameSteps(
 		usefulness: "HELPFUL",
 		comment: texts.answer,
 	});
-	const team = asString(values.team, "team");
-	const decided = asRecord(
-		await person.json("POST", `${place}/team-projects/${team}/decisions`, {
-			problemId: values.teamProblem,
-			state: "ACTED_ON",
-			note: texts.note,
-			supersedes: decision,
-		}),
-		"decision",
-	);
-	await person.json(
-		"POST",
-		`${place}/reviews/${asString(values.teamReview, "team review")}/discussion/questions`,
-		{
-			requestKey: randomUUID(),
-			text: texts.teamQuestion,
-		},
-	);
 	await savedCheckIn(person);
 	await person.json(
 		"PUT",
@@ -66,13 +45,10 @@ async function sameSteps(
 	await person.json("POST", "/user/passkeys/registration-options");
 	const known = workspace.people.find(({ username }) => username === person.name);
 	return {
-		traces: {
-			...texts,
-			name: person.name,
-			email: person.email,
-			number: asString(known?.id, "the number at GitLab"),
-		},
-		decision: asString(decided.id, "the ID of the decision"),
+		...texts,
+		name: person.name,
+		email: person.email,
+		number: asString(known?.id, "the number at GitLab"),
 	};
 }
 
@@ -106,21 +82,12 @@ export async function twoPeople(
 	await reviewedBoard(
 		place,
 		editor,
-		asString(base.values.ownBoardPractice, "the practice for boards"),
+		asString(base.values.boardPractice, "the practice for boards"),
 		theirs,
 	);
-	await owner.json(
-		"PUT",
-		`${place}/admin/team-projects/${asString(base.values.team, "team")}/members/${await accountOf(colleague)}`,
-	);
 
-	const first = await sameSteps(
-		base,
-		developer,
-		base.review,
-		asString(base.values.decision, "decision"),
-	);
-	const second = await sameSteps(base, colleague, review, first.decision);
+	const first = await sameSteps(base, developer, base.review);
+	const second = await sameSteps(base, colleague, review);
 
 	// What GitLab says about both.
 	const team = {
@@ -148,6 +115,8 @@ export async function twoPeople(
 		const { text } = await owner.request("GET", `${place}/practices/items`);
 		return text.includes(titles.second) ? true : undefined;
 	});
+	// The new token ended the list of who can read the project. The stand-in answers no complete sync, which lists them again.
+	await listedReaders(workspace);
 	for (const { userId } of [base.mergeRequest, mergeRequest]) {
 		const automation = `${place}/activity/people/${userId}/automation`;
 		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
@@ -172,7 +141,7 @@ export async function twoPeople(
 	};
 	return {
 		sendAgain,
-		removed: { ...secrets, onWork, title: titles.first, ...first.traces },
-		other: { ...theirs, title: titles.second, ...second.traces },
+		removed: { ...secrets, onWork, title: titles.first, ...first },
+		other: { ...theirs, title: titles.second, ...second },
 	};
 }

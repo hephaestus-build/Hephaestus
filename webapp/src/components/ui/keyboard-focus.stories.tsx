@@ -22,8 +22,7 @@ import { paintedLayers } from "@/stories/focus";
  * choice reads as focused.
  */
 const meta = preview.meta({
-	tags: ["!dev"],
-	parameters: { layout: "padded", controls: { disable: true } },
+	parameters: { layout: "padded" },
 });
 
 /**

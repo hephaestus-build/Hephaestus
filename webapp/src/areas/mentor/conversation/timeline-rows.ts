@@ -2,7 +2,7 @@ import { differenceInCalendarDays, isSameDay } from "date-fns";
 
 import type { ConversationEntry, ConversationTurn } from "@/api/types.gen";
 import type { PendingMessage } from "@/areas/mentor/lib/conversation-entry";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { formatWeekdayDay } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 

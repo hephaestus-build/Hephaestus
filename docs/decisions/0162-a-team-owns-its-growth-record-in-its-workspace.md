@@ -1,11 +1,11 @@
 # ADR 0162: A team owns its growth record in its workspace
 
-**Status:** Proposed
+**Status:** Deprecated
 **Amended by (proposed):** [ADR 0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md): a practice that decision 2 selects is linked to an Expectation only when a person sets one.
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
 
-**Not built yet.** The team growth record goes beyond team decisions. See [#5800](https://github.com/hephaestus-build/Hephaestus/issues/5800) and [#5804](https://github.com/hephaestus-build/Hephaestus/issues/5804) for follow-up on later work.
+**Not built.** The earlier records of team decisions and team guidance are removed ([#7601](https://github.com/hephaestus-build/Hephaestus/issues/7601)).
 
 **Amends:** [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md) for shared Slack channels.
 
@@ -70,3 +70,7 @@ This update replaces decision 7. It also changes one sentence of decision 3, abo
 
 **The sentence of decision 3 now reads:** team follow-ups use the same commitment store, ordered per team.
 A team decision is not a commitment. It is the record of ADR 0165 decision 8, one for each problem.
+
+## Update — 2026-12-28: deprecated
+
+Team projects are removed ([#7602](https://github.com/hephaestus-build/Hephaestus/issues/7602)), so no team owns a record in Hephaestus. No ADR replaces this one.

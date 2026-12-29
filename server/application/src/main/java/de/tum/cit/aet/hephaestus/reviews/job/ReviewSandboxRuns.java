@@ -135,7 +135,9 @@ public class ReviewSandboxRuns implements SandboxRunKind {
                                 job.workspaceId(),
                                 run.fence().epoch(),
                                 job.runId(),
-                                ReviewAttemptPreparation.workDeadline(started, models.read(job.configSnapshot())))));
+                                ReviewAttemptPreparation.workDeadline(
+                                        started,
+                                        ReviewAttemptPreparation.measurementModel(job.configSnapshot(), models)))));
     }
 
     @Override

@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnect
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -34,10 +34,10 @@ public class GitLabManualRepositoryMonitor {
     private final GitLabRepositorySelectionService selection;
     private final TransactionTemplate transactionTemplate;
 
-    public RepositoryToMonitor add(Workspace workspace, String nameWithOwner) {
-        Long workspaceId = workspace.getId();
+    public RepositoryToMonitor add(SyncedWorkspace workspace, String nameWithOwner) {
+        Long workspaceId = workspace.id();
         ActiveConnection source = sources.findActive(workspaceId, IntegrationKind.GITLAB)
-                .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug()));
+                .orElseThrow(() -> new RepositoryProviderNotConnectedException(workspace.slug()));
         var stoppedBefore = stops.find(workspaceId);
         boolean selected = selection.storedSelection(workspaceId) == RepositorySelection.SELECTED;
         if (monitors.monitorsPath(workspaceId, nameWithOwner)) {
@@ -50,11 +50,11 @@ public class GitLabManualRepositoryMonitor {
                 .nativeId();
         RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(
-                    workspaceId, IntegrationKind.GITLAB, source.connectionId(), workspace.getWorkspaceSlug());
+                    workspaceId, IntegrationKind.GITLAB, source.connectionId(), workspace.slug());
             if (sources.findActive(workspaceId, IntegrationKind.GITLAB)
                     .filter(now -> now.serverUrl().equals(source.serverUrl()))
                     .isEmpty()) {
-                throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
+                throw new RepositoryProviderNotConnectedException(workspace.slug());
             }
             if (!selected && selection.storedSelection(workspaceId) == RepositorySelection.SELECTED) {
                 throw new RepositorySelectionChangedException();
@@ -72,7 +72,7 @@ public class GitLabManualRepositoryMonitor {
                 throw new RepositorySelectionChangedException();
             }
             if (!stops.include(workspaceId, nativeId)) {
-                throw new RepositoryProviderNotConnectedException(workspace.getWorkspaceSlug());
+                throw new RepositoryProviderNotConnectedException(workspace.slug());
             }
             if (monitors.monitorsPath(workspaceId, nameWithOwner)
                     || !monitors.monitorsOf(workspaceId, nativeId).isEmpty()) {

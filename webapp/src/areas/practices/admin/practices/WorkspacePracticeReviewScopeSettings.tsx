@@ -5,9 +5,9 @@ import type {
 	ReviewSettings,
 	WorkspaceReviewScope,
 } from "@/api/types.gen";
-import { FacetMultiSelect, type FacetOption } from "@/components/common/FacetMultiSelect";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RemovableToken } from "@/components/common/RemovableToken";
+import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -40,7 +40,6 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { equalDraftValues } from "@/lib/equal-draft-values";
-import { isComposing } from "@/lib/keyboard-shortcuts";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 type ScopeOptionState<TOption> =
@@ -699,7 +698,7 @@ function BaseBranchEditor({
 	const trimmed = draft.trim();
 	const duplicate = trimmed.length > 0 && values.includes(trimmed);
 	const add = () => {
-		if (trimmed.length === 0 || duplicate) {
+		if (disabled || trimmed.length === 0 || duplicate) {
 			return;
 		}
 		onChange([...values, trimmed]);
@@ -713,33 +712,34 @@ function BaseBranchEditor({
 			<FieldDescription>
 				Leave empty to cover every base branch. Otherwise enter exact branch names.
 			</FieldDescription>
-			<InputGroup data-invalid={duplicate || undefined}>
-				<InputGroupInput
-					id={id}
-					name={`base-branch-${repositoryName}`}
-					value={draft}
-					autoComplete="off"
-					spellCheck={false}
-					placeholder="main"
-					disabled={disabled}
-					onChange={(event) => setDraft(event.target.value)}
-					onKeyDown={(event) => {
-						if (event.key === "Enter" && !isComposing(event.nativeEvent)) {
-							event.preventDefault();
-							add();
-						}
-					}}
-				/>
-				<InputGroupAddon align="inline-end">
-					<InputGroupButton
-						variant="outline"
-						disabled={disabled || trimmed.length === 0 || duplicate}
-						onClick={add}
-					>
-						Add<span className="sr-only"> to base branches for {repositoryName}</span>
-					</InputGroupButton>
-				</InputGroupAddon>
-			</InputGroup>
+			<form
+				onSubmit={(event) => {
+					event.preventDefault();
+					add();
+				}}
+			>
+				<InputGroup data-invalid={duplicate || undefined}>
+					<InputGroupInput
+						id={id}
+						name={`base-branch-${repositoryName}`}
+						value={draft}
+						autoComplete="off"
+						spellCheck={false}
+						placeholder="main"
+						disabled={disabled}
+						onChange={(event) => setDraft(event.target.value)}
+					/>
+					<InputGroupAddon align="inline-end">
+						<InputGroupButton
+							variant="outline"
+							disabled={disabled || trimmed.length === 0 || duplicate}
+							type="submit"
+						>
+							Add<span className="sr-only"> to base branches for {repositoryName}</span>
+						</InputGroupButton>
+					</InputGroupAddon>
+				</InputGroup>
+			</form>
 			{duplicate ? <FieldError match>{trimmed} is already listed.</FieldError> : null}
 			{values.length > 0 ? (
 				<ul className="flex flex-wrap gap-2">

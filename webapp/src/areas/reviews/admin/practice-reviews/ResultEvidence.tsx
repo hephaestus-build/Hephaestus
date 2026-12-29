@@ -1,7 +1,7 @@
 import { ShieldAlertIcon } from "lucide-react";
 
 import type { EvidenceCitation } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,

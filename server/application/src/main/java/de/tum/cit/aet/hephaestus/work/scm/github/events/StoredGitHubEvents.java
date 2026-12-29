@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.events;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
-import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.util.List;
 import java.util.Objects;
@@ -29,7 +29,7 @@ class StoredGitHubEvents implements GitHubWaitingEvents {
     }
 
     @Override
-    public void end(String item, EventAttempt deletion) {
+    public void end(String item, EventSteps deletion) {
         Long workspaceId = IntegrationDispatchScope.current()
                 .map(IntegrationDispatchScope::workspaceId)
                 .orElse(null);

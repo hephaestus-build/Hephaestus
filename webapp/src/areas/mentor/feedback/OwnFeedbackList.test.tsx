@@ -56,7 +56,7 @@ describe("OwnFeedbackList", () => {
 		});
 		expect(comment.required).toBe(false);
 		fireEvent.change(comment, { target: { value: "   " } });
-		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
 		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
 			resolution: "DISAGREE",
@@ -71,7 +71,7 @@ describe("OwnFeedbackList", () => {
 		fireEvent.change(screen.getByRole("textbox", { name: "Why do you disagree?" }), {
 			target: { value: "  The value is derived, not chosen.  " },
 		});
-		fireEvent.click(screen.getByRole("button", { name: "Send" }));
+		fireEvent.click(screen.getByRole("button", { name: "Save disagreement" }));
 
 		expect(responses.write).toHaveBeenCalledExactlyOnceWith(feedback.id, recorded, {
 			resolution: "DISAGREE",
@@ -79,18 +79,21 @@ describe("OwnFeedbackList", () => {
 		});
 	});
 
-	it("closes a disagreement's band on Skip and keeps the answer that stands", () => {
-		const { responses } = renderList();
+	it.each(["Disagree", "Not applicable"])(
+		"keeps the previous answer after canceling %s",
+		(choice) => {
+			const { responses } = renderList();
 
-		fireEvent.click(screen.getByRole("button", { name: "Disagree" }));
-		fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+			fireEvent.click(screen.getByRole("button", { name: choice }));
+			fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
-		expect(responses.write).not.toHaveBeenCalled();
-		expect(screen.queryByRole("textbox")).toBeNull();
-		expect(screen.getByRole("button", { name: "Addressed" }).getAttribute("aria-pressed")).toBe(
-			"true",
-		);
-	});
+			expect(responses.write).not.toHaveBeenCalled();
+			expect(screen.queryByRole("textbox")).toBeNull();
+			expect(screen.getByRole("button", { name: "Addressed" }).getAttribute("aria-pressed")).toBe(
+				"true",
+			);
+		},
+	);
 
 	it("drops only the draft when the reader presses the recorded answer instead of sending", () => {
 		const { feedback, responses } = renderList();

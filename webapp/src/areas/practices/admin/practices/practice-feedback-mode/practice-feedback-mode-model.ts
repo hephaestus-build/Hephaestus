@@ -4,7 +4,7 @@ import type {
 	PracticeGroup,
 	PracticeSettings,
 } from "@/api/types.gen";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 import type { FeedbackMode, FeedbackModeLevel } from "@/lib/practice-feedback-mode";
 
 export const UNASSIGNED_GROUP_KEY = "__unassigned__";

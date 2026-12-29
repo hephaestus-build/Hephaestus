@@ -48,9 +48,6 @@ final class ReviewOnWork {
     /** Where the server writes its own markers into a comment; a text carrying one would be read as the server's. */
     private static final String RESERVED_MARKER = "<!--";
 
-    /** The tail a broken JSON envelope leaves on a text: {@code DeveloperTextSanitizer.ENVELOPE_TAIL}. */
-    private static final Pattern ENVELOPE_TAIL = Pattern.compile("[\"'\\\\]*[}\\]][\"'\\\\]+\\s*$");
-
     private static final Pattern FEEDBACK_ID =
             Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", Pattern.CASE_INSENSITIVE);
 
@@ -558,13 +555,6 @@ final class ReviewOnWork {
         parameters.putArray("required").add("decisions").add("summary");
         var properties = parameters.putObject("properties");
 
-        properties
-                .putObject("editOf")
-                .put("type", "string")
-                .put("format", "uuid")
-                .put(
-                        "description",
-                        "Optional: feedbackId of an owned, listed on-work package to correct quietly. Keep each existing copy and its position.");
         var decisions = properties.putObject("decisions");
         decisions.put("type", "array");
         decisions.put("minItems", notMet.size());
@@ -1002,7 +992,7 @@ final class ReviewOnWork {
         if (!isRecord(value))
             return new Read(null, List.of("review: expected an object with decisions, summary and inline"));
         for (String key : value.propertyNames())
-            if (!Set.of("decisions", "summary", "inline", "editOf").contains(key))
+            if (!Set.of("decisions", "summary", "inline").contains(key))
                 errors.add("review: unrecognized key \"" + key + "\"");
         var decisionInputs = new ArrayList<DecisionInput>();
         JsonNode decisionsNode = value.path("decisions");
@@ -1247,8 +1237,6 @@ final class ReviewOnWork {
                     + ". Send the whole review again";
         if (value.contains(RESERVED_MARKER))
             return "body may not contain an HTML comment (`<!--`); the server writes its own markers there";
-        if (ENVELOPE_TAIL.matcher(value).find())
-            return "body ends in quote and bracket characters left over from a JSON envelope; end it on its last sentence";
         return null;
     }
 

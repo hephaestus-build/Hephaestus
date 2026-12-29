@@ -105,7 +105,8 @@ class GitHubTokenCheckTest extends BaseUnitTest {
 
         assertConfirmed(monitored);
 
-        assertThat(asked).startsWith("/user").hasSizeLessThanOrEqualTo(1 + GitHubTokenCheck.READS_AT_ONCE);
+        // Reads can still arrive after the answer. A copy holds the list's lock, an assertion's iteration does not.
+        assertThat(List.copyOf(asked)).startsWith("/user").hasSizeLessThanOrEqualTo(1 + GitHubTokenCheck.READS_AT_ONCE);
     }
 
     /** A slow repository does not hold up the one that shows that the token has access. */

@@ -1,12 +1,12 @@
 import type { ReactElement } from "react";
 
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
-import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
+import { ActivityEmpty } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { PersonActivityHeader } from "./PersonActivityHeader";
 import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
@@ -65,10 +65,7 @@ export function PersonActivityLevel({
 			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				{absent ? (
-					<ActivityEmpty
-						icon={<HistoryMark providerType={providerType} />}
-						title="No activity in this range"
-					/>
+					<ActivityEmpty providerType={providerType} />
 				) : (
 					<PersonActivitySections
 						level={3}

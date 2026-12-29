@@ -2,7 +2,7 @@ import { CircleAlertIcon, InfoIcon, OctagonAlertIcon, TriangleAlertIcon } from "
 
 import type { Problem } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type Severity = Problem["severity"];
 

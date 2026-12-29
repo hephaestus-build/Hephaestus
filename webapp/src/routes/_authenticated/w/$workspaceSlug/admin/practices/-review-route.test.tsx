@@ -36,7 +36,6 @@ import {
 	ROUTE_RENDER_WAIT,
 	renderRouteAt,
 	renderRouteAtWithRouter,
-	testQueryClient,
 	loadRouteCode,
 } from "@/test/router-harness";
 
@@ -82,6 +81,9 @@ const unclaimed = membership({
 function stubWorkspace(extra: Parameters<typeof server.use>) {
 	server.use(
 		...extra,
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
+		),
 		http.get("*/workspaces/:workspaceSlug/members/me", () => HttpResponse.json(membership({}))),
 		http.get("*/workspaces/:workspaceSlug", () =>
 			HttpResponse.json({
@@ -91,7 +93,6 @@ function stubWorkspace(extra: Parameters<typeof server.use>) {
 				practicesEnabled: true,
 				practiceReviewEventEnabled: true,
 				practiceReviewRequestEnabled: true,
-				teamMentorEnabled: false,
 			}),
 		),
 		http.get("*/workspaces/:workspaceSlug/model-assignments", () => HttpResponse.json([])),
@@ -211,7 +212,7 @@ async function openPractice(name: string): Promise<HTMLElement> {
 /** A reader whose role in `acme` the chrome can resolve: it reads the role through the workspace list. */
 function stubReaderWithRole(role: WorkspaceMembership["role"]) {
 	stubWorkspace([
-		http.get("*/user", () => HttpResponse.json(currentUser)),
+		http.get("*/user", () => HttpResponse.json({ ...currentUser, appRole: "APP_USER" })),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
@@ -231,7 +232,6 @@ describe("review route", () => {
 			practicesEnabled: true,
 			practiceReviewEventEnabled: true,
 			practiceReviewRequestEnabled: true,
-			teamMentorEnabled: false,
 		};
 		stubWorkspace([
 			http.get("*/user", () => HttpResponse.json(currentUser)),
@@ -255,12 +255,13 @@ describe("review route", () => {
 		);
 		await router.load();
 		expect(router.state.location.pathname).toBe("/w/tutors/admin/practices/review");
-		await screen.findByRole("heading", { name: "Review settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("link", { name: /: back to instance workspaces$/u }, ROUTE_RENDER_WAIT);
 		screen.getByText("Tutors administration");
 		expect(screen.queryByRole("link", { name: "Hephaestus" })).toBeNull();
-		const sidebarSettings = screen.getByRole("link", { name: "Workspace settings" });
-		expect(sidebarSettings.getAttribute("href")).toBe("/w/tutors/admin/settings");
+		expect(
+			screen.getAllByRole("link", { name: "Settings" }).map((link) => link.getAttribute("href")),
+		).toContain("/w/tutors/admin/settings");
 		const automatic = await screen.findByRole(
 			"switch",
 			{ name: "Start from work activity" },
@@ -284,32 +285,22 @@ describe("review route", () => {
 		]);
 	});
 
-	it("leads an owner to AI models when no review model is ready", async () => {
-		stubReaderWithRole("OWNER");
-		renderRouteAt("/w/acme/admin/practices/review");
-		const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
-		expect(link.getAttribute("href")).toContain("/w/acme/admin/models");
-	});
-
-	it("tells an admin who chooses the review model, since AI models is an owner's page", async () => {
-		stubReaderWithRole("ADMIN");
-		renderRouteAt("/w/acme/admin/practices/review");
-		await screen.findByText(
-			/A workspace owner chooses the review model/u,
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
-		// The role must have arrived, or this says nothing about an admin.
-		await waitFor(() => expect(testQueryClient().isFetching()).toBe(0));
-		expect(screen.queryByRole("link", { name: "Open AI models" })).toBeNull();
-	});
+	it.each(["OWNER", "ADMIN"] as const)(
+		"links a workspace %s to the missing review model",
+		async (role) => {
+			stubReaderWithRole(role);
+			renderRouteAt("/w/acme/admin/practices/review");
+			const link = await screen.findByRole("link", { name: "Open AI models" }, ROUTE_RENDER_WAIT);
+			expect(link.getAttribute("href")).toBe("/w/acme/admin/models?purpose=PRACTICE_REVIEW");
+		},
+	);
 
 	it("answers 'what is this workspace doing' from the rollup rather than from the rows", async () => {
 		stubWorkspace([]);
 
 		renderRouteAt("/w/acme/admin/practices/review");
 
-		await screen.findByRole("heading", { name: "Review settings" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Reviews" }, ROUTE_RENDER_WAIT);
 		await screen.findByRole("button", { name: /^Hygiene/u }, ROUTE_RENDER_WAIT);
 
 		screen.getByText("2 practices: 1 set to off and 1 set to automatic. 1 practice set by hand.");

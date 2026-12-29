@@ -86,7 +86,7 @@ class ScanReportComparisonTest extends BaseUnitTest {
                 "A problem",
                 "An explanation",
                 List.of(new EvidenceCitation(
-                        new SourceKind("team.work.elements"),
+                        new SourceKind("design.work.elements"),
                         "context/snapshot/main.txt",
                         "context/snapshot/main.txt",
                         null,
@@ -112,6 +112,13 @@ class ScanReportComparisonTest extends BaseUnitTest {
                         standard, new ProblemComparison.Standard("selector", 1, "other-model", 1), true))
                 .isEqualTo(Comparison.METHOD_CHANGED);
         assertThat(ProblemComparison.comparability(standard, standard, false)).isEqualTo(Comparison.INCOMPLETE);
+    }
+
+    @Test
+    void shouldMatchProblemsAcrossMethodsButNotAcrossStandards() {
+        assertThat(Comparison.values())
+                .filteredOn(ProblemComparison::matches)
+                .containsExactlyInAnyOrder(Comparison.COMPARABLE, Comparison.METHOD_CHANGED);
     }
 
     @Test

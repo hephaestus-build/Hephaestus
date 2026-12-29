@@ -1,11 +1,10 @@
-import { SearchIcon } from "lucide-react";
 import { type ReactNode, type SubmitEvent, useState } from "react";
 
 import { cn } from "cn";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { AlertRegion } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasText } from "@/lib/text";
 
@@ -60,18 +59,12 @@ export function PagedChoiceList<Item>({
 	return (
 		<div className="flex flex-col gap-3">
 			<form role="search" onSubmit={submit} className="flex gap-2">
-				<InputGroup>
-					<InputGroupAddon>
-						<SearchIcon aria-hidden />
-					</InputGroupAddon>
-					<InputGroupInput
-						type="search"
-						aria-label={`Search ${noun}s`}
-						placeholder={`Search ${noun}s`}
-						value={draft}
-						onChange={(event) => setDraft(event.target.value)}
-					/>
-				</InputGroup>
+				<SearchInput
+					aria-label={`Search ${noun}s`}
+					placeholder={`Search ${noun}s`}
+					value={draft}
+					onChange={(event) => setDraft(event.target.value)}
+				/>
 				<Button type="submit" variant="outline">
 					Search
 				</Button>

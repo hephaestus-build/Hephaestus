@@ -36,7 +36,7 @@ export function ShowTurnedOffSwitch({
 	const labelId = `${id}-label`;
 	return (
 		// Not a `Field`: that fills its row, and this sits beside the filters it belongs to.
-		<div className="flex h-8 items-center gap-2">
+		<div className="flex min-h-9 items-center gap-2">
 			<Switch
 				id={id}
 				aria-labelledby={labelId}
@@ -44,12 +44,14 @@ export function ShowTurnedOffSwitch({
 				checked={checked}
 				onCheckedChange={onCheckedChange}
 			/>
-			<Label id={labelId} htmlFor={id} className="font-normal">
+			<Label id={labelId} htmlFor={id} className="block font-normal">
 				Show turned-off practices
 				{!checked && hidden !== undefined && hidden > 0 && (
 					<>
 						{" "}
-						<span className="text-muted-foreground">({hidden} hidden)</span>
+						<span className="text-xs whitespace-nowrap text-muted-foreground">
+							({hidden} hidden)
+						</span>
 					</>
 				)}
 			</Label>

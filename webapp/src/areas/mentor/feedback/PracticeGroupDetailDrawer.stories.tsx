@@ -1,11 +1,11 @@
 import { useSearch } from "@tanstack/react-router";
 import type { ComponentProps } from "react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { parseDetailStack, stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { parseDetailStack, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { withPageBehind, withProvider } from "@/stories/decorators";
 import { expectSettledVisible } from "@/stories/overlay";
 import { detailPractices } from "@/stories/practice-detail-story-mock-data";
@@ -40,9 +40,8 @@ import { PracticeGroupDetailDrawer } from "./PracticeGroupDetailDrawer";
  */
 const meta = preview.meta({
 	component: PracticeGroupDetailDrawer,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind, withProvider("GITHUB")],
-	tags: ["autodocs"],
 	args: {
 		detail: {
 			practices: detailPractices,

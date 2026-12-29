@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -17,6 +18,8 @@ import { PageReport } from "~/components/report/PageReport";
 import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-context";
 import oldestServer from "~/testing/oldest-server-api.json";
 import { required } from "~/testing/required";
+
+vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
 
 /**
  * The current extension against an older server. `oldest-server-api.json` is a tagged release's own

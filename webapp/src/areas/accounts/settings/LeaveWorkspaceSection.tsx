@@ -1,5 +1,8 @@
 import { useState } from "react";
+import type { PanelState } from "@/lib/panel-state";
 
+import { Section } from "@/components/patterns/page/Section";
+import { Alert, AlertTitle, AlertAction } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -11,6 +14,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ItemGroup, Item, ItemTitle, ItemActions, ItemContent } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export interface LeavableWorkspace {
@@ -19,10 +23,7 @@ export interface LeavableWorkspace {
 }
 
 export interface LeaveWorkspaceSectionProps {
-	workspaces: LeavableWorkspace[];
-	loading?: boolean;
-	/** The list could not be read. */
-	loadFailure?: { retrying: boolean; onRetry: () => void };
+	state: PanelState<{ workspaces: LeavableWorkspace[] }>;
 	/** The workspace whose leave is under way. */
 	leavingSlug?: string;
 	/** Why the last leave failed, in the server's words. */
@@ -35,9 +36,7 @@ export interface LeaveWorkspaceSectionProps {
 
 /** The workspaces the reader belongs to, each with a way to leave it. */
 export function LeaveWorkspaceSection({
-	workspaces,
-	loading = false,
-	loadFailure,
+	state,
 	leavingSlug,
 	leaveError,
 	onLeave,
@@ -47,60 +46,54 @@ export function LeaveWorkspaceSection({
 	const leaving = confirming !== undefined && leavingSlug === confirming.slug;
 
 	let body;
-	if (loadFailure !== undefined) {
+	if (state.status === "error") {
 		body = (
-			<div className="space-y-2">
-				<p className="text-sm text-destructive" role="alert">
-					We could not load your workspaces.
-				</p>
-				<Button
-					variant="outline"
-					size="sm"
-					pending={loadFailure.retrying}
-					onClick={loadFailure.onRetry}
-				>
-					{loadFailure.retrying ? "Retrying…" : "Retry"}
-				</Button>
-			</div>
+			<Alert variant="destructive">
+				<AlertTitle>We could not load your workspaces.</AlertTitle>
+				<AlertAction>
+					<Button variant="outline" size="sm" pending={state.pending} onClick={state.onRetry}>
+						{state.pending ? "Retrying…" : "Retry"}
+					</Button>
+				</AlertAction>
+			</Alert>
 		);
-	} else if (loading) {
-		body = <Skeleton className="h-10 w-full" />;
-	} else if (workspaces.length === 0) {
+	} else if (state.status === "loading") {
+		body = <Skeleton className="h-16 w-full" />;
+	} else if (state.workspaces.length === 0) {
 		body = <p className="text-sm text-muted-foreground">You are not a member of a workspace.</p>;
 	} else {
 		body = (
-			<ul className="divide-y rounded-lg border">
-				{workspaces.map((workspace) => (
-					<li key={workspace.slug} className="flex items-center justify-between gap-4 px-4 py-3">
-						<span className="min-w-0 truncate text-sm font-medium">{workspace.name}</span>
-						<Button
-							variant="destructive-outline"
-							size="sm"
-							className="shrink-0"
-							aria-label={`Leave ${workspace.name}`}
-							data-agent-confirm={`Removes you from ${workspace.name} after you confirm.`}
-							disabled={leavingSlug === workspace.slug}
-							onClick={() => setConfirming(workspace)}
-						>
-							Leave
-						</Button>
-					</li>
+			<ItemGroup variant="outline">
+				{state.workspaces.map((workspace) => (
+					<Item key={workspace.slug} role="listitem" variant="row">
+						<ItemContent>
+							<ItemTitle>{workspace.name}</ItemTitle>
+						</ItemContent>
+						<ItemActions>
+							<Button
+								variant="destructive-outline"
+								size="sm"
+								aria-label={`Leave ${workspace.name}`}
+								data-agent-confirm={`Removes you from ${workspace.name} after you confirm.`}
+								disabled={leavingSlug === workspace.slug}
+								onClick={() => setConfirming(workspace)}
+							>
+								Leave
+							</Button>
+						</ItemActions>
+					</Item>
 				))}
-			</ul>
+			</ItemGroup>
 		);
 	}
 
 	return (
-		<section className="space-y-4" aria-labelledby="leave-workspace-heading">
-			<div className="space-y-1">
-				<h2 id="leave-workspace-heading" className="type-display text-xl">
-					Workspaces
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Leave a workspace to lose access to it and stop getting its practice feedback. Sync with
-					GitHub or GitLab does not bring you back. A workspace admin can add you back.
-				</p>
-			</div>
+		<Section
+			title="Workspaces"
+			size="lg"
+			aria-busy={state.status === "loading"}
+			description="If you leave, you lose access and stop receiving practice feedback from that workspace. To rejoin, ask a workspace admin. Syncing with GitHub or GitLab will not add you back."
+		>
 			{body}
 
 			<AlertDialog
@@ -122,9 +115,9 @@ export function LeaveWorkspaceSection({
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{leaveError !== undefined && (
-						<p className="text-sm text-destructive" role="alert">
-							{leaveError}
-						</p>
+						<Alert variant="destructive">
+							<AlertTitle>{leaveError}</AlertTitle>
+						</Alert>
 					)}
 					<AlertDialogFooter>
 						<AlertDialogCancel disabled={leaving}>Cancel</AlertDialogCancel>
@@ -146,6 +139,6 @@ export function LeaveWorkspaceSection({
 					</AlertDialogFooter>
 				</AlertDialogContent>
 			</AlertDialog>
-		</section>
+		</Section>
 	);
 }

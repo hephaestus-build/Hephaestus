@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.mentor.composer.ComposerConversations;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
@@ -35,7 +36,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -72,7 +72,7 @@ class CompositionControllerTest {
     @Test
     void shouldRunNoToolCallThatTheRunsModelDidNotWrite() {
         when(kind.prepare(run)).thenReturn(prepared);
-        var call = request(RUN_ENDS);
+        var call = request();
         when(transcript.useCall(fence, "ON_WORK", call.callId(), "publish_package", call.arguments()))
                 .thenReturn(false);
 
@@ -98,7 +98,7 @@ class CompositionControllerTest {
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ResultAdmissionService.StaleAttemptException());
 
-        assertThatThrownBy(() -> controller.tool(run, "publish_package", request(RUN_ENDS)))
+        assertThatThrownBy(() -> controller.tool(run, "publish_package", request()))
                 .isInstanceOf(StaleRunException.class);
     }
 
@@ -119,11 +119,67 @@ class CompositionControllerTest {
         when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
                 .thenThrow(new ReviewCompositionContinuation.InputsUnavailableException("erased", true));
 
-        assertThatThrownBy(() -> controller.tool(run, "check_package", request(RUN_ENDS)))
+        assertThatThrownBy(() -> controller.tool(run, "check_package", request()))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.GONE);
                     assertThat(refused.getReason()).isEqualTo("INPUTS_ERASED");
                 });
+    }
+
+    @Test
+    void shouldGiveNoScopedPromptToAnOlderLoopAndRejectAnUnknownToolKey() {
+        when(kind.prepare(run)).thenReturn(prepared);
+        var session = ComposerConversations.privateSession("scope", "A private result.");
+        when(sessions.next(composing.job(), composing.identity(), Set.of())).thenReturn(Optional.of(session));
+        assertThatThrownBy(() -> controller.next(run, new CompositionController.NextRequest(List.of())))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+        verifyNoInteractions(transcript);
+        var call = new CompositionController.ToolRequest(
+                FeedbackDestination.CONVERSATION,
+                "call-1",
+                JsonNodeFactory.instance.objectNode(),
+                null,
+                "unknown",
+                "session");
+        assertThatThrownBy(() -> controller.tool(run, "check_package", call))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(sessions, never()).tool(any(), any(), any());
+    }
+
+    @Test
+    void shouldRefuseAValidSessionIdWithAnotherPersonsScopeBeforeConsumingTheCall() {
+        when(kind.prepare(run)).thenReturn(prepared);
+        String first = "a".repeat(64);
+        String second = "b".repeat(64);
+        String firstId = "1".repeat(64);
+        String secondId = "2".repeat(64);
+        when(transcript.issuedTo(fence, firstId, "CONVERSATION", first)).thenReturn(true);
+        when(transcript.issuedTo(fence, secondId, "CONVERSATION", second)).thenReturn(true);
+        var arguments = JsonNodeFactory.instance.objectNode();
+        var mixed = new CompositionController.ToolRequest(
+                FeedbackDestination.CONVERSATION, "call-1", arguments, null, first, secondId);
+
+        assertThatThrownBy(() -> controller.tool(run, "check_package", mixed))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(transcript).issuedTo(fence, secondId, "CONVERSATION", first);
+        verify(transcript, never()).useCall(any(), any(), any(), any(), any());
+        verifyNoInteractions(sessions);
+
+        var accepted = new CompositionSessions.ToolResult("checked", false, null, null);
+        when(sessions.tool(eq(composing.job()), eq(composing.identity()), any()))
+                .thenReturn(accepted);
+        for (var pair : Map.of(first, firstId, second, secondId).entrySet()) {
+            var valid = new CompositionController.ToolRequest(
+                    FeedbackDestination.CONVERSATION, "call-1", arguments, null, pair.getKey(), pair.getValue());
+            assertThat(controller.tool(run, "check_package", valid)).isSameAs(accepted);
+            verify(transcript).useCall(fence, pair.getValue(), "call-1", "check_package", arguments);
+        }
     }
 
     @Test
@@ -143,30 +199,14 @@ class CompositionControllerTest {
     }
 
     @Test
-    void shouldNeverLetAToolWaitPastTheRunsDeadline() {
-        when(kind.prepare(run)).thenReturn(prepared);
-        var calls = ArgumentCaptor.forClass(CompositionSessions.ToolCall.class);
-        when(sessions.tool(eq(composing.job()), eq(composing.identity()), calls.capture()))
-                .thenReturn(new CompositionSessions.ToolResult("ok", false, null, null));
-
-        controller.tool(run, "publish_package", request(RUN_ENDS.plus(Duration.ofHours(1))));
-
-        assertThat(calls.getValue().deadline()).isEqualTo(WORK_ENDS);
-        assertThat(calls.getValue().name()).isEqualTo("publish_package");
-    }
-
-    @Test
     void shouldRefuseAStopThatOnlyTheServerObserves() {
-        assertThatThrownBy(() -> new CompositionController.StopRequest("RETRIES_EXHAUSTED"))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CompositionController.CloseRequest(
                         Map.of(FeedbackDestination.ON_WORK, CompositionStop.ROUTING_UNAVAILABLE)))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThat(new CompositionController.StopRequest("COMPLETE").reason()).isEqualTo("COMPLETE");
     }
 
-    private static CompositionController.ToolRequest request(Instant deadline) {
+    private static CompositionController.ToolRequest request() {
         return new CompositionController.ToolRequest(
-                FeedbackDestination.ON_WORK, "call-1", JsonNodeFactory.instance.objectNode(), null, deadline);
+                FeedbackDestination.ON_WORK, "call-1", JsonNodeFactory.instance.objectNode(), null, null, null);
     }
 }

@@ -12,11 +12,11 @@ import {
 } from "@/areas/operations/admin/audit/config-audit-format";
 import { ConfigAuditTable } from "@/areas/operations/admin/audit/ConfigAuditTable";
 import { nameForRef } from "@/areas/operations/admin/audit/name-for-ref";
-import { DateRangeFacet } from "@/components/common/DateRangeFacet";
-import { FacetMultiSelect, toFacetOptions } from "@/components/common/FacetMultiSelect";
-import { FilterToolbar } from "@/components/common/FilterToolbar";
-import { ReferenceFilterPill } from "@/components/common/ReferenceFilterPill";
-import { ResultCount } from "@/components/common/ResultCount";
+import { DateRangeFacet } from "@/components/patterns/results/DateRangeFacet";
+import { FacetMultiSelect, toFacetOptions } from "@/components/patterns/results/FacetMultiSelect";
+import { FilterToolbar } from "@/components/patterns/results/FilterToolbar";
+import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { nonEmpty } from "@/lib/search-params";
 
 const ENTITY_TYPE_OPTIONS = toFacetOptions(ENTITY_TYPE_LABELS);
@@ -25,6 +25,7 @@ const ACTION_OPTIONS = toFacetOptions(ACTION_LABELS);
 export interface ConfigAuditPanelProps {
 	search: ConfigAuditSearch;
 	onSearchChange: (patch: Partial<ConfigAuditSearch>) => void;
+	shareAddress?: (id: number) => string;
 	resolveWorkspaceName?: (id: number) => string | undefined;
 	list: AuditListState<ConfigAuditEntryView>;
 	/** How many changes the filters match, once that read has answered. */
@@ -42,6 +43,7 @@ export function ConfigAuditPanel({
 	total: count,
 	read,
 	showWorkspace = false,
+	shareAddress,
 	resolveWorkspaceName,
 }: ConfigAuditPanelProps) {
 	const dateRange = toDateRange(search);
@@ -49,11 +51,7 @@ export function ConfigAuditPanel({
 	const entries = list.status === "ready" ? list.rows : [];
 	const total = list.status === "ready" ? count : undefined;
 	const query = configAuditFilters(search);
-	const hasAppliedFilter =
-		(query.entityType?.length ?? 0) > 0 ||
-		(query.action?.length ?? 0) > 0 ||
-		query.actorId !== undefined ||
-		query.from !== undefined;
+	const hasAppliedFilter = Object.values(query).some((value) => value !== undefined);
 
 	const reset = () =>
 		onSearchChange({
@@ -101,10 +99,10 @@ export function ConfigAuditPanel({
 				// while the same read failing to refresh keeps what is open.
 				key={read}
 				state={list}
-				hasFilter={hasAppliedFilter}
-				onResetFilters={reset}
+				onResetFilters={hasAppliedFilter ? reset : undefined}
 				onFilterActor={(actorId) => onSearchChange({ actorId })}
 				showWorkspace={showWorkspace}
+				shareAddress={shareAddress}
 				resolveWorkspaceName={resolveWorkspaceName}
 			/>
 		</div>

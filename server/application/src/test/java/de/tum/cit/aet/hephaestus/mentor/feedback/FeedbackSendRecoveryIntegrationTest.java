@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
@@ -41,7 +42,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -57,8 +57,6 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -169,10 +167,8 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                         copyId, CopyDisposition.PRESERVED_EXISTING, "issue-comment", null, true, null)));
         expireClaim();
         var item = target.item();
-        target = new FeedbackTarget(
-                new ItemRef(workspaceId, item.itemId(), new ItemKind(kind), item.sourceId(), null, null),
-                target.integration(),
-                target.version());
+        target = new CommentTarget(
+                new CommentTarget.Item(workspaceId, item.itemId(), kind), target.integration(), target.version());
 
         newSender().send(workspaceId, feedbackId);
 
@@ -285,11 +281,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         jdbc.update("UPDATE feedback_copy SET stop_reason=NULL WHERE workspace_id=? AND id=?", workspaceId, first);
         PostgreSQLTestContainer.ownerJdbc().update(plan, workspaceId, first);
         new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> sendQueue.queueForMarkRestoration(
+                .executeWithoutResult(status -> sendQueue.queue(
                         feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
                         FeedbackSendAction.POST,
-                        TARGET,
-                        null));
+                        FeedbackSendState.PENDING));
         jdbc.update("UPDATE feedback_copy SET stop_reason=NULL WHERE workspace_id=? AND id=?", workspaceId, second);
         PostgreSQLTestContainer.ownerJdbc().update(plan, workspaceId, second);
         var owner = claimSend(feedbackId);
@@ -353,7 +348,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     private UUID leaveRestoredNoteUncertain(IntegrationKind kind) {
         long workspaceId = workspace.getId();
         provider.kind = kind;
-        target = new FeedbackTarget(
+        target = new CommentTarget(
                 target.item(),
                 new WorkspaceConnectionRef(kind, workspaceId, "https://example.test", 1L),
                 target.version());
@@ -393,11 +388,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                     workspaceId,
                     marked);
             assertThat(copies.restoreUnsent(workspaceId, feedbackId)).isOne();
-            sendQueue.queueForMarkRestoration(
+            sendQueue.queue(
                     feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow(),
                     FeedbackSendAction.POST,
-                    TARGET,
-                    null);
+                    FeedbackSendState.PENDING);
         });
         var owner = claimSend(feedbackId);
         assertThat(owner.fence()
@@ -1329,7 +1323,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
-    void shouldNotCreateACommentWhenAProviderCorrectionIsRestored() {
+    void shouldEndAnEarlierCorrectionReversalWithoutWritingToTheProvider() {
         seedHistoricalCopy(true);
         var copy = children().getFirst();
         copies.confirmCorrection(workspace.getId(), feedbackId, copy.getId(), FeedbackCopyState.RETRACTED.name());
@@ -1338,8 +1332,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         recovery().send(workspace.getId(), feedbackId);
         recovery().send(workspace.getId(), feedbackId);
         assertThat(provider.summaryCreates).isZero();
-        assertThat(provider.updates).isEqualTo(1);
-        assertThat(provider.physical.get(copy.getId())).isEqualTo(current().getBody());
+        assertThat(provider.updates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+        assertThat(provider.physical.get(copy.getId())).isEqualTo("This feedback was withdrawn.");
         assertThat(children().getFirst().getExternalRef()).isEqualTo(copy.getExternalRef());
         assertThat(children().getFirst().getPostedAt()).isEqualTo(AT);
     }
@@ -1554,7 +1549,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().get(1).getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
         long decided = decisionCount();
-        provider.retraction = CopyUpdateKind.GONE;
+        provider.retraction = CopyUpdateKind.EDITED;
 
         store.retry(workspace.getId(), feedbackId, developerId);
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
@@ -1575,7 +1570,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 .containsExactlyElementsOf(posted.stream()
                         .map(copy -> tuple(copy.getId(), copy.getExternalRef(), copy.getPostedAt()))
                         .toList());
-        assertThat(provider.physical).doesNotContainKey(posted.get(1).getId());
+        assertThat(provider.physical).containsEntry(posted.get(1).getId(), "This feedback was withdrawn.");
         assertThat(provider.summaryCreates).isEqualTo(1);
         assertThat(provider.noteCreates).isEqualTo(1);
         assertThat(decisionCount()).isEqualTo(decided);
@@ -1629,12 +1624,10 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         withdraw();
         due();
         newSender().send(workspace.getId(), feedbackId);
-        restore();
-        provider.updateFailure = Failure.AFTER_CREATE;
-        due();
-        newSender().send(workspace.getId(), feedbackId);
-        provider.updateFailure = Failure.NONE;
         UUID copyId = children().getFirst().getId();
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET readback='TRANSIENT' WHERE copy_id=?", copyId);
+        provider.physical.put(copyId, "Add a focused regression test.");
         assertThat(provider.physical).containsEntry(copyId, "Add a focused regression test.");
 
         provider.otherAccount = true;

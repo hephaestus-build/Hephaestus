@@ -9,7 +9,6 @@ const PACKAGE = getGroupVisual("Package", "sky");
 const meta = preview.meta({
 	component: PracticeInGroup,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		practiceName: "Explain significant decisions",
 		practiceGroup: groupMark(PACKAGE),

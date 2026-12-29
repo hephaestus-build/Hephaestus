@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type PathParams } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/lib/toast";
 
 import {
@@ -11,8 +11,7 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationCatalogEntry } from "@/api/types.gen";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
-import { SyncLivenessProvider } from "@/areas/connections/hooks/use-sync-liveness";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { server } from "@/mocks/server";
 import { type Deferred, deferred } from "@/test/async";
@@ -27,18 +26,16 @@ vi.mock("@/lib/toast", () => ({
 	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-function renderContainer({ livePushUnavailable = false } = {}) {
+function renderContainer() {
 	const queryClient = new QueryClient({
 		defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
 	});
-	render(
+	const { unmount } = render(
 		<QueryClientProvider client={queryClient}>
-			<SyncLivenessProvider livePushUnavailable={livePushUnavailable}>
-				<OutlineIntegrationTestContainer />
-			</SyncLivenessProvider>
+			<OutlineIntegrationTestContainer />
 		</QueryClientProvider>,
 	);
-	return { queryClient };
+	return { queryClient, unmount };
 }
 
 function OutlineIntegrationTestContainer() {
@@ -195,7 +192,47 @@ beforeEach(() => {
 	server.use(serveCatalog({ nextAction: "CONNECT" }));
 });
 
-describe("Outline integration — connect happy path", () => {
+describe("Outline integration — connect", () => {
+	const detail = "Outline refused this key.";
+
+	async function submitKey() {
+		const response = deferred<Response>();
+		server.use(
+			http.get("*/workspaces/demo/connections", () => HttpResponse.json([])),
+			http.post("*/workspaces/demo/connections", async () => response.promise),
+		);
+		const { unmount } = renderContainer();
+		fireEvent.input(await screen.findByLabelText("API key"), { target: { value: "ol_api_test" } });
+		fireEvent.change(screen.getByLabelText(/server url/iu), {
+			target: { value: "https://wiki.acme.dev" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Connect Outline" }));
+		await screen.findByRole("button", { name: /Connecting/u });
+		return {
+			unmount,
+			refuse: () => response.resolve(HttpResponse.json({ status: 400, detail }, { status: 400 })),
+		};
+	}
+
+	it("reports a refused key once in the form", async () => {
+		const { refuse } = await submitKey();
+		const alert = screen.getByRole("alert");
+		refuse();
+		await within(alert).findByText(detail);
+		expect(toast.error).not.toHaveBeenCalled();
+	});
+
+	it("reports a refused key in a toast after the admin leaves", async () => {
+		const { unmount, refuse } = await submitKey();
+		unmount();
+		refuse();
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith("We could not connect Outline", {
+				description: detail,
+			}),
+		);
+	});
+
 	it("connects with server URL + token only (no allow-list field) and flips to the connected state", async () => {
 		let connections: unknown[] = [];
 		let connectBody: unknown;
@@ -235,7 +272,7 @@ describe("Outline integration — connect happy path", () => {
 		// Outline Cloud if they only pasted the key. Connect stays disabled until it is typed.
 		const serverUrl = screen.getByLabelText<HTMLInputElement>(/server url/iu);
 		expect(serverUrl.value).toBe("");
-		fireEvent.change(screen.getByLabelText("API key"), {
+		fireEvent.input(screen.getByLabelText("API key"), {
 			target: { value: "ol_api_secret" },
 		});
 		expect(
@@ -658,55 +695,6 @@ describe("Outline integration — a server at a new address", () => {
 	});
 });
 
-describe("Outline integration — with live push down, polling keeps a running sync honest", () => {
-	beforeEach(() => {
-		vi.useFakeTimers();
-	});
-	afterEach(() => {
-		vi.useRealTimers();
-	});
-
-	// With the SSE stream down, polling is the freshness channel and must be fast: the 5s poll clears
-	// a running job that has since settled. Polling doesn't halt at settle — it drops to the 60s idle
-	// cadence — so this asserts the running state clears, not that refetching stops. Fake timers keep
-	// it deterministic and off the wall clock.
-	it("clears a settled job on the fast 5s poll while the live stream is down", async () => {
-		const collectionsRef = { current: [engineering] as unknown[] };
-		let statusReads = 0;
-		useConnectedHandlers(collectionsRef);
-		const SYNC_STATUS = "*/workspaces/demo/connections/7/sync";
-		server.use(
-			http.get(
-				SYNC_STATUS,
-				() => {
-					statusReads += 1;
-					return HttpResponse.json({ ...healthyStatus, activeJob: runningJob });
-				},
-				{ once: true },
-			),
-			http.get(SYNC_STATUS, () => {
-				statusReads += 1;
-				return HttpResponse.json({ ...healthyStatus, activeJob: undefined });
-			}),
-		);
-
-		renderContainer({ livePushUnavailable: true });
-
-		// Flush the mount fetches: the shared header's WorkspaceActiveJobProgress narrates the running reconcile.
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(50);
-		});
-		screen.getByText(/reconciliation running/iu);
-
-		// No user interaction, no invalidation — only the 5s refetchInterval can clear this.
-		await act(async () => {
-			await vi.advanceTimersByTimeAsync(5000);
-		});
-		expect(screen.queryByText(/reconciliation running/iu)).toBeNull();
-		expect(statusReads).toBeGreaterThanOrEqual(2);
-	});
-});
-
 /**
  * The shared `WorkspaceSyncResourcesTable`, driven by the one hook. Rendered on its own here because it and
  * the management card name the same collection — the count and freshness are printed once, by
@@ -725,9 +713,7 @@ function renderLedger() {
 	});
 	return render(
 		<QueryClientProvider client={queryClient}>
-			<SyncLivenessProvider livePushUnavailable={false}>
-				<LedgerContainer />
-			</SyncLivenessProvider>
+			<LedgerContainer />
 		</QueryClientProvider>,
 	);
 }

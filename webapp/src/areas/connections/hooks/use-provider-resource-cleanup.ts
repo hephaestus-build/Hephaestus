@@ -6,7 +6,7 @@ import {
 	useQueryClient,
 } from "@tanstack/react-query";
 import { useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 
 import {
 	listConnectionProviderResourceCleanupsOptions,
@@ -117,7 +117,6 @@ function useCleanupView({
 	return {
 		state,
 		onRelease,
-		isReleasing: instanceRelease.isPending || connectionRelease.isPending,
 		page,
 		totalPages: query.data?.totalPages ?? 0,
 		onPageChange,

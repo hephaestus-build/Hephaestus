@@ -13,7 +13,7 @@ it("lets an agent read the votes, and leaves casting one to the person", async (
 		<MessageActions
 			subject="Hephaestus, 10:42"
 			text="Your team asks for pull request descriptions."
-			onCopy={vi.fn()}
+
 			vote={{ value: "HELPFUL", onChange }}
 		/>,
 	);

@@ -1,5 +1,5 @@
 import { expect, screen, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,8 +15,7 @@ import { deferred } from "@/test/async";
 
 const meta = preview.meta({
 	component: ToastHost,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	parameters: { layout: "centered" },
 });
 
 async function notifications() {
@@ -105,6 +104,7 @@ export const WithUndo = meta.story({
 
 /** The Undo button remains reachable over a modal dialog. */
 export const UndoOverAnOpenDialog = meta.story({
+	parameters: { docs: isolatedDocs },
 	render: () => (
 		<Dialog defaultOpen>
 			<DialogContent>
@@ -130,9 +130,9 @@ export const UndoOverAnOpenDialog = meta.story({
 	},
 });
 
-/** Escape on a persistent message leaves the dialog underneath it open. */
-export const EscapeFromAPersistentMessage = meta.story({
-	tags: ["!dev", "!autodocs"],
+/** Escape dismisses the error and leaves the dialog underneath it open. */
+export const DismissErrorOverDialog = meta.story({
+	parameters: { docs: isolatedDocs },
 	render: () => (
 		<Dialog defaultOpen>
 			<DialogContent>
@@ -141,29 +141,28 @@ export const EscapeFromAPersistentMessage = meta.story({
 				</DialogHeader>
 				<Button
 					onClick={() => {
-						toast.error("We could not open Ask Hephaestus.", { dismissible: false });
+						toast.error("We could not save your choice.");
 					}}
 				>
-					Ask Hephaestus
+					Save
 				</Button>
 			</DialogContent>
 		</Dialog>
 	),
 	play: async ({ userEvent }) => {
 		const dialog = await screen.findByRole("dialog", { name: "Activity" });
-		await userEvent.click(within(dialog).getByRole("button", { name: "Ask Hephaestus" }));
+		await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 		const messages = await notifications();
-		const message = messages.getByRole("listitem", { name: "We could not open Ask Hephaestus." });
+		const message = messages.getByRole("listitem", { name: "We could not save your choice." });
 		await userEvent.keyboard("{Alt>}t{/Alt}");
 		await expect(message).toHaveFocus();
 		await userEvent.keyboard("{Escape}");
-		await expect(message).toHaveFocus();
+		await waitFor(async () => expect(message).not.toBeInTheDocument());
 		await expect(dialog).toBeVisible();
 	},
 });
 
 export const UndoShowsItsFocus = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: WithUndo.input.render,
 	play: async ({ canvas, userEvent }) => {
 		canvas.getByRole("button", { name: "Hide from activity" }).focus();
@@ -190,7 +189,6 @@ export const UndoShowsItsFocus = meta.story({
 
 export const UndoShowsItsFocusInDarkMode = meta.story({
 	...UndoShowsItsFocus.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -293,7 +291,6 @@ export const Success = meta.story({
 
 /** The keyboard shortcut moves focus into the stack. Escape returns it to the page. */
 export const KeyboardDismiss = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Button
 			onClick={() => {
@@ -398,7 +395,6 @@ export const ThreeMessages = meta.story({
 
 /** Dismissing one message with a pointer leaves the remaining timers running. */
 export const MouseDismissLetsOtherMessagesExpire = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<Button
 			onClick={() => {

@@ -1,9 +1,9 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
 import { mockMergeReviewFields, mockPracticeDefinitionOptions } from "@/mocks/fixtures/practice";
 import {
 	expectPendingKeepsFocus,
@@ -18,7 +18,7 @@ import { Stateful } from "@/stories/stateful";
 import { catalogPracticeLevel, GUARDED_CATALOG_LEVEL_KINDS } from "./catalog-search";
 import { CatalogFormLevel } from "./CatalogFormLevel";
 import { CatalogPracticeForm, type CatalogPracticeFormProps } from "./CatalogPracticeForm";
-import { catalogPractice, catalogPracticeDefinition } from "./fixtures";
+import { catalogPractice, catalogPracticeDefinition, handOffWorkflow } from "./fixtures";
 
 const groups = [
 	{ slug: "communication", name: "Communication" },
@@ -63,14 +63,13 @@ function PracticeFormInDrawer(args: CatalogPracticeFormProps) {
 
 const meta = preview.meta({
 	component: CatalogPracticeForm,
-	parameters: { docs: modalDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
+	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [1440] } },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
 	args: {
 		definitionOptions: mockPracticeDefinitionOptions,
 		cancel: <LevelCancel />,
 		groups,
-		pending: false,
+
 		onSubmit: fn(),
 	},
 	argTypes: { cancel: { control: false } },
@@ -141,7 +140,7 @@ export const ReviewedByPeople = meta.story({
 	},
 });
 
-export const CustomScriptWithScan = meta.story({
+export const EarlierScriptWithScan = meta.story({
 	args: {
 		mode: "edit",
 		practice: catalogPractice({
@@ -161,6 +160,14 @@ export const CustomScriptWithScan = meta.story({
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
+		await expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
+		await expect(
+			screen.getByText("Saving removes the old practice script from this entry."),
+		).toBeVisible();
+		await expect(screen.getByText("Copy it first if you still need it.")).toBeVisible();
+		await expect(screen.getByText(/export default function practiceScript/u)).toBeVisible();
+		await expect(screen.getByRole("button", { name: "Copy practice script" })).toBeEnabled();
+		await expect(screen.queryByText(/The old version keeps it/u)).toBeNull();
 	},
 });
 
@@ -217,7 +224,7 @@ export const RestoreDefaultByKeyboard = meta.story({
 					{...args}
 					mode="edit"
 					practice={current.practice}
-					isResetPending={current.restoring}
+					pending={current.restoring ? "restore" : undefined}
 					onUseHephaestusVersion={() => {
 						args.onUseHephaestusVersion?.();
 						set({ ...current, restoring: true });
@@ -275,7 +282,7 @@ export const HephaestusUpdateAvailable = meta.story({
 });
 
 export const Submitting = meta.story({
-	args: { mode: "edit", practice, pending: true },
+	args: { mode: "edit", practice, pending: "save" },
 	// Axe runs when the play ends, so end on the drawer's settled panel, not mid-fade.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
@@ -302,5 +309,16 @@ export const RefreshFailed = meta.story({
 		await expect(screen.getByRole("textbox", { name: "Name *" })).toHaveValue(
 			practice.definition.name,
 		);
+	},
+});
+
+export const CurrentWorkflow = meta.story({
+	args: { mode: "edit", practice: catalogPractice({ workflowPackage: handOffWorkflow }) },
+	play: async () => {
+		await settledDrawerPanel();
+		await expect(
+			screen.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(screen.queryByRole("button", { name: /^Script/u })).toBeNull();
 	},
 });

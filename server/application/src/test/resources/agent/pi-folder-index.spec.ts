@@ -44,29 +44,6 @@ await test("only a source captured whole counts as complete", () => {
 	});
 	assert.equal(result.availableSourceKinds.has("scm.repository.tree"), true);
 	assert.deepEqual([...result.completeSourceKinds], ["scm.pull-request.diff"]);
-	assert.deepEqual([...result.unreadOnlySourceKinds], []);
-});
-
-await test("a source whose capture left out only unread content is partial and unread-only", () => {
-	const left = (kind: string, ...limitations: string[]) => ({
-		...available(kind, "PARTIAL"),
-		state: { availability: "AVAILABLE", completeness: "PARTIAL", limitations },
-	});
-	const result = folderCitationIndex({
-		sources: [
-			left("team.work.elements", "IMAGE", "WIDGET"),
-			left("team.work.supporting", "IMAGE", "DRAWING"),
-			available("scm.review-threads", "PARTIAL"),
-		],
-		files: [],
-	});
-	assert.deepEqual([...result.partialSourceKinds].toSorted(), [
-		"scm.review-threads",
-		"team.work.elements",
-		"team.work.supporting",
-	]);
-	// A drawing can draw a relation, and a partial capture without codes names nothing it left out.
-	assert.deepEqual([...result.unreadOnlySourceKinds], ["team.work.elements"]);
 });
 
 await test("a source keeps the extent that its sender gave, and stays captured whole", () => {
@@ -77,22 +54,21 @@ await test("a source keeps the extent that its sender gave, and stays captured w
 				...available(kind, "COMPLETE"),
 				state: { availability: "AVAILABLE", completeness: "COMPLETE", extent: "PART_OF_PAGE" },
 			},
-			available("team.work.elements", "COMPLETE"),
+			available("docs.document.core", "COMPLETE"),
 		],
 		files: [],
 	});
 	assert.deepEqual([...result.sourceExtents], [[kind, "PART_OF_PAGE"]]);
 	assert.equal(result.completeSourceKinds.has(kind), true);
-	assert.equal(result.partialSourceKinds.has(kind), false);
 });
 
 await test("a file derived for scripts is no source file: no session must read it and no citation names it", () => {
 	const result = folderCitationIndex({
-		sources: [available("team.work.elements", "COMPLETE")],
+		sources: [available("design.work.elements", "COMPLETE")],
 		files: [
-			{ kind: "team.work.elements", file: { path: "inputs/context/snapshot/main.txt" } },
+			{ kind: "design.work.elements", file: { path: "inputs/context/snapshot/main.txt" } },
 			{
-				kind: "team.work.elements",
+				kind: "design.work.elements",
 				file: { path: "inputs/context/board.json" },
 				derivedForScripts: true,
 			},
@@ -101,16 +77,16 @@ await test("a file derived for scripts is no source file: no session must read i
 	assert.deepEqual([...result.sourceFileSources.keys()], ["inputs/context/snapshot/main.txt"]);
 	assert.deepEqual(
 		[...result.derivedFileSources],
-		[["inputs/context/board.json", "team.work.elements"]],
+		[["inputs/context/board.json", "design.work.elements"]],
 	);
 	assert.throws(
 		() =>
 			folderCitationIndex({
 				sources: [],
 				files: [
-					{ kind: "team.work.elements", file: { path: "inputs/context/board.json" } },
+					{ kind: "design.work.elements", file: { path: "inputs/context/board.json" } },
 					{
-						kind: "team.work.elements",
+						kind: "design.work.elements",
 						file: { path: "inputs/context/board.json" },
 						derivedForScripts: true,
 					},

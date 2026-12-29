@@ -26,8 +26,8 @@ describe("docUrl", () => {
 	});
 
 	it("opens the section of a target with a heading", () => {
-		expect(docUrl("practiceScriptTraceLine", "https://docs.hephaestus.build/")).toBe(
-			"https://docs.hephaestus.build/admin/practice-review-operations#the-trace-line",
+		expect(docUrl("practiceGuideWriting", "https://docs.hephaestus.build/")).toBe(
+			"https://docs.hephaestus.build/user/practices#add-a-guide",
 		);
 	});
 });

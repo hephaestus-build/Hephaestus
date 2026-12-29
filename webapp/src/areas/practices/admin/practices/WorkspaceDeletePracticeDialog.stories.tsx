@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import type { Practice } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -11,10 +12,10 @@ import {
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
 
-import { definitionOf } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf, mockPracticeOf } from "@/mocks/fixtures/practice";
 
-import { mockPractice, mockPracticeOf } from "./fixtures";
-import { currentDefinition } from "./practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
+import { mockPractice } from "./fixtures";
 import { WorkspaceDeletePracticeDialog } from "./WorkspaceDeletePracticeDialog";
 
 const first = mockPractice;
@@ -30,8 +31,18 @@ const secondName = currentDefinition(second).name;
 /** Confirms deleting a practice on the workspace's practices page, and says how to stop one instead. */
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<WorkspaceDeletePracticeDialog
+					{...args}
+					practice={open ? args.practice : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: { practice: second, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });
 

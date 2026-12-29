@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import type { IntegrationCatalogEntry, Workspace } from "@/api/types.gen";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
@@ -17,8 +17,6 @@ beforeAll(
 	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
 	ROUTE_RENDER_WAIT.timeout,
 );
-
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],
@@ -44,7 +42,7 @@ function serveWorkspace(catalog: IntegrationCatalogEntry[]) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	const connects: unknown[] = [];

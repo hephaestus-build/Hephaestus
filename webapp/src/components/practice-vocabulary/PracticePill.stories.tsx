@@ -13,7 +13,6 @@ const CYAN = groupMark(getGroupVisual("MessageSquareReply", "cyan"));
 const meta = preview.meta({
 	component: PracticePill,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		name: "Explain significant decisions",
 		onOpen: fn(),
@@ -135,7 +134,7 @@ export const AsHeading = meta.story({
 	argTypes: { group: { control: false } },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
-		<h2 className="line-clamp-3 type-display text-2xl break-words">
+		<h2 className="line-clamp-3 text-2xl type-display break-words">
 			<PracticeTitle name={args.name} group={args.group} />
 		</h2>
 	),

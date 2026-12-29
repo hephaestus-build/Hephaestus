@@ -5,6 +5,8 @@
 **Authors:** Hephaestus maintainers
 **Accepted by:** the coordinator, 12-09 (retention unit is the lineage)
 
+**Amended:** 2026-12-28: no review makes a new quiet edit. The rules stay for the lineages that earlier releases stored.
+
 **Relates to:** [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (the signed text of feedback)
 
 ## Context
@@ -45,15 +47,11 @@ Four designs that keep per-revision retention failed review: each row delete rea
 4. **Custody holds the whole lineage.**
    A lineage waits while any of its rows has an unresolved provider copy, or a send or thread action that has not ended.
 5. **A lineage closes to quiet edits once its oldest revision passes the cutoff.**
-   A review may then not quietly edit any revision of it, and posts new feedback instead, which starts a new lineage.
    A revision whose predecessor was deleted, by retention or by an erasure, has lost its oldest date, so its lineage is closed.
-   Two points enforce it:
-   - the edit check, `FeedbackRepairService.revision`, which the composer's check and publication and result admission's repair use;
-   - send admission, `FeedbackOwnCopyEditor.edit` and `FeedbackSendTransactions.admit`.
-     They withhold each write that has not started with the reason `LINEAGE_CLOSED`. A later review then posts new feedback.
-     When the send ends, it also withholds for this reason each copy that no provider holds, also a copy that failed, so no retry writes it.
+   Send admission enforces it: `FeedbackOwnCopyEditor.edit` and `FeedbackSendTransactions.admit`.
+   They withhold each write that has not started with the reason `LINEAGE_CLOSED`.
+   When the send ends, it also withholds for this reason each copy that no provider holds, also a copy that failed, so no retry writes it.
 
-   A replay of an edit that was already accepted is no new edit, and rule 5 does not refuse it.
    A write that started before the cutoff is not refused, because the provider can hold it. Its receipt is recorded when it confirms.
    While Silent Mode is off, that confirmation takes at most about 64 minutes of retries.
    The send has 8 attempts. It rereads after 30 s, or after a backoff of 30 s that doubles up to a cap of 1 h.
@@ -70,7 +68,7 @@ Four designs that keep per-revision retention failed review: each row delete rea
 - Good: a withdrawal stays in force for as long as any revision of its comment exists.
 - Good: a delete never leaves a revision whose chain is cut.
 - An edited feedback is kept until its newest revision passes the retention period.
-  Once its oldest revision passes it, Hephaestus no longer edits it and posts new feedback instead.
+  Once its oldest revision passes it, Hephaestus no longer edits it.
 - Bad: an older revision lives as long as the newest revision of its lineage, at most two retention periods.
 - Bad: an erasure removes the whole lineage, also later revisions that rest on other results.
 
@@ -79,8 +77,8 @@ Four designs that keep per-revision retention failed review: each row delete rea
 Integration tests fail when a lineage is deleted in parts.
 `FeedbackLineageSql` holds the definition of a lineage, and `FeedbackLineages` locks one before each delete.
 
-- Rules 2 to 4: `FeedbackRetentionIntegrationTest` and `FeedbackRepairIntegrationTest`.
-- Rule 5: `FeedbackRepairIntegrationTest`.
+- Rules 2 to 4: `FeedbackRetentionIntegrationTest` and `EarlierEditIntegrationTest`.
+- Rule 5: `EarlierEditIntegrationTest`.
 - Rule 6: `CopiedWordsErasureIntegrationTest` for a person, `ProviderDerivedErasureIntegrationTest` for a disconnected source.
 
 No test finds a new statement that deletes feedback by row. Review checks such a diff against this ADR.

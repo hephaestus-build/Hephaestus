@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.EmbeddedId;
@@ -36,15 +35,6 @@ public class WorkspaceTeamRepositorySettings {
     private Id id = new Id();
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @MapsId("workspaceId")
-    @JoinColumn(
-            name = "workspace_id",
-            nullable = false,
-            foreignKey = @ForeignKey(name = "fk_workspace_team_repo_settings_workspace"))
-    @ToString.Exclude
-    private Workspace workspace;
-
-    @ManyToOne(fetch = FetchType.LAZY)
     @MapsId("teamId")
     @JoinColumn(
             name = "team_id",
@@ -65,18 +55,16 @@ public class WorkspaceTeamRepositorySettings {
     @Column(name = "hidden_from_contributions", nullable = false)
     private boolean hiddenFromContributions = false;
 
-    public WorkspaceTeamRepositorySettings(Workspace workspace, Team team, Repository repository) {
-        this.workspace = workspace;
+    public WorkspaceTeamRepositorySettings(long workspaceId, Team team, Repository repository) {
         this.team = team;
         this.repository = repository;
-        this.id = new Id(workspace.getId(), team.getId(), repository.getId());
+        this.id = new Id(workspaceId, team.getId(), repository.getId());
     }
 
     /**
      * Composite primary key for workspace team repository settings.
      *
-     * <p>Ensures a team-repository pair can have at most one settings record per workspace. All
-     * fields are populated via {@code @MapsId} from the entity relationships.
+     * <p>Ensures a team-repository pair can have at most one settings record per workspace.
      */
     @Embeddable
     @Getter

@@ -2,17 +2,22 @@ import { Link } from "@tanstack/react-router";
 import { VolumeX } from "lucide-react";
 
 import type { SilentMode } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { buttonVariants } from "@/components/ui/button";
 import { asDate } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
+import { silentModeActor } from "./silent-mode-actor";
+
 export interface SilentModeBannerProps {
 	silentMode: SilentMode;
+	/** The account that reads the page, so that the text can say "you". */
+	readerId: string | undefined;
 }
 
-export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
+export function SilentModeBanner({ silentMode, readerId }: SilentModeBannerProps) {
+	const actor = silentModeActor(silentMode, readerId);
 	const engagedAt = asDate(silentMode.changedAt);
 
 	return (
@@ -22,13 +27,11 @@ export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
 				Silent mode is on: workspace delivery is blocked
 			</AlertTitle>
 			<AlertDescription className="min-w-0 break-words">
-				Practice feedback and workspace Slack messages are withheld across this instance.
-				{silentMode.changedByAccountId != null || engagedAt ? (
+				Hephaestus withholds practice feedback, Slack messages, and email across all workspaces.
+				{actor !== undefined || engagedAt ? (
 					<>
 						{" Turned on"}
-						{silentMode.changedByAccountId == null
-							? ""
-							: ` by account #${silentMode.changedByAccountId}`}
+						{actor === undefined ? "" : ` by ${actor}`}
 						{engagedAt ? (
 							<>
 								{" "}
@@ -40,8 +43,12 @@ export function SilentModeBanner({ silentMode }: SilentModeBannerProps) {
 				) : null}
 			</AlertDescription>
 			<AlertAction>
-				<Link to="/admin/settings" className={buttonVariants({ variant: "outline", size: "sm" })}>
-					Manage
+				<Link
+					to="/admin/settings"
+					hash="silent-mode"
+					className={buttonVariants({ variant: "outline", size: "sm" })}
+				>
+					Manage silent mode
 				</Link>
 			</AlertAction>
 		</Alert>

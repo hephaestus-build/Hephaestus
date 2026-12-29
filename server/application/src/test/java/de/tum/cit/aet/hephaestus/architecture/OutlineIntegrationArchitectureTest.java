@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -12,7 +10,6 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -59,19 +56,6 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
-    /**
-     * Deliberately unscoped repository methods: fleet-wide enumeration a scheduler must run before it can scope
-     * to a workspace. Their callers carry {@code @WorkspaceAgnostic} (pinned by
-     * {@link #fleetEnumeratorCallerIsWorkspaceAgnostic()}); everything else must take a workspace id.
-     */
-    private static final Set<String> UNSCOPED_ALLOWLIST =
-            Set.of("OutlineCollectionRepository.findDistinctWorkspaceIdsWithPendingSync");
-
-    @Test
-    void shouldNameOnlyExistingClassesInUnscopedAllowlist() {
-        AllowlistEntries.assertEachNamesAClass("UNSCOPED_ALLOWLIST", UNSCOPED_ALLOWLIST, classes);
-    }
-
     @Test
     @DisplayName("Outline repository finders carry the workspace predicate in their signature")
     void outlineRepositoryFindersAreWorkspaceScopedAtCompileTime() {
@@ -82,7 +66,7 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .areInterfaces()
                 .and()
                 .haveSimpleNameEndingWith("Repository")
-                .should(new ArchCondition<>("declare only workspace-scoped finders (or allowlisted enumerators)") {
+                .should(new ArchCondition<>("declare only workspace-scoped finders") {
                     @Override
                     public void check(JavaClass javaClass, ConditionEvents events) {
                         for (JavaMethod method : javaClass.getMethods()) {
@@ -93,16 +77,11 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                             if (!name.matches("(find|count|delete|exists).*")) {
                                 continue;
                             }
-                            if (UNSCOPED_ALLOWLIST.contains(javaClass.getSimpleName() + "." + name)) {
-                                continue;
-                            }
                             boolean scoped = nameCarriesWorkspaceParam(method);
                             if (!scoped) {
                                 events.add(SimpleConditionEvent.violated(
                                         method,
-                                        javaClass.getSimpleName() + "."
-                                                + name
-                                                + " has no workspaceId parameter and is not allowlisted"));
+                                        javaClass.getSimpleName() + "." + name + " has no workspaceId parameter"));
                             }
                         }
                     }
@@ -116,8 +95,8 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
      * {@code @Param}-annotated native/JPQL methods are covered by the parameter scan.
      */
     private static boolean nameCarriesWorkspaceParam(JavaMethod method) {
-        // "ByWorkspaceId" (not bare "WorkspaceId") so fleet enumerators like
-        // findDistinctWorkspaceIdsWithPendingSync do NOT count as scoped — they must go through the allowlist.
+        // "ByWorkspaceId" (not bare "WorkspaceId"), so a read across workspaces such as
+        // findDistinctWorkspaceIds does not count as scoped.
         if (method.getName().contains("ByWorkspaceId")) {
             return true;
         }
@@ -131,11 +110,11 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("the workspace-scope detector accepts scoped shapes and rejects the unscoped enumerator")
+    @DisplayName("the workspace-scope detector accepts scoped shapes and rejects an unscoped read")
     void workspaceScopeDetectorSelfTest() {
         // The rule above delegates to nameCarriesWorkspaceParam; if that helper rotted (e.g. the @Param annotation
-        // lookup broke), every finder would count as unscoped — the allowlist and the rule's real violations would
-        // be indistinguishable from noise. This pins both scoped shapes (derived name + @Param) and the negative
+        // lookup broke), every finder would count as unscoped. This pins both scoped shapes (derived name + @Param) and
+        // the negative
         // on the live class graph.
         JavaClass documentRepo = classes.stream()
                 .filter(c -> c.getSimpleName().equals("OutlineDocumentRepository"))
@@ -153,59 +132,13 @@ class OutlineIntegrationArchitectureTest extends HephaestusArchitectureTest {
                 .filter(m -> m.getName().equals("findForSync"))
                 .findFirst()
                 .orElseThrow();
-        JavaMethod unscopedEnumerator = collectionRepo.getMethods().stream()
-                .filter(m -> m.getName().equals("findDistinctWorkspaceIdsWithPendingSync"))
+        JavaMethod unscoped = collectionRepo.getAllMethods().stream()
+                .filter(m -> m.getName().equals("findById"))
                 .findFirst()
                 .orElseThrow();
         assertThat(nameCarriesWorkspaceParam(scopedDerived)).isTrue();
         assertThat(nameCarriesWorkspaceParam(scopedByParamAnnotation)).isTrue();
-        // The enumerator is unscoped BY DESIGN — the helper must say so, forcing it through the explicit allowlist.
-        assertThat(nameCarriesWorkspaceParam(unscopedEnumerator)).isFalse();
-    }
-
-    @Test
-    @DisplayName("the allowlisted fleet enumerator's caller is pinned @WorkspaceAgnostic — and ONLY the fan-outs are")
-    void fleetEnumeratorCallerIsWorkspaceAgnostic() {
-        // findDistinctWorkspaceIdsWithPendingSync earns its UNSCOPED_ALLOWLIST entry only because its caller
-        // declares the tenancy bypass explicitly. If the scheduler ever dropped the annotation (or was renamed
-        // without updating this pin), the justification would silently rot — fail loudly instead.
-        methods()
-                .that()
-                .areDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
-                .and()
-                .haveNameMatching("syncAll|catchUp|syncAllNow")
-                .should()
-                .beAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic")
-                .because("the fan-out loops run the allowlisted fleet enumerations "
-                        + "(OutlineCollectionRepository.findDistinctWorkspaceIdsWithPendingSync, "
-                        + "ConnectionService.findWorkspaceIdsWithConnection) before any tenant is bound, so they "
-                        + "must declare the bypass via @WorkspaceAgnostic")
-                .check(classes);
-    }
-
-    @Test
-    @DisplayName("the tenancy bypass does NOT blanket the scheduler's single-workspace pass-throughs")
-    void singleWorkspacePassThroughsKeepTheStatementInspectorArmed() {
-        // The *Now methods take vendor-supplied ids straight off a webhook. A TYPE-level @WorkspaceAgnostic
-        // (or a stray method-level one) would disable WorkspaceStatementInspector on exactly those paths —
-        // the safety net turned off where it matters most. They are workspace-scoped; keep them unbypassed.
-        assertThat(classes.get("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
-                        .isAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic"))
-                .as("OutlineDocumentSyncScheduler must NOT carry a type-level @WorkspaceAgnostic")
-                .isFalse();
-
-        noMethods()
-                .that()
-                .areDeclaredInClassesThat()
-                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler")
-                .and()
-                .haveNameMatching("syncWorkspaceNow|syncCollectionNow|refreshDocumentNow|refreshCollectionCatalogNow")
-                .should()
-                .beAnnotatedWith("de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic")
-                .because("these pass-throughs are workspace-scoped and are fed by webhook-supplied ids — the tenancy "
-                        + "StatementInspector must stay armed on them")
-                .check(classes);
+        assertThat(nameCarriesWorkspaceParam(unscoped)).isFalse();
     }
 
     /**

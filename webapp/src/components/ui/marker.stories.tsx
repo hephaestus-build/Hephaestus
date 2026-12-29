@@ -8,7 +8,8 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: Marker,
 	subcomponents: { MarkerIcon, MarkerContent },
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["variant"] } },
+	argTypes: { variant: { control: "inline-radio", options: ["default", "separator", "border"] } },
 	decorators: [
 		(Story) => (
 			<div className="mx-auto max-w-lg">
@@ -17,7 +18,6 @@ const meta = preview.meta({
 		),
 	],
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
 });
 
 export const DeliveryStatus = meta.story({
@@ -60,6 +60,7 @@ export const DaySeparator = meta.story({
 /** The file name and its icons form one keyboard target. */
 export const AttachmentLink = meta.story({
 	args: {
+		variant: "default",
 		render: <a href="./?path=/docs/design-system-foundations--docs" target="_top" />,
 		children: (
 			<>
@@ -84,6 +85,5 @@ export const AttachmentLink = meta.story({
 
 export const DarkMode = meta.story({
 	...AttachmentLink.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

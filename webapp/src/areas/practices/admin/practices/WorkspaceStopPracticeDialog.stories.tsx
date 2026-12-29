@@ -1,18 +1,29 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
+import { currentDefinition } from "@/lib/practice-definition";
 import { mockPractice } from "./fixtures";
-import { currentDefinition } from "./practice-definition-fields";
 import { WorkspaceStopPracticeDialog } from "./WorkspaceStopPracticeDialog";
 
 const { name } = currentDefinition(mockPractice);
 
 const meta = preview.meta({
 	component: WorkspaceStopPracticeDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<WorkspaceStopPracticeDialog
+					{...args}
+					practice={open ? args.practice : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs },
 	args: { practice: mockPractice, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });
 

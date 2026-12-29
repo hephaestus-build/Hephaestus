@@ -13,9 +13,8 @@ const LONG_PATH = "university/teaching/2026-winter/software-engineering/team-07/
 const meta = preview.meta({
 	component: WorkspaceStoppedGitLabProjects,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		projects: [
 			{
 				repositoryItemId: "4101",
@@ -28,8 +27,6 @@ const meta = preview.meta({
 				stopReceipt: "0b7e9c11-2a44-4d3f-9e65-1c2d3e4f5a6b",
 			},
 		],
-		loading: false,
-		error: null,
 		onRemove: fn(async (): Promise<void> => undefined),
 	},
 });
@@ -124,7 +121,7 @@ export const RemoveRefused = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { projects: [], loading: true },
+	args: { projects: [], state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.queryByRole("button", { name: /remove synced work/iu }),
@@ -146,11 +143,15 @@ export const Empty = meta.story({
 export const LoadError = meta.story({
 	args: {
 		projects: [],
-		error: Object.assign(new Error("request failed"), {
-			status: 503,
-			detail: "GitLab is unavailable.",
-		}),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			pending: false,
+			error: Object.assign(new Error("request failed"), {
+				status: 503,
+				detail: "GitLab is unavailable.",
+			}),
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("We could not load the stopped projects");
@@ -163,11 +164,15 @@ export const LoadError = meta.story({
 export const ReadRefused = meta.story({
 	args: {
 		projects: [],
-		error: Object.assign(new Error("request failed"), {
-			status: 403,
-			detail: "You cannot manage this workspace’s source control.",
-		}),
-		onRetry: fn(),
+		state: {
+			status: "error",
+			pending: false,
+			error: Object.assign(new Error("request failed"), {
+				status: 403,
+				detail: "You cannot manage this workspace’s source control.",
+			}),
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the stopped projects");
@@ -181,13 +186,16 @@ export const ReadRefused = meta.story({
 /** A failed refresh keeps the projects last read, and their Remove, beside the failure. */
 export const RefreshFailed = meta.story({
 	args: {
-		refreshFailure: {
-			error: Object.assign(new Error("request failed"), {
-				status: 503,
-				detail: "GitLab is unavailable.",
-			}),
-			pending: false,
-			onRetry: fn(),
+		state: {
+			status: "ready",
+			refreshFailure: {
+				error: Object.assign(new Error("request failed"), {
+					status: 503,
+					detail: "GitLab is unavailable.",
+				}),
+				pending: false,
+				onRetry: fn(),
+			},
 		},
 	},
 	play: async ({ canvas }) => {

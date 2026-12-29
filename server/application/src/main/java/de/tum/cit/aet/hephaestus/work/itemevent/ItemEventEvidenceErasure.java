@@ -10,9 +10,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Removes retained occasion evidence with the content it copied. When a connection's mirror is erased, the occasions
- * stay with only the statement that their evidence was erased, because reviews reference them. A workspace purge deletes
- * the reviews first ({@code PracticesWorkspacePurgeAdapter}), then the occasions and the items go here.
+ * Erases the evidence that events copied from a connection's mirror. Reviews can still refer to the events.
+ * A workspace purge deletes reviews first. This step deletes the events, then the items and their review occasions.
  */
 @Component
 @RequiredArgsConstructor

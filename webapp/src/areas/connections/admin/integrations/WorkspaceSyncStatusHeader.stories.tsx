@@ -2,8 +2,8 @@ import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
-import { OutboundMark } from "@/components/common/outbound-link";
 import { buttonVariants } from "@/components/ui/button";
+import { OutboundMark } from "@/components/ui/inline-link";
 import { expectSettledVisible } from "@/stories/overlay";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 
@@ -46,17 +46,12 @@ const runningJob: SyncJob = {
 const meta = preview.meta({
 	component: WorkspaceSyncStatusHeader,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		label: "GitHub",
 		status: baseStatus,
-		loading: false,
 		isConnectionActive: true,
 		nextAction: "SYNC",
-		triggeringType: null,
-		isCancelling: false,
-		onRetry: fn(),
 		onSync: fn(),
 		onBackfill: fn(),
 		onCancel: fn(),
@@ -352,7 +347,7 @@ export const BackfillUnsupported = meta.story({
 });
 
 export const SyncTriggerPending = meta.story({
-	args: { triggeringType: "RECONCILIATION" },
+	args: { pendingCommand: "RECONCILIATION" },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: /starting…/iu })).toHaveAttribute(
 			"aria-disabled",
@@ -391,7 +386,7 @@ export const FollowedJob = meta.story({
 
 export const Cancelling = meta.story({
 	args: {
-		isCancelling: true,
+		pendingCommand: "CANCEL",
 		status: { ...baseStatus, activeJob: { ...runningJob, cancelRequested: true } },
 	},
 	play: async ({ canvas }) => {
@@ -459,7 +454,7 @@ export const ConnectionInactive = meta.story({
 });
 
 export const Loading = meta.story({
-	args: { status: undefined, loading: true, syncRun: { historyHref } },
+	args: { status: undefined, state: { status: "loading" }, syncRun: { historyHref } },
 });
 
 export const Missing = meta.story({
@@ -469,19 +464,31 @@ export const Missing = meta.story({
 export const LoadError = meta.story({
 	args: {
 		status: undefined,
-		error: { failedQuery: "connection", cause: new Error("503 Service Unavailable") },
+		state: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			failedQuery: "connection",
+			error: new Error("503 Service Unavailable"),
+		},
 	},
 	play: async ({ args, canvas }) => {
 		canvas.getByText(/could not load the github connection/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
-		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
 });
 
 export const StatusLoadError = meta.story({
 	args: {
 		status: undefined,
-		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
+		state: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			failedQuery: "status",
+			error: new Error("503 Service Unavailable"),
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText(/could not load github sync status/iu);
@@ -491,7 +498,13 @@ export const StatusLoadError = meta.story({
 export const FollowedRunStatusLoadError = meta.story({
 	args: {
 		status: { ...baseStatus, activeJob: runningJob },
-		error: { failedQuery: "status", cause: new Error("503 Service Unavailable") },
+		state: {
+			status: "error",
+			pending: false,
+			onRetry: fn(),
+			failedQuery: "status",
+			error: new Error("503 Service Unavailable"),
+		},
 		syncRun: {
 			job: runningJob,
 			details: "Details could not load. Status unconfirmed.",

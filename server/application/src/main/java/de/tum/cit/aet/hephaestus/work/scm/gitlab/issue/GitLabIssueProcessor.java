@@ -94,7 +94,16 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     @Nullable
     public Issue process(GitLabIssueEventDTO event, ProcessingContext context) {
         Processed processed = processInternal(event, context);
-        return processed == null ? null : processed.issue();
+        if (processed == null) return null;
+        Issue issue = processed.issue();
+        boolean opening =
+                "open".equals(context.webhookAction()) && (processed.superseded() || processed.previous() != null);
+        if (opening && issue.getState() == Issue.State.OPEN && issue.getDeletedAt() == null) {
+            eventPublisher.publishEvent(new ScmDomainEvent.IssueCreated(
+                    ScmEventPayload.IssueData.from(issue),
+                    EventContext.from(context).withoutReport()));
+        }
+        return issue;
     }
 
     /**

@@ -178,6 +178,15 @@ public class ProblemComparison {
         return previousListingComplete ? Comparison.COMPARABLE : Comparison.INCOMPLETE;
     }
 
+    /**
+     * Whether the problems of two reviews are matched. A changed method does not change what a problem is, so they are.
+     * It proves no absence: a scan does not check that the quoted text is gone, and a model that finds less repairs
+     * nothing.
+     */
+    public static boolean matches(Comparison comparison) {
+        return comparison == Comparison.COMPARABLE || comparison == Comparison.METHOD_CHANGED;
+    }
+
     public static boolean provesAbsence(
             ResultCandidate previous,
             ResultCandidate current,

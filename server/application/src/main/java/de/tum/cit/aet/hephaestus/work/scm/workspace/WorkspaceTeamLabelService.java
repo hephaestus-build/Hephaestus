@@ -8,8 +8,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.List;
 import java.util.Objects;
@@ -53,8 +53,9 @@ public class WorkspaceTeamLabelService {
         this.teamService = teamService;
     }
 
-    private Predicate<Team> inScope(Workspace workspace) {
-        WorkspaceTeamScope scope = workspaceTeamScopeResolver.resolve(workspace).orElse(null);
+    private Predicate<Team> inScope(SyncedWorkspace workspace) {
+        WorkspaceTeamScope scope =
+                workspaceTeamScopeResolver.resolve(workspace.organizationId()).orElse(null);
         return scope == null ? team -> false : scope::contains;
     }
 
@@ -62,9 +63,9 @@ public class WorkspaceTeamLabelService {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
-        Workspace workspace = requireWorkspace(requireSlug(workspaceContext));
-        log.debug("Retrieved users with teams: workspaceId={}", workspace.getId());
-        var current = workspaceMembershipRepository.currentMembers(workspace.getId(), null, null);
+        SyncedWorkspace workspace = requireWorkspace(requireSlug(workspaceContext));
+        log.debug("Retrieved users with teams: workspaceId={}", workspace.id());
+        var current = workspaceMembershipRepository.currentMembers(workspace.id(), null, null);
         if (current.isEmpty()) return List.of();
         // Stay below the PostgreSQL parameter limit even when Hibernate pads an IN list.
         List<User> users = current.stream()
@@ -72,7 +73,7 @@ public class WorkspaceTeamLabelService {
                 .gather(Gatherers.windowFixed(32_768))
                 .flatMap(ids -> workspaceMembershipRepository.withTeams(ids).stream())
                 .toList();
-        Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspace.getId());
+        Set<Long> hiddenTeamIds = workspaceTeamSettingsService.getHiddenTeamIds(workspace.id());
         Set<Long> hiddenMemberIds = current.stream()
                 .filter(ScmMemberRepository.Member::getHidden)
                 .map(ScmMemberRepository.Member::getUserId)
@@ -88,13 +89,13 @@ public class WorkspaceTeamLabelService {
     // Label Management
 
     public Optional<TeamInfoDTO> addLabelToTeam(String slug, Long teamId, Long labelId) {
-        Workspace workspace = requireWorkspace(slug);
+        SyncedWorkspace workspace = requireWorkspace(slug);
         if (workspaceTeamSettingsService
-                .addLabelFilter(workspace, teamId, labelId)
+                .addLabelFilter(workspace.id(), teamId, labelId)
                 .isEmpty()) {
             return Optional.empty();
         }
-        return teamService.teamInfo(workspace, teamId);
+        return teamService.teamInfo(workspace.id(), teamId);
     }
 
     public Optional<TeamInfoDTO> addLabelToTeam(WorkspaceContext workspaceContext, Long teamId, Long labelId) {
@@ -102,15 +103,14 @@ public class WorkspaceTeamLabelService {
     }
 
     public Optional<TeamInfoDTO> removeLabelFromTeam(String slug, Long teamId, Long labelId) {
-        Workspace workspace = requireWorkspace(slug);
-        Long workspaceId = workspace.getId();
+        long workspaceId = requireWorkspace(slug).id();
         log.debug("Removing label from team: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspaceId);
 
         if (mirror.team(workspaceId, teamId).isEmpty()) {
             return Optional.empty();
         }
-        workspaceTeamSettingsService.removeLabelFilter(workspace, teamId, labelId);
-        return teamService.teamInfo(workspace, teamId);
+        workspaceTeamSettingsService.removeLabelFilter(workspaceId, teamId, labelId);
+        return teamService.teamInfo(workspaceId, teamId);
     }
 
     public Optional<TeamInfoDTO> removeLabelFromTeam(WorkspaceContext workspaceContext, Long teamId, Long labelId) {
@@ -119,7 +119,7 @@ public class WorkspaceTeamLabelService {
 
     // Helper Methods
 
-    private Workspace requireWorkspace(String slug) {
+    private SyncedWorkspace requireWorkspace(String slug) {
         if (isBlank(slug)) {
             throw new IllegalArgumentException("Workspace slug must not be blank.");
         }

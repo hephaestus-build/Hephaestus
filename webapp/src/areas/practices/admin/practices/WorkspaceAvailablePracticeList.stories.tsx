@@ -51,7 +51,6 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: { practices, existingGroupSlugs: new Set(["review-ready-work"]) },
 	argTypes: { existingGroupSlugs: { control: false } },
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({

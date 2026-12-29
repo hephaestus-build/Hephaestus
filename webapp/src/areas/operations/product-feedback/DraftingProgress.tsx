@@ -1,4 +1,4 @@
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { formatTime } from "@/lib/dates";
 
 export interface DraftingProgressProps {

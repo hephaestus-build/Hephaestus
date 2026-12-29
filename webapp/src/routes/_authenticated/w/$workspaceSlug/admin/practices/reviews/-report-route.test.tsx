@@ -10,7 +10,7 @@ import { withheldReview } from "@/areas/reviews/admin/practice-reviews/fixtures"
 import type { RepositoryReview } from "@/areas/reviews/admin/practice-reviews/report/fixtures";
 import { ACTIVE_REVIEW_POLL_MS } from "@/areas/reviews/admin/practice-reviews/review-search";
 import { WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import type { Wire } from "@/lib/dates";
 import { server } from "@/mocks/server";
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
@@ -93,7 +93,7 @@ describe("review report route", () => {
 		vi.restoreAllMocks();
 	});
 
-	it("reads an active review every five seconds and stops once it is terminal", async () => {
+	it("reads an active review again and stops once it is terminal", async () => {
 		vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 		try {
 			let status: ReviewDetail["status"] = "RUNNING";
@@ -178,7 +178,7 @@ describe("review report route", () => {
 		const reads = serveReport({ review: () => withheldReview(reviewIn("COMPLETE"), "HIDDEN") });
 
 		renderRouteAtWithRouter(REPORT_URL);
-		await screen.findByRole("heading", { name: "Team work" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Captured board" }, ROUTE_RENDER_WAIT);
 		screen.getByText(WITHHELD_CONTENT.HIDDEN);
 		expect(screen.queryByText(/4f2a9c1/u)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Export SARIF" })).toBeNull();
@@ -210,7 +210,7 @@ describe("review report route", () => {
 		const rows = within(files).getAllByRole("row").slice(1);
 		const text = rows.map((row) => row.textContent);
 		expect(text[2]).toContain("Withheld");
-		expect(text[2]).toContain("The assigned AI model was unavailable.");
+		expect(text[2]).toContain("This practice could not run because no review model was available.");
 		expect(text[3]).toContain("Not reviewed");
 		expect(text[3]).toContain("The review ended before this file was reviewed.");
 		expect(files.textContent).not.toContain("SOMETHING_THE_PAGE_DOES_NOT_KNOW");

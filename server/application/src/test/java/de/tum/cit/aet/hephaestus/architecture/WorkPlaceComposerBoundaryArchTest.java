@@ -18,16 +18,16 @@ import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyWriteResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryContent;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryHandle;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryComment;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryReceipt;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
@@ -39,8 +39,8 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNotice;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackNoticeActions;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedPackage;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoardFeedbackPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
-import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -147,17 +147,12 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     record Door(String owner, Set<String> methods, Set<String> callers) {}
 
     static final List<Door> DOORS = List.of(
-            new Door(TeamFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
+            new Door(BoardFeedbackPort.class.getName(), Set.of("delivered"), Set.of(MENTOR)),
             new Door(CONVERSATION_SPI + "TeamPlacePosts", Set.of("post", "tryPost"), Set.of(MENTOR)),
-            new Door(PRACTICES_SPI + "TeamGuidanceWrites", Set.of("revise"), Set.of(MENTOR)),
             new Door(CONVERSATION + "ConversationEntryService", Set.of("append", "appendOnce"), Set.of(MENTOR)),
             new Door(
                     PRACTICES_SPI + "FeedbackStore",
                     Set.of("prepareAll", "decide", "retry"),
-                    Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
-            new Door(
-                    PRACTICES_SPI + "FeedbackRepair",
-                    Set.of("prepare"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
                     PRACTICES_SPI + "ConversationClaims",
@@ -173,11 +168,11 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.", MENTOR)),
             new Door(FeedbackCompositionService.class.getName(), Set.of("prepare", "repair"), Set.of()),
             new Door(
-                    LineNoteWriter.class.getName(),
+                    InlineCommentWriter.class.getName(),
                     Set.of("postPackage", "restore", "editOwn"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(
-                    SummaryWriter.class.getName(),
+                    SummaryCommentWriter.class.getName(),
                     Set.of("updateSummary"),
                     Set.of(DELIVERY, BASE_PACKAGE + ".reviews.feedback.")),
             new Door(Messages.class.getName(), Set.of("want"), Set.of()),
@@ -434,7 +429,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         shortcut + " -> LegacyRelay.publish",
                         shortcut + " -> LegacyRelay.publishLater",
-                        shortcut + " -> LineNoteWriter.postPackage");
+                        shortcut + " -> InlineCommentWriter.postPackage");
     }
 
     private static Set<String> listedSenders() {
@@ -758,19 +753,19 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
-    abstract static class FixtureWriter implements SummaryWriter {}
+    abstract static class FixtureWriter implements SummaryCommentWriter {}
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class SendsThroughAnImplementation {
         CopyUpdateReceipt update(
-                FixtureWriter writer, FeedbackTarget target, SummaryHandle existing, SummaryContent content) {
+                FixtureWriter writer, CommentTarget target, SummaryReceipt existing, SummaryComment content) {
             return writer.updateSummary(target, existing, content);
         }
     }
 
     @SuppressWarnings({"unused", "UnusedMethod"}) // Read by ArchUnit only.
     static final class PassesAMethodReference {
-        BiConsumer<Long, UUID> deliverLater(TeamFeedbackPort port) {
+        BiConsumer<Long, UUID> deliverLater(BoardFeedbackPort port) {
             return port::delivered;
         }
     }
@@ -857,7 +852,7 @@ class WorkPlaceComposerBoundaryArchTest extends HephaestusArchitectureTest {
         }
 
         CopyWriteResult onTheWork(
-                LineNoteWriter writer, FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence) {
+                InlineCommentWriter writer, CommentTarget target, CommentBatch publication, CopyWriteFence fence) {
             return writer.postPackage(target, publication, fence);
         }
     }

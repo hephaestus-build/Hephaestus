@@ -34,14 +34,17 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceAdmins;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +64,12 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountPreferencesQueryAdapter preferences;
+
+    @Autowired
+    private MembershipPageQuery roster;
+
+    @Autowired
+    private WorkspaceMemberships workspaceMemberships;
 
     @Autowired
     private AccountRepository accounts;
@@ -312,6 +321,25 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
 
         assertThat(memberships.findAccountIdsToRedact(workspace.getId()))
                 .containsExactly(active.getId(), blocked.getId(), unclaimed.getId(), running.getId(), failed.getId());
+    }
+
+    @Test
+    void shouldListWhoIsOrWasAMemberAndNobodyWhoNeverJoined() {
+        var current = accounts.saveAndFlush(new Account("Current developer"));
+        var workspace = membership(current, "ever-joined-members").getWorkspace();
+        var former = accounts.saveAndFlush(new Account("Former developer"));
+        addMember(workspace, former, Membership.WorkspaceRole.MEMBER, Instant.now());
+        var hiddenOnly = accounts.saveAndFlush(Account.unclaimed("Hidden contributor"));
+        memberships.saveAndFlush(Membership.ofContributor(workspace, Objects.requireNonNull(hiddenOnly.getId())));
+        var foreign = accounts.saveAndFlush(new Account("Foreign developer"));
+        membership(foreign, "foreign-ever-joined-members");
+
+        assertThat(roster.accountIdsEverJoined(workspace.getId()))
+                .containsExactly(current.getId(), former.getId())
+                .isEqualTo(Stream.of(current, former, hiddenOnly, foreign)
+                        .map(account -> Objects.requireNonNull(account.getId()))
+                        .filter(accountId -> workspaceMemberships.hasMembership(workspace.getId(), accountId))
+                        .toList());
     }
 
     private Account erasing(String name) {

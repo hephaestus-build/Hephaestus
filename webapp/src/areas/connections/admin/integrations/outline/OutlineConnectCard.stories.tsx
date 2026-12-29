@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { CredentialChallenge, expectCredentialChallenge } from "@/stories/credential-confirmation";
 
 import {
 	expectPendingKeepsFocus,
@@ -12,7 +13,7 @@ import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { DISCONNECT_EFFECTS } from "@/areas/connections/admin/integrations/disconnect-fixtures";
 
-import { OutlineConnectCard } from "./OutlineConnectCard";
+import { OUTLINE_HEADING_ID, OutlineConnectCard } from "./OutlineConnectCard";
 
 /**
  * Outline's key-paste lifecycle card — the one piece with no SCM/Slack analogue. When disconnected
@@ -24,7 +25,6 @@ import { OutlineConnectCard } from "./OutlineConnectCard";
 const meta = preview.meta({
 	component: OutlineConnectCard,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		connected: false,
 		nextAction: "CONNECT",
@@ -51,6 +51,15 @@ export const Disconnected = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("");
+		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
+	},
+});
+
+export const AfterSignIn = meta.story({
+	args: { initialServerUrl: "https://wiki.acme.dev" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByLabelText(/server url/iu)).toHaveValue("https://wiki.acme.dev");
+		await expect(canvas.getByLabelText("API key")).toHaveValue("");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 	},
 });
@@ -92,7 +101,9 @@ export const ConnectError = meta.story({
 		errorMessage: "The Outline API rejected the key (401).",
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/rejected the key/iu)).toBeVisible();
+		const alert = canvas.getByRole("alert");
+		await expect(alert).toHaveTextContent("We could not connect Outline");
+		await expect(alert).toHaveTextContent(/rejected the key/iu);
 	},
 });
 
@@ -419,5 +430,19 @@ export const CheckingKey = meta.story({
 		disconnectTarget: target,
 		connectionState: "ACTIVE",
 		tokenState: { status: "loading" },
+	},
+});
+
+export const ConfirmAccess = meta.story({
+	args: { initialServerUrl: "https://wiki.acme.dev" },
+	render: (args) => (
+		<CredentialChallenge returnFocusId={OUTLINE_HEADING_ID}>
+			{(ask) => <OutlineConnectCard {...args} onConnect={ask} />}
+		</CredentialChallenge>
+	),
+	play: async ({ canvas }) => {
+		await userEvent.type(canvas.getByLabelText("API key"), "example-key");
+		await userEvent.click(canvas.getByRole("button", { name: "Connect Outline" }));
+		await expectCredentialChallenge();
 	},
 });

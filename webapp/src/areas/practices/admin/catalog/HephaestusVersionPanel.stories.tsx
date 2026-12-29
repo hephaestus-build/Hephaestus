@@ -8,7 +8,7 @@ import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 
 import type { CatalogEntryStatus } from "./catalog-entry-state";
-import { catalogPracticeDefinition } from "./fixtures";
+import { catalogPracticeDefinition, handOffWorkflow } from "./fixtures";
 import { groupVersionFields, practiceVersionFields } from "./hephaestus-version-fields";
 import { HephaestusVersionPanel } from "./HephaestusVersionPanel";
 
@@ -34,7 +34,6 @@ const shipped = shippedPractice({
 		anyOf: [{ changedPath: ["**/*.swift"] }, { merged: true }],
 		otherwise: "The change has no Swift code.",
 	},
-	questions: [{ key: "reason", text: "Does the change explain why?" }],
 	criteria: "The updated default criteria.",
 	script: "export default function practiceScript() { return {}; }",
 	lineNotes: false,
@@ -43,11 +42,9 @@ const shipped = shippedPractice({
 const meta = preview.meta({
 	component: HephaestusVersionPanel,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		kind: "practice",
 		status: status(),
-		isResetPending: false,
 		disabled: false,
 		onUseHephaestusVersion: fn(),
 		onKeepCurrentDefinition: fn(),
@@ -80,7 +77,6 @@ export const UpdateChangesReviewRules = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Review Hephaestus update" }));
 		await expect(await canvas.findByText("The updated default criteria.")).toBeVisible();
 		await expect(canvas.getByText(/The work has merged/u)).toBeVisible();
-		await expect(canvas.getByText(/Does the change explain why.*key: reason/u)).toBeVisible();
 		await expect(canvas.getByText("Merged")).toBeVisible();
 		await expect(canvas.queryByText(/scm\.pull_request\.merged/u)).not.toBeInTheDocument();
 		await expect(
@@ -96,14 +92,14 @@ export const UpdateChangesReviewRules = meta.story({
 	},
 });
 
-export const BuiltInScript = meta.story({
+export const StandardWorkflow = meta.story({
 	args: {
 		status: status({ state: "EDITED_HERE" }),
 		shipped: shippedPractice(),
 	},
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
-		await expect(await canvas.findByText("Built-in")).toBeVisible();
+		await expect(await canvas.findByText("Standard")).toBeVisible();
 		await expect(canvas.getByText("Not used in repository reviews")).toBeVisible();
 	},
 });
@@ -175,7 +171,7 @@ export const TakingTheUpdate = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
-		isResetPending: true,
+		pending: "restore",
 	},
 });
 
@@ -183,7 +179,7 @@ export const KeepingSavedVersion = meta.story({
 	args: {
 		status: status({ state: "UPDATE_WAITING", changeKind: "REVIEW" }),
 		shipped,
-		isKeepPending: true,
+		pending: "keep",
 	},
 });
 
@@ -229,7 +225,7 @@ export const KeepByKeyboard = meta.story({
 				<HephaestusVersionPanel
 					{...args}
 					status={current.status}
-					isKeepPending={current.keeping}
+					pending={current.keeping ? "keep" : undefined}
 					onKeepCurrentDefinition={() => {
 						args.onKeepCurrentDefinition();
 						set({ ...current, keeping: true });
@@ -251,5 +247,23 @@ export const KeepByKeyboard = meta.story({
 			expect(canvas.getByRole("heading", { name: "Customized on this instance" })).toHaveFocus(),
 		);
 		await expect(canvas.queryByRole("button", { name: "Keep saved version" })).toBeNull();
+	},
+});
+
+export const ShippedWorkflow = meta.story({
+	args: {
+		status: status({ state: "EDITED_HERE" }),
+		shipped: practiceVersionFields(
+			catalogPracticeDefinition(),
+			"scm.pull_request",
+			mockPracticeDefinitionOptions,
+			handOffWorkflow,
+		),
+	},
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "View Hephaestus default" }));
+		await expect(
+			await canvas.findByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
 	},
 });

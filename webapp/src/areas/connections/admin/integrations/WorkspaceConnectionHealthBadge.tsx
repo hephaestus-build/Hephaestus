@@ -14,23 +14,21 @@ const HEALTH_VARIANT: Record<ConnectionHealth, BadgeVariant> = {
 };
 
 export interface WorkspaceConnectionHealthBadgeProps {
-	health: ConnectionHealth;
+	health: ConnectionHealth | "SYNCING";
 	/** Whether a sync of this connection has ever succeeded: "Healthy" needs one. */
 	synced: boolean;
-	/** A running job supersedes a stale last-failed health so the badge reads "Syncing", not "Failed". */
-	isSyncing?: boolean;
 	announce?: boolean;
 }
 
 export function WorkspaceConnectionHealthBadge({
 	health,
 	synced,
-	isSyncing = false,
 	announce = true,
 }: WorkspaceConnectionHealthBadgeProps) {
 	const verified = health !== "HEALTHY" || synced;
-	const variant: BadgeVariant = isSyncing || !verified ? "secondary" : HEALTH_VARIANT[health];
-	const label = isSyncing ? "Syncing" : connectionHealthLabel(health, synced);
+	const variant: BadgeVariant =
+		health === "SYNCING" || !verified ? "secondary" : HEALTH_VARIANT[health];
+	const label = health === "SYNCING" ? "Syncing" : connectionHealthLabel(health, synced);
 	return (
 		<Badge
 			variant={variant}

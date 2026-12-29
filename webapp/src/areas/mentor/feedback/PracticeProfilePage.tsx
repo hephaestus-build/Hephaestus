@@ -3,15 +3,11 @@
 import type { ReactNode } from "react";
 
 import type { GroupRef } from "@/api/types.gen";
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
-import type { LoadState } from "@/components/common/panel-state";
-import {
-	PracticeTabsList,
-	PracticeTabsRail,
-	PracticeTabsTrigger,
-} from "@/components/common/practice-tabs";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Section } from "@/components/layout/Section";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { LineTabsRail, LineTabCount } from "@/components/patterns/details/LineTabsRail";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { isOpenFeedback } from "@/components/practice-vocabulary/feedback-state-defs";
 import { GROUP_COLORS_NOTE } from "@/components/practice-vocabulary/group-visuals";
 import {
@@ -23,14 +19,15 @@ import {
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { LoadState } from "@/lib/panel-state";
 
+import { MessageSquareTextIcon } from "lucide-react";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { FEEDBACK_TABS, type FeedbackTab, type PracticeTab } from "./feedback-search";
-import { FeedbackEmpty, type FeedbackEmptyProps } from "./FeedbackEmpty";
-import { newestFirst } from "./practice-feedback-cards";
+import { CARD_TRIGGER, CARD_GUIDANCE, newestFirst } from "./practice-feedback-cards";
 
 export interface PracticeProfilePageProps {
-	back?: ReactNode;
 	/**
 	 * The page's title with where the reader stands and their latest review. The route draws it
 	 * from the standings, which load and fail with the page.
@@ -91,15 +88,12 @@ export interface PracticeProfilePageProps {
  * number, so no number here can disagree with it.
  */
 const CARDS_INFO = (
-	<InfoTip
-		label="About feedback cards"
-		lead="A card appears when reviews find the same problem in at least two pieces of your work."
-	>
+	<InfoTip label="About feedback cards" lead={CARD_TRIGGER}>
 		<InfoLines
 			lines={[
 				{
-					term: "It resolves",
-					text: "when enough pieces of your work in a row, reviewed after it, come back clean.",
+					term: "A card resolves",
+					text: "when reviews find no repeat of the problem in several pieces of work in a row. The card shows how many more you need.",
 				},
 				{ term: "Feedback on one piece of work", text: "stays on that work." },
 				{ term: "Group colors", text: GROUP_COLORS_NOTE },
@@ -117,17 +111,14 @@ const FEEDBACK_TAB_LABELS: Record<FeedbackTab, string> = {
 	all: "All",
 };
 
-const NO_OPEN_FEEDBACK: FeedbackEmptyProps = { title: "No open feedback yet" };
-
-/** What a tab with no cards says where it differs from every other empty list of feedback. */
-const EMPTY_TAB: Record<FeedbackTab, FeedbackEmptyProps> = {
-	open: NO_OPEN_FEEDBACK,
+const EMPTY_TAB: Record<FeedbackTab, { title: string; description: string }> = {
+	open: { title: "No open feedback yet", description: CARD_GUIDANCE },
 	resolved: {
-		title: "No resolved and closed feedback yet",
+		title: "No resolved or closed feedback yet",
 		description:
-			"A card moves here once your work resolves it, you mark it yourself or disagree with it, or your workspace changes its practice.",
+			"This tab includes cards your work resolved, cards you marked yourself, and cards that closed after a disagreement or a change to the practice.",
 	},
-	all: {},
+	all: { title: "No feedback yet", description: CARD_GUIDANCE },
 };
 
 type PageCard = PracticeFeedbackCardEntry | CopyOnlyFeedbackCardEntry;
@@ -153,7 +144,6 @@ function feedbackCardsByTab(
 }
 
 export function PracticeProfilePage({
-	back,
 	header,
 	failedHeader,
 	groups,
@@ -185,7 +175,7 @@ export function PracticeProfilePage({
 	// yet" are claims about the workspace, and a failed load has none to make.
 	if (state.status === "error") {
 		return (
-			<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
+			<PageLayout>
 				{failedHeader}
 				<QueryErrorAlert
 					error={state.error}
@@ -194,17 +184,16 @@ export function PracticeProfilePage({
 					onRetry={state.onRetry}
 					className="max-w-xl"
 				/>
-			</div>
+			</PageLayout>
 		);
 	}
 	const isLoading = state.status === "loading";
 
 	return (
-		<div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-			{back}
+		<PageLayout>
 			{header}
 			{!isLoading && !showFirstRun && aiChoiceNotice}
-			<Section size="lg" title="Your recurring feedback patterns" info={CARDS_INFO}>
+			<Section size="lg" title="Recurring feedback" info={CARDS_INFO}>
 				<Tabs
 					value={feedbackTab}
 					onValueChange={(next) => {
@@ -215,20 +204,17 @@ export function PracticeProfilePage({
 					}}
 					className="gap-4"
 				>
-					<PracticeTabsRail>
-						<PracticeTabsList aria-label="Feedback">
+					<LineTabsRail>
+						<TabsList variant="line" aria-label="Feedback">
 							{FEEDBACK_TABS.map((tab) => (
-								<PracticeTabsTrigger
-									key={tab}
-									value={tab}
-									count={isLoading ? undefined : cardsByTab[tab].length}
-								>
+								<TabsTrigger key={tab} value={tab}>
 									{FEEDBACK_TAB_LABELS[tab]}
-								</PracticeTabsTrigger>
+									<LineTabCount count={isLoading ? undefined : cardsByTab[tab].length} />
+								</TabsTrigger>
 							))}
-						</PracticeTabsList>
+						</TabsList>
 						<span className="pb-2 text-sm text-muted-foreground">Newest first</span>
-					</PracticeTabsRail>
+					</LineTabsRail>
 					{FEEDBACK_TABS.map((tab) => (
 						<TabsContent key={tab} value={tab}>
 							{/* Room between the cards, so each card's own edge is what parts them. */}
@@ -239,7 +225,15 @@ export function PracticeProfilePage({
 									))}
 								{!isLoading &&
 									cardsByTab[tab].length === 0 &&
-									(showFirstRun ? firstRun : <FeedbackEmpty {...EMPTY_TAB[tab]} />)}
+									(showFirstRun ? (
+										firstRun
+									) : (
+										<EmptyState
+											variant="plain"
+											icon={<MessageSquareTextIcon />}
+											{...EMPTY_TAB[tab]}
+										/>
+									))}
 								{!isLoading &&
 									cardsByTab[tab].map((card) =>
 										isCopyOnly(card) ? (
@@ -272,6 +266,6 @@ export function PracticeProfilePage({
 					))}
 				</Tabs>
 			</Section>
-		</div>
+		</PageLayout>
 	);
 }

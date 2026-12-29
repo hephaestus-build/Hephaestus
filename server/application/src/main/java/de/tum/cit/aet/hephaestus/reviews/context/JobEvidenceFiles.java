@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.SandboxResultListener;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
@@ -240,7 +241,16 @@ public class JobEvidenceFiles implements SandboxResultListener {
                             CheckoutUnverifiedException.Reason.UNAVAILABLE, "The frozen inputs expired");
                 lease.shareWithRemovals();
                 return new PreparedJobInputs(
-                        paths, directories, List.of(() -> sweep.retire(root), lease), manifest, readiness, expiry);
+                        paths,
+                        directories,
+                        List.of(() -> sweep.retire(root), lease),
+                        manifest,
+                        readiness,
+                        expiry,
+                        attemptInputs
+                                .captured(job)
+                                .map(CapturedInputs::unreadIssues)
+                                .orElse(null));
             } catch (IOException failure) {
                 lease.close();
                 throw new UncheckedIOException(failure);
@@ -376,7 +386,14 @@ public class JobEvidenceFiles implements SandboxResultListener {
                             directories.stream().map(EvidenceDirectory::target).toList(),
                             checkouts,
                             checkoutKeys)));
-            return new PreparedJobInputs(staged, directories, cleanups, inputs.manifest(), report, expiresAt);
+            return new PreparedJobInputs(
+                    staged,
+                    directories,
+                    cleanups,
+                    inputs.manifest(),
+                    report,
+                    expiresAt,
+                    captured == null ? null : captured.inputs().unreadIssues());
         } catch (DataAccessException | TransactionException exception) {
             if (staging != null) delete(staging);
             inputs.close();
@@ -414,6 +431,7 @@ public class JobEvidenceFiles implements SandboxResultListener {
             ReviewJob job,
             KeptCopy kept,
             Map<String, byte[]> attemptFiles,
+            @Nullable List<UnreadIssue> unreadIssues,
             AutomatedReviewReadinessReport report,
             @Nullable Instant expiresAt) {
         requireNoTransaction();
@@ -454,7 +472,13 @@ public class JobEvidenceFiles implements SandboxResultListener {
                     Files.readAllBytes(safePath(root, SandboxLayout.MANIFEST_PATH)), JobFolderIndex.class);
             lease.shareWithRemovals();
             return Optional.of(new PreparedJobInputs(
-                    paths, directories, List.of(() -> sweep.retire(root), lease), manifest, report, expiresAt));
+                    paths,
+                    directories,
+                    List.of(() -> sweep.retire(root), lease),
+                    manifest,
+                    report,
+                    expiresAt,
+                    unreadIssues));
         } catch (CheckoutUnverifiedException failure) {
             lease.close();
             log.warn(
@@ -651,9 +675,9 @@ public class JobEvidenceFiles implements SandboxResultListener {
      * The checkout digest of each staged directory, by its target, for the capture to record before the sandbox
      * starts. It is the digest that the agent's search server computes over the bytes it searched ({@code
      * checkoutDigest} in {@code pi-search-worker.ts}): the SHA-256 of one line {@code <path>\0<SHA-256 of the
-     * file>\n} for each regular file outside {@code .git}, in the byte order of the paths. A command in the sandbox can
-     * change the sandbox's copy, so admission counts a search only where the two agree. A directory with more bytes
-     * than a search proof reads gets none.
+     * file>\n} for each regular file outside {@code .git}, in the byte order of the paths. A later copy of the checkout
+     * is accepted only when its digest equals the recorded one. A directory with more bytes than a search proof reads
+     * gets none.
      */
     public static Map<String, String> checkoutDigests(List<EvidenceDirectory> directories) {
         var digests = new TreeMap<String, String>();

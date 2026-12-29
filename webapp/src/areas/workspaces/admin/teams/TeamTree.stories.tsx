@@ -8,7 +8,6 @@ import { TeamTree } from "./TeamTree";
 const meta = preview.meta({
 	component: TeamTree,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 const repoA: RepositoryInfo = {

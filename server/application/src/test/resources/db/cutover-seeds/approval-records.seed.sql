@@ -3,17 +3,25 @@
 -- Feedback 3 was approved after its rejection. 4 has the state of its rejection. 5 was approved, sent, withdrawn and
 -- restored, and its withdrawal stores a digest. 6 was sent before its rejection. The checks of 2 have the mark of its
 -- approval, and the checks of 4 have the mark of a refused approval, which stored no decision. The feedback names a
--- review that this seed does not write, so the seed writes it with the foreign keys off. A release that has the change
+-- person whom this seed does not write, so the seed writes it with the foreign keys off. A release that has the change
 -- set stores the converted rows itself.
 INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
 VALUES (979600, 'approvals-979600', 'Approvals', 'approvals-979600', 'ORG', 'ACTIVE');
 SET session_replication_role = replica;
 INSERT INTO item (id, workspace_id, kind, source_id) VALUES (979600, 979600, 'test.item', 979600);
+INSERT INTO review
+SELECT written.* FROM jsonb_populate_record(NULL::review, jsonb_build_object(
+    'id', '00000000-0000-0000-0000-000000979699', 'workspace_id', 979600, 'item_id', 979600, 'item_kind', 'test.item',
+    'kind', 'ITEM', 'origin', 'EVENT', 'status', 'COMPLETE', 'ordered_at', now(), 'created_at', now(), 'completed_at', now(),
+    'rollout_revision', 0, 'checks', '{}'::jsonb, 'cancel_requested', false,
+    'version_kind', 'ITEM_REVISION', 'audience', 'PERSONAL')) written;
 DO $$
 DECLARE
     converted boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798075082000-1');
     has_kind boolean := EXISTS (SELECT FROM information_schema.columns
                                 WHERE table_schema='public' AND table_name='feedback' AND column_name='item_kind');
+    has_audience boolean := EXISTS (SELECT FROM information_schema.columns
+                                WHERE table_schema='public' AND table_name='feedback' AND column_name='audience');
 BEGIN
     EXECUTE format($seed$
     INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, stop_reason,
@@ -37,8 +45,10 @@ BEGIN
                  (5, 'PRACTICE_PAGE', 'DELIVERED', NULL, '2026-10-02T00:00:00Z'),
                  (6, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL))
          AS seeded (n, destination, state, stop_reason, delivered_at)
-    $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
-            CASE WHEN has_kind THEN ', ''test.item''' ELSE '' END) USING converted;
+    $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END
+            || CASE WHEN has_audience THEN ', audience, reviewed_item_id' ELSE '' END,
+            CASE WHEN has_kind THEN ', ''test.item''' ELSE '' END
+            || CASE WHEN has_audience THEN ', ''OPEN'', 979600' ELSE '' END) USING converted;
     IF to_regclass('comment_placement') IS NULL THEN
     INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, stop_reason, write_key,
                                write_started_at, external_ref, posted_at)

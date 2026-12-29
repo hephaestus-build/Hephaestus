@@ -33,7 +33,7 @@ function TooltipTrigger(props: ComponentProps<typeof TooltipTriggerPrimitive>) {
 	return <TooltipTriggerPrimitive {...props} />;
 }
 
-/** Positions the hint and its arrow beside the trigger. */
+/** The hint and arrow can sit inside a sentence, such as a relative date in a paragraph. */
 function TooltipContent({
 	className,
 	side = "top",
@@ -48,6 +48,7 @@ function TooltipContent({
 }) {
 	return (
 		<TooltipContentPrimitive
+			render={<span />}
 			align={align}
 			alignOffset={alignOffset}
 			side={side}
@@ -60,7 +61,10 @@ function TooltipContent({
 			{...props}
 		>
 			{children}
-			<TooltipArrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-xs bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+			<TooltipArrow
+				render={<span />}
+				className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-xs bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5"
+			/>
 		</TooltipContentPrimitive>
 	);
 }

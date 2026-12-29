@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.itemevent;
 
+import de.tum.cit.aet.hephaestus.work.api.ItemEventTiming;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.validation.constraints.Min;
 import java.time.Duration;
@@ -13,12 +14,12 @@ import org.springframework.validation.annotation.Validated;
 /**
  * Bounds of the item event ledger.
  *
- * @param pendingRetryAfter How long the ledger waits before it offers a recorded or waiting item event for review
- *     again.
- * @param pendingLapseAfter Age at which an item event that is still recorded or waiting expires. It keeps its
- *     reason if that is CONSENT_WITHHELD, COMMIT_AUTHOR_UNKNOWN or COMMITS_UNREADABLE, otherwise the reason is
- *     PENDING_DEADLINE_EXCEEDED. The age counts from when the event occurred.
- * @param sweepBatchSize Most item events that each step of the ledger sweep handles. The sweep runs every 15 minutes.
+ * @param pendingRetryAfter How long Work waits before it retries a missing version and Reviews waits before it
+ *     retries a review request.
+ * @param pendingLapseAfter Time from the event until Work stops looking for the version and Reviews expires a
+ *     pending review. Reviews keeps the reason for a consent or commit check that did not pass.
+ * @param sweepBatchSize Maximum number of rows in each step of a check. Reviews checks every 10 seconds.
+ *     Work checks every 15 minutes.
  * @param quietWindow How long the window stays open after the newest occasion of other item kinds. The default is
  *     2 minutes. Zero lets each occasion reach its readiness edge at once.
  * @param quietWindowCap Longest the window stays open for other item kinds, counted from the first occasion. The
@@ -38,13 +39,16 @@ public record ItemEventLedgerProperties(
         @DurationMin(nanos = 0) @DefaultValue("PT2M") Duration quietWindow,
         @DurationMin(nanos = 1) @DefaultValue("PT10M") Duration quietWindowCap,
         @DurationMin(nanos = 0) @DefaultValue("PT30M") Duration pullRequestQuietWindow,
-        @DurationMin(nanos = 1) @DefaultValue("PT60M") Duration pullRequestQuietWindowCap) {
+        @DurationMin(nanos = 1) @DefaultValue("PT60M") Duration pullRequestQuietWindowCap)
+        implements ItemEventTiming {
     private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
 
+    @Override
     public Duration quietWindowFor(ItemKind kind) {
         return PULL_REQUEST.equals(kind) ? pullRequestQuietWindow : quietWindow;
     }
 
+    @Override
     public Duration quietWindowCapFor(ItemKind kind) {
         return PULL_REQUEST.equals(kind) ? pullRequestQuietWindowCap : quietWindowCap;
     }

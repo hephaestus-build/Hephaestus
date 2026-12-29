@@ -70,7 +70,12 @@ public class ReviewTermination {
                                 ? ReviewStopReason.CANCELLED
                                 : completion.reason()
                         : completion.reason() == null ? unmeasuredReason(review) : completion.reason();
-        closure.close(review, status, reason, completion.completedAt());
+        // The job knows only its own assignments. Another practice can have a result, including a reused one.
+        if (reason == ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
+                && memberships.existsByWorkspaceIdAndReviewIdAndStateInAndResultIdIsNotNull(
+                        workspaceId, reviewId, List.of(ReviewItemState.JUDGED, ReviewItemState.REUSED)))
+            reason = ReviewStopReason.EXECUTION_INCOMPLETE;
+        closure.close(review, status, reason, completion.completedAt(), completion.completedAndSealed());
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -93,8 +98,8 @@ public class ReviewTermination {
     }
 
     /**
-     * Why a review whose run ended without a reason of its own left practices unmeasured. A practice that the team AI
-     * rule withheld names the review {@code TEAM_AI_NOT_PERMITTED}, whatever withheld the others. Otherwise, when
+     * Why a review whose run ended without a reason of its own left practices unmeasured. A practice that the board
+     * review switch withheld names the review {@code BOARD_REVIEWS_OFF}, whatever withheld the others. Otherwise, when
      * Hephaestus withheld each of them on purpose ({@link ReviewWithholdings#DELIBERATE}), the review was not ready, as
      * selection records when it withholds every practice: {@code REPLACED} when a newer review replaced every one of
      * them, {@code SOURCES_MOVED} when the sources moved for every one of them and not every one was replaced,
@@ -116,9 +121,13 @@ public class ReviewTermination {
 
     /** {@link #unmeasuredReason(Review)} for the reasons of the review's withheld memberships. */
     public static ReviewStopReason unmeasuredReason(Set<@Nullable String> withheld) {
-        // The team rule refuses a whole review, so it names the review even beside a practice that a fault withheld.
-        if (withheld.contains(ReviewStopReason.TEAM_AI_NOT_PERMITTED.name()))
-            return ReviewStopReason.TEAM_AI_NOT_PERMITTED;
+        // The board review switch refuses a whole review, so it names the review even beside a practice that a fault
+        // withheld.
+        if (withheld.contains(ReviewStopReason.BOARD_REVIEWS_OFF.name())) return ReviewStopReason.BOARD_REVIEWS_OFF;
+        if (withheld.contains(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
+            return withheld.size() == 1
+                    ? ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE
+                    : ReviewStopReason.EXECUTION_INCOMPLETE;
         if (withheld.isEmpty()
                 || !withheld.stream()
                         .allMatch(reason -> reason != null && ReviewWithholdings.DELIBERATE.contains(reason)))

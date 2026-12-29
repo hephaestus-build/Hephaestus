@@ -8,9 +8,12 @@ import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 const meta = preview.meta({
 	component: HoverCard,
 	subcomponents: { HoverCardTrigger, HoverCardContent },
-	tags: ["autodocs"],
+	argTypes: {
+		delay: { control: { type: "range", min: 0, max: 1000, step: 50 } },
+		closeDelay: { control: { type: "range", min: 0, max: 500, step: 50 } },
+	},
 	parameters: { layout: "centered" },
-	args: { delay: 0, closeDelay: 0, onOpenChange: fn() },
+	args: { disabled: false, delay: 600, closeDelay: 300, onOpenChange: fn() },
 	render: (args) => (
 		<HoverCard {...args}>
 			<HoverCardTrigger className="underline" href="#review-summary">
@@ -44,6 +47,7 @@ export const Default = meta.story({
 
 /** The preview stays open while the pointer moves from the link into the card. */
 export const Hover = meta.story({
+	args: { delay: 0, closeDelay: 0 },
 	play: async ({ canvas, userEvent, args }) => {
 		const link = canvas.getByRole("link", { name: "Review summary" });
 		await userEvent.hover(link);
@@ -73,6 +77,7 @@ export const Disabled = meta.story({
 
 /** A long repository identifier wraps inside the preview at 320 px. */
 export const LongContent = meta.story({
+	args: { delay: 0, closeDelay: 0 },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<HoverCard {...args}>
@@ -96,6 +101,5 @@ export const LongContent = meta.story({
 /** The preview remains readable over the dark page. */
 export const DarkMode = meta.story({
 	...Hover.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

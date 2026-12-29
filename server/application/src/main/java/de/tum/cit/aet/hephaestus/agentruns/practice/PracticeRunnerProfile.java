@@ -43,7 +43,6 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-problem-drafts.js",
             "pi-practice-coverage.js",
             "pi-review-brief.js",
-            "pi-review-passes.js",
             "pi-folder-index.js",
             "pi-review-turns.js",
             "pi-turn-context.js",
@@ -51,12 +50,13 @@ public final class PracticeRunnerProfile implements PiRunnerProfile {
             "pi-runner-usage.js",
             "pi-runner-retry.js",
             "pi-runner-scope.js",
-            "pi-question-review.js",
             "pi-admitted-results.js",
             "pi-session-lifecycle.js",
             "pi-session-reads.js",
             "pi-session.js",
             "pi-bash-reads.js",
+            "pi-workflow.js",
+            "review-steps.js",
             SandboxLayout.PROVIDER_HELPER_FILENAME);
 
     @Override

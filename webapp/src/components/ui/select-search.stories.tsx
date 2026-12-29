@@ -1,13 +1,8 @@
+import type { ComponentProps } from "react";
 import { expect, screen, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
 	SelectClear,
 	SelectEmpty,
@@ -30,8 +25,8 @@ const meta = preview.meta({
 	component: SelectInput,
 	subcomponents: { SelectList, SelectEmpty, SelectClear, SelectStatus },
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { "aria-label": "Search languages", placeholder: "Search…" },
+	args: { "aria-label": "Search languages", placeholder: "Search languages…" },
+	argTypes: { placeholder: { control: "text" }, "aria-label": { control: "text" } },
 	render: (args) => (
 		<Stateful<Language[]> initial={["de"]}>
 			{(value, setValue) => (
@@ -45,13 +40,7 @@ const meta = preview.meta({
 					<SelectContent aria-label="Languages">
 						<SelectInput {...args} />
 						<SelectEmpty>No matches.</SelectEmpty>
-						<SelectList aria-label="Language options">
-							{LANGUAGES.map((language) => (
-								<SelectItem key={language.value} value={language.value}>
-									{language.label}
-								</SelectItem>
-							))}
-						</SelectList>
+						<SelectList aria-label="Language options" />
 					</SelectContent>
 				</Select>
 			)}
@@ -88,7 +77,6 @@ export const NoMatches = meta.story({
 
 /** Clear is the next tab stop after the trigger; Enter empties the choice and returns focus. */
 export const ClearFromTheKeyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Languages" });
 		await userEvent.tab();
@@ -104,16 +92,18 @@ export const ClearFromTheKeyboard = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
-function RemoteLanguages({ status }: { status: "loading" | "error" }) {
+function RemoteLanguages({
+	status,
+	...args
+}: ComponentProps<typeof SelectInput> & { status: "loading" | "error" }) {
 	return (
 		<Select items={[]} status={status} filter={false}>
 			<SelectTrigger aria-label="Languages">Choose language</SelectTrigger>
 			<SelectContent aria-label="Languages">
-				<SelectInput aria-label="Search languages" placeholder="Search…" />
+				<SelectInput {...args} />
 				<SelectList aria-label="Language options" />
 				<SelectStatus>
 					{({ loading }) =>
@@ -127,7 +117,7 @@ function RemoteLanguages({ status }: { status: "loading" | "error" }) {
 
 /** A search in progress has no final result count. */
 export const Loading = meta.story({
-	render: () => <RemoteLanguages status="loading" />,
+	render: (args) => <RemoteLanguages {...args} status="loading" />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Languages" }));
 		await expect(await screen.findByRole("listbox", { name: "Language options" })).toHaveAttribute(
@@ -141,7 +131,7 @@ export const Loading = meta.story({
 /** A failed request explains why the list is empty. Escape restores the opener. */
 export const ErrorState = meta.story({
 	name: "Error",
-	render: () => <RemoteLanguages status="error" />,
+	render: (args) => <RemoteLanguages {...args} status="error" />,
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Languages" });
 		await userEvent.click(trigger);
@@ -171,13 +161,7 @@ export const ClearSingleChoice = meta.story({
 					<SelectContent aria-label="Language">
 						<SelectInput {...args} />
 						<SelectEmpty>No matches.</SelectEmpty>
-						<SelectList aria-label="Language options">
-							{LANGUAGES.map(({ value: code, label }) => (
-								<SelectItem key={code} value={code}>
-									{label}
-								</SelectItem>
-							))}
-						</SelectList>
+						<SelectList aria-label="Language options" />
 					</SelectContent>
 				</Select>
 			)}

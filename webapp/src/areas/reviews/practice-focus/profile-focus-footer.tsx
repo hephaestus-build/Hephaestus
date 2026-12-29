@@ -1,7 +1,7 @@
 import {
 	type DetailStackEntry,
 	detailStackKey,
-} from "@/components/layout/detail-drawer/detail-stack";
+} from "@/components/patterns/details/drawer/detail-stack";
 
 import { focusOfProfileStack, type PracticeFocus } from "./practice-focus";
 import { FOCUS_FOOTER_COPY, focusSwitchName, PracticeFocusFooter } from "./PracticeFocusFooter";

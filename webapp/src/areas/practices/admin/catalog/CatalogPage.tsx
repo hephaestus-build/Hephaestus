@@ -1,34 +1,19 @@
-import { Plus, RotateCcw, Search, Shapes } from "lucide-react";
+import { Plus, RotateCcw, Shapes } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { cn } from "cn";
 import type { CatalogGroup, CatalogPractice } from "@/api/types.gen";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import {
-	AlertDialog,
-	AlertDialogAction,
-	AlertDialogCancel,
-	AlertDialogContent,
-	AlertDialogDescription,
-	AlertDialogFooter,
-	AlertDialogHeader,
-	AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { ConfirmDialogContent, ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
+	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -148,49 +133,42 @@ export function CatalogPage({
 	const forcedOpenGroups = canReorder ? undefined : visibleGroupSlugs;
 	const catalogIsEmpty = groups.length === 0 && practices.length === 0;
 	const nothingMatches = visibleGroups.length === 0 && visiblePractices.length === 0;
-	const practicesExcludedWithGroup = excludingGroup
-		? practices.filter((practice) => practice.groupSlug === excludingGroup.slug && practice.offered)
-		: [];
+	const exclusion = excludingGroup && {
+		group: excludingGroup,
+		affected: practices.filter(
+			(practice) => practice.groupSlug === excludingGroup.slug && practice.offered,
+		),
+	};
 
 	let catalog: ReactNode;
 	if (catalogIsEmpty) {
 		catalog = (
-			<Empty variant="outlined" className="min-h-56">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Shapes aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>The catalog is empty</EmptyTitle>
-					<EmptyDescription>
-						Create a group or practice, then include it for workspace admins.
-					</EmptyDescription>
-				</EmptyHeader>
-				<EmptyContent>
+			<EmptyState
+				className="min-h-56"
+				icon={<Shapes aria-hidden />}
+				title="The catalog is empty"
+				description="Create a group or practice, then include it for workspace admins."
+				action={
 					<DetailStackLink entry={catalogPracticeLevel()} className={cn(buttonVariants())}>
 						<Plus className="mr-1.5 size-4" aria-hidden />
 						Create practice
 					</DetailStackLink>
-				</EmptyContent>
-			</Empty>
+				}
+			/>
 		);
 	} else if (nothingMatches) {
 		catalog = (
-			<Empty variant="outlined" className="min-h-56">
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<Shapes aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>Nothing matches</EmptyTitle>
-					<EmptyDescription>
-						Adjust the search or filters to see more of the catalog.
-					</EmptyDescription>
-				</EmptyHeader>
-				<EmptyContent>
+			<EmptyState
+				className="min-h-56"
+				icon={<Shapes aria-hidden />}
+				title="Nothing matches"
+				description="Adjust the search or filters to see more of the catalog."
+				action={
 					<Button variant="outline" onClick={() => onSearchChange({})}>
 						Clear search and filters
 					</Button>
-				</EmptyContent>
-			</Empty>
+				}
+			/>
 		);
 	} else {
 		catalog = (
@@ -249,72 +227,42 @@ export function CatalogPage({
 			</div>
 
 			<AlertDialog open={resettingOrder} onOpenChange={setResettingOrder}>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Use the Hephaestus order?</AlertDialogTitle>
-						<AlertDialogDescription>
-							Groups and practices will return to the order included with this Hephaestus version.
-							Definitions and inclusion will not change.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								onResetOrder();
-								setResettingOrder(false);
-							}}
-						>
-							Use Hephaestus order
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
+				<ConfirmDialogContent
+					title="Use the Hephaestus order?"
+					description="Groups and practices will return to the order included with this Hephaestus version. Definitions and inclusion will not change."
+					confirmVariant="default"
+					confirmLabel="Use Hephaestus order"
+					onConfirm={onResetOrder}
+				/>
 			</AlertDialog>
 
-			<AlertDialog
-				open={excludingGroup !== null}
-				onOpenChange={(open) => {
-					if (!open) {
-						setExcludingGroup(null);
-					}
-				}}
-			>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Exclude group “{excludingGroup?.name}”?</AlertDialogTitle>
-						<AlertDialogDescription>
-							{practicesExcludedWithGroup.length === 0
-								? "Workspace admins will no longer be able to add this group. No additional practices are affected. Existing workspace copies will not change."
-								: `Workspace admins will no longer be able to add this group. This also excludes ${practicesExcludedWithGroup.length} included ${
-										practicesExcludedWithGroup.length === 1 ? "practice" : "practices"
-									}. Existing workspace copies will not change.`}
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					{practicesExcludedWithGroup.length > 0 && (
+			<ConfirmDialog
+				subject={exclusion}
+				onClose={() => setExcludingGroup(null)}
+				title={({ group }) => `Exclude group “${group.name}”?`}
+				description={({ affected }) =>
+					affected.length === 0
+						? "Workspace admins will no longer be able to add this group. No additional practices are affected. Existing workspace copies will not change."
+						: `Workspace admins will no longer be able to add this group. This also excludes ${affected.length} included ${
+								affected.length === 1 ? "practice" : "practices"
+							}. Existing workspace copies will not change.`
+				}
+				details={({ affected }) =>
+					affected.length > 0 && (
 						<ul
 							aria-label="Practices this also excludes"
 							className="max-h-40 list-disc overflow-y-auto pl-5 text-sm text-muted-foreground"
 						>
-							{practicesExcludedWithGroup.map((practice) => (
+							{affected.map((practice) => (
 								<li key={practice.slug}>{practice.definition.name}</li>
 							))}
 						</ul>
-					)}
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						<AlertDialogAction
-							onClick={() => {
-								if (excludingGroup) {
-									onGroupStatusChange(excludingGroup, false);
-								}
-								setExcludingGroup(null);
-							}}
-						>
-							Exclude group
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
+					)
+				}
+				confirmVariant="default"
+				confirmLabel="Exclude group"
+				onConfirm={({ group }) => onGroupStatusChange(group, false)}
+			/>
 		</>
 	);
 }
@@ -341,35 +289,24 @@ function CatalogFilters({
 					Show all entries
 				</Button>
 			)}
-			<InputGroup className="sm:col-span-2 lg:w-64">
-				<InputGroupAddon>
-					<Search aria-hidden />
-				</InputGroupAddon>
-				<InputGroupInput
-					type="search"
-					value={search.q ?? ""}
-					onChange={(event) => onSearchChange({ ...search, q: event.target.value || undefined })}
-					placeholder="Search the catalog"
-					aria-label="Search the catalog"
-				/>
-			</InputGroup>
+			<SearchInput
+				className="sm:col-span-2 lg:w-64"
+				value={search.q ?? ""}
+				onChange={(event) => onSearchChange({ ...search, q: event.target.value || undefined })}
+				placeholder="Search the catalog"
+				aria-label="Search the catalog"
+			/>
 			<Select
 				items={STATUS_FILTERS}
 				value={status}
-				onValueChange={(value) =>
-					onSearchChange({ ...search, status: value === "ALL" ? undefined : (value ?? undefined) })
-				}
+				onValueChange={requireSelection((value) =>
+					onSearchChange({ ...search, status: value === "ALL" ? undefined : value }),
+				)}
 			>
 				<SelectTrigger className="w-full lg:hidden" aria-label="Filter by inclusion in workspaces">
 					<SelectValue />
 				</SelectTrigger>
-				<SelectContent aria-label="Filter by inclusion in workspaces">
-					{STATUS_FILTERS.map((filter) => (
-						<SelectItem key={filter.value} value={filter.value}>
-							{filter.label}
-						</SelectItem>
-					))}
-				</SelectContent>
+				<SelectContent aria-label="Filter by inclusion in workspaces" />
 			</Select>
 			<SegmentedControl
 				value={status}
@@ -390,23 +327,17 @@ function CatalogFilters({
 			<Select
 				items={kinds}
 				value={kind}
-				onValueChange={(value) =>
+				onValueChange={requireSelection((value) =>
 					onSearchChange({
 						...search,
 						kind: isKnownItemKind(value) ? value : undefined,
-					})
-				}
+					}),
+				)}
 			>
 				<SelectTrigger className="w-full lg:w-52" aria-label="Filter by kind of work">
 					<SelectValue />
 				</SelectTrigger>
-				<SelectContent aria-label="Filter by kind of work">
-					{kinds.map(({ value, label }) => (
-						<SelectItem key={value} value={value}>
-							{label}
-						</SelectItem>
-					))}
-				</SelectContent>
+				<SelectContent aria-label="Filter by kind of work" />
 			</Select>
 		</div>
 	);

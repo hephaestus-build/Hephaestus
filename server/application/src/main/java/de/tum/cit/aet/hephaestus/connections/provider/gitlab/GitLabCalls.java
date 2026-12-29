@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -24,6 +24,12 @@ import org.springframework.http.ResponseEntity;
  * ways, but leaves at most once.
  */
 public interface GitLabCalls {
+
+    /** The numeric part of a GitLab global ID. */
+    static long extractNumericId(String globalId) {
+        return GitLabGlobalId.extractNumericId(globalId);
+    }
+
     /** The configured address for links and identity checks. It can be blank or end in a slash. */
     String defaultServerUrl();
 

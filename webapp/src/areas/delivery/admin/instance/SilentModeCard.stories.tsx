@@ -25,9 +25,9 @@ const engaged: SilentMode = {
 const meta = preview.meta({
 	component: SilentModeCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		silentMode: released,
+		readerId: "7",
 		pending: false,
 		onEngage: fn(),
 		onRelease: fn(),

@@ -40,7 +40,6 @@ const requested = {
 const meta = preview.meta({
 	component: WorkReviewList,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "demo",
 		itemId: "42",
@@ -82,14 +81,14 @@ export const WithoutCounts = meta.story({
 				{
 					...newest,
 					id: id(4),
-					audience: { kind: "PERSONAL", teamProjectId: null },
+					audience: "PERSONAL",
 					results: null,
 				},
 				{ ...newest, id: id(5), contentState: "HIDDEN", results: null },
 				{
 					...newest,
 					id: id(6),
-					audience: { kind: "PERSONAL", teamProjectId: null },
+					audience: "PERSONAL",
 					status: "FAILED",
 					stopReason: "TIMED_OUT",
 					results: null,

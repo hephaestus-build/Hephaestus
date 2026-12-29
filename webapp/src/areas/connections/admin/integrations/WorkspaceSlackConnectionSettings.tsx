@@ -3,13 +3,19 @@ import { type ReactNode, useState } from "react";
 
 import type { ConnectionProblem, DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { DocLink } from "@/components/common/DocLink";
-import type { PanelState } from "@/components/common/panel-state";
 import { SlackIcon } from "@/components/icons/brand";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
 import {
 	Item,
 	ItemActions,
@@ -18,11 +24,11 @@ import {
 	ItemMedia,
 	ItemTitle,
 } from "@/components/ui/item";
+import type { PanelState } from "@/lib/panel-state";
 
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { formatDate } from "@/lib/dates";
 import { DisconnectDialog } from "./DisconnectDialog";
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationErasing } from "./WorkspaceIntegrationErasing";
 import { WorkspaceIntegrationNotEnabled } from "./WorkspaceIntegrationNotEnabled";
 
@@ -81,14 +87,17 @@ export function WorkspaceSlackConnectionSettings(props: WorkspaceSlackConnection
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading
+				<CardTitle
 					id={SLACK_HEADING_ID}
 					tabIndex={-1}
 					className="flex items-center gap-2"
-				>
-					<SlackIcon className="size-4" />
-					Slack integration
-				</WorkspaceIntegrationCardHeading>
+					render={
+						<h2>
+							<SlackIcon className="size-4" />
+							Slack integration
+						</h2>
+					}
+				/>
 				<CardDescription>
 					Install Hephaestus in Slack to talk with Hephaestus in direct messages, manage privacy
 					controls in App Home, and monitor channels you choose. Hephaestus stores no channel

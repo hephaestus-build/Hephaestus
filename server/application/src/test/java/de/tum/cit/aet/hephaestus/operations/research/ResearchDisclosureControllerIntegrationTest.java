@@ -43,25 +43,17 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Real signed browser/client tokens, native assurance and the actual disclosure/consent database. */
-@Import(ReviewIntegrationData.class)
-@TestPropertySource(
-        properties = {
-            "hephaestus.consent.research-organization=AET",
-            "hephaestus.auth.passkeys.instance-admin-required=false"
-        })
 class ResearchDisclosureControllerIntegrationTest extends RealAuthIntegrationTest {
     private static final String BASE = "/admin/research-disclosures";
     /** ADR 0141 decision 2: the smallest dataset that a release may hold. */

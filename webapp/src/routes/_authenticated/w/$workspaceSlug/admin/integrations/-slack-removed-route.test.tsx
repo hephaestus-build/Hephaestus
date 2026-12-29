@@ -15,8 +15,6 @@ const PAGE = "/w/acme/admin/integrations/slack";
 
 beforeAll(async () => loadRouteCode(PAGE), ROUTE_RENDER_WAIT.timeout);
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 const removed: Wire<IntegrationCatalogEntry> = {
 	kind: "SLACK",
 	displayName: "Slack",
@@ -37,7 +35,7 @@ function mockSlackPage(readEntry: () => Wire<IntegrationCatalogEntry>) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	server.use(

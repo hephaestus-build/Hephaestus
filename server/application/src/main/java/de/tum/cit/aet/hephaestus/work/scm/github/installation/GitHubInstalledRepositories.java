@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
-import de.tum.cit.aet.hephaestus.connections.connection.FirstRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccount;
+import de.tum.cit.aet.hephaestus.connections.contract.FirstRepository;
+import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationReposi
 import de.tum.cit.aet.hephaestus.work.scm.workspace.InstalledRepositories;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
@@ -49,7 +48,7 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
         if (accountId != null && login != null && !login.isBlank()) {
             if (storesProfile) storeProfile(installationId, account, accountId, login);
             // Organization must exist before repositories are created so they get organization_id set.
-            if (account.type() == AccountType.ORG) {
+            if (account.type() == InstalledAccount.Type.ORGANIZATION) {
                 long organizationId = organizations
                         .upsertIdentity(accountId, login, account.providerId())
                         .getId();
@@ -99,7 +98,10 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
         long providerId = account.providerId();
         // An erased person's installation gets its workspace, but no mirror profile (#6185).
         if (erased.erased(providerId, accountId)) return;
-        String type = account.type() == AccountType.ORG ? "ORGANIZATION" : "USER";
+        String type = switch (account.type()) {
+            case ORGANIZATION -> "ORGANIZATION";
+            case USER -> "USER";
+        };
         // Three-step upsert (lock, free conflicts, insert) avoids uk_user_login_lower
         // violations under concurrent installs.
         users.acquireLoginLock(login, providerId);
@@ -133,7 +135,13 @@ public class GitHubInstalledRepositories implements InstalledRepositories {
                     workspaceId);
             return;
         }
-        workspaces.linkOrganization(workspaceId, organizationId);
+        if (!workspaces.linkOrganization(workspaceId, organizationId)) {
+            log.info(
+                    "Skipped organization link: reason=workspaceTakesNoLink, orgId={}, workspaceId={}",
+                    organizationId,
+                    workspaceId);
+            return;
+        }
         log.debug("Linked organization to workspace: orgId={}, workspaceId={}", organizationId, workspaceId);
     }
 }

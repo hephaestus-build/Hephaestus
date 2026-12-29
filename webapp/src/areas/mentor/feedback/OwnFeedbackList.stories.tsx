@@ -41,7 +41,6 @@ const ratedHelpful = {
 
 const meta = preview.meta({
 	component: OwnFeedbackList,
-	tags: ["autodocs"],
 	parameters: { layout: "padded" },
 	args: { feedback: [ratedHelpful] },
 	render: (args) => <Answerable {...args} />,
@@ -114,7 +113,7 @@ export const RecordsAResponse = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Addressed" }));
 		const field = canvas.getByRole("textbox", { name: "Anything to add?" });
 		await expect(field).not.toBeRequired();
-		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save response" }));
 		await expect(canvas.getByRole("button", { name: "Addressed" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -125,7 +124,7 @@ export const RecordsAResponse = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Not applicable" }));
 		await userEvent.click(canvas.getByRole("textbox", { name: "Anything to add?" }));
 		await userEvent.paste("Adopted in the follow-up.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save response" }));
 		await expect(canvas.getByRole("button", { name: "Not applicable" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -144,7 +143,7 @@ export const DisagreementWithAReason = meta.story({
 		await expect(field).not.toHaveAccessibleDescription(/admin/u);
 		await userEvent.click(field);
 		await userEvent.paste("The value is derived, not chosen.");
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save disagreement" }));
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -165,7 +164,7 @@ export const DisagreementThatRemovesTheComment = meta.story({
 		await expect(choice).not.toBeChecked();
 		await userEvent.click(choice);
 		await expect(choice).toBeChecked();
-		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree and remove" }));
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
 			"aria-pressed",
 			"true",
@@ -213,7 +212,7 @@ export const ResponsePending = meta.story({
 	render: (args) => <Answerable {...args} pending />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Not applicable" }));
-		await userEvent.click(canvas.getByRole("button", { name: "Skip" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Save response" }));
 		const response = canvas.getByRole("group", {
 			name: "Your response to the feedback on the work",
 		});

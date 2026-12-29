@@ -8,7 +8,7 @@ import type { StandingCounts } from "./standing-counts";
 import { StandingCountsList } from "./StandingCountsList";
 
 /**
- * Where the box sits. `fit` is as wide as it needs beside a title, the legend in columns; `fill`
+ * Where the box sits. `fit` is as wide as it needs beside a title, the legend wraps to fit; `fill`
  * is a card across the page, the legend on one line that wraps and `children` at its end, under
  * the legend below `sm`.
  */
@@ -18,7 +18,7 @@ const LAYOUTS: Record<StandingSummaryLayout, { box: string; text: string; legend
 	fit: {
 		box: "inline-flex max-w-full gap-4",
 		text: "flex-1",
-		legend: "grid grid-cols-[max-content] gap-x-4 gap-y-1.5 sm:grid-cols-[repeat(3,max-content)]",
+		legend: "flex flex-row flex-wrap gap-x-4 gap-y-1.5",
 	},
 	fill: {
 		box: "flex w-full flex-wrap gap-x-6 gap-y-3",
@@ -28,8 +28,7 @@ const LAYOUTS: Record<StandingSummaryLayout, { box: string; text: string; legend
 };
 
 /**
- * The hairline frame of a level's summary beside its title. Practices across the workspace frames
- * its split in it too, so the two pages' summaries read as one kind of box.
+ * The summary beside a level's title and the split on Workspace practices share this frame.
  */
 export const SUMMARY_FRAME = "rounded-xl border bg-background p-4";
 

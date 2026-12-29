@@ -2,23 +2,19 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
-import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
+import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
-import mockwebserver3.RecordedRequest;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,60 +41,12 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
         var calls = GitLabCallsFixture.over(
                 GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret"), WebClient::builder);
         access = calls.ofWorkspace(1L);
-        reader = new GitLabDiffVersionReader(calls);
+        reader = new GitLabDiffVersionReader();
     }
 
     @AfterEach
     void tearDown() throws IOException {
         gitlab.close();
-    }
-
-    @Test
-    void shouldCaptureTheNewestMatchingVersionWithoutFetchingItsFileContents() {
-        answer("[" + entry(9, OTHER) + "," + entry(8, HEAD) + "," + entry(7, HEAD) + "]");
-        var version = reader.capture(1L, "group/project", 42, BASE, HEAD);
-        assertThat(version.id()).isEqualTo(8);
-        assertThat(version.base()).isEqualTo(BASE);
-        assertThat(version.start()).isEqualTo(START);
-        assertThat(version.head()).isEqualTo(HEAD);
-        assertThat(gitlab.getRequestCount()).isOne();
-    }
-
-    @Test
-    void shouldNotReadTheNextPageFromAnotherConnection() {
-        var connections = GitLabCallsFixture.connected(1L, gitlab.url("/").toString(), "glpat-secret");
-        var calls = GitLabCallsFixture.over(connections, WebClient::builder);
-        gitlab.setDispatcher(new Dispatcher() {
-            @Override
-            public MockResponse dispatch(RecordedRequest request) {
-                connections.disconnect(1L);
-                return new MockResponse.Builder()
-                        .addHeader("Content-Type", "application/json")
-                        .body(page(100, OTHER))
-                        .build();
-            }
-        });
-
-        assertThatThrownBy(() -> new GitLabDiffVersionReader(calls).capture(1L, "group/project", 42, BASE, HEAD))
-                .isInstanceOf(ItemCaptureException.class);
-        assertThat(gitlab.getRequestCount()).isOne();
-    }
-
-    @Test
-    void shouldSendNothingWithoutAnActiveGitLabConnection() {
-        var reader =
-                new GitLabDiffVersionReader(GitLabCallsFixture.over(mock(StoredCredentials.class), WebClient::builder));
-
-        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
-                .isInstanceOf(ItemCaptureException.class);
-        assertThat(gitlab.getRequestCount()).isZero();
-    }
-
-    @Test
-    void shouldRefuseAnIncompleteStartShaAtCapture() {
-        answer("[" + entry(7, HEAD).replace(START, "incomplete") + "]");
-        assertThatThrownBy(() -> reader.capture(1L, "group/project", 42, BASE, HEAD))
-                .isInstanceOf(ItemCaptureException.class);
     }
 
     @Test
@@ -160,6 +108,16 @@ class GitLabDiffVersionReaderTest extends BaseUnitTest {
 
         gitlab.enqueue(new MockResponse.Builder().code(200).build());
         assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD)).isInstanceOf(FeedbackDeliveryException.class);
+    }
+
+    @Test
+    void shouldRefuseInvalidEntriesBeforeReadingTheDetail() {
+        for (String entry : List.of("null", entry(0, HEAD), entry(7, HEAD).replace(START, "incomplete"))) {
+            answer("[" + entry + "]");
+            assertThatThrownBy(() -> reader.read(1L, access, MR, BASE, HEAD))
+                    .isInstanceOf(FeedbackDeliveryException.class);
+        }
+        assertThat(gitlab.getRequestCount()).isEqualTo(3);
     }
 
     @Test

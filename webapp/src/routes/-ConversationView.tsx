@@ -1,3 +1,4 @@
+import type { InputController } from "@ui-sdk/core/input";
 import { type ReactNode, useState } from "react";
 
 import { ConversationComposer } from "@/areas/mentor/conversation/ConversationComposer";
@@ -8,7 +9,7 @@ import {
 import {
 	ConversationTimeline,
 	type ConversationTimelineState,
-	type TimelineThreads,
+	type ThreadActions,
 } from "@/areas/mentor/conversation/ConversationTimeline";
 import { ConversationTimelineSkeleton } from "@/areas/mentor/conversation/ConversationTimelineSkeleton";
 import { Greeting } from "@/areas/mentor/conversation/Greeting";
@@ -28,16 +29,8 @@ import {
 } from "@/areas/mentor/lib/composer-drafts";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { copyToClipboard } from "@/lib/clipboard";
 import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
-
-/**
- * The containers of the developer's Hephaestus conversation, shared by the conversation page and the Hephaestus panel:
- * they read the conversation through the hooks and hand the components plain props.
- */
-
-const copy = (text: string) => copyToClipboard(text, "Message copied");
 
 /**
  * The name of the workspace whose conversation this is, for the AI disclosure. The workspace list is
@@ -88,7 +81,7 @@ interface ConversationAccess {
 export interface MainConversationProps extends ConversationAccess {
 	workspaceSlug: string;
 	livePaused: boolean;
-	threads: TimelineThreads;
+	threadActions: (parentEntryId: string) => ThreadActions;
 	/** The page the developer asks from, sent with each message while the chip stays. */
 	pageContext?: { label: string; chip: ReactNode };
 	jumpTo?: string;
@@ -102,7 +95,7 @@ export function MainConversation({
 	workspaceSlug,
 	canAsk,
 	livePaused,
-	threads,
+	threadActions,
 	pageContext,
 	jumpTo,
 	focusComposer = false,
@@ -113,7 +106,7 @@ export function MainConversation({
 	const state = useConversationTimeline(workspaceSlug);
 	const actions = useConversationActions(workspaceSlug);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
-	// header button's dot, for answers in its threads too.
+	// sidebar's unread dot, for answers in its threads too.
 	useMarkConversationRead(workspaceSlug);
 	const stoppable = stoppableTurn(state);
 	const draftKey = mainConversationDraftKey(workspaceSlug);
@@ -130,8 +123,8 @@ export function MainConversation({
 			workspaceName={workspaceName}
 			state={state}
 			developer={developer}
-			onCopy={copy}
-			threads={threads}
+
+			threadActions={threadActions}
 			livePaused={livePaused}
 			jumpTo={jumpTo}
 			actions={offeredActions(actions, canAsk)}
@@ -166,6 +159,7 @@ export interface ThreadConversationProps extends ConversationAccess {
 	livePaused: boolean;
 	/** The thread opened to reply in, so its composer takes focus. */
 	focusComposer: boolean;
+	replyController?: InputController;
 	jumpTo?: string;
 }
 
@@ -175,6 +169,7 @@ export function ThreadConversation({
 	canAsk,
 	livePaused,
 	focusComposer,
+	replyController,
 	jumpTo,
 }: ThreadConversationProps) {
 	const developer = useDeveloper();
@@ -196,7 +191,7 @@ export function ThreadConversation({
 					workspaceName={workspaceName}
 					state={thread}
 					developer={developer}
-					onCopy={copy}
+
 					livePaused={livePaused}
 				/>
 			);
@@ -215,7 +210,7 @@ export function ThreadConversation({
 					workspaceName={workspaceName}
 					state={timeline}
 					developer={developer}
-					onCopy={copy}
+
 					livePaused={livePaused}
 					jumpTo={jumpTo}
 					lead={
@@ -240,6 +235,7 @@ export function ThreadConversation({
 								label="Reply in thread"
 								placeholder="Reply in thread"
 								focusOnMount={focusComposer}
+								controller={replyController}
 								draftKey={`${workspaceSlug}:thread:${parentEntryId}`}
 								onSend={(text) => {
 									actions.send(text, { parentEntryId: parent.id });

@@ -7,7 +7,6 @@ import { DataHandlingMark } from "./DataHandlingMark";
 const meta = preview.meta({
 	component: DataHandlingMark,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { tier: "CLOUD", label: "sr-only" },
 });
 

@@ -4,6 +4,8 @@ import { Fragment } from "react";
 import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
 import type { Purse } from "@/areas/ai-models/vocabulary/purse-defs";
 import {
+	TableSkeleton,
+	type TableSkeletonColumn,
 	Table,
 	TableBody,
 	TableCaption,
@@ -19,16 +21,14 @@ import {
 	formatAverageUsd,
 	formatCostUsd,
 } from "@/lib/money";
-import { formatNumber } from "@/lib/numbers";
+import { formatNumber, formatOptionalNumber } from "@/lib/numbers";
 
-import { type TableSkeletonColumn, TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { MoneyCell } from "./MoneyCell";
 import { PurseHeading } from "./PurseHeading";
 import {
 	averageSpend,
 	breakdownSpend,
 	FIRST_COLUMN,
-	formatTokens,
 	formatUsageDay,
 	jobTypeLabel,
 	type PurseSpend,
@@ -71,13 +71,7 @@ function PurseHeaderRows({ purses, leading, trailing }: PurseHeaderRowsProps) {
 					</TableHead>
 				))}
 				{trailing.map(({ label, className }) => (
-					<TableHead
-						key={label}
-						scope="col"
-						rowSpan={2}
-						numeric
-						className={cn("text-right", className)}
-					>
+					<TableHead key={label} scope="col" rowSpan={2} numeric className={className}>
 						{label}
 					</TableHead>
 				))}
@@ -94,10 +88,10 @@ function PurseHeaderRows({ purses, leading, trailing }: PurseHeaderRowsProps) {
 function PurseLeafHeads() {
 	return (
 		<>
-			<TableHead scope="col" numeric className="text-right">
+			<TableHead scope="col" numeric>
 				Spend
 			</TableHead>
-			<TableHead scope="col" numeric className="text-right">
+			<TableHead scope="col" numeric>
 				Avg per use
 			</TableHead>
 		</>
@@ -128,10 +122,10 @@ function PurseCells({ purses, figures, digits, className }: PurseCellsProps) {
 		const average = averageOf(figures, purse);
 		return (
 			<Fragment key={purse}>
-				<TableCell numeric className={cn("text-right", className)}>
+				<TableCell numeric className={className}>
 					<MoneyCell>{formatCostUsd(spendOf(figures, purse))}</MoneyCell>
 				</TableCell>
-				<TableCell numeric className={cn("text-right", className)}>
+				<TableCell numeric className={className}>
 					<MoneyCell>
 						{average === null ? null : formatAverageUsd(average, digits[purse])}
 					</MoneyCell>
@@ -210,11 +204,11 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 	const digits = averageColumnDigits(total == null ? rowFigures : [...rowFigures, total]);
 
 	return (
-		<Table bordered>
+		<Table bordered aria-busy={rows == null || undefined}>
 			<TableCaption className="sr-only">AI spend by use</TableCaption>
 			<PurseHeaderRows purses={purses} leading="Use" trailing={trailing} />
 			{rows == null ? (
-				<TableRowsSkeleton rows={3} columns={skeletonColumns(purses, 2, trailing)} />
+				<TableSkeleton rows={3} columns={skeletonColumns(purses, 2, trailing)} />
 			) : (
 				<TableBody>
 					{rows.length === 0 && <EmptyRow columns={1 + purses.length * 2 + trailing.length} />}
@@ -224,27 +218,21 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 								{jobTypeLabel(row.jobType)}
 							</TableCell>
 							<PurseCells purses={purses} figures={row} digits={digits} />
-							<TableCell numeric className="text-right">
-								{formatNumber(row.events)}
+							<TableCell numeric>{formatNumber(row.events)}</TableCell>
+							{hasUnpriced && <TableCell numeric>{formatNumber(row.unpricedEventCount)}</TableCell>}
+							<TableCell numeric className={WIDE_ONLY}>
+								{formatOptionalNumber(row.inputTokens)}
 							</TableCell>
-							{hasUnpriced && (
-								<TableCell numeric className="text-right">
-									{formatNumber(row.unpricedEventCount)}
-								</TableCell>
-							)}
-							<TableCell numeric className={cn("text-right", WIDE_ONLY)}>
-								{formatTokens(row.inputTokens)}
+							<TableCell numeric className={WIDE_ONLY}>
+								{formatOptionalNumber(row.cacheReadTokens)}
 							</TableCell>
-							<TableCell numeric className={cn("text-right", WIDE_ONLY)}>
-								{formatTokens(row.cacheReadTokens)}
+							<TableCell numeric className={WIDE_ONLY}>
+								{formatOptionalNumber(row.cacheWriteTokens)}
 							</TableCell>
-							<TableCell numeric className={cn("text-right", WIDE_ONLY)}>
-								{formatTokens(row.cacheWriteTokens)}
+							<TableCell numeric className={WIDE_ONLY}>
+								{formatOptionalNumber(row.outputTokens)}
 							</TableCell>
-							<TableCell numeric className={cn("text-right", WIDE_ONLY)}>
-								{formatTokens(row.outputTokens)}
-							</TableCell>
-							<TableCell numeric className={cn("text-right", WIDE_ONLY)}>
+							<TableCell numeric className={WIDE_ONLY}>
 								{formatNumber(row.totalCalls)}
 							</TableCell>
 						</TableRow>
@@ -256,27 +244,27 @@ export function LlmUsageByJobTypeTable({ report, purses }: LlmUsageByJobTypeTabl
 					<TableRow variant="static">
 						<TotalHead />
 						<PurseCells purses={purses} figures={total} digits={digits} className={TOTAL_CELL} />
-						<TableCell numeric className={cn("text-right", TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatNumber(total.runs)}
 						</TableCell>
 						{hasUnpriced && (
-							<TableCell numeric className={cn("text-right", TOTAL_CELL)}>
+							<TableCell numeric className={TOTAL_CELL}>
 								{formatNumber(total.unpriced)}
 							</TableCell>
 						)}
-						<TableCell numeric className={cn("text-right", WIDE_ONLY, TOTAL_CELL)}>
-							{formatTokens(total.inputTokens)}
+						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+							{formatOptionalNumber(total.inputTokens)}
 						</TableCell>
-						<TableCell numeric className={cn("text-right", WIDE_ONLY, TOTAL_CELL)}>
-							{formatTokens(total.cacheReadTokens)}
+						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+							{formatOptionalNumber(total.cacheReadTokens)}
 						</TableCell>
-						<TableCell numeric className={cn("text-right", WIDE_ONLY, TOTAL_CELL)}>
-							{formatTokens(total.cacheWriteTokens)}
+						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+							{formatOptionalNumber(total.cacheWriteTokens)}
 						</TableCell>
-						<TableCell numeric className={cn("text-right", WIDE_ONLY, TOTAL_CELL)}>
-							{formatTokens(total.outputTokens)}
+						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
+							{formatOptionalNumber(total.outputTokens)}
 						</TableCell>
-						<TableCell numeric className={cn("text-right", WIDE_ONLY, TOTAL_CELL)}>
+						<TableCell numeric className={cn(WIDE_ONLY, TOTAL_CELL)}>
 							{formatNumber(total.calls)}
 						</TableCell>
 					</TableRow>
@@ -316,7 +304,7 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 				};
 
 	return (
-		<Table bordered>
+		<Table bordered aria-busy={rows == null || undefined}>
 			<TableCaption className="sr-only">AI spend by day</TableCaption>
 			<TableHeader>
 				<TableRow variant="static">
@@ -324,19 +312,19 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 						Day
 					</TableHead>
 					{purses.map((purse) => (
-						<TableHead key={purse} scope="col" numeric className="text-right">
+						<TableHead key={purse} scope="col" numeric>
 							<PurseHeading purse={purse} />
 						</TableHead>
 					))}
 					{trailing.map(({ label, className }) => (
-						<TableHead key={label} scope="col" numeric className={cn("text-right", className)}>
+						<TableHead key={label} scope="col" numeric className={className}>
 							{label}
 						</TableHead>
 					))}
 				</TableRow>
 			</TableHeader>
 			{rows == null ? (
-				<TableRowsSkeleton rows={3} columns={skeletonColumns(purses, 1, trailing)} />
+				<TableSkeleton rows={3} columns={skeletonColumns(purses, 1, trailing)} />
 			) : (
 				<TableBody>
 					{rows.length === 0 && <EmptyRow columns={1 + purses.length + trailing.length} />}
@@ -346,14 +334,8 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 								{formatUsageDay(row.day)}
 							</TableCell>
 							<DaySpendCells purses={purses} figures={row} />
-							<TableCell numeric className="text-right">
-								{formatNumber(row.events)}
-							</TableCell>
-							{hasUnpriced && (
-								<TableCell numeric className="text-right">
-									{formatNumber(row.unpricedEventCount)}
-								</TableCell>
-							)}
+							<TableCell numeric>{formatNumber(row.events)}</TableCell>
+							{hasUnpriced && <TableCell numeric>{formatNumber(row.unpricedEventCount)}</TableCell>}
 						</TableRow>
 					))}
 				</TableBody>
@@ -363,11 +345,11 @@ export function LlmUsageByDayTable({ report, purses }: LlmUsageByDayTableProps) 
 					<TableRow variant="static">
 						<TotalHead />
 						<DaySpendCells purses={purses} figures={total} className={TOTAL_CELL} />
-						<TableCell numeric className={cn("text-right", TOTAL_CELL)}>
+						<TableCell numeric className={TOTAL_CELL}>
 							{formatNumber(total.runs)}
 						</TableCell>
 						{hasUnpriced && (
-							<TableCell numeric className={cn("text-right", TOTAL_CELL)}>
+							<TableCell numeric className={TOTAL_CELL}>
 								{formatNumber(total.unpriced)}
 							</TableCell>
 						)}
@@ -388,7 +370,7 @@ function DaySpendCells({
 	className?: string;
 }) {
 	return purses.map((purse) => (
-		<TableCell key={purse} numeric className={cn("text-right", className)}>
+		<TableCell key={purse} numeric className={className}>
 			<MoneyCell>{formatCostUsd(spendOf(figures, purse))}</MoneyCell>
 		</TableCell>
 	));

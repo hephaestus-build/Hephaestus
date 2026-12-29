@@ -1,13 +1,7 @@
-import { ArrowUpIcon, LockIcon, SquareIcon, UsersIcon } from "lucide-react";
-import {
-	type ReactNode,
-	type SubmitEvent,
-	use,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-} from "react";
+import { keepFocus } from "@ui-sdk/core";
+import { createInputController, type InputController } from "@ui-sdk/core/input";
+import { ArrowUpIcon, SquareIcon } from "lucide-react";
+import { type ReactNode, type SubmitEvent, use, useLayoutEffect, useRef, useState } from "react";
 
 import { useDraft, writeDraft } from "@/areas/mentor/lib/composer-drafts";
 import {
@@ -17,36 +11,15 @@ import {
 	InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { useMessageSubmitShortcut } from "@/lib/keyboard-shortcuts";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
 import { ComposerDescription } from "./composer-description";
 
-/**
- * Who reads what is sent from this composer. It is fixed for the composer: a draft never moves to another audience,
- * because each audience has its own composer and its own draft.
- */
-export type ComposerAudience = { kind: "PRIVATE" } | { kind: "TEAM"; teamName: string };
-
-function AudienceLabel({ audience, id }: { audience: ComposerAudience; id: string }) {
-	const Icon = audience.kind === "PRIVATE" ? LockIcon : UsersIcon;
-	// The icon keeps its size while a long team name shortens.
-	return (
-		<span
-			id={id}
-			className="inline-flex max-w-full min-w-0 items-center gap-1 text-xs text-muted-foreground"
-		>
-			<Icon aria-hidden className="size-3.5 shrink-0" />
-			{audience.kind === "PRIVATE" ? (
-				"Only you"
-			) : (
-				<span className="truncate">
-					Team <bdi>{audience.teamName}</bdi>
-				</span>
-			)}
-		</span>
-	);
+function hasFinePointer() {
+	return window.matchMedia("(pointer: fine)").matches;
 }
 
 export interface ConversationComposerProps {
@@ -63,20 +36,13 @@ export interface ConversationComposerProps {
 	context?: ReactNode;
 	/** Takes focus on mount, for a composer in a panel the developer just opened. */
 	focusOnMount?: boolean;
+	/** Lets another control, such as Reply on the thread starter, return to this field. */
+	controller?: InputController;
 	/** Changes to focus a composer that is already mounted, for example after choosing a question. */
 	focusRequest?: number;
 	/** Keeps unsent text under this key, such as one per thread, so returning to it restores the draft. */
 	draftKey?: string;
-	/** Who reads what is sent, shown beside the controls for as long as the composer shows. */
-	audience?: ComposerAudience;
 }
-
-/**
- * A touch screen, as its main pointer tells: a phone keyboard has no Shift, so Enter there has to
- * start a new line. A tablet with a hardware keyboard may report this too, so the platform's
- * command key with Enter still sends.
- */
-const TOUCH = "(pointer: coarse)";
 
 /**
  * Where the developer writes to Hephaestus. Enter sends and Shift+Enter starts a new line. On a touch
@@ -87,11 +53,7 @@ const TOUCH = "(pointer: coarse)";
  * shortens before it leaves the row.
  */
 export function ConversationComposer(props: ConversationComposerProps) {
-	const { draftKey, audience } = props;
-	const audienceKey =
-		audience?.kind === "TEAM" ? `TEAM:${audience.teamName}` : (audience?.kind ?? "");
-	// An unkeyed draft is local to this field, and must be cleared if the audience changes.
-	return <ComposerForm key={`${draftKey ?? ""}\u0000${audienceKey}`} {...props} />;
+	return <ComposerForm key={props.draftKey} {...props} />;
 }
 
 function ComposerForm({
@@ -101,19 +63,23 @@ function ComposerForm({
 	stop,
 	context,
 	focusOnMount = false,
+	controller,
 	focusRequest,
 	draftKey,
-	audience,
 }: ConversationComposerProps) {
-	const audienceId = useId();
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const [ownController] = useState(createInputController);
+	const field = controller ?? ownController;
+	const { focus: focusField } = field;
 	const previousFocusRequest = useRef(focusRequest);
 	useLayoutEffect(() => {
 		if (focusRequest !== previousFocusRequest.current) {
 			previousFocusRequest.current = focusRequest;
-			textareaRef.current?.focus({ preventScroll: true });
+			focusField();
 		}
-	}, [focusRequest]);
+	}, [focusRequest, focusField]);
+	// Stop leaves with the answer. On a touch screen, focus in the field would raise the keyboard.
+	const stopRef = useFocusOnLeave(() => (hasFinePointer() ? textareaRef.current : null));
 	const draft = useDraft(draftKey);
 	const [localInput, setLocalInput] = useState("");
 	const input = draftKey === undefined ? localInput : draft;
@@ -127,7 +93,7 @@ function ComposerForm({
 	const canSend = hasText(input.trim());
 	// The conversation's AI disclosure, read with the field's name when it takes focus.
 	const describedBy = use(ComposerDescription);
-	const touch = useMediaQuery(TOUCH);
+	const submitShortcut = useMessageSubmitShortcut();
 
 	const handleSubmit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -136,10 +102,9 @@ function ComposerForm({
 		}
 		onSend(input.trim());
 		setInput("");
-		// Back to the text after a click on Send, but not on a touch screen, where focusing the field
-		// raises the keyboard over the answer the developer is about to read.
-		if (window.matchMedia("(pointer: fine)").matches) {
-			textareaRef.current?.focus();
+		// Clearing the draft disables Send. Recover lost focus without raising a touch keyboard.
+		if (hasFinePointer()) {
+			keepFocus(() => textareaRef.current ?? undefined);
 		}
 	};
 
@@ -152,25 +117,21 @@ function ComposerForm({
 					// content only after the timeline above it has scrolled to its end.
 					rows={1}
 					ref={textareaRef}
+					controller={field}
 					aria-label={label}
-					aria-describedby={
-						[audience === undefined ? undefined : audienceId, describedBy]
-							.filter((id) => id !== undefined)
-							.join(" ") || undefined
-					}
+					aria-describedby={describedBy}
 					className="max-h-48 min-h-0"
 					placeholder={placeholder}
 					value={input}
 					onValueChange={setInput}
-					submitShortcut={touch ? "mod+enter" : "enter"}
-					enterKeyHint={touch ? "enter" : "send"}
+					submitShortcut={submitShortcut}
+					enterKeyHint={submitShortcut === "enter" ? "send" : "enter"}
 					// oxlint-disable-next-line jsx-a11y/no-autofocus -- Only where the composer is the one field of a surface the developer just opened: the Hephaestus panel, or a thread they chose to reply in.
 					autoFocus={focusOnMount}
 					// A popup the composer opens in moves its focus after mount; UI SDK sends it here.
 					data-autofocus={focusOnMount ? "" : undefined}
 				/>
 				<InputGroupAddon align="block-end" className="flex-wrap">
-					{audience !== undefined && <AudienceLabel audience={audience} id={audienceId} />}
 					{rendersContent(context) && <div className="flex min-w-0 *:min-w-0">{context}</div>}
 					<div className="ml-auto flex items-center gap-1">
 						{stop && (
@@ -178,6 +139,7 @@ function ComposerForm({
 								<TooltipTrigger
 									render={
 										<InputGroupButton
+											ref={stopRef}
 											variant="outline"
 											size="icon-sm"
 											aria-label={stop.label}

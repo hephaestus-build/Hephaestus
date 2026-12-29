@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewCompositionBasisRepository;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -56,7 +57,17 @@ public class CompositionToolTrace {
             @Nullable String draftId,
             @Nullable JsonNode proposal,
             boolean published,
-            @Nullable FeedbackStopReason refusal) {
+            @Nullable FeedbackStopReason refusal,
+            @Nullable String scope) {
+        public Decision(
+                FeedbackDestination destination,
+                @Nullable String draftId,
+                @Nullable JsonNode proposal,
+                boolean published,
+                @Nullable FeedbackStopReason refusal) {
+            this(destination, draftId, proposal, published, refusal, null);
+        }
+
         public static Decision none(FeedbackDestination destination) {
             return new Decision(destination, null, null, false, null);
         }
@@ -80,6 +91,7 @@ public class CompositionToolTrace {
                 .put("callId", callId)
                 .put("tool", tool)
                 .put("destination", decision.destination().name());
+        if (decision.scope() != null) entry.put("scope", decision.scope());
         if (decision.draftId() != null) entry.put("draftId", decision.draftId());
         if (decision.published()) entry.put("published", true);
         if (decision.refusal() != null) entry.put("refusal", decision.refusal().name());
@@ -101,14 +113,18 @@ public class CompositionToolTrace {
      */
     @Transactional
     public void recordSources(
-            ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination, PrivateSources read) {
+            ResultAdmissionService.AdmissionIdentity identity,
+            FeedbackDestination destination,
+            @Nullable String scope,
+            PrivateSources read) {
         continuation.holdRecoveryCustody();
         var job = admission.ownedJob(identity);
         continuation.requireRetained(job);
         var trace = trace(identity);
-        var previous = sources(trace, identity.attempt(), destination);
+        var previous = sources(trace, identity.attempt(), destination, scope);
         if (previous != null && previous.union(read).equals(previous)) return;
         var entry = JSON.objectNode().put("attempt", identity.attempt()).put("privateDestination", destination.name());
+        if (scope != null) entry.put("scope", scope);
         entry.set("sources", mapper.valueToTree(read));
         if (size(trace) + size(entry) + 1 > JobEvidenceFiles.TRACE_BYTE_BUDGET)
             throw new IllegalStateException("The private composition read exceeds the trace limit.");
@@ -123,16 +139,20 @@ public class CompositionToolTrace {
 
     @Transactional
     public @Nullable PrivateSources sources(
-            ResultAdmissionService.AdmissionIdentity identity, FeedbackDestination destination) {
+            ResultAdmissionService.AdmissionIdentity identity,
+            FeedbackDestination destination,
+            @Nullable String scope) {
         var job = admission.ownedJob(identity);
         continuation.requireRetained(job);
-        return sources(trace(identity), identity.attempt(), destination);
+        return sources(trace(identity), identity.attempt(), destination, scope);
     }
 
-    private @Nullable PrivateSources sources(JsonNode trace, int attempt, FeedbackDestination destination) {
+    private @Nullable PrivateSources sources(
+            JsonNode trace, int attempt, FeedbackDestination destination, @Nullable String scope) {
         PrivateSources read = null;
         for (JsonNode entry : trace) {
             if (entry.path("attempt").asInt(-1) != attempt
+                    || !Objects.equals(scope, entry.path("scope").asString(null))
                     || !destination
                             .name()
                             .equals(entry.path("privateDestination").asString(""))) continue;
@@ -172,7 +192,8 @@ public class CompositionToolTrace {
                     entry.path("published").asBoolean(false),
                     entry.hasNonNull("refusal")
                             ? FeedbackStopReason.valueOf(entry.path("refusal").asString())
-                            : null));
+                            : null,
+                    entry.path("scope").asString(null)));
         }
         return decisions;
     }

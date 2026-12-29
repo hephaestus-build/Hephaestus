@@ -25,9 +25,8 @@ import { PracticeCountsTable } from "./PracticeCountsTable";
  */
 const meta = preview.meta({
 	component: PracticeCountsTable,
-	parameters: { layout: "padded" },
+	parameters: { layout: "fullscreen" },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		state: readyReviewOverview(),
 		practices: workspacePractices,
@@ -35,7 +34,7 @@ const meta = preview.meta({
 	argTypes: { state: { control: false }, practices: { control: false } },
 });
 
-const TABLE = { name: "Practices, the ones that need a look first" } as const;
+const TABLE = { name: "Practices by priority" } as const;
 
 /** The x of an element's middle, so a centred head and its figures can be compared. */
 function middle(rect: DOMRect | undefined) {
@@ -258,7 +257,7 @@ export const NeedsALookFirst = meta.story({
 		await userEvent.keyboard("{ArrowUp}");
 		await waitFor(async () => {
 			await expect(
-				within(keyboardList).getByRole("option", { name: "Needs a look first" }),
+				within(keyboardList).getByRole("option", { name: "Needs attention first" }),
 			).toHaveAttribute("data-highlighted");
 		});
 		await userEvent.keyboard("{Enter}");
@@ -266,7 +265,7 @@ export const NeedsALookFirst = meta.story({
 			await expect(screen.queryByRole("listbox", { name: "Sort" })).toBeNull();
 		});
 		await expect(await canvas.findByRole("table", TABLE)).toBeVisible();
-		await expect(sort).toHaveTextContent("Needs a look first");
+		await expect(sort).toHaveTextContent("Needs attention first");
 		await expect(names()).toEqual([
 			"Wiki pages are kept up to date",
 			"Open threads are resolved",

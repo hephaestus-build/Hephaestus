@@ -6,7 +6,21 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 const meta = preview.meta({
 	component: Skeleton,
-	tags: ["autodocs"],
+	args: { className: "h-12 w-full" },
+	argTypes: {
+		className: {
+			options: ["h-8 w-full", "h-12 w-full", "h-16 w-full"],
+			control: {
+				type: "inline-radio",
+				labels: {
+					"h-8 w-full": "Compact (2rem)",
+					"h-12 w-full": "Default (3rem)",
+					"h-16 w-full": "Tall (4rem)",
+				},
+			},
+		},
+	},
+
 	globals: { viewport: { value: "reflow" } },
 });
 
@@ -15,10 +29,10 @@ export const LoadingReviewList = meta.story({
 		<section aria-label="Recent reviews" aria-busy="true">
 			<ul className="grid gap-2" aria-hidden="true">
 				<li>
-					<Skeleton {...args} className="h-12 w-full" />
+					<Skeleton {...args} />
 				</li>
 				<li>
-					<Skeleton {...args} className="h-12 w-full" />
+					<Skeleton {...args} />
 				</li>
 			</ul>
 		</section>
@@ -40,6 +54,5 @@ export const LoadingReviewList = meta.story({
 
 export const DarkMode = meta.story({
 	...LoadingReviewList.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

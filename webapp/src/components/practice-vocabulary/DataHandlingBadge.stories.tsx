@@ -12,7 +12,6 @@ import { DataHandlingBadge } from "./DataHandlingBadge";
 const meta = preview.meta({
 	component: DataHandlingBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { tier: "CLOUD" },
 });
 

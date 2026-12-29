@@ -17,12 +17,13 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.PracticeStartResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.proxy.dto.ResultCheckResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.StageResponseDTO;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.ReviewOutputService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import java.io.Serial;
 import java.time.Instant;
@@ -124,6 +125,34 @@ public class ResultAdmissionService {
     }
 
     /**
+     * Reads one submitted result as staging would, and answers what a correction can repair. It locks no job and stores
+     * nothing: the runner limits a review of a practice to one correction, and staging checks the result again.
+     */
+    public ResultCheckResponseDTO check(AdmissionIdentity identity, AdmissionRequestDTO request) {
+        receipts.ensureAttemptFolder(identity);
+        return Objects.requireNonNull(transactions.execute(status -> {
+            receipts.holdCopyAdmission();
+            var job = jobs.findByIdAndWorkspaceId(identity.jobId(), identity.workspaceId())
+                    .orElseThrow(StaleAttemptException::new);
+            if (!job.isHeldBy(identity.runId(), identity.attempt())) throw new StaleAttemptException();
+            requireIdentity(job, request.reviewId(), request.jobId(), request.attempt());
+            if (isAdmitted(job)
+                    || request.results().size() != 1
+                    || !request.nonResults().isEmpty()) throw new AdmissionConflictException();
+            // An ended version stores nothing; the seal ends the practice.
+            var refusals = writeGuard.holdsEndedVersion(identity.workspaceId(), job.getReviewId())
+                    ? List.<ReviewOutputService.Refused>of()
+                    : staging.check(job, request);
+            return new ResultCheckResponseDTO(
+                    request.results().getFirst().practiceSlug(),
+                    refusals.stream()
+                            .map(refused -> new ResultCheckResponseDTO.Refusal(
+                                    refused.reason().wireValue(), refused.message()))
+                            .toList());
+        }));
+    }
+
+    /**
      * Verifies and durably stages one completed practice. A lost acknowledgement can repeat only the same body. Staging
      * always reads the attempt's folder, so this server builds it first, with no transaction or lock held.
      */
@@ -171,23 +200,23 @@ public class ResultAdmissionService {
 
     /**
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
-     * holds for its team.
+     * holds for its board.
      */
-    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.TeamHold team) {}
+    record Opened(ReviewJob job, boolean ended, FeedbackProducerSelection.BoardHold board) {}
 
     /**
-     * The first step of every transaction that stores results: the copy fence, then a seal's team, then the submitted
+     * The first step of every transaction that stores results: the copy fence, then a seal's board, then the submitted
      * version, then the attempt. The version is held first, so no read or write of the attempt happens before it is
-     * known to stand. A team's members are held before the version, as a removal and a leave lock them.
+     * known to stand. The board is held before its version, as an expiry locks them.
      */
     Opened open(AdmissionIdentity identity, boolean seals) {
         receipts.holdCopyAdmission();
         var call = jobs.findCall(identity.jobId(), identity.workspaceId()).orElseThrow(StaleAttemptException::new);
-        var team = seals
-                ? staging.holdTeam(identity.workspaceId(), call.reviewId())
-                : FeedbackProducerSelection.TeamHold.NONE;
+        var board = seals
+                ? staging.holdBoard(identity.workspaceId(), call.reviewId())
+                : FeedbackProducerSelection.BoardHold.NONE;
         boolean ended = writeGuard.holdsEndedVersion(identity.workspaceId(), call.reviewId());
-        return new Opened(ownedJob(identity), ended, team);
+        return new Opened(ownedJob(identity), ended, board);
     }
 
     private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
@@ -205,7 +234,7 @@ public class ResultAdmissionService {
                             .asBoolean(false));
         }
         if (open.ended()) {
-            staging.sealEnded(identity, owned, digest, open.team());
+            staging.sealEnded(identity, owned, digest, open.board());
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
             return new Sealed(owned, false);
@@ -223,7 +252,6 @@ public class ResultAdmissionService {
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
         ownedJob(identity);
         var receipt = staging.sealResults(owned, staged);
-        staging.linkTeamResults(owned, receipt, open.team());
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         var nonResults = new LinkedHashMap<String, JsonNode>();
@@ -267,7 +295,7 @@ public class ResultAdmissionService {
         owned.setCapture(retained);
         owned.setAdmissionDigest(digest);
         owned.setAdmissionAttempt(identity.attempt());
-        staging.finishSeal(identity, owned, digest, staged, open.team());
+        staging.finishSeal(identity, owned, digest, staged, open.board());
         // The results are final, and what composition reads is stored above, in this transaction.
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
@@ -330,7 +358,7 @@ public class ResultAdmissionService {
         withAttemptFolder(identity, open -> {
             var job = open.job();
             if (isAdmitted(job)) return job;
-            if (!open.ended()) staging.failOpen(job, ReviewWithholdings.unmeasured(reason));
+            if (!open.ended()) staging.failOpen(job, reason);
             var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
             return seal(open, identity, request).job();
         });

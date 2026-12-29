@@ -9,6 +9,7 @@ import {
 	SelectLabel,
 	SelectSeparator,
 	SelectItem,
+	SelectItems,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -37,19 +38,22 @@ const ITEMS = [
 	{ value: "deliver", label: "Deliver" },
 ] as const;
 
-function modeSelect(args: ComponentProps<typeof Select>, pending = false) {
+const REPOSITORY = {
+	value: "course",
+	label: "The organization’s repository for the introductory programming course",
+};
+
+function selectExample(
+	args: ComponentProps<typeof Select>,
+	label: string,
+	trigger?: Pick<ComponentProps<typeof SelectTrigger>, "pending" | "className">,
+) {
 	return (
 		<Select {...(args.multiple === true ? args : { defaultValue: args.items[0]?.value, ...args })}>
-			<SelectTrigger aria-label="Feedback mode" pending={pending}>
+			<SelectTrigger aria-label={label} {...trigger}>
 				<SelectValue />
 			</SelectTrigger>
-			<SelectContent aria-label="Feedback mode">
-				{args.items.map(({ value, label }) => (
-					<SelectItem key={value} value={value}>
-						{label}
-					</SelectItem>
-				))}
-			</SelectContent>
+			<SelectContent aria-label={label} />
 		</Select>
 	);
 }
@@ -63,12 +67,25 @@ const meta = preview.meta({
 		SelectGroup,
 		SelectLabel,
 		SelectItem,
+		SelectItems,
 		SelectSeparator,
 	},
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { items: ITEMS, multiple: false, onValueChange: fn() },
-	render: (args) => modeSelect(args),
+	parameters: {
+		layout: "padded",
+		controls: { include: ["presentation", "loop", "virtualFocus", "disabled", "readOnly"] },
+	},
+	args: {
+		items: ITEMS,
+		multiple: false,
+		presentation: "popover",
+		loop: true,
+		virtualFocus: false,
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
+	argTypes: { presentation: { control: "inline-radio", options: ["popover", "sheet", "auto"] } },
+	render: (args) => selectExample(args, "Feedback mode"),
 });
 
 /** The trigger shows the label before the list has ever opened. */
@@ -78,9 +95,25 @@ export const Default = meta.story({
 	},
 });
 
+/** Disabled options stay visible. Arrow keys move to the next available choice. */
+export const UnavailableOption = meta.story({
+	args: { items: [ITEMS[0], { value: "hold", label: "Hold", disabled: true }, ITEMS[1]] },
+	play: async ({ canvas, userEvent, args }) => {
+		const trigger = canvas.getByRole("combobox", { name: "Feedback mode" });
+		trigger.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(await screen.findByRole("option", { name: "Hold" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await userEvent.keyboard("{ArrowDown}{Enter}");
+		await expect(args.onValueChange).toHaveBeenLastCalledWith("deliver", expect.anything());
+	},
+});
+
 /** A pending choice still lets the person pick a different value. */
 export const Pending = meta.story({
-	render: (args) => modeSelect(args, true),
+	render: (args) => selectExample(args, "Feedback mode", { pending: true }),
 	play: async ({ canvas, userEvent }) => {
 		const trigger = canvas.getByRole("combobox", { name: "Feedback mode" });
 		await expect(trigger).toHaveAttribute("aria-busy", "true");
@@ -94,23 +127,12 @@ export const Pending = meta.story({
 
 /** A plain text option longer than the list ends in "…" inside its row, clear of its check mark. */
 export const LongOption = meta.story({
-	render: () => {
-		const name = "The organization's repository for the introductory programming course";
-		return (
-			<Select items={[{ value: "course", label: name }]} defaultValue="course">
-				<SelectTrigger aria-label="Repository" className="w-56">
-					<SelectValue />
-				</SelectTrigger>
-				<SelectContent aria-label="Repositories">
-					<SelectItem value="course">{name}</SelectItem>
-				</SelectContent>
-			</Select>
-		);
-	},
+	args: { items: [REPOSITORY] },
+	render: (args) => selectExample(args, "Repository", { className: "w-56" }),
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("combobox", { name: "Repository" }));
 		const option = await screen.findByRole("option");
-		const text = within(option).getByText(/^The organization's repository/u);
+		const text = within(option).getByText(REPOSITORY.label);
 		const check = option.querySelector("[data-slot='select-item-indicator']");
 		await expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
 			check?.getBoundingClientRect().left ?? Number.NaN,
@@ -121,7 +143,6 @@ export const LongOption = meta.story({
 
 /** A choice made from the keyboard says so: the caller gets UI SDK's change details with the value. */
 export const KeyboardChoiceSaysSo = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const { user, keyboardSource } = changeSourceInput(userEvent);
 		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
@@ -140,7 +161,6 @@ export const KeyboardChoiceSaysSo = meta.story({
  * WCAG 1.4.11 asks 3:1 against the list.
  */
 export const KeyboardHighlight = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		canvas.getByRole("combobox", { name: "Feedback mode" }).focus();
 		await userEvent.keyboard("{Enter}");
@@ -156,20 +176,13 @@ export const KeyboardHighlight = meta.story({
 
 export const KeyboardHighlightDark = meta.story({
 	...KeyboardHighlight.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** A long selection leaves the chevron in view even without a width on the trigger. */
 export const LongSelection = meta.story({
-	args: {
-		items: [
-			{
-				value: "course",
-				label: "The organization’s repository for the introductory programming course",
-			},
-		],
-	},
+	args: { items: [REPOSITORY] },
+	render: (args) => selectExample(args, "Repository"),
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const trigger = canvas.getByRole("combobox");

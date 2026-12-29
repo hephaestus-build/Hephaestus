@@ -30,8 +30,6 @@ export interface ReviewScope {
 	order?: TimeOrder;
 }
 
-export type ReviewScopeSearch = ReviewScope;
-
 /**
  * A tab's search, as the scope reads it. A tab may widen `order` with an ordering of its own, such as
  * the results list's "Most actionable first"; the scope keeps only a time order.

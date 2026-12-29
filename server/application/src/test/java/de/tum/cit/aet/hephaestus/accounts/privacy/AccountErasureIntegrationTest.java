@@ -62,11 +62,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
@@ -295,6 +297,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationService conversations;
+
+    @Autowired
+    private ConversationTimeline conversationTimeline;
 
     @Autowired
     private ConversationEntryService conversationEntries;
@@ -751,7 +756,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // An older replica had the same scope and admission hold, with no keys of these stores in its inventory.
         var oldSelection =
                 mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
-        oldSelection.remove(List.of("team_advice_revision", "team_message"));
+        oldSelection.remove("result_mark");
         jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
 
         personData.run(id);
@@ -925,6 +930,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         installation("other-install", "other-login", AccountType.USER);
         long authored = authoredVersion(workspace, "target-authored", targetId);
         long otherAuthored = authoredVersion(workspace, "other-authored", otherId);
+        long corrected = correction(authored, targetId);
+        long otherCorrected = correction(otherAuthored, otherId);
         List<String> targetBuckets = List.of("review-request:acct:" + targetId, "export:acct:" + targetId);
         List<String> keptBuckets = List.of(
                 "review-request:acct:" + otherId,
@@ -948,6 +955,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.path("id").asLong()).isEqualTo(authored);
                     assertThat(row.path("created_by_account_id").asLong()).isEqualTo(targetId);
                 });
+        assertThat(export.path("stores").path("practice_version_publication"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("reason").asString()).isEqualTo("Published by " + targetId));
         assertThat(export.path("stores").path("auth_rate_limit_bucket"))
                 .extracting(row -> row.path("id").asString())
                 .containsExactlyInAnyOrderElementsOf(targetBuckets);
@@ -962,6 +972,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(
                         personalInstallation + " Target-Login", activeInstallation + " target-login");
 
+        long afterThePreview = correction(corrected, targetId);
+
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
 
@@ -969,6 +981,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         String author = "SELECT created_by_account_id FROM practice_version WHERE id=?";
         assertThat(jdbc.queryForObject(author, Long.class, authored)).isNull();
         assertThat(jdbc.queryForObject(author, Long.class, otherAuthored)).isEqualTo(otherId);
+        assertThat(publication(corrected))
+                .as("the publication stays without the person")
+                .containsExactly(null, "SAME", "Published by " + targetId, Long.toString(authored));
+        assertThat(publication(afterThePreview))
+                .as("a publication after the preview loses the person too")
+                .containsExactly(null, "SAME", "Published by " + targetId, Long.toString(corrected));
+        assertThat(publication(otherCorrected))
+                .containsExactly(
+                        Long.toString(otherId), "SAME", "Published by " + otherId, Long.toString(otherAuthored));
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM practice p JOIN practice_version v ON v.id=p.current_version_id"
                                 + " WHERE v.id=? AND v.definition IS NOT NULL",
@@ -1245,6 +1266,69 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         personData.requestErasure(requestId, erasingAdministrator, false, false);
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+    }
+
+    @Test
+    void shouldRedactAnAnswerThatReadAResultThatWasAlreadyDeleted() {
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("deleted-result"));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+        var provider = providers.saveAndFlush(
+                new IdentityProvider(IdentityProviderType.GITLAB, "https://answer-erasure.example.test"));
+        var reader = users.saveAndFlush(TestUserFactory.createUser(42L, "reader", provider));
+        var member = users.saveAndFlush(TestUserFactory.createUser(84L, "member", provider));
+        membership(workspace, reader);
+        membership(workspace, member);
+        long readerId = Objects.requireNonNull(accountFor(reader).getId());
+        erasedAccount = Objects.requireNonNull(accountFor(member).getId());
+        var conversation = conversations.findOrCreateMain(workspaceId, readerId);
+        var turn = conversationTurns.submit(
+                workspaceId,
+                conversation.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.APP,
+                        "What should I check?",
+                        UUID.randomUUID().toString(),
+                        null,
+                        null));
+        UUID basisId = UUID.randomUUID();
+        UUID missingResult = UUID.randomUUID();
+        String words = "Check the title.";
+        var copied = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                new ConversationEntryDraft(
+                                ConversationEntry.Kind.ANSWER,
+                                ConversationEntry.Surface.APP,
+                                words,
+                                piAnswer(words),
+                                turn.turn().getId(),
+                                null,
+                                null)
+                        .withBasis(basisId));
+        var unrelated = conversationEntries.append(
+                workspaceId,
+                conversation.getId(),
+                entry(ConversationEntry.Kind.ANSWER, "Check the date.", piAnswer("Check the date."))
+                        .withBasis(UUID.randomUUID()));
+        jdbc.update("""
+                INSERT INTO text_source (workspace_id, basis_id, turn_id, source_kind, read_id, via, file)
+                VALUES (?, ?, ?, 'RESULT', ?, 'LOAD', '')
+                """, workspaceId, basisId, turn.turn().getId(), missingResult.toString());
+
+        assertThat(conversationTimeline.entries(workspaceId, readerId, null, 20).content())
+                .filteredOn(message -> message.id().equals(copied.getId()))
+                .extracting(ConversationEntryDTO::text)
+                .containsExactly(words);
+
+        eraseAndComplete(previewErasure());
+
+        assertThat(conversationEntryRepository.findById(copied.getId()).orElseThrow())
+                .satisfies(answer -> {
+                    assertThat(answer.isRedacted()).isTrue();
+                    assertThat(answer.getText()).doesNotContain(words);
+                });
+        assertThat(conversationEntryRepository.isShown(workspaceId, unrelated.getId()))
+                .isTrue();
     }
 
     private Map<String, @Nullable Object> namespace(long connection) {
@@ -1693,6 +1777,35 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 new InstallationData(900_000L + nativeId, nativeId, login, GitHubAccountType.USER, null, List.of()));
         return Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
+    }
+
+    /** A later version of the practice that the person published as a correction of the given one. */
+    private static long correction(long versionId, long accountId) {
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        long corrected = Objects.requireNonNull(owner.queryForObject("""
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition, tried)
+                SELECT workspace_id, practice_id, number + 1, definition, true
+                FROM practice_version WHERE id = ? RETURNING id
+                """, Long.class, versionId));
+        owner.update("""
+                INSERT INTO practice_version_publication(practice_version_id, workspace_id, practice_id,
+                    compared_version_id, published_at, published_by_account_id, channel, test_state, expectation, reason)
+                SELECT id, workspace_id, practice_id, ?, now(), ?, 'WEB', 'NOT_TESTED', 'SAME', ?
+                FROM practice_version WHERE id = ?
+                """, versionId, accountId, "Published by " + accountId, corrected);
+        return corrected;
+    }
+
+    private static List<@Nullable String> publication(long versionId) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .query(
+                        "SELECT published_by_account_id, expectation, reason, compared_version_id"
+                                + " FROM practice_version_publication"
+                                + " WHERE practice_version_id = ?",
+                        (rs, row) -> Arrays.<@Nullable String>asList(
+                                rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4)),
+                        versionId)
+                .getFirst();
     }
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {
@@ -2685,6 +2798,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 firstResult.getId(),
                 onWork.getId());
         allStores.seed(subject);
+        long otherId = Objects.requireNonNull(otherAccount.getId());
+        var author = new PersonIdentity(
+                Objects.requireNonNull(other.getProviderId()),
+                other.getNativeId().toString(),
+                null);
+        var otherCases = targetDerived.stream()
+                .map(derived -> allStores.seedCaseOf(otherId, derived.workspaceId(), author, mapper))
+                .toList();
         var secondWork = modelFixtures.feedback(
                 practiceResultRepository
                         .findById(targetDerived.getLast().practiceResultIds().getFirst())
@@ -2816,7 +2937,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
                 new PersonScope(otherScope.accountId(), otherScope.identities(), otherScope.userIds());
-        long otherId = Objects.requireNonNull(otherAccount.getId());
         var otherSelection = asJob(otherId, () -> registry.select(otherPrimaryScope));
         Map<String, Object> otherRows = asJob(otherId, () -> {
             Map<String, Object> rows = new TreeMap<>();
@@ -2842,10 +2962,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.update("""
                         INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(r)
                           || jsonb_build_object('id', ?::text, 'kind', 'TRIAL', 'origin', 'TRIAL', 'event_id', NULL, 'batch_id', NULL,
-                                                'request_key', NULL, 'request_digest', NULL, 'requested_by_id', NULL, 'status', 'COMPLETE',
+                                                'request_key', NULL, 'request_digest', NULL, 'requested_by_id', ?::bigint, 'status', 'COMPLETE',
                                                 'stop_reason', NULL, 'report', '{"schemaVersion":1,"candidates":[]}'::jsonb))).*
                           FROM review r WHERE r.id = ?
-                        """, trial.toString(), source)).isOne();
+                        """, trial.toString(), targetAccount.getId(), source))
+                .isOne();
         assertThat(jdbc.update("""
                         INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                           || jsonb_build_object('review_id', ?::text))).*
@@ -2859,6 +2980,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                           FROM review_item m WHERE m.review_id = ?
                         """, trial.toString(), targetAccount.getId(), source))
                 .isPositive();
+        correction(
+                Objects.requireNonNull(jdbc.queryForObject("""
+                        SELECT v.id FROM practice_version v WHERE v.workspace_id = ? AND NOT EXISTS (
+                            SELECT 1 FROM practice_version later
+                            WHERE later.practice_id = v.practice_id AND later.number > v.number)
+                         ORDER BY v.id LIMIT 1
+                        """, Long.class, firstWorkspace)),
+                Objects.requireNonNull(targetAccount.getId()));
         // The composer transcript of one of the person's jobs: a digest, as a run keeps it after its claim ended.
         assertThat(jdbc.update("""
                         INSERT INTO composer_transcript_part (id, workspace_id, run_id, lease_epoch, kind, digest)
@@ -3035,6 +3164,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(3L);
         assertThat(counts.get("conversation_entry_feedback_copy")).isEqualTo(2L);
         // A person export holds only the person's own data.
+        assertThat(export.path("stores").path("review"))
+                .filteredOn(row -> row.path("id").asString().equals(trial.toString()))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("kind").asString()).isEqualTo("TRIAL");
+                    assertThat(row.has("report")).isFalse();
+                });
         assertThat(export.path("stores").path("trial"))
                 .isNotEmpty()
                 .allSatisfy(row -> assertThat(row.has("report")).isFalse());
@@ -3160,6 +3296,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow()
                         .isRedacted())
                 .isTrue();
+        assertThat(jdbc.queryForObject(
+                        "SELECT requested_by_id IS NULL AND report IS NULL FROM review WHERE id=?",
+                        Boolean.class,
+                        trial))
+                .isTrue();
         worker.removeErasedFolders();
         targetFolders.forEach(path -> assertThat(path).doesNotExist());
         otherFolders.forEach(path -> assertThat(path).exists());
@@ -3168,6 +3309,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         }
 
         allStores.assertNoPersonalContentOrReferences(subject, mapper);
+        assertThat(allStores.completeCasesOf(otherId))
+                .as("another person's saved cases in both workspaces")
+                .hasSize(2)
+                .containsExactlyInAnyOrderElementsOf(otherCases);
         String placements = "SELECT count(*) FROM comment_placement WHERE workspace_id=? AND owner_id=?";
         for (var work : List.of(onWork, secondWork)) {
             assertThat(jdbc.queryForObject(placements, Long.class, work.getWorkspaceId(), work.getId()))
@@ -3191,8 +3336,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
         // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
         // of its review item or feedback already removed it. The mentor request step's cascade already removed the
-        // reply coverage. The team keeps the captured work of a submitted version.
+        // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
+        // event
+        // to its actor and requester.
         for (String store : List.of(
+                "review_occasion",
                 "review_item_copied_identity",
                 "feedback_copied_identity",
                 "identity_restriction",
@@ -3202,8 +3350,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "feedback_decision_actor",
                 "product_feedback_resolver",
                 "review_attempt_input",
-                "team_element",
-                "team_snapshot",
+                "review_step",
                 "reply_coverage")) {
             expectedReceipts.put(store, 0L);
         }
@@ -3791,6 +3938,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 null)) {
             assertThat(prepared.filesOnDisk()).isNotEmpty();
         }
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                INSERT INTO review_step(id,workspace_id,job_id,path,kind,evidence_copy_id,job_attempt,run_id,lease_epoch,
+                  workflow_digest,input_digest,lost_calls,status,started_at,ended_at,content,content_bytes)
+                SELECT gen_random_uuid(),c.workspace_id,c.job_id,'read','READ',c.id,0,gen_random_uuid(),1,
+                  'digest','digest',0,'SUCCEEDED',now(),now(),'{"output":"STEP-PROFILE-CANARY"}',32
+                FROM person_evidence_copy c WHERE c.job_id=?
+                """, job.getId());
         return evidenceRoot
                 .resolve("jobs")
                 .resolve(Long.toString(job.getWorkspaceId()))

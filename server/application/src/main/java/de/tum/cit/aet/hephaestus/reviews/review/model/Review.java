@@ -53,7 +53,15 @@ import tools.jackson.databind.node.ObjectNode;
 @AllArgsConstructor
 @RawObservationAccess
 public class Review {
+    /** This marker survives case deletion. A retry may never fall back to a live capture. */
+    public boolean isSavedTrial() {
+        return kind == ReviewKind.TRIAL && checks.path("savedTrial").asBoolean(false);
+    }
+
     public static final String COMMENT_ANSWER = "commentAnswer";
+
+    /** The runs of workflow packages in a review, or absent if none of its practices names a package. */
+    public static final String INVOCATIONS = "invocations";
 
     @RawObservationAccess.Metadata
     @Id
@@ -89,6 +97,9 @@ public class Review {
     @Column(name = "event_id")
     private @Nullable UUID eventId;
 
+    @Column(name = "saved_case_id", updatable = false)
+    private @Nullable UUID savedCaseId;
+
     @Column(name = "batch_id")
     private @Nullable UUID batchId;
 
@@ -101,6 +112,10 @@ public class Review {
     @Column(name = "status", nullable = false, length = 16)
     @Setter(AccessLevel.NONE)
     private ReviewStatus status = ReviewStatus.QUEUED;
+
+    /** The digest of the engine build that started the review. */
+    @Column(name = "engine_build", length = 64)
+    private @Nullable String engineBuild;
 
     /**
      * The producer of the review's outcomes, which its first seal pins (ADR 0160). A new review starts without one. A
@@ -141,8 +156,8 @@ public class Review {
     private @Nullable Instant completedAt;
 
     /**
-     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). Team guidance reads it for its
-     * earliest seal. Only the result writer sets it, once, and the database refuses any later change.
+     * The review's first seal: when its first result was recorded (ADR 0167 decision 2). Only the result
+     * writer sets it, once, and the database refuses any later change.
      */
     @Column(name = "sealed_at", insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
@@ -164,23 +179,6 @@ public class Review {
     @Column(name = "request_digest", length = 64)
     private @Nullable String requestDigest;
 
-    /**
-     * The review setup that started this review (ADR 0167 decision 2). Null for a review that no setup started. A
-     * deleted setup leaves the review and its own copy of the setup.
-     *
-     * <p>This field and the three after it are written only with the row: an update never writes them, so a save of a
-     * loaded review neither writes back the setup that its key cleared nor asks the database to admit its team again.
-     */
-    @Column(name = "setup_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID setupId;
-
-    /**
-     * The lineage of the review's results: the setup that started it, kept after the setup is deleted. Null for the
-     * no-setup lineage. Written once, at creation, and never changed.
-     */
-    @Column(name = "lineage_setup_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID lineageSetupId;
-
     /** What the review pinned, set once at creation. The database requires it ({@code ck_review_audience_required}). */
     @RawObservationAccess.Metadata
     @Enumerated(EnumType.STRING)
@@ -192,10 +190,6 @@ public class Review {
     @Enumerated(EnumType.STRING)
     @Column(name = "audience", length = 16, updatable = false)
     private ReviewAudience audience;
-
-    /** The team project of a {@code TEAM} audience, and of no other. */
-    @Column(name = "audience_team_id", columnDefinition = "UUID", updatable = false)
-    private @Nullable UUID audienceTeamId;
 
     /** Someone asked to cancel the review; it ends CANCELLED once no invocation of it runs. */
     @Default
@@ -216,6 +210,11 @@ public class Review {
      */
     public boolean isTrialOfAnother(long accountId) {
         return origin == ReviewOrigin.TRIAL && (requestedById == null || requestedById != accountId);
+    }
+
+    /** A saved trial belongs on the comparison and trial routes, which check the current case access. */
+    public boolean hiddenFromReviewHistory(long accountId) {
+        return isSavedTrial() || isTrialOfAnother(accountId);
     }
 
     /** Only the native comment id identifies a command for delivery. Earlier reviews have no such id. */
@@ -241,6 +240,12 @@ public class Review {
             }
         }
         return true;
+    }
+
+    /** When the review first started; null before that. */
+    public @Nullable Instant firstStartedAt() {
+        var started = checks.path("startedAt");
+        return started.isMissingNode() ? null : Instant.parse(started.asString());
     }
 
     /** Queues an active review again; a terminal review stays final. */

@@ -11,9 +11,9 @@ export const getOpenWorkQueryKey = (options: Options<GetOpenWorkData>) =>
 	createQueryKey("getOpenWork", options, false, ["Activity"]);
 
 /**
- * List what is open for a member
+ * List your open work in this workspace
  *
- * Review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
+ * Your review requests, open pull requests and assigned issues, most recently updated first. Pull requests carry their reviewers.
  */
 export const getOpenWorkOptions = (options: Options<GetOpenWorkData>) =>
 	queryOptions<

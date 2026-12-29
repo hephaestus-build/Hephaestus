@@ -5,6 +5,17 @@
  */
 const SPELLINGS: Record<string, string> = {
 	ai: "AI",
+	api: "API",
+	css: "CSS",
+	html: "HTML",
+	id: "ID",
+	json: "JSON",
+	mcp: "MCP",
+	oidc: "OIDC",
+	rtl: "RTL",
+	sso: "SSO",
+	svg: "SVG",
+	url: "URL",
 	cta: "CTA",
 	faq: "FAQ",
 	git: "Git",
@@ -26,3 +37,10 @@ export const startCase = (input: string): string =>
 		.split(/\s+/u)
 		.map((word) => SPELLINGS[word.toLowerCase()] ?? word.charAt(0).toUpperCase() + word.slice(1))
 		.join(" ");
+
+/** Keep deliberate sentence case in story names. */
+export function storyName(name: string) {
+	return name
+		.replaceAll(/\bGit (?<brand>Hub|Lab)\b/gu, "Git$<brand>")
+		.replaceAll(/\b[A-Z][a-z]+\b/gu, (word) => SPELLINGS[word.toLowerCase()] ?? word);
+}

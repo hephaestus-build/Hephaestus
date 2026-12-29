@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, retainSearchParams } from "@tanstack/react-router";
-import { Target } from "lucide-react";
 import { useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 
 import {
 	forgetPersonalGoalMutation,
@@ -11,17 +10,17 @@ import {
 	listWorkspacesQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	GoalEditor,
 	type GoalEditorState,
 	type GoalWriteFailure,
 } from "@/areas/work/our-work/GoalEditor";
-import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
@@ -31,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/our-work")({
 	search: {
 		middlewares: [retainSearchParams<typeof RootRoute.types.fullSearchSchema>(["chromeWorkspace"])],
 	},
-	head: pageHead("Our work"),
+	head: pageHead(PAGE_LABELS["personal-goal"]),
 	component: OurWorkPage,
 });
 
@@ -123,12 +122,7 @@ function OurWorkPage() {
 
 	return (
 		<PageLayout>
-			<PageHeader
-				back={<PageBack parent={HOME_BACK_PARENT} />}
-				icon={<Target />}
-				title="Our work"
-				description="Only you can see this page. It stays with your account, with or without a workspace."
-			/>
+			<PageHeader title={PAGE_LABELS["personal-goal"]} description="Only you can see your goal." />
 			<GoalEditor
 				state={state}
 				onSave={(revision, words, workspaceSlug) => {
@@ -149,12 +143,7 @@ function OurWorkPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

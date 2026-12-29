@@ -286,7 +286,10 @@ final class TableUses {
                 if (module.isEmpty() || owner.isEmpty() || module.equals(owner)) continue;
                 boolean write = writes(kind);
                 boolean closed = !kind.equals(KEY) && modules.tablesClosed().contains(owner);
-                if (!write && !closed && modules.isBelow(owner, module)) continue;
+                boolean workspaceRead = kind.equals(READS)
+                        && module.equals("Work")
+                        && (use.used().equals("workspace") || use.used().equals("membership"));
+                if (!write && !closed && !workspaceRead && modules.isBelow(owner, module)) continue;
                 refused.computeIfAbsent(module, key -> new TreeMap<>())
                         .computeIfAbsent(owner + " " + use.used() + " " + kind, key -> new TreeSet<>())
                         .add(use);

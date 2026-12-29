@@ -257,6 +257,17 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .when(outlineApiClient.validateToken(SERVER_URL, "outline-new-token"))
                 .thenReturn(new OutlineIdentity("team-1", "Acme", "user-1"));
 
+        assertCredentialRefusal(
+                webTestClient
+                        .put()
+                        .uri(
+                                "/workspaces/{slug}/connections/{id}/token",
+                                workspace.getWorkspaceSlug(),
+                                connection.getId())
+                        .bodyValue(Map.of("token", "outline-new-token")),
+                Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId()),
+                "WORKSPACE_TOKEN_REPLACEMENT");
+
         replaceRequest("outline-new-token").expectStatus().isNoContent().expectBody(Void.class);
 
         assertThat(connectionService.findActiveBearerToken(workspace.getId(), IntegrationKind.OUTLINE))
@@ -392,6 +403,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureAdminMembership(workspace);
         disconnect();
         acceptTeam("team-2");
+
+        assertCredentialRefusal(
+                webTestClient
+                        .post()
+                        .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
+                        .bodyValue(Map.of("kind", "OUTLINE", "serverUrl", SERVER_URL, "apiKey", "team-2-key")),
+                Objects.requireNonNull(ensureAdminMembership(workspace).getAccountId()),
+                "WORKSPACE_TOKEN_CONNECTION");
 
         connectRequest("team-2").expectStatus().isCreated().expectBody(Void.class);
 

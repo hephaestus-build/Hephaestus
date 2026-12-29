@@ -17,11 +17,26 @@ import { expectInvalidFieldBorder } from "@/test/controls";
  */
 const meta = preview.meta({
 	component: Textarea,
-	parameters: { layout: "padded" },
-	tags: ["autodocs"],
-	args: { "aria-label": "Why it matters", onValueChange: fn() },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["placeholder", "autoResize", "disabled", "readOnly"] },
+	},
+	args: {
+		placeholder: "Explain how this change helps your team.",
+		autoResize: true,
+		disabled: false,
+		readOnly: false,
+		onValueChange: fn(),
+	},
+	render: (args) => (
+		<Field className="max-w-lg">
+			<FieldLabel>Why it matters</FieldLabel>
+			<Textarea {...args} />
+		</Field>
+	),
 });
 
+/** Press Enter to add a line. Turn off `autoResize` to keep the field at its initial height. */
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Why it matters" });
@@ -41,7 +56,6 @@ export const Default = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -49,9 +63,12 @@ export const DarkMode = meta.story({
 export const Bare = meta.story({
 	args: { variant: "bare" },
 	render: (args) => (
-		<div className="rounded-xl border p-3">
-			<Textarea {...args} />
-		</div>
+		<Field className="max-w-lg">
+			<FieldLabel>Why it matters</FieldLabel>
+			<div className="rounded-xl border border-control-edge p-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-focus-halo">
+				<Textarea {...args} />
+			</div>
+		</Field>
 	),
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Why it matters" });
@@ -64,7 +81,7 @@ export const Bare = meta.story({
 });
 
 export const InField = meta.story({
-	args: { "aria-label": undefined },
+	args: { placeholder: "Name the evidence a reviewer should check." },
 	render: (args) => (
 		<Field>
 			<FieldLabel>What to look for</FieldLabel>
@@ -84,7 +101,7 @@ export const InField = meta.story({
 
 /** The field's error names the textarea's problem, and the textarea reads `aria-invalid`. */
 export const WithError = meta.story({
-	args: { "aria-label": undefined, defaultValue: "Great." },
+	args: { defaultValue: "Great." },
 	render: (args) => (
 		<Field invalid>
 			<FieldLabel>Review</FieldLabel>
@@ -143,12 +160,12 @@ export const GrowsWithItsText = meta.story({
 	},
 });
 
-function Controlled() {
+function Controlled(args: React.ComponentProps<typeof Textarea>) {
 	const [value, setValue] = useState("");
 	return (
 		<Field>
 			<FieldLabel>Going well</FieldLabel>
-			<Textarea value={value} onChange={(event) => setValue(event.target.value)} />
+			<Textarea {...args} value={value} onChange={(event) => setValue(event.target.value)} />
 			<FieldDescription>{value.length} characters</FieldDescription>
 		</Field>
 	);
@@ -156,7 +173,8 @@ function Controlled() {
 
 /** A caller keeps its native `value` and `onChange`. */
 export const ControlledByNativeProps = meta.story({
-	render: () => <Controlled />,
+	args: { placeholder: "What helped you this week?" },
+	render: (args) => <Controlled {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.type(canvas.getByRole("textbox", { name: "Going well" }), "Clear");
 		await expect(canvas.getByRole("textbox", { name: "Going well" })).toHaveValue("Clear");
@@ -164,19 +182,9 @@ export const ControlledByNativeProps = meta.story({
 	},
 });
 
-function Page() {
-	return (
-		<Field>
-			<FieldLabel>Why it matters</FieldLabel>
-			<Textarea defaultValue="Small changes get reviewed sooner." />
-		</Field>
-	);
-}
-
 /** The page tools find the textarea by its kind, with its label, and fill it. */
 export const FoundByPageTools = meta.story({
-	tags: ["!dev", "!autodocs"],
-	render: () => <Page />,
+	args: { defaultValue: "Small changes get reviewed sooner." },
 	play: async ({ canvas }) => {
 		const { agent } = await pageBridge();
 		await expect(await toolsOnPage(agent).query({ kind: "textarea" })).toMatchObject([

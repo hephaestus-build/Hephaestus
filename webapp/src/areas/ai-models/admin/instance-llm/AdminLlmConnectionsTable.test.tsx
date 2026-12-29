@@ -16,7 +16,7 @@ const connection: LlmConnection = {
 	displayName: "OpenAI production",
 	baseUrl: "https://api.openai.com/v1",
 	apiProtocol: "openai-responses",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	authMode: "BEARER",
 	hasApiKey: true,
 	enabled: true,
@@ -29,12 +29,9 @@ function renderTable(
 ) {
 	render(
 		<AdminLlmConnectionsTable
-			pending={false}
-			connections={[connection]}
+			state={{ status: "ready", connections: [connection] }}
 			modelCounts={modelCounts}
-			loading={false}
-			isError={false}
-			mutatingIds={new Set<number>()}
+			pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 			selectedId={null}
 			onSelect={vi.fn()}
 			onEdit={vi.fn()}
@@ -49,15 +46,15 @@ describe("AdminLlmConnectionsTable", () => {
 	it("names only the connection whose key the provider refuses", () => {
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[
-					{ ...connection, keyRefusedAt: new Date("2026-07-02T00:00:00Z") },
-					{ ...connection, id: 2, displayName: "Gateway" },
-				]}
+				state={{
+					status: "ready",
+					connections: [
+						{ ...connection, keyRefusedAt: new Date("2026-07-02T00:00:00Z") },
+						{ ...connection, id: 2, displayName: "Gateway" },
+					],
+				}}
 				modelCounts={{}}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={vi.fn()}
 				onEdit={vi.fn()}
@@ -74,12 +71,9 @@ describe("AdminLlmConnectionsTable", () => {
 		const onSelect = vi.fn<AdminLlmConnectionsTableProps["onSelect"]>();
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[connection]}
+				state={{ status: "ready", connections: [connection] }}
 				modelCounts={{ 1: 2 }}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={onSelect}
 				onEdit={vi.fn()}
@@ -104,11 +98,11 @@ describe("AdminLlmConnectionsTable", () => {
 		const confirm = screen.getByRole("alertdialog");
 		expect(within(confirm).getByRole("heading").textContent).toBe("Turn off “OpenAI production”?");
 		expect(confirm.textContent).toContain(
-			"This immediately stops requests through all 2 models on this connection.",
+			"This immediately stops requests through all 2 models of this provider.",
 		);
 		expect(onToggleEnabled).not.toHaveBeenCalled();
 
-		fireEvent.click(screen.getByRole("button", { name: "Turn off connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Turn off provider" }));
 		expect(onToggleEnabled).toHaveBeenCalledWith(connection, false);
 	});
 
@@ -118,7 +112,7 @@ describe("AdminLlmConnectionsTable", () => {
 		fireEvent.click(screen.getByRole("switch", { name: "OpenAI production" }));
 
 		expect(screen.getByRole("alertdialog").textContent).toContain(
-			"This immediately stops requests through the model on this connection.",
+			"This immediately stops requests through the model of this provider.",
 		);
 	});
 
@@ -134,13 +128,9 @@ describe("AdminLlmConnectionsTable", () => {
 	it("blocks turning off a connection until its affected models are known", async () => {
 		render(
 			<AdminLlmConnectionsTable
-				pending={false}
-				connections={[connection]}
-				modelCounts={{}}
-				modelCountsAvailable={false}
-				loading={false}
-				isError={false}
-				mutatingIds={new Set<number>()}
+				state={{ status: "ready", connections: [connection] }}
+				modelCounts={undefined}
+				pending={{ changes: new Set<number>(), toggles: new Set<number>() }}
 				selectedId={null}
 				onSelect={vi.fn()}
 				onEdit={vi.fn()}

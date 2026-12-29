@@ -2,8 +2,8 @@ import { AlertTriangle } from "lucide-react";
 import { useState } from "react";
 
 import type { LlmModel, UpdateLlmModelSharingRequest } from "@/api/types.gen";
-import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -99,8 +99,8 @@ function AdminLlmModelAccessDialogContent({
 			<DialogHeader>
 				<DialogTitle>Manage access to {model.displayName}</DialogTitle>
 				<DialogDescription>
-					Choose which workspaces can find and use this model. Workspace admins never see the
-					provider credentials.
+					Choose which workspaces can use this model. Sharing a model keeps the provider credentials
+					private.
 				</DialogDescription>
 			</DialogHeader>
 
@@ -127,7 +127,7 @@ function AdminLlmModelAccessDialogContent({
 									onRetry={onRetryWorkspaces}
 								/>
 								<p className="text-xs text-muted-foreground">
-									You can save a workspace list after the workspaces load.
+									Retry to load the list before saving your selection.
 								</p>
 							</>
 						) : (
@@ -155,9 +155,7 @@ function AdminLlmModelAccessDialogContent({
 					{noWorkspaceHasAccess && !isWorkspaceError && (
 						<Alert>
 							<AlertTitle>No workspace will be able to use this model</AlertTitle>
-							<AlertDescription>
-								This is useful while staging a model. Grant access when it is ready.
-							</AlertDescription>
+							<AlertDescription>You can grant access later.</AlertDescription>
 						</Alert>
 					)}
 				</AlertRegion>
@@ -165,10 +163,10 @@ function AdminLlmModelAccessDialogContent({
 					{removesCurrentWorkspace && (
 						<Alert variant="warning">
 							<AlertTriangle aria-hidden />
-							<AlertTitle>Access is reduced immediately</AlertTitle>
+							<AlertTitle>Removed workspaces lose access immediately</AlertTitle>
 							<AlertDescription>
-								Practice reviews and conversations stop in the workspaces you removed, until each of
-								them picks another model.
+								Workspaces that lose access must choose another model for any practice reviews or
+								conversations that use this one.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -176,10 +174,8 @@ function AdminLlmModelAccessDialogContent({
 				<AlertRegion>
 					{restrictsFutureWorkspaces && !removesCurrentWorkspace && (
 						<Alert>
-							<AlertTitle>Future workspaces will need an explicit grant</AlertTitle>
-							<AlertDescription>
-								Every workspace that uses this model today keeps it, so nothing stops running.
-							</AlertDescription>
+							<AlertTitle>New workspaces will need your approval</AlertTitle>
+							<AlertDescription>Existing workspaces keep their access.</AlertDescription>
 						</Alert>
 					)}
 				</AlertRegion>

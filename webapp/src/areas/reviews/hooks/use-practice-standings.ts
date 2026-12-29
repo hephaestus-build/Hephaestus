@@ -11,11 +11,7 @@ import type {
 	PracticeStanding,
 	ReviewedPractice,
 } from "@/api/types.gen";
-import {
-	combinePanelStates,
-	type LoadState,
-	queryLoadState,
-} from "@/components/common/panel-state";
+import { combinePanelStates, type LoadState, queryLoadState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 export interface PracticeStandings {

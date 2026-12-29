@@ -1,8 +1,8 @@
 import { useSearch } from "@tanstack/react-router";
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 import type { PublicActivityPersonDetail } from "@/api/types.gen";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import type { PeopleTableState } from "./ActivityPeopleTable";
 
 import {
@@ -147,13 +147,13 @@ function PublicActivityStory(args: PublicActivityPageProps) {
 const meta = preview.meta({
 	component: PublicActivityPage,
 	parameters: {
-		docs: modalDocs,
+		docs: isolatedDocs,
 		router: { initialUrl: "/" },
 		layout: "fullscreen",
 		chromatic: { viewports: [320, 1440] },
 	},
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		personActivity: publicPersonReads(readyPublicPeople(activity), "ada", "GITHUB"),
 		workspaceName: activity.workspaceName,
@@ -207,7 +207,7 @@ export const SignedIn = meta.story({
 	args: { viewer: { status: "signed-in" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
-		await expect(canvas.getByRole("link", { name: "User settings" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "Your settings" })).toHaveAttribute(
 			"href",
 			"/settings#public-activity",
 		);

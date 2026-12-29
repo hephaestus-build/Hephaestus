@@ -17,10 +17,13 @@ import org.springframework.modulith.NamedInterface;
 @NamedInterface(name = "spi", propagate = false)
 public interface ConnectionDataErasure {
 
-    /** Whose rows an implementation erases, in the order in which Connections erases them. */
+    /**
+     * Whose rows an implementation erases, in the order in which Connections erases them. Owners of the same rows go in
+     * their {@code @Order}, as the lock order needs it when one transaction calls them all.
+     */
     @NamedInterface(name = "spi", propagate = false)
     enum Rows {
-        /** What Hephaestus derived from the provider's data: the practice results and their feedback. */
+        /** What Hephaestus derived from the provider's data: the practice results, their feedback and the answers. */
         DERIVED,
         /** What Hephaestus stored from the provider: the mirrored work, documents or messages. */
         SOURCE

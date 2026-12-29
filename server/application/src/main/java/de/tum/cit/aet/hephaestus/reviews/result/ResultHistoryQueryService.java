@@ -49,6 +49,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
     private final ResultCaptureTimes captureTimes;
     private final ResultHistoryRepository historyRows;
     private final AccountMembershipQuery memberships;
+    private final NotReadLines notReadLines;
 
     @Override
     @Transactional(readOnly = true)
@@ -181,6 +182,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
         private final Map<UUID, ResultSourceAuthorization.Check> checks;
         private final Map<UUID, List<ResultMarkKind>> activeMarks = new HashMap<>();
         private final Map<UUID, List<ProblemHistoryEntry>> problemsOf = new HashMap<>();
+        private final Map<UUID, String> notRead;
         private final Map<Long, ProductItemQuery.CurrentWorkVersion> works = new HashMap<>();
         private @Nullable Map<UUID, Instant> captured;
 
@@ -218,14 +220,15 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                     var kinds = activeMarks.computeIfAbsent(mark.getResultId(), ignored -> new ArrayList<>());
                     if (!kinds.contains(mark.getKind())) kinds.add(mark.getKind());
                 }
-            // Only a result whose words may be read shows its problems.
-            var readable = shown.stream()
-                    .map(Result::getId)
-                    .filter(id -> {
-                        var check = checks.get(id);
+            // Only a result whose words may be read shows its problems and what its capture left out.
+            var permitted = shown.stream()
+                    .filter(result -> {
+                        var check = checks.get(result.getId());
                         return check != null && check.permitted();
                     })
                     .toList();
+            notRead = notReadLines.of(workspaceId, permitted);
+            var readable = permitted.stream().map(Result::getId).toList();
             if (!readable.isEmpty())
                 problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(workspaceId, readable)
                         .forEach(problem -> problemsOf
@@ -274,6 +277,7 @@ public class ResultHistoryQueryService implements ResultHistoryQuery, ReviewCont
                     activeMarks.getOrDefault(result.getId(), List.of()),
                     children,
                     questions,
+                    notRead.get(result.getId()),
                     item,
                     review.getOrigin(),
                     permitted ? result.getExplanation() : null,

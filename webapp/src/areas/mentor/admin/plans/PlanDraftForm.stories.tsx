@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { FINAL_PROJECT } from "./fixtures";
@@ -23,7 +23,6 @@ function EditedForm(args: PlanDraftFormProps) {
 const meta = preview.meta({
 	component: PlanDraftForm,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		id: "plan",
 		form: toPlanForm(FINAL_PROJECT),
@@ -55,6 +54,35 @@ export const RemoveAMilestone = meta.story({
 		await expect(canvas.getAllByRole("combobox", { name: "Milestone" })[0]).toHaveTextContent(
 			"Choose a milestone",
 		);
+	},
+});
+
+/** A time without its minute counts as missing, and the draft can still be saved. */
+export const ClearATime = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const [time] = canvas.getAllByRole("group", { name: "Time" });
+		if (time === undefined) {
+			throw new Error("The plan has no moment with a time");
+		}
+		const minute = within(time).getByRole("spinbutton", { name: "minute" });
+		await userEvent.click(minute);
+		await userEvent.keyboard("{Backspace}");
+		await expect(minute).toHaveFocus();
+		await expect(within(time).getByRole("spinbutton", { name: "hour" })).toHaveValue("09");
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onSave).toHaveBeenCalledOnce();
+		await userEvent.keyboard("45");
+		await expect(minute).toHaveValue("45");
+	},
+});
+
+/** The problem of a time describes its whole group. */
+export const TimeProblem = meta.story({
+	args: { problems: new Map([["moments.start-of-the-week.time", "Say at what time."]]) },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("group", { name: "Time", description: "Say at what time." }),
+		).toBeVisible();
 	},
 });
 

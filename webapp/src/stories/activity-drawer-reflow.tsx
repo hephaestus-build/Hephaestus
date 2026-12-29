@@ -2,9 +2,9 @@ import { useSearch } from "@tanstack/react-router";
 import { screen, type userEvent as storyUserEvent, within } from "storybook/test";
 
 import { personLevel } from "@/areas/work/activity/activity-search";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { ada } from "@/stories/activity-story-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import {

@@ -1,18 +1,38 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { UnsavedPracticeDraft } from "@/areas/practices/admin/practice-editor/unsaved-practice-draft";
 
 import { bundledGuidance, unthemedVisual } from "@/stories/practice-guidance-story-mock-data";
-import { expectTablesScrollInPlace } from "@/stories/reflow";
+import { expectNoOverflowingElement } from "@/stories/reflow";
 
+import { removedPackage } from "@/components/practice-vocabulary/practice-package-fixtures";
 import { releaseBase as base, releaseProposal } from "./fixtures";
 import { PracticeReleaseReview } from "./PracticeReleaseReview";
 
 const proposal = releaseProposal({
 	fields: [
-		{ field: "CRITERIA", changedLocally: true, offeredChanged: true, conflict: true },
-		{ field: "NAME", changedLocally: true, offeredChanged: false, conflict: false },
-		{ field: "LINE_NOTES", changedLocally: false, offeredChanged: true, conflict: false },
+		{
+			field: "CRITERIA",
+			changedLocally: true,
+			suggestion: "CURRENT" as const,
+			offeredChanged: true,
+			conflict: true,
+		},
+		{
+			field: "NAME",
+			changedLocally: true,
+			suggestion: "CURRENT" as const,
+			offeredChanged: false,
+			conflict: false,
+		},
+		{
+			field: "LINE_NOTES",
+			changedLocally: false,
+			suggestion: "OFFERED" as const,
+			offeredChanged: true,
+			conflict: false,
+		},
 	],
 });
 
@@ -23,11 +43,26 @@ const meta = preview.meta({
 		pending: null,
 		declineNote:
 			"Declining keeps your practice as it is until the catalog changes again. Reset to catalog stays available on the practice.",
-		onAccept: fn(),
-		onDecline: fn(),
+		onDecide: fn(),
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+});
+
+export const RemovesPackage = meta.story({
+	args: {
+		proposal: {
+			...proposal,
+			currentPackage: handOffWorkflow,
+			offeredPackage: null,
+			packageChanges: removedPackage,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Accepting removes the workflow package from this practice"),
+		).toBeVisible();
+		await expect(canvas.getByText("workflow.ts")).toBeVisible();
+	},
 });
 
 export const ConflictingUpdate = meta.story({
@@ -35,16 +70,24 @@ export const ConflictingUpdate = meta.story({
 		const accept = screen.getByRole("button", { name: "Accept selected fields" });
 		await expect(accept).toBeDisabled();
 		await expect(screen.getByText("Local edit")).toBeVisible();
+		await expect(screen.getByText(/one more field/u)).toHaveAttribute("role", "status");
 		await userEvent.click(
 			within(
 				screen.getByRole("radiogroup", { name: "Use a version for Review criteria" }),
 			).getByRole("radio", { name: "Proposed" }),
 		);
 		await expect(accept).toBeEnabled();
+		await expect(screen.queryByText(/more field/u)).toBeNull();
 		await userEvent.click(accept);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			LINE_NOTES: "OFFERED",
-			CRITERIA: "OFFERED",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				LINE_NOTES: "OFFERED",
+				CRITERIA: "OFFERED",
+			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -76,10 +119,17 @@ export const AdoptedVersionUnknown = meta.story({
 		await expect(accept).toBeDisabled();
 		await userEvent.click(lineNotes.getByRole("radio", { name: "Current" }));
 		await expect(accept).toBeEnabled();
+		await expect(screen.queryByText(/more field/u)).toBeNull();
 		await userEvent.click(accept);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			CRITERIA: "OFFERED",
-			LINE_NOTES: "CURRENT",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				CRITERIA: "OFFERED",
+				LINE_NOTES: "CURRENT",
+			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
@@ -89,11 +139,23 @@ const readyProposal = {
 	current: base,
 	fields: proposal.fields
 		.filter((field) => field.offeredChanged)
-		.map((field) => ({ ...field, changedLocally: false, conflict: false })),
+		.map((field) => ({
+			...field,
+			changedLocally: false,
+			suggestion: "OFFERED" as const,
+			conflict: false,
+		})),
 };
 
 export const Accepting = meta.story({
-	args: { proposal: readyProposal, pending: "accept" },
+	args: {
+		proposal: readyProposal,
+		pending: {
+			action: "accept",
+			practiceSlug: readyProposal.practiceSlug,
+			etag: readyProposal.etag,
+		},
+	},
 	play: async () => {
 		await expect(
 			screen.getByRole("button", { name: "Accepting selected fields…" }),
@@ -123,19 +185,32 @@ export const UnsavedDraft = meta.story({
 		const confirmation = await screen.findByRole("alertdialog", {
 			name: "Accept selected fields?",
 		});
-		await expect(args.onAccept).not.toHaveBeenCalled();
+		await expect(args.onDecide).not.toHaveBeenCalled();
 		await userEvent.click(
 			within(confirmation).getByRole("button", { name: "Accept selected fields" }),
 		);
-		await expect(args.onAccept).toHaveBeenCalledWith({
-			CRITERIA: "OFFERED",
-			LINE_NOTES: "OFFERED",
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: {
+				CRITERIA: "OFFERED",
+				LINE_NOTES: "OFFERED",
+			},
+			workflowChoice: "CURRENT",
 		});
 	},
 });
 
 export const Declining = meta.story({
-	args: { proposal: readyProposal, pending: "decline" },
+	args: {
+		proposal: readyProposal,
+		pending: {
+			action: "decline",
+			practiceSlug: readyProposal.practiceSlug,
+			etag: readyProposal.etag,
+		},
+	},
 	play: async () => {
 		await expect(screen.getByRole("button", { name: "Declining update…" })).toHaveAttribute(
 			"aria-disabled",
@@ -153,7 +228,15 @@ export const NarrowComparison = meta.story({
 	args: {
 		proposal: {
 			...proposal,
-			fields: [{ field: "CRITERIA", changedLocally: false, offeredChanged: true, conflict: false }],
+			fields: [
+				{
+					field: "CRITERIA",
+					changedLocally: false,
+					suggestion: "OFFERED" as const,
+					offeredChanged: true,
+					conflict: false,
+				},
+			],
 		},
 	},
 	parameters: { chromatic: { viewports: [320, 930] } },
@@ -165,7 +248,7 @@ export const NarrowComparison = meta.story({
 	play: async ({ canvas }) => {
 		const panel = canvas.getByRole("region", { name: "Practice update panel" });
 		await expect(panel.scrollWidth).toBeLessThanOrEqual(panel.clientWidth + 1);
-		await expectTablesScrollInPlace(panel, { expectOverflow: true });
+		await expectNoOverflowingElement(panel);
 		const accept = canvas.getByRole("button", { name: "Accept selected fields" });
 		await expect(accept).toBeEnabled();
 		const bounds = accept.getBoundingClientRect();
@@ -195,7 +278,15 @@ export const GuidanceUpdate = meta.story({
 					guide: bundledGuidance.guide,
 				},
 			},
-			fields: [{ field: "GUIDANCE", changedLocally: true, offeredChanged: true, conflict: true }],
+			fields: [
+				{
+					field: "GUIDANCE",
+					changedLocally: true,
+					suggestion: "CURRENT" as const,
+					offeredChanged: true,
+					conflict: true,
+				},
+			],
 		},
 	},
 	play: async ({ args }) => {
@@ -214,7 +305,13 @@ export const GuidanceUpdate = meta.story({
 			),
 		);
 		await userEvent.click(screen.getByRole("button", { name: "Accept selected fields" }));
-		await expect(args.onAccept).toHaveBeenCalledWith({ GUIDANCE: "CURRENT" });
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: { GUIDANCE: "CURRENT" },
+			workflowChoice: "CURRENT",
+		});
 	},
 });
 
@@ -224,11 +321,19 @@ export const PracticeScriptUpdate = meta.story({
 			...proposal,
 			current: base,
 			offered: { ...base, script: "export default { models: {} };" },
-			fields: [{ field: "SCRIPT", changedLocally: false, offeredChanged: true, conflict: false }],
+			fields: [
+				{
+					field: "SCRIPT",
+					changedLocally: false,
+					suggestion: "OFFERED" as const,
+					offeredChanged: true,
+					conflict: false,
+				},
+			],
 		},
 	},
 	play: async () => {
-		await expect(screen.getByRole("rowheader", { name: /Practice script/u })).toBeVisible();
+		await expect(screen.getByRole("heading", { name: "Practice script" })).toBeVisible();
 		await expect(screen.getAllByText("Built-in").length).toBe(2);
 	},
 });
@@ -238,5 +343,28 @@ export const SavingPractice = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Accept selected fields" })).toBeDisabled();
 		await expect(canvas.getByRole("button", { name: "Decline this update" })).toBeDisabled();
+	},
+});
+
+export const KeepCurrentWorkflow = meta.story({
+	args: {
+		proposal: {
+			...readyProposal,
+			currentPackage: handOffWorkflow,
+			offeredPackage: null,
+			packageChanges: removedPackage,
+		},
+	},
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("radio", { name: /Current · Issue handoff/u }));
+		await expect(canvas.queryByText("workflow.ts")).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("button", { name: "Accept selected fields" }));
+		await expect(args.onDecide).toHaveBeenCalledWith({
+			action: "accept",
+			practiceSlug: args.proposal.practiceSlug,
+			etag: args.proposal.etag,
+			choices: { CRITERIA: "OFFERED", LINE_NOTES: "OFFERED" },
+			workflowChoice: "CURRENT",
+		});
 	},
 });

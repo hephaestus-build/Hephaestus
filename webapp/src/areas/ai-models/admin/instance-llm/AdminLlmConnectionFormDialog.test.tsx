@@ -16,7 +16,7 @@ const connection: LlmConnection = {
 	slug: "custom",
 	displayName: "Custom endpoint",
 	apiProtocol: "openai-completions",
-	purposes: ["PRACTICE_REVIEW", "CONVERSATION"],
+
 	authMode: "BEARER",
 	baseUrl: "https://llm.example.test/v1",
 	enabled: true,
@@ -35,7 +35,7 @@ function renderDialog(overrides: Partial<AdminLlmConnectionFormDialogProps> = {}
 		onUpdate: vi.fn(),
 		onProbe: vi.fn(),
 		onProbeSaved: vi.fn(),
-		isProbing: false,
+
 		...overrides,
 	};
 	render(<AdminLlmConnectionFormDialog {...props} />);
@@ -46,7 +46,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	it("offers the four create-time presets", () => {
 		renderDialog();
 		expect(screen.queryByRole("switch", { name: "Active" })).toBeNull();
-		screen.getByText(/new connections start inactive/iu);
+		screen.getByText(/new providers start inactive/iu);
 		expect(screen.queryByLabelText("Slug")).toBeNull();
 		fireEvent.click(screen.getByRole("combobox", { name: "Endpoint preset" }));
 		screen.getByRole("option", { name: "Anthropic" });
@@ -61,7 +61,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Completions" } });
 		await userEvent.click(screen.getByRole("combobox", { name: "API" }));
 		await userEvent.click(await screen.findByRole("option", { name: "Chat Completions API" }));
-		await userEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		await userEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ displayName: "Completions", apiProtocol: "openai-completions" }),
 		);
@@ -71,7 +71,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 		const onCreate = vi.fn<AdminLlmConnectionFormDialogProps["onCreate"]>();
 		renderDialog({ onCreate });
 		fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Chat" } });
-		fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 		expect(onCreate).toHaveBeenCalledWith(
 			expect.objectContaining({ apiProtocol: "openai-responses" }),
 		);
@@ -91,7 +91,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	] as const)(
 		"reports a failed probe of a %s connection with HTTP %i as: %s",
 		(apiProtocol, statusCode, text) => {
-			const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+			const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 			renderDialog({ editing: { ...connection, apiProtocol }, onProbeSaved });
 			fireEvent.click(screen.getByRole("button", { name: "Test saved connection" }));
 			act(() => {
@@ -111,7 +111,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 	it("keeps routing immutable and tests the saved connection with its stored credential", () => {
 		const onUpdate = vi.fn<AdminLlmConnectionFormDialogProps["onUpdate"]>();
 		const onProbe = vi.fn<AdminLlmConnectionFormDialogProps["onProbe"]>();
-		const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+		const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 		renderDialog({ editing: connection, onUpdate, onProbe, onProbeSaved });
 		expect(screen.getByLabelText<HTMLInputElement>("Base URL").disabled).toBe(true);
 		expect(screen.queryByRole("combobox", { name: "Endpoint preset" })).toBeNull();
@@ -139,11 +139,11 @@ describe("AdminLlmConnectionFormDialog", () => {
 
 	it("tests a replacement credential instead of reporting the old saved credential", () => {
 		const onProbe = vi.fn<AdminLlmConnectionFormDialogProps["onProbe"]>();
-		const onProbeSaved = vi.fn<NonNullable<AdminLlmConnectionFormDialogProps["onProbeSaved"]>>();
+		const onProbeSaved = vi.fn<AdminLlmConnectionFormDialogProps["onProbeSaved"]>();
 		renderDialog({ editing: connection, onProbe, onProbeSaved });
 
 		screen.getByRole("button", { name: "Test saved connection" });
-		fireEvent.change(screen.getByLabelText("API key"), { target: { value: "replacement-key" } });
+		fireEvent.input(screen.getByLabelText("API key"), { target: { value: "replacement-key" } });
 		expect(screen.queryByRole("button", { name: "Test saved connection" })).toBeNull();
 
 		fireEvent.click(screen.getByRole("button", { name: "Test changes" }));
@@ -163,7 +163,7 @@ describe("AdminLlmConnectionFormDialog", () => {
 			target: { value: "https://gw.example.com/v1?api-key=SECRET" },
 		});
 
-		fireEvent.click(screen.getByRole("button", { name: "Add connection" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add provider" }));
 
 		const rejection = validateLlmConnectionForm({
 			displayName: "Gateway",

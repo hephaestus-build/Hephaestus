@@ -1,5 +1,9 @@
 import type { ItemEvent, ReviewDetail, ReviewRef } from "@/api/types.gen";
-import { definitionFor, type StatusDef, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDef,
+	UNKNOWN_STATUS_DEF,
+} from "@/components/patterns/status/status-def";
 import {
 	shownReviewStatusDef,
 	REVIEW_STATUS_DEFS,

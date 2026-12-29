@@ -1,4 +1,4 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
@@ -6,44 +6,24 @@ import {
 	listPracticeProposalsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import {
-	activatePracticeDraft,
-	deletePracticeDraft,
-	dismissPracticeProposal,
-	updatePractice,
-} from "@/api/sdk.gen";
-import type { PracticeProposal } from "@/api/types.gen";
+import { deletePracticeDraft, dismissPracticeProposal } from "@/api/sdk.gen";
+import type { PracticeDefinitionOptions, PracticeProposal } from "@/api/types.gen";
 import { PracticeDeletionChangedDialog } from "@/areas/practices/admin/practices/PracticeDeletionChangedDialog";
 import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
-import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
-import { panelState } from "@/components/common/panel-state";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
-import {
-	cancelWorkspaceReads,
-	invalidateWorkspaceReads,
-} from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-
-/** Publishing, dismissing and deleting can change the tags of practices and groups. */
-const PRACTICE_READS = new Set([
-	"listPractices",
-	"listPracticeGroups",
-	"getPractice",
-	"getPracticeGuidance",
-	"listPracticeVersions",
-	"listPracticeProposals",
-	"listAdoptablePractices",
-	"listPracticeReleases",
-	"getPracticeRelease",
-	"getFeedbackModeRollup",
-]);
+import { usePracticeWorkflow } from "./-PracticeWorkflowPanel";
+import { useRefreshPractices } from "./-refresh-practices";
 
 export default function PracticeProposals({
+	definitionOptions,
 	workspaceSlug,
 	deletedFocusId,
 }: {
 	workspaceSlug: string;
+	definitionOptions?: PracticeDefinitionOptions;
 	deletedFocusId: string;
 }) {
 	const options = listPracticeProposalsOptions({ path: { workspaceSlug } });
@@ -67,39 +47,13 @@ export default function PracticeProposals({
 			staleTime: 0,
 		})),
 	});
-	const queryClient = useQueryClient();
-	const refreshPractices = async () => {
-		// A read started before the write must not refill its cache afterward.
-		await cancelWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
-		await invalidateWorkspaceReads(queryClient, workspaceSlug, PRACTICE_READS);
-	};
-	const publish = useMutation({
-		scope: practiceCatalogStructureScope(workspaceSlug),
-		mutationFn: async (proposal: PracticeProposal) => {
-			const path = { workspaceSlug, practiceSlug: proposal.slug };
-			const { expectedVersionId, definition } = proposal;
-			if (proposal.state === "DRAFT") {
-				await activatePracticeDraft({
-					path,
-					body: { state: "ACTIVE", expectedVersionId },
-					throwOnError: true,
-				});
-			} else {
-				await updatePractice({ path, body: { definition, expectedVersionId }, throwOnError: true });
-			}
-		},
-		onSuccess: async (_, proposal) => {
-			select(undefined);
-			await refreshPractices();
-			toast.success(
-				proposal.state === "DRAFT" ? "Practice put in use with feedback off" : "Practice updated",
-			);
-		},
-		onError: async (problem) => {
-			toast.error("We could not save the practice", { description: problemDetailOf(problem) });
-			await refreshPractices();
-		},
-	});
+	const refreshPractices = useRefreshPractices(workspaceSlug);
+	const workflow = usePracticeWorkflow(
+		workspaceSlug,
+		selected?.slug ?? "",
+		selected !== undefined,
+		selected?.versionId,
+	);
 	const dismiss = useMutation({
 		mutationFn: async ({ versionId }: PracticeProposal) =>
 			dismissPracticeProposal({ path: { workspaceSlug, versionId }, throwOnError: true }),
@@ -142,13 +96,14 @@ export default function PracticeProposals({
 				<PracticeDeletionChangedDialog subject="draft" onClose={remove.reset} />
 			)}
 			<WorkspacePracticeProposals
+				definitionOptions={definitionOptions}
 				state={panelState(proposals, (rows) => ({ status: "ready" as const, proposals: rows }))}
 				selected={selected}
 				versions={versions}
 				result={result && panelState(result, (trial) => ({ status: "ready" as const, trial }))}
-				pending={publish.isPending}
+				workflow={workflow}
 				onSelect={select}
-				onPublish={publish.mutate}
+
 				dismissing={dismiss.isPending}
 				onDismiss={dismiss.mutate}
 				deleting={remove.isPending}

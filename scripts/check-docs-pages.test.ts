@@ -91,35 +91,6 @@ await describe("checkPage", async () => {
 		]);
 	});
 
-	await test("names the section a synonym stands for", () => {
-		assert.deepEqual(check(feature("Text.\n\n## Prerequisites")), [
-			'page.md:9: Name the section "Before you start".',
-		]);
-	});
-
-	await test("keeps Troubleshooting last", () => {
-		assert.deepEqual(check(feature("Text.\n\n## Troubleshooting\n\n## Read your work")), [
-			"page.md:9: Move the Troubleshooting section to the end.",
-		]);
-	});
-
-	await test("asks a tutorial for steps and the links that follow it", () => {
-		const source = page("title: Get started\ndescription: Start.\npage_type: tutorial", "Text.");
-		assert.deepEqual(check(source), [
-			"page.md:6: A tutorial page needs numbered steps.",
-			'page.md:6: A tutorial page needs a "Next steps" section.',
-		]);
-		assert.deepEqual(check(source.replace("Text.", "1. Sign in.\n\n## Next steps")), []);
-	});
-
-	await test("holds a declared type to its template in a guide that is not fully checked", () => {
-		const source = page("page_type: how-to", "1. Rotate the key.");
-		assert.deepEqual(check(source, "contributor"), [
-			'page.md:4: A how-to page needs a "Check that it worked" section.',
-		]);
-		assert.deepEqual(check("1. Rotate the key.", "contributor"), []);
-	});
-
 	await test("asks every admin page for its page type", () => {
 		assert.deepEqual(
 			check(page("title: Back up\ndescription: Back up the database.", "Text."), "admin"),

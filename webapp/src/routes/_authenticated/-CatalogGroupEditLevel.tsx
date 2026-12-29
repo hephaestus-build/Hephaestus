@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { pendingCatalogWrite } from "@/areas/practices/admin/catalog/catalog-entry-state";
+import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -14,12 +15,12 @@ import {
 import type { CatalogGroup } from "@/api/types.gen";
 import { CatalogFormLevel } from "@/areas/practices/admin/catalog/CatalogFormLevel";
 import { CatalogGroupForm } from "@/areas/practices/admin/catalog/CatalogGroupForm";
-import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelCancel } from "@/components/layout/detail-drawer/LevelCancel";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelCancel } from "@/components/patterns/details/drawer/LevelCancel";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { PracticeDefinitionSkeleton } from "@/components/practice-vocabulary/PracticeDefinitionSkeleton";
 import { DrawerBody } from "@/components/ui/drawer";
-import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export interface CatalogGroupEditLevelProps {
@@ -44,7 +45,7 @@ export function CatalogGroupEditLevel({
 	// Denied reads hide cached drafts; transient refresh failures preserve them.
 	if (
 		groupQuery.data !== undefined &&
-		(!groupQuery.isError || queryErrorIsRetryable(groupQuery.error))
+		(!groupQuery.isError || problemIsRetryable(groupQuery.error))
 	) {
 		body = (
 			<LoadedCatalogGroupEditor
@@ -201,9 +202,11 @@ function LoadedCatalogGroupEditor({
 			mode="edit"
 			cancel={<LevelCancel />}
 			group={baseGroup}
-			pending={updateGroup.isPending}
-			isResetPending={resetGroup.isPending}
-			isKeepPending={keepCurrentDefinition.isPending}
+			pending={pendingCatalogWrite({
+				save: updateGroup.isPending,
+				restore: resetGroup.isPending,
+				keep: keepCurrentDefinition.isPending,
+			})}
 			refreshAlert={refreshAlert}
 			conflict={conflict}
 			onContinueWithDraft={() => {

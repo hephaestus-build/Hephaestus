@@ -1,19 +1,19 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Collection;
 import java.util.Optional;
 
 /**
- * The tenant root, locked until the caller's transaction ends. Every method joins that transaction. A returned workspace is
- * for reading and for handing on; only {@link WorkspaceRoots} changes it.
+ * The tenant root, locked until the caller's transaction ends. Each method joins that transaction without
+ * changing the workspace row.
  */
 public interface WorkspaceLocks {
     /** The workspace, locked. */
-    Optional<Workspace> lock(long workspaceId);
+    Optional<SyncedWorkspace> lock(long workspaceId);
 
     /** The workspace, locked, if it is active. */
-    Optional<Workspace> lockActive(long workspaceId);
+    Optional<SyncedWorkspace> lockActive(long workspaceId);
 
     /**
      * Share-locks the workspace until the caller's transaction ends, and says whether it is active. A suspension, a

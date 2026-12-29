@@ -14,7 +14,6 @@ import { ReviewsTable } from "./ReviewsTable";
 
 const meta = preview.meta({
 	component: ReviewsTable,
-	tags: ["autodocs"],
 	args: {
 		reviews: profileReviews,
 		filtered: false,

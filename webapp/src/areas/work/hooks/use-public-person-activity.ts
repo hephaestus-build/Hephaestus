@@ -8,8 +8,8 @@ import type { ActivityKind } from "@/areas/work/activity/activity-kind-defs";
 import { type ActivityPeriod, periodQuery } from "@/areas/work/activity/activity-period";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { PublicPersonActivityState } from "@/areas/work/activity/public-person-activity";
-import { panelState, readRetry } from "@/components/common/panel-state";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
+import { panelState, readRetry } from "@/lib/panel-state";
+import { problemIsRetryable } from "@/lib/problem-detail";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -67,7 +67,7 @@ export function usePublicPersonWork({
 	if (!enabled || login === undefined) {
 		return { status: "loading" };
 	}
-	if (query.isError && (!query.isFetchNextPageError || !queryErrorIsRetryable(query.error))) {
+	if (query.isError && (!query.isFetchNextPageError || !problemIsRetryable(query.error))) {
 		return { status: "error", error: query.error, ...readRetry(query) };
 	}
 	return infiniteListState(

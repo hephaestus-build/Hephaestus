@@ -16,10 +16,12 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -32,16 +34,19 @@ import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessReason;
+import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -116,10 +121,20 @@ public class DefaultReviewExecutionHandler {
                 .toList();
         if (pinned.isEmpty()) return withoutCapture(job, review.id(), refused.values());
         var occasion = review.occasion();
-        var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
-        // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
-        if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
-        var kept = copies.reuse(job, review, pinned);
+        boolean saved = review.kind() == ReviewKind.TRIAL && assignments.savedTrial(job);
+        @Nullable ItemSnapshot snapshot = null;
+        @Nullable Instant expiresAt;
+        if (saved) {
+            expiresAt = assignments.checkSavedTrial(job);
+        } else {
+            var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
+            // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
+            if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
+            snapshot = readable.orElseThrow();
+            expiresAt = review.evidenceExpiresAt();
+        }
+        // The job may read the work now, as the pin or the check of the saved case has just decided.
+        var kept = copies.reuse(job, review, pinned, expiresAt);
         if (kept.isPresent()) {
             var prepared = kept.orElseThrow();
             try {
@@ -132,10 +147,10 @@ public class DefaultReviewExecutionHandler {
         }
         // Every practice's inputs carry the item's record, so a capture reads its source even when no open practice
         // declares it, as on a retry whose remaining practices read only the code.
-        var recordSource = items.descriptorFor(item.kind())
+        var itemEvidence = items.descriptorFor(item.kind())
                 .orElseThrow(() -> new IllegalStateException("The captured item kind has no descriptor"))
-                .evidence()
-                .recordSource();
+                .evidence();
+        var recordSource = itemEvidence.recordSource();
         var required = pinned.stream()
                 .flatMap(a -> practiceSources(a, level, item, recordSource).stream())
                 .collect(Collectors.toCollection(HashSet::new));
@@ -155,7 +170,6 @@ public class DefaultReviewExecutionHandler {
                                 assignment.version(),
                                 assignment.practice().scanContext()));
         }
-        var snapshot = readable.orElseThrow();
         Set<String> scanPaths = null;
         if (level == PracticeLevel.MEMBER) {
             scanPaths = new HashSet<>();
@@ -167,19 +181,23 @@ public class DefaultReviewExecutionHandler {
         }
         var copy = files.beginPersonCapture(job);
         PreparedEvidence evidence;
+        SavedTrialInputs.@Nullable Prepared frozen;
         try {
-            evidence = evidenceCapture.prepare(
-                    snapshot,
-                    new CaptureRequest(
-                            review.id(),
-                            job.getId(),
-                            job.getAttempt(),
-                            required,
-                            SandboxLayout.SOURCE_CONTRACT_VERSION,
-                            SandboxLayout.PRACTICE_CONTRACT_VERSION,
-                            scanPaths,
-                            required,
-                            occasion));
+            frozen = saved ? assignments.prepareSavedTrial(job) : null;
+            evidence = frozen == null
+                    ? evidenceCapture.prepare(
+                            Objects.requireNonNull(snapshot),
+                            new CaptureRequest(
+                                    review.id(),
+                                    job.getId(),
+                                    job.getAttempt(),
+                                    required,
+                                    SandboxLayout.SOURCE_CONTRACT_VERSION,
+                                    SandboxLayout.PRACTICE_CONTRACT_VERSION,
+                                    scanPaths,
+                                    required,
+                                    occasion))
+                    : frozen.evidence();
         } catch (RuntimeException failure) {
             files.abortPersonCapture(job);
             var refusal = ItemCaptureException.consentRefusalIn(failure);
@@ -228,6 +246,7 @@ public class DefaultReviewExecutionHandler {
                             .filter(a -> a.practiceSlug().equals(decision.practiceSlug()))
                             .findFirst()
                             .orElseThrow();
+                    var sources = practiceSources(assignment, level, item, recordSource);
                     captureDecisions.add(new ReviewCaptureDecision(
                             assignment.practice().practiceId(),
                             decision.ready() ? ReviewPracticeStatus.READY : ReviewPracticeStatus.WITHHELD,
@@ -235,9 +254,14 @@ public class DefaultReviewExecutionHandler {
                             captureFacts(
                                     decision,
                                     checks.get(decision.practiceSlug()),
-                                    freshnessFingerprints(
-                                            sourceFingerprints,
-                                            practiceSources(assignment, level, item, recordSource)))));
+                                    freshnessFingerprints(sourceFingerprints, sources),
+                                    sources.stream()
+                                            .filter(itemEvidence.itemSources()::contains)
+                                            .map(SourceKind::value)
+                                            .sorted()
+                                            .toList(),
+                                    itemEvidence.ordinaryGaps(),
+                                    manifest)));
                 }
                 var reused = record(job, review.id(), copy, captureDecisions);
                 var report = captured.withReused(pinned.stream()
@@ -246,13 +270,18 @@ public class DefaultReviewExecutionHandler {
                         .collect(Collectors.toSet()));
                 boolean runs = decisions.stream().anyMatch(report::runs);
                 var inputs = new CapturedInputs(
-                        runs ? source.record(snapshot, evidence.files()) : null,
+                        runs
+                                ? frozen == null
+                                        ? source.record(Objects.requireNonNull(snapshot), evidence.files())
+                                        : frozen.record()
+                                : null,
                         grantedContext.entrySet().stream()
                                 .collect(
                                         Collectors.toMap(entry -> entry.getKey().practiceId(), Map.Entry::getValue)),
                         Objects.requireNonNullElse(job.getStartedAt(), now),
-                        report);
-                return copies.publish(job, review, pinned, evidence, inputs);
+                        report,
+                        unreadIssues(manifest));
+                return copies.publish(job, review, pinned, evidence, inputs, expiresAt);
             } catch (RuntimeException failure) {
                 evidence.close();
                 throw failure;
@@ -294,6 +323,15 @@ public class DefaultReviewExecutionHandler {
                         ReviewWithholdings.CONSENT_WITHHELD,
                         new ConsentWithheld(assignment.practiceSlug(), clock.instant())))
                 .toList();
+    }
+
+    private static @Nullable List<UnreadIssue> unreadIssues(JobFolderIndex manifest) {
+        for (var entry : manifest.sources()) {
+            if (entry.state() instanceof SourceCaptureState.Available available
+                    && available.facts().unreadIssues() != null)
+                return available.facts().unreadIssues();
+        }
+        return null;
     }
 
     /** The recorded facts of a practice that capture withheld because a contributor has not allowed the review. */
@@ -405,10 +443,24 @@ public class DefaultReviewExecutionHandler {
     private JsonNode captureFacts(
             AutomatedReviewReadinessDecision decision,
             @Nullable AppliesWhenCheck check,
-            Map<String, String> sourceFingerprints) {
+            Map<String, String> sourceFingerprints,
+            List<String> ownSources,
+            Map<SourceKind, String> ordinaryGaps,
+            JobFolderIndex manifest) {
         ObjectNode facts = mapper.valueToTree(decision);
         if (check != null) facts.set("applicability", mapper.valueToTree(check));
         facts.set(ReviewCaptureDecision.SOURCE_FINGERPRINTS, mapper.valueToTree(sourceFingerprints));
+        facts.set(ReviewCaptureDecision.OWN_SOURCES, mapper.valueToTree(ownSources));
+        var leftOut = facts.putObject(ReviewCaptureDecision.LEFT_OUT);
+        for (var source : manifest.sources())
+            // A source of unknown completeness does not say that it lacks something.
+            if (source.state() instanceof SourceCaptureState.Available available
+                    && (available.completeness() == SourceCompleteness.PARTIAL
+                            || !available.limitations().isEmpty()))
+                leftOut.set(
+                        source.kind().value(),
+                        mapper.valueToTree(ReviewCaptureDecision.leftOutCodes(
+                                available.limitations(), ordinaryGaps.get(source.kind()))));
         return facts;
     }
 

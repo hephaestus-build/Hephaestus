@@ -1,8 +1,8 @@
 import type { ComponentProps } from "react";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
-import { buttonVariants } from "@/components/ui/button";
 import {
 	expectNoPageOverflow,
 	expectReachableControls,
@@ -34,9 +34,10 @@ const failedFeed = {
 
 /** The reviews and the work they are of, as the route reads them: the reader may answer. */
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: ItemFeedbackPage,
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	tags: ["page"],
+	parameters: { layout: "fullscreen" },
 	args: {
 		item: detailReviews[0]?.review.item,
 		answerable: true,
@@ -48,8 +49,9 @@ const meta = preview.meta({
 	},
 });
 
+/** Read the effects of a disagreement before you decide how to respond. */
 export const Default = meta.story({
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		// The reader arrives from a comment on the work, so the page names which work it is.
 		await expect(
 			canvas.getByRole("heading", { level: 1, name: "Your feedback on pull request #902" }),
@@ -59,15 +61,15 @@ export const Default = meta.story({
 			detailReviews[0]?.review.item.url ?? "",
 		);
 		await expect(canvas.getByText(/Only you see your answers and notes/u)).toBeVisible();
-		// An answer to private feedback holds back only private feedback, so the promise names both places.
-		await expect(
-			canvas.getByText(
-				/later private feedback does not raise the same point again\. If you answered a comment on the work, a later comment on the work does not raise it either\. A conversation raises it only when you ask about it\./u,
-			),
-		).toBeVisible();
-		await expect(
-			canvas.getByText(/A card on your Practice profile closes when you disagree with it/u),
-		).toBeVisible();
+		const help = canvas.getByRole("button", { name: "What happens if I disagree?" });
+		await expect(help).toHaveAttribute("aria-expanded", "false");
+		await userEvent.click(help);
+		await expect(canvas.getByText(/later reviews of this work/u)).toBeVisible();
+		await expect(canvas.getByText(/unless you ask about it/u)).toBeVisible();
+		await expect(canvas.getByText(/unless something else closed it/u)).toBeVisible();
+		await userEvent.keyboard("{Enter}");
+		await expect(help).toHaveAttribute("aria-expanded", "false");
+		await expect(help).toHaveFocus();
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 		await expect(
 			canvas.getAllByRole("group", { name: /^Your response to the feedback/u }),
@@ -78,14 +80,14 @@ export const Default = meta.story({
 /** A reader who arrives from a comment on the work finds the way to all their feedback. */
 export const WithProfileLink = meta.story({
 	args: {
-		profileLink: (
-			<a href="#practice-profile" className={buttonVariants({ variant: "outline", size: "sm" })}>
-				See all your feedback
-			</a>
-		),
+		profileLink: <a href="#practice-profile" />,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "See all your feedback" })).toBeVisible();
+		const back = canvas.getByRole("link", { name: "See all your feedback" });
+		await expect(back).toHaveAttribute("href", "#practice-profile");
+		await expect(back.getBoundingClientRect().bottom).toBeLessThan(
+			canvas.getByRole("heading", { level: 1 }).getBoundingClientRect().top,
+		);
 	},
 });
 
@@ -97,10 +99,10 @@ export const NoReadableResults = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("You have no feedback on this work")).toBeVisible();
-		canvas.getByText(/only they can answer it here/u);
-		canvas.getByText(/Observations can be hidden|observations can be hidden/u);
+		canvas.getByText(/Only the author can respond to feedback here/u);
+		canvas.getByText(/hides observations when it cannot verify access/u);
 		// Nothing is here to mark or disagree with, so the page does not say how.
-		await expect(canvas.queryByText(/Mark feedback addressed/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 		await expect(canvas.queryByText(/written for somebody else/u)).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Reviews" })).toBeNull();
 	},
@@ -109,6 +111,7 @@ export const NoReadableResults = meta.story({
 export const Loading = meta.story({
 	args: {
 		item: undefined,
+		answerable: false,
 		reviews: <ItemReviewsExample feed={{ status: "loading" }} answerable />,
 	},
 	play: async ({ canvas }) => {
@@ -120,6 +123,7 @@ export const Loading = meta.story({
 export const LoadFailed = meta.story({
 	args: {
 		item: undefined,
+		answerable: false,
 		reviews: <ItemReviewsExample feed={failedFeed} answerable />,
 	},
 	play: async ({ canvas, userEvent }) => {
@@ -135,7 +139,7 @@ export const ReadOnly = meta.story({
 		await expect(canvas.getByRole("list", { name: "Reviews" })).toBeVisible();
 		await expect(canvas.queryByRole("group")).toBeNull();
 		// No responses here, so the page does not tell the reader how to give one.
-		await expect(canvas.queryByText(/Mark feedback addressed/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: "What happens if I disagree?" })).toBeNull();
 		await expect(canvas.queryByText(/Only you see your answers and notes/u)).toBeNull();
 	},
 });
@@ -144,8 +148,13 @@ export const Reflow = meta.story({
 	...WithProfileLink.input,
 	globals: { viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "What happens if I disagree?" }));
 		await expectNoPageOverflow();
+		for (const number of ["#898", "#884"]) {
+			const identity = canvas.getByText(number);
+			await expect(identity.scrollWidth).toBeLessThanOrEqual(identity.clientWidth);
+		}
 		await expectReachableControls([canvas.getByRole("link", { name: "See all your feedback" })]);
 		for (const review of canvas.getAllByRole("group", {
 			name: /^Your response to the feedback/u,

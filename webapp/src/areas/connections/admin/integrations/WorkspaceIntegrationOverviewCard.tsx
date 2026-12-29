@@ -5,31 +5,35 @@ import type {
 	IntegrationCatalogEntry,
 	IntegrationNoActionReason,
 } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import type { LoadState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { definitionFor, isKnownValue, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
 import { GitHubIcon, GitLabIcon, OutlineIcon, SlackIcon } from "@/components/icons/brand";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	definitionFor,
+	isKnownValue,
+	UNKNOWN_STATUS_DEF,
+} from "@/components/patterns/status/status-def";
 import { buttonVariants } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import {
+	Card,
+	CardAction,
+	CardContent,
+	CardFooter,
+	CardHeader,
+	CardTitle,
+} from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { LoadState } from "@/lib/panel-state";
+import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 import { repairLinkLabel } from "./connection-problem-copy";
 import { freshnessTone, neverSyncedLabel } from "./sync-format";
 import { WorkspaceActiveJobProgress } from "./WorkspaceActiveJobProgress";
 import { WorkspaceConnectionHealthBadge } from "./WorkspaceConnectionHealthBadge";
 import { WorkspaceConnectionStateNotice } from "./WorkspaceConnectionStateNotice";
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 import { WorkspaceSyncNowButton } from "./WorkspaceSyncNowButton";
-
-export const DETAIL_ROUTE = {
-	GITHUB: "/w/$workspaceSlug/admin/integrations/scm",
-	GITLAB: "/w/$workspaceSlug/admin/integrations/scm",
-	SLACK: "/w/$workspaceSlug/admin/integrations/slack",
-	OUTLINE: "/w/$workspaceSlug/admin/integrations/outline",
-	FIGMA: undefined,
-} as const satisfies Record<string, string | undefined>;
 
 type DetailRoute = NonNullable<(typeof DETAIL_ROUTE)[keyof typeof DETAIL_ROUTE]>;
 
@@ -58,7 +62,7 @@ function ResourceHealthLine({ counts }: { counts: ConnectionSyncStatus["resource
 	return (
 		<p className="flex flex-wrap items-center gap-x-1.5">
 			{counts.errored > 0 && <span className="text-destructive">{counts.errored} errored</span>}
-			{counts.errored > 0 && counts.stale > 0 && <DotSeparator className="text-muted-foreground" />}
+			{counts.errored > 0 && counts.stale > 0 && <DotSeparator muted />}
 			{counts.stale > 0 && <span className="text-warning">{counts.stale} stale</span>}
 			<span className="text-muted-foreground">of {counts.total} resources</span>
 		</p>
@@ -95,16 +99,20 @@ export function WorkspaceIntegrationOverviewCard({
 		// across the row instead of tracking each card's own content height.
 		<Card className="h-full">
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading className="flex items-center gap-2">
-					{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
-					{entry.displayName}
-				</WorkspaceIntegrationCardHeading>
+				<CardTitle
+					className="flex items-center gap-2"
+					render={
+						<h2>
+							{definitionFor(KIND_ICON, entry.kind, <UnknownKindIcon className="size-5" />)}
+							{entry.displayName}
+						</h2>
+					}
+				/>
 				{status && !notEnabled && (
 					<CardAction>
 						<WorkspaceConnectionHealthBadge
-							health={status.health}
+							health={status.activeJob == null ? status.health : "SYNCING"}
 							synced={status.lastSuccessfulSyncAt != null}
-							isSyncing={status.activeJob != null}
 						/>
 					</CardAction>
 				)}
@@ -183,7 +191,7 @@ interface OverviewBodyProps {
 const NO_ACTION_COPY = {
 	ERASING: "Hephaestus is still erasing the data. It tries again every few minutes.",
 	NOT_ENABLED: "Not enabled on this instance. Ask your instance operator to enable it.",
-	CHOSEN_WITH_WORKSPACE: "Source control is selected when the workspace is created.",
+	CHOSEN_WITH_WORKSPACE: "A workspace keeps the source control that it was created with.",
 	PROBLEM: undefined,
 } satisfies Record<IntegrationNoActionReason, string | undefined>;
 
@@ -194,7 +202,22 @@ function NextStep({
 }: Pick<OverviewBodyProps, "entry" | "detailTo" | "workspaceSlug">) {
 	if (entry.noActionReason !== undefined) {
 		const copy = definitionFor(NO_ACTION_COPY, entry.noActionReason, undefined);
-		return copy !== undefined && <p className="text-sm text-muted-foreground">{copy}</p>;
+		return (
+			copy !== undefined && (
+				<p className="text-sm text-muted-foreground">
+					{copy}
+					{entry.noActionReason === "CHOSEN_WITH_WORKSPACE" && (
+						<>
+							{" "}
+							<InlineLink render={<Link to="/workspaces/new" />}>
+								Create another workspace
+							</InlineLink>{" "}
+							to use {entry.displayName}.
+						</>
+					)}
+				</p>
+			)
+		);
 	}
 	const reconnects = entry.nextAction === "RECONNECT";
 	// A kind that this build does not know has no page to connect it on.

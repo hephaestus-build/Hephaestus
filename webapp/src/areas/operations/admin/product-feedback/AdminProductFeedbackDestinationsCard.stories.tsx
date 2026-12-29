@@ -46,7 +46,6 @@ const onSave = fn();
 const meta = preview.meta({
 	component: AdminProductFeedbackDestinationsCard,
 	args: { state: { status: "ready", destinations: configured, models, pending: false, onSave } },
-	tags: ["autodocs"],
 });
 
 /** Saving sends every field, and asks everyone to choose again only when the box is ticked. */

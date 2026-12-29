@@ -26,10 +26,9 @@ import {
 	usePublicPersonActivity,
 	usePublicPersonWork,
 } from "@/areas/work/hooks/use-public-person-activity";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { useDetailStack } from "@/components/layout/detail-drawer/use-detail-stack";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { pageTitle } from "@/lib/page-title";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { problemIsRetryable, problemStatusOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { carriedSearchParams, nonEmpty, useSearchState } from "@/lib/search-params";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -83,15 +82,15 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
 		// these pages answers for it, as it does for every other address of the workspace.
 		if (workspaces === undefined || member !== undefined) {
-			// The Practice profile where the workspace reviews practices, and Activity everywhere else.
+			// Their practices where the workspace reviews them, and their work everywhere else.
 			// Preserve the search parameters used by the app chrome.
 			throw redirect({
 				to:
 					member?.practicesEnabled === true
-						? "/w/$workspaceSlug/practice-profile"
-						: "/w/$workspaceSlug/activity",
+						? "/w/$workspaceSlug/practices"
+						: "/w/$workspaceSlug/work",
 				params,
-				search: location.search,
+				search: { ...location.search, view: "yours" },
 				replace: true,
 			});
 		}
@@ -111,7 +110,7 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 			try {
 				return { status: "ready", page: await read(deps.repo) };
 			} catch (error) {
-				if (!queryErrorIsRetryable(error)) {
+				if (!problemIsRetryable(error)) {
 					// A later network failure cannot restore figures from before an access refusal.
 					await context.queryClient.resetQueries({ queryKey: options.queryKey, exact: true });
 				}
@@ -130,9 +129,9 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 					// workspace. Either way a private workspace answers as one that does not exist.
 					if (context.signedIn) {
 						throw redirect({
-							to: "/w/$workspaceSlug/activity",
+							to: "/w/$workspaceSlug/work",
 							params,
-							search: location.search,
+							search: { ...location.search, view: "yours" },
 							replace: true,
 						});
 					}
@@ -175,7 +174,7 @@ function PublicActivityRoute() {
 	const query = useQuery({ ...publicActivityOptions(workspaceSlug, search), enabled: false });
 	const retained =
 		load.status === "error" &&
-		queryErrorIsRetryable(load.error) &&
+		problemIsRetryable(load.error) &&
 		(query.isRefetchError || query.isFetching) &&
 		query.isFetchedAfterMount
 			? query.data

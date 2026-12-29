@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ScrollTextIcon } from "lucide-react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	type ConfigAuditSearch,
@@ -7,14 +7,13 @@ import {
 } from "@/areas/operations/admin/audit/audit-search";
 import { ConfigAuditPanel } from "@/areas/operations/admin/audit/ConfigAuditPanel";
 import { useWorkspaceConfigAuditRead } from "@/areas/operations/hooks/use-config-audit-read";
-import { PageBack, workspaceSettingsBackParent } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/audit")({
-	head: workspaceAdminHead("Audit log"),
+	head: workspaceAdminHead(PAGE_LABELS["workspace-audit-log"]),
 	component: WorkspaceAuditPage,
 	validateSearch: workspaceAuditSearchSchema,
 });
@@ -32,9 +31,7 @@ function WorkspaceAuditPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				back={<PageBack parent={workspaceSettingsBackParent(workspaceSlug)} />}
-				icon={<ScrollTextIcon />}
-				title="Audit log"
+				title={PAGE_LABELS["workspace-audit-log"]}
 				description="A permanent record of who changed workspace settings."
 			/>
 

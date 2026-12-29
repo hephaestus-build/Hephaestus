@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -18,6 +19,9 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -67,6 +71,25 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(queries.findState(held.getId()))
                     .contains(new WorkspaceSummaryQuery.WorkspaceState(
                             held.getId(), held.getWorkspaceSlug(), "SUSPENDED", false));
+        });
+    }
+
+    @Test
+    void shouldLockWithTheStoredStatusWhenAnotherTransactionSuspendedTheWorkspaceAfterItWasRead() {
+        var owner = persistUser("stale-lock-owner");
+        var workspace = createWorkspace("stale-lock", "Stale", "stale-lock", AccountType.ORG, owner);
+        var suspended = new WorkspaceSummaryQuery.WorkspaceState(
+                workspace.getId(), workspace.getWorkspaceSlug(), "SUSPENDED", false);
+
+        transactions.executeWithoutResult(transaction -> {
+            var held = workspaceRepository.findById(workspace.getId()).orElseThrow();
+            CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()))
+                    .join();
+
+            assertThat(held.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+            assertThat(queries.findStateForUpdate(workspace.getId())).contains(suspended);
+            assertThat(queries.findTeamStateForUpdate(workspace.getWorkspaceSlug()))
+                    .contains(suspended);
         });
     }
 

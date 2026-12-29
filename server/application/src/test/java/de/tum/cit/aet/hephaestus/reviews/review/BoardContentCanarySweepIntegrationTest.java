@@ -1,0 +1,1249 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientKind;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.HostSessions;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
+import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAttemptGuard;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepStatus;
+import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
+import java.lang.reflect.AnnotatedElement;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.ReflectionUtils;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ValueConstants;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * The canary sweep of ADR 0167 decision 3: a board review's content is on the host routes of its board only, to a
+ * current member who holds the key that the editor keeps on the board. One board review carries a marker in every text
+ * column it owns, and a person's review, its twin, carries another. Every GET route of the API is probed as four
+ * readers, or listed with the reason it is not.
+ *
+ * <ul>
+ *   <li>No route outside the host routes of the board serves its marker, to any reader, the key holder included.
+ *   <li>A member without the key, an administrator without it, and a former member who holds it cannot read the marker.
+ *   <li>The twin's marker shows that a route serves review content at all.
+ *   <li>No administrator reads the twin's observations or problems, by text or by ID (ADR 0125, item 5 of the 6 December
+ *       amendment). They still read the feedback on the work that rests on them.
+ *   <li>The version that the former member sent carries a third marker. Their own export holds it, and no other route
+ *       serves it.
+ * </ul>
+ *
+ * A new GET route is either probed or listed here: the inventory test fails on one that is neither. A probed route
+ * needs a control (an admitted reader gets a marker back), or a reason in {@code NO_REVIEW_CONTENT}, unless only
+ * administrators may call it.
+ */
+@Tag("integration")
+class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
+    private static final String BOARD = "BOARDCANARY7Q2X";
+    private static final String TWIN = "TWINCANARY4K9W";
+    /** What the twin's observations and problems say. It holds {@link #TWIN}; the feedback's own words hold only that. */
+    private static final String PERSONAL = TWIN + "OBSERVATION";
+    /** The version that the former member sent: theirs to export. */
+    private static final String OWN = "OWNCANARY8R3V";
+
+    private static final String OWN_EXPORT = "/user/exports/{id}/download";
+    private static final String OWN_DELIVERY = "/user/person-data-deliveries/{id}/download";
+    /** The person's own copies of their data: their export and an access request's delivery (ADR 0164). */
+    private static final Set<String> OWN_COPIES = Set.of(OWN_EXPORT, OWN_DELIVERY);
+
+    private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
+    private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
+    /**
+     * The paths of the host API, which take an editor host's session and refuse an app sign-in
+     * (HostApiSecurityConfiguration HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
+     */
+    private static final Pattern HOST_PATH = Pattern.compile("/(workspaces/[^/]+/)?host/.*");
+
+    /** A problem body repeats the requested path, which may hold an id the reader sent. */
+    private static final Pattern INSTANCE = Pattern.compile("\"instance\":\"[^\"]*\"");
+
+    /** The workspace prefix of a route, as the mappings spell it below the API prefix. */
+    private static final String W = "/workspaces/{workspaceSlug}";
+    /**
+     * GET routes that the sweep does not probe, by path below the API prefix, with the reason. A route that serves review
+     * content is never listed for convenience: it is probed.
+     */
+    private static final Map<String, String> NOT_PROBED = Map.ofEntries(
+            Map.entry(
+                    "/admin/login-providers/{registrationId}/dependent-accounts",
+                    "Instance admin only: no reader of this sweep reaches it."),
+            Map.entry("/admin/person-data/{id}", "Instance admin only: no reader of this sweep reaches it."),
+            Map.entry("/auth/client/configuration", "An installed client's sign-in settings; no review content."),
+            Map.entry("/auth/dev-login/client", "A development sign-in for an installed client; no review content."),
+            Map.entry("/auth/login", "The start of an OAuth sign-in; no review content."),
+            Map.entry("/admin/practice-catalog/groups/{slug}", "The instance's practice catalog; no review content."),
+            Map.entry(
+                    "/admin/practice-catalog/practices/{slug}", "The instance's practice catalog; no review content."),
+            Map.entry(
+                    "/admin/practice-catalog/practices/{slug}/release",
+                    "The instance's practice catalog; no review content."),
+            Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
+            Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
+            Map.entry("/public/usage/{period}", "Instance-wide counts that never name a review (ADR 0125)."),
+            Map.entry(
+                    "/public/workspaces/{slug}/activity/people/{login}",
+                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
+            Map.entry(
+                    "/public/workspaces/{slug}/activity/people/{login}/work",
+                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
+            Map.entry(
+                    "/user/public-activity/workspaces/{slug}/onboarding",
+                    "The person's own public-activity choice; no review content."),
+            Map.entry(
+                    W + "/activity/people/{userId}",
+                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/people/{userId}/work",
+                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/people/{userId}/work/list",
+                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
+            Map.entry(
+                    W + "/connections/{connectionId}/provider-resource-cleanup",
+                    "An integration connection; no review content."),
+            Map.entry(W + "/connections/{connectionId}/sync", "An integration connection; no review content."),
+            Map.entry(W + "/connections/{connectionId}/sync/jobs", "An integration connection; no review content."),
+            Map.entry(
+                    W + "/connections/{connectionId}/sync/resources", "An integration connection; no review content."),
+            Map.entry(W + "/connections/{id}", "An integration connection; no review content."),
+            Map.entry(
+                    W + "/conversation/entries/{entryId}/thread",
+                    "The seed has no entry id to fill. A thread holds only the asker's own conversation (owner"
+                            + " policy, TwoPeopleOneWorkspaceRouteTest), and /conversation/entries proves that here."),
+            Map.entry(
+                    W + "/conversation/events",
+                    "A stream of the asker's own conversation events, which never ends a response."),
+            Map.entry(
+                    W + "/practice-catalog/adoption/groups/{slug}", "A catalog group's definition; no review content."),
+            Map.entry(W + "/practice-catalog/adoption/{slug}", "A catalog practice's definition; no review content."),
+            Map.entry(
+                    W + "/practices/feedback/on-work",
+                    "A board has no provider address, and the database refuses feedback of a board review. The route"
+                            + " returns no bodies."),
+            Map.entry(W + "/practices/releases/{slug}", "A practice release's definition; no review content."),
+            Map.entry(
+                    W + "/practices/review-context",
+                    "A board has no provider address. The route returns an item reference and what the caller may"
+                            + " do, never review content."),
+            Map.entry(
+                    W + "/practices/tiles",
+                    "The reader's own counts beside a workspace's middle half; no review text (ADR 0125)."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}",
+                    "A Mentoring Plan's draft, for workspace admins; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/preview",
+                    "What a plan's draft would do for invented people; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions",
+                    "The versions of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/admin/mentoring-plans/{planId}/versions/{number}",
+                    "One version of a Mentoring Plan; no review content."),
+            Map.entry(
+                    W + "/mentoring-plans/{planId}",
+                    "A published Mentoring Plan and the reader's own dates; no review content."),
+            Map.entry(
+                    W + "/slack/channels/{slackChannelId}/consent-events",
+                    "A Slack channel's consent events; no review content."));
+
+    /**
+     * Probed GET routes that serve no review content, by path below the API prefix, with the reason. The sweep still
+     * probes each of them as every reader, so a leak fails it, but no reader can get a marker back to prove the route
+     * reaches review content. A listed route that does return a marker fails the sweep: it is not listed.
+     */
+    private static final Map<String, String> NO_REVIEW_CONTENT = Map.ofEntries(
+            Map.entry(
+                    W + "/my-reviews", "Item and review references, status and time only. No observation or feedback."),
+            Map.entry(
+                    W + "/my-reviews/{reviewId}/steps",
+                    "The names, states and times of the steps of the person's own review, without contents"
+                            + " (ReviewStepsReadIntegrationTest)."),
+            Map.entry(
+                    "/.well-known/hephaestus-provenance-keys.json",
+                    "The public provenance key set (ProvenanceKeys.publicJwkSet)."),
+            Map.entry("/.well-known/jwks.json", "The public JWT signing key set."),
+            Map.entry("/contributors", "ContributorDTO: the project's GitHub contributors and their counts."),
+            Map.entry("/host/workspaces", "HostWorkspaceDTO: the person's workspaces by name, and one flag."),
+            Map.entry(W + "/host/practices", "HostPracticeChoiceDTO: practice ids and names."),
+            Map.entry("/identity-providers", "IdentityProviderViewDTO: sign-in providers by name, type and base URL."),
+            Map.entry("/mcp/oauth/authorize", "A redirect with no body."),
+            Map.entry("/operator", "OperatorStatementDTO: the operator's statement and support links."),
+            Map.entry(
+                    "/product-feedback/mine",
+                    "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
+            Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
+            Map.entry("/public/usage", "PublicUsageDTO: rounded instance-wide counts (ADR 0125)."),
+            Map.entry(
+                    "/public/workspaces/{slug}/activity",
+                    "PublicActivityDTO: provider activity counts by login (ADR 0045)."),
+            Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
+            Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),
+            Map.entry("/user/consent", "ConsentStatusDTO: the notice version and consent flags."),
+            Map.entry(
+                    "/user/exports/{id}",
+                    "ExportStatusDTO: an export's status and times; the download is probed apart."),
+            Map.entry(
+                    "/user/host-pairings/{pairingId}",
+                    "HostPairingRequestDTO: the host kind, the device label, the times and three codes."),
+            Map.entry("/user/identities", "IdentityViewDTO: the account's provider identities."),
+            Map.entry(
+                    "/user/person-data-deliveries",
+                    "PersonDataDeliveryDTO: a delivery's id and times; the download is probed apart."),
+            Map.entry("/user/notification-preferences", "NotificationPreferencesDTO: flags."),
+            Map.entry("/user/passkeys", "PasskeyStatusDTO: passkey labels and times."),
+            Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
+            Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
+            Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
+            Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
+            Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
+            Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
+            Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
+            Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
+            Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
+            Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),
+            Map.entry(W + "/activity/facets", "ActivityFacetsDTO: repository and team names."),
+            Map.entry(W + "/activity/me", "ActivityPersonDetailDTO: provider activity counts (ADR 0045)."),
+            Map.entry(W + "/activity/me/open-work", "OpenWorkDTO: the member's open work on the provider (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/me/work",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/me/work/list",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/work",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/work/list",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
+            Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
+            Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
+            Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
+            Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
+            Map.entry(W + "/passkey-policy", "WorkspacePasskeyPolicyDTO: three flags."),
+            Map.entry(W + "/personal-test/echo", "A test controller (testconfig) that echoes the caller's roles."),
+            Map.entry(
+                    W + "/practice-profile/overview",
+                    "PracticeProfileOverviewDTO: standings, counts and item refs labelled by their provider source; no result, problem or feedback text."),
+            Map.entry(
+                    W + "/practices/workspace-overview",
+                    "PracticesAcrossWorkspaceDTO: counts and group splits (ADR 0125)."),
+            Map.entry(
+                    W + "/practices/{practiceSlug}/guidance",
+                    "PracticeGuidanceDTO: the practice definition's authored guide."),
+            Map.entry(W + "/repositories", "Repository names."),
+            Map.entry(W + "/setup", "WorkspaceSetupDTO: setup status and readiness by source."),
+            Map.entry(W + "/scoped-test/echo", "A test controller (testconfig) that echoes the workspace scope."),
+            Map.entry(W + "/support-resources", "SupportResourcesDTO: operator or workspace help text."),
+            Map.entry(W + "/sync/progress", "WorkspaceSyncProgressDTO: one flag."),
+            Map.entry(W + "/teams", "TeamInfoDTO: provider teams and their repositories."),
+            Map.entry(W + "/users", "UserTeamsDTO: provider users and their teams."),
+            Map.entry(W + "/work-options", "WorkOptionsDTO: work vocabulary, events, roles and copy destinations."),
+            Map.entry(
+                    W + "/conversation",
+                    "ConversationDTO: ids, sequence numbers and thread summaries, never entry text; the entries are"
+                            + " probed on /conversation/entries."),
+            Map.entry(
+                    W + "/practices/reviewed",
+                    "ReviewedPracticeDTO: the practice definition's name, group and authored text."),
+            Map.entry(
+                    W + "/practices/feedback/{feedbackId}/response",
+                    "FeedbackResponseDTO: the person's own response to a piece of feedback, never its body."));
+
+    /** The routes that show a board review: they, and the sender's own copies, hold its marker. */
+    private static final Set<String> BOARD_ROUTES =
+            Set.of(W + "/host/boards/{boardKey}/reviews", W + "/host/boards/{boardKey}/reviews/{reviewId}");
+
+    private enum Reader {
+        PLAIN,
+        MEMBER,
+        ADMIN,
+        REMOVED
+    }
+
+    private record Route(String path, HandlerMethod handler) {
+        /**
+         * A route that only workspace administrators or an instance admin may call. The method's own rule decides
+         * before its class's.
+         */
+        boolean staffOnly() {
+            for (var element : List.<AnnotatedElement>of(handler.getMethod(), handler.getBeanType())) {
+                if (AnnotatedElementUtils.hasAnnotation(element, RequireAtLeastWorkspaceAdmin.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceAdminMembership.class)
+                        || AnnotatedElementUtils.hasAnnotation(element, RequireWorkspaceOwner.class)) return true;
+                var rule = AnnotatedElementUtils.findMergedAnnotation(element, PreAuthorize.class);
+                if (rule != null) return INSTANCE_ADMIN.equals(rule.value().strip());
+            }
+            return false;
+        }
+    }
+
+    @Autowired
+    @Qualifier("requestMappingHandlerMapping")
+    private RequestMappingHandlerMapping mappings;
+
+    @Autowired
+    private WebTestClient client;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ReviewIntegrationData data;
+
+    @Autowired
+    private BoardStorageData boards;
+
+    @Autowired
+    private ResultRepository results;
+
+    @Autowired
+    private JsonMapper json;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private MembershipService memberships;
+
+    @Autowired
+    private AccountExportRepository exports;
+
+    @Autowired
+    private ExportGenerationWorker exportWorker;
+
+    @Autowired
+    private OwnerScope ownerScope;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private ObjectProvider<McpTool> mcpTools;
+
+    @Autowired
+    private HostSessions hostSessions;
+
+    /** Each reader's editor-host session, by account, opened at the first read of a host route. */
+    private final Map<Long, String> hostTokens = new HashMap<>();
+
+    @Autowired
+    private ConversationService conversations;
+
+    @Autowired
+    private ConversationEntryService conversationEntries;
+
+    /**
+     * The source check cannot vouch for a fixture's sources, so it would withhold every text, and with it any leak. It
+     * permits every result of the reader's workspace here, which leaves the audience rules as the only filter between a
+     * reader and the markers. That makes the leak check stricter, not looser.
+     */
+    @MockitoBean
+    private EvidenceAuthorization evidence;
+
+    /** A standing checks the custody of the jobs behind a result: complete here, as for a review that kept its record. */
+    @MockitoBean
+    private HistoryCustodyQuery custody;
+
+    @Autowired
+    private MonitoredPullRequestData monitoredPullRequests;
+
+    @Autowired
+    private ProductItemQuery productItems;
+
+    @Autowired
+    private ReviewAdmissionData admissions;
+
+    @Autowired
+    private ResultStore store;
+
+    /** Real for every review but the standing's, whose one running job the seed admits a result from. */
+    @MockitoSpyBean
+    private ReviewRuntimeQuery runtime;
+
+    /** Only a sandbox's write asks for its job's owner, and no sandbox runs here. */
+    @MockitoBean
+    private ReviewAttemptGuard attempts;
+
+    @BeforeEach
+    void permitEveryResultOfTheWorkspace() {
+        doAnswer(call -> {
+                    long workspace = call.getArgument(0);
+                    Collection<ResultFacts> rows = call.getArgument(1);
+                    return rows.stream()
+                            .filter(row -> row.workspaceId() == workspace)
+                            .map(ResultFacts::id)
+                            .collect(Collectors.toSet());
+                })
+                .when(evidence)
+                .permitsAll(anyLong(), anyCollection(), any());
+        doAnswer(call -> call.<Result>getArgument(1).getWorkspaceId() == (long) call.getArgument(0))
+                .when(evidence)
+                .permits(anyLong(), any(), any());
+        doAnswer(call -> {
+                    long workspace = call.getArgument(0);
+                    Collection<Result> rows = call.getArgument(1);
+                    return rows.stream()
+                            .filter(row -> row.getWorkspaceId() == workspace)
+                            .map(Result::getId)
+                            .collect(Collectors.toSet());
+                })
+                .when(evidence)
+                .permitsForNewDelivery(anyLong(), anyCollection(), any());
+        doAnswer(call -> call.<Supplier<?>>getArgument(1).get()).when(evidence).asOneRead(anyLong(), any());
+        doAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)))
+                .when(custody)
+                .find(anyLong(), anyList());
+        doAnswer(call -> {
+                    Collection<UUID> jobs = call.<Collection<UUID>>getArgument(1);
+                    return jobs.stream()
+                            .collect(Collectors.toMap(
+                                    job -> job,
+                                    job -> new HistoryCustody(true, false, List.of(), List.of(), List.of(job))));
+                })
+                .when(custody)
+                .findEach(anyLong(), anyCollection());
+    }
+
+    /** Every GET route is probed or listed, and every listed route still exists. */
+    @Test
+    void shouldProbeOrListEveryGetRoute() {
+        var all = routes().stream().map(Route::path).collect(Collectors.toCollection(TreeSet::new));
+        var unresolved = routes().stream()
+                .filter(route -> !NOT_PROBED.containsKey(route.path()))
+                .filter(route -> !resolvable(route, Map.of()))
+                .map(Route::path)
+                .collect(Collectors.toCollection(TreeSet::new));
+
+        assertThat(unresolved)
+                .as("GET routes with a variable or a required parameter that the sweep cannot fill: probe or list them")
+                .isEmpty();
+        assertThat(NOT_PROBED.keySet())
+                .as("listed routes that no longer exist")
+                .allSatisfy(path -> assertThat(all).contains(path));
+        assertThat(all.size() - NOT_PROBED.size()).as("probed routes").isGreaterThan(100);
+    }
+
+    /**
+     * Every MCP tool, including the review readers, requires a workspace administrator. A plain
+     * member or a removed one never reaches a tool, so the HTTP sweep covers the readers who must not read a board.
+     */
+    @Test
+    void shouldServeEveryMcpToolOnlyToWorkspaceStaff() {
+        var tools = mcpTools.orderedStream().toList();
+        assertThat(tools).as("MCP tools").isNotEmpty();
+        for (McpTool tool : tools) {
+            Class<?> type = AopUtils.getTargetClass(tool);
+            var call = Objects.requireNonNull(ReflectionUtils.findMethod(type, "call", Map.class), type + ".call");
+            assertThat(AnnotatedElementUtils.hasAnnotation(call, RequireAtLeastWorkspaceAdmin.class)
+                            || AnnotatedElementUtils.hasAnnotation(call, RequireWorkspaceAdminMembership.class))
+                    .as("%s answers only workspace staff", type.getSimpleName())
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void shouldServeABoardReviewsContentOnlyOnTheHostRoutesOfItsBoardToAKeyHolder() {
+        var seeded = seed();
+        Set<String> boardSeen = new TreeSet<>();
+        Set<String> twinSeen = new TreeSet<>();
+        // Where the twin's person reads its observations, and where an administrator reads its feedback: the controls.
+        Set<String> personalSeen = new TreeSet<>();
+        Set<String> administratorTwinSeen = new TreeSet<>();
+        List<String> personalLeaks = new ArrayList<>();
+        // What each reader got on each route, to read a failing control without a rerun.
+        Map<String, List<String>> answers = new LinkedHashMap<>();
+        Set<String> ownSeen = new TreeSet<>();
+        Set<String> staffOnly = new TreeSet<>();
+        Set<String> probedRoutes = new TreeSet<>();
+        List<String> leaks = new ArrayList<>();
+        // Host routes that answer a reader's app sign-in, which is no host session, with anything but 401.
+        List<String> unsessioned = new ArrayList<>();
+        int hostProbes = 0;
+        Set<String> leakRoutes = new TreeSet<>();
+        int probed = 0;
+        for (Route route : routes()) {
+            if (NOT_PROBED.containsKey(route.path())) continue;
+            probedRoutes.add(route.path());
+            if (route.staffOnly()) staffOnly.add(route.path());
+            var names = VARIABLE.matcher(route.path())
+                    .results()
+                    .map(match -> match.group(1))
+                    .toList();
+            List<Probe> probes = new ArrayList<>();
+            for (Reader reader : Reader.values()) probes.add(new Probe(reader.name(), reader, seeded.values(reader)));
+            // By-id routes: the plain member also reads their own review's ids, the twin, as the route's control.
+            if (names.stream().anyMatch(Seeded.TWIN_NAMES::contains)) {
+                probes.add(new Probe("PLAIN(twin)", Reader.PLAIN, seeded.twinValues()));
+                probes.add(new Probe("ADMIN(twin)", Reader.ADMIN, seeded.twinValues(Reader.ADMIN)));
+            }
+            // A feedback ID names one destination: a route that reads only practice-page feedback, such as the card,
+            // takes the plain member's practice-page piece as its control.
+            if (names.contains("feedbackId"))
+                probes.add(new Probe("PLAIN(twin page)", Reader.PLAIN, seeded.twinPageValues()));
+            // An export id: the refused readers also ask for the member's export, which holds the board's content.
+            if (names.contains("id"))
+                for (Reader reader : List.of(Reader.PLAIN, Reader.ADMIN, Reader.REMOVED))
+                    probes.add(new Probe(reader + "(member's)", reader, seeded.memberExportValues(reader)));
+            for (Probe probe : probes) {
+                if (!resolvable(route, probe.values())) continue;
+                String filled = fill(route, probe.values());
+                var response = get(filled, seeded.account(probe.reader()));
+                if (route.path().equals("/user/work")) assertOwnWorkTrace(probe.reader(), response);
+                if (HOST_PATH.matcher(filled).matches()) {
+                    hostProbes++;
+                    var appOnly = read(filled, appToken(seeded.account(probe.reader())));
+                    if (appOnly.status() != 401)
+                        unsessioned.add(probe.label() + " " + route.path() + " " + appOnly.status());
+                }
+                String body = response.body();
+                answers.computeIfAbsent(route.path(), path -> new ArrayList<>())
+                        .add(probe.label() + " " + response.status() + " "
+                                + body.substring(0, Math.min(200, body.length()))
+                                        .replace('\n', ' '));
+                probed++;
+                String content = INSTANCE.matcher(body).replaceAll("");
+                // A refusal may repeat the ID that the reader sent.
+                boolean board = content.contains(BOARD)
+                        || (response.status() / 100 == 2
+                                && seeded.boardIds().stream().anyMatch(content::contains));
+                if (probe.reader() == Reader.ADMIN) {
+                    if (content.contains(TWIN)) administratorTwinSeen.add(route.path());
+                    if (content.contains(PERSONAL)
+                            || (response.status() / 100 == 2
+                                    && seeded.personalIds().stream().anyMatch(content::contains))) {
+                        personalLeaks.add(probe.label() + " " + route.path());
+                        leakRoutes.add(route.path());
+                    }
+                }
+                // The export id of the member decides whose copy a probe reads, not only the reader.
+                boolean ownCopy = probe.label().equals(probe.reader().name()) && OWN_COPIES.contains(route.path());
+                if (board) {
+                    if (probe.reader() == Reader.MEMBER && (BOARD_ROUTES.contains(route.path()) || ownCopy))
+                        boardSeen.add(route.path());
+                    else {
+                        leaks.add(probe.label() + " " + route.path());
+                        leakRoutes.add(route.path());
+                    }
+                }
+                // The former member's own export holds the version they sent; nothing else may.
+                if (content.contains(OWN)) {
+                    if (probe.reader() == Reader.REMOVED && ownCopy) ownSeen.add(route.path());
+                    else {
+                        leaks.add(probe.label() + " " + route.path() + " (OWN)");
+                        leakRoutes.add(route.path());
+                    }
+                }
+                if (probe.reader() == Reader.PLAIN && content.contains(TWIN)) twinSeen.add(route.path());
+                if (probe.reader() == Reader.PLAIN && content.contains(PERSONAL)) personalSeen.add(route.path());
+            }
+        }
+        // A route's control: the key holder gets the board's marker back, or the plain member their own review's.
+        // A route with no control proves nothing about the refused readers, so it is listed instead of probed.
+        var controlled = new TreeSet<String>(twinSeen);
+        controlled.addAll(boardSeen);
+        var uncontrolled = new TreeSet<>(probedRoutes);
+        uncontrolled.removeAll(controlled);
+        uncontrolled.removeAll(NO_REVIEW_CONTENT.keySet());
+        uncontrolled.removeAll(staffOnly);
+        var mislisted = new TreeSet<>(NO_REVIEW_CONTENT.keySet());
+        mislisted.retainAll(controlled);
+        var unprobedListed = new TreeSet<>(NO_REVIEW_CONTENT.keySet());
+        unprobedListed.removeAll(probedRoutes);
+
+        int probes = probed;
+        int hostRouteProbes = hostProbes;
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(leaks)
+                    .as(
+                            "routes that serve a board's content outside its host routes or to a refused reader%n%s",
+                            answers(answers, leakRoutes))
+                    .isEmpty();
+            softly.assertThat(personalLeaks)
+                    .as(
+                            "routes that serve a person's observation to an administrator%n%s",
+                            answers(answers, leakRoutes))
+                    .isEmpty();
+            softly.assertThat(personalSeen)
+                    .as("routes that serve a person's observation to that person")
+                    .isNotEmpty();
+            softly.assertThat(administratorTwinSeen)
+                    .as("routes that serve the feedback on the work of a personal review to an administrator")
+                    .isNotEmpty();
+            softly.assertThat(uncontrolled)
+                    .as(
+                            "probed routes where no admitted reader gets a marker back: list them NO_REVIEW_CONTENT%n%s",
+                            answers(answers, uncontrolled))
+                    .isEmpty();
+            softly.assertThat(mislisted)
+                    .as("routes listed NO_REVIEW_CONTENT that return a marker: they serve review content")
+                    .isEmpty();
+            softly.assertThat(unprobedListed)
+                    .as("routes listed NO_REVIEW_CONTENT that the sweep does not probe")
+                    .isEmpty();
+
+            softly.assertThat(probes).as("probes").isGreaterThan(100);
+            softly.assertThat(hostRouteProbes).as("probes of host routes").isPositive();
+            softly.assertThat(unsessioned)
+                    .as("host routes that answer a reader without a host session with anything but 401")
+                    .isEmpty();
+            softly.assertThat(ownSeen)
+                    .as("only the former member's own export holds the version they sent")
+                    .contains(OWN_EXPORT)
+                    .isSubsetOf(OWN_COPIES);
+            softly.assertThat(boardSeen)
+                    .as("routes that serve the board's content to a key holder%n%s", answers(answers, BOARD_ROUTES))
+                    .containsAll(BOARD_ROUTES)
+                    .contains(OWN_EXPORT);
+        });
+    }
+
+    private void assertOwnWorkTrace(Reader reader, Response response) {
+        assertThat(response.status()).as("work lookup for %s", reader).isEqualTo(200);
+        if (reader == Reader.REMOVED) {
+            assertThat(response.body()).as("work lookup for %s", reader).doesNotContain(TWIN);
+            return;
+        }
+        var matches = json.readTree(response.body()).path("workspaces");
+        assertThat(matches.size()).as("workspaces for %s", reader).isOne();
+        var match = matches.path(0);
+        assertThat(match.get("traceUnavailable").asBoolean())
+                .as("trace read for %s", reader)
+                .isFalse();
+        if (reader == Reader.PLAIN) {
+            assertThat(match.path("trace").path("results").toString()).contains(TWIN);
+        } else {
+            assertThat(match.has("trace"))
+                    .as("another person's trace for %s", reader)
+                    .isFalse();
+            assertThat(response.body()).as("work lookup for %s", reader).doesNotContain(TWIN);
+        }
+    }
+
+    // --- Routes -------------------------------------------------------------------------------------------------
+
+    /** Every GET route of the API, by its path below the API prefix. */
+    private List<Route> routes() {
+        Map<String, Route> routes = new LinkedHashMap<>();
+        mappings.getHandlerMethods().forEach((info, handler) -> {
+            var methods = info.getMethodsCondition().getMethods();
+            if (!methods.isEmpty() && !methods.contains(RequestMethod.GET)) return;
+            for (String pattern : info.getPatternValues()) {
+                if (!pattern.startsWith(ApiPath.PREFIX + "/")) continue;
+                routes.putIfAbsent(
+                        pattern.substring(ApiPath.PREFIX.length()),
+                        new Route(pattern.substring(ApiPath.PREFIX.length()), handler));
+            }
+        });
+        return List.copyOf(routes.values());
+    }
+
+    /** Whether {@code values} fill every path variable and every required parameter of the route. */
+    private static boolean resolvable(Route route, Map<String, String> values) {
+        // With no values, a route is resolvable when the seed fills every name with a value of the right type.
+        var known = values.isEmpty() ? Seeded.SAMPLE : values;
+        return VARIABLE.matcher(route.path()).results().allMatch(match -> value(route, match.group(1), known) != null)
+                && known.keySet().containsAll(requiredParameters(route));
+    }
+
+    /**
+     * The value for a path variable: the one seeded under its name and the type its handler binds, else the one under
+     * its name alone when it converts to that type. An id of another type is not a value for it: the route is then
+     * listed or seeded, never probed with a placeholder that the server refuses before any guard runs.
+     */
+    private static @Nullable String value(Route route, String name, Map<String, String> values) {
+        Class<?> type = variableType(route, name);
+        String typed = values.get(name + ":" + type.getSimpleName());
+        if (typed != null) return typed;
+        String plain = values.get(name);
+        return plain != null && converts(plain, type) ? plain : null;
+    }
+
+    private static Class<?> variableType(Route route, String name) {
+        for (var parameter : route.handler().getMethodParameters()) {
+            var variable = parameter.getParameterAnnotation(PathVariable.class);
+            if (variable == null) continue;
+            String bound = !variable.name().isEmpty() ? variable.name() : variable.value();
+            if (bound.isEmpty()) bound = Objects.requireNonNullElse(parameter.getParameterName(), "");
+            if (bound.equals(name)) return parameter.getParameterType();
+        }
+        return String.class;
+    }
+
+    private static boolean converts(String value, Class<?> type) {
+        try {
+            if (type == UUID.class) UUID.fromString(value);
+            else if (type == Long.class || type == long.class) Long.parseLong(value);
+            else if (type == Integer.class || type == int.class) Integer.parseInt(value);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static List<String> requiredParameters(Route route) {
+        List<String> names = new ArrayList<>();
+        for (var parameter : route.handler().getMethodParameters()) {
+            var param = parameter.getParameterAnnotation(RequestParam.class);
+            if (param == null || !param.required() || !ValueConstants.DEFAULT_NONE.equals(param.defaultValue()))
+                continue;
+            String name = param.name().isEmpty() ? param.value() : param.name();
+            if (name.isEmpty()) name = Objects.requireNonNullElse(parameter.getParameterName(), "");
+            names.add(name);
+        }
+        return names;
+    }
+
+    private static String fill(Route route, Map<String, String> values) {
+        String path = VARIABLE.matcher(route.path())
+                .replaceAll(match -> Objects.requireNonNull(value(route, match.group(1), values), match.group(1)));
+        var required = requiredParameters(route);
+        if (required.isEmpty()) return path;
+        return path + "?"
+                + required.stream()
+                        .map(name -> name + "=" + Objects.requireNonNull(values.get(name), name))
+                        .collect(Collectors.joining("&"));
+    }
+
+    private record Response(int status, String body) {}
+
+    /** One reader's read of every route, with the ids that fill it. */
+    private record Probe(String label, Reader reader, Map<String, String> values) {}
+
+    /** The reader's read: with their own host session on a host route, else with their app sign-in. */
+    private Response get(String path, long account) {
+        return read(path, HOST_PATH.matcher(path).matches() ? hostToken(account) : appToken(account));
+    }
+
+    private static String appToken(long account) {
+        return "mock-jwt-member-" + account;
+    }
+
+    private Response read(String path, String bearer) {
+        var result = client.get()
+                .uri(path)
+                .headers(headers -> headers.setBearerAuth(bearer))
+                .exchange()
+                .expectBody(String.class)
+                .returnResult();
+        return new Response(
+                result.getStatus().value(),
+                Optional.ofNullable(result.getResponseBody()).orElse(""));
+    }
+
+    private String hostToken(long account) {
+        return hostTokens.computeIfAbsent(
+                account,
+                reader -> hostSessions
+                        .open(reader, InstalledClientKind.FIGMA_PLUGIN, "Figma", null)
+                        .orElseThrow()
+                        .accessToken());
+    }
+
+    /** Each reader's status and the start of the body on {@code routes}, for an assertion's message. */
+    private static String answers(Map<String, List<String>> answers, Set<String> routes) {
+        return routes.stream()
+                .map(route -> route + "\n    " + String.join("\n    ", answers.getOrDefault(route, List.of())))
+                .collect(Collectors.joining("\n"));
+    }
+
+    // --- Seed ---------------------------------------------------------------------------------------------------
+
+    /** The ids that fill a route for each reader, and the reader's account. */
+    private record Seeded(
+            Map<Reader, Long> accounts,
+            Map<String, String> shared,
+            Map<Reader, String> exports,
+            Map<Reader, String> deliveries,
+            Map<Reader, String> trials,
+            Map<String, String> twin,
+            Map<String, String> twinPage,
+            Set<String> boardIds,
+            String boardKey) {
+        /** The ids that the plain member's own review, the twin, fills instead. */
+        static final Set<String> TWIN_NAMES =
+                Set.of("reviewId", "resultId", "problemId", "feedbackId", "itemId", "stepId");
+
+        /** A value of the seeded type for every name the seed fills, for the inventory, which seeds nothing. */
+        static final Map<String, String> SAMPLE = sample();
+
+        private static Map<String, String> sample() {
+            String uuid = UUID.randomUUID().toString();
+            var sample = new LinkedHashMap<String, String>();
+            for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
+            for (String name : List.of(
+                    "reviewId",
+                    "resultId",
+                    "problemId",
+                    "feedbackId",
+                    "boardKey",
+                    "trialId",
+                    "pairingId",
+                    "versionId",
+                    "stepId",
+                    "comparisonId")) sample.put(name, uuid);
+            sample.put("itemId", "1");
+            sample.put("url", "https://github.com/owner/standing/pull/1");
+            sample.put("id", "1");
+            sample.put("id:UUID", uuid);
+            sample.put("kind", "REVIEW");
+            sample.put("source", uuid);
+            return Map.copyOf(sample);
+        }
+
+        long account(Reader reader) {
+            return Objects.requireNonNull(accounts.get(reader));
+        }
+
+        Map<String, String> values(Reader reader) {
+            var values = new LinkedHashMap<>(shared);
+            values.put("id", Objects.requireNonNull(exports.get(reader)));
+            values.put("id:UUID", Objects.requireNonNull(deliveries.get(reader)));
+            values.put("trialId", Objects.requireNonNull(trials.get(reader)));
+            // The key is on the board: who did not open it does not have it.
+            values.put(
+                    "boardKey",
+                    reader == Reader.MEMBER || reader == Reader.REMOVED
+                            ? boardKey
+                            : UUID.randomUUID().toString());
+            return values;
+        }
+
+        Map<String, String> twinValues() {
+            return twinValues(Reader.PLAIN);
+        }
+
+        /** The reader's own values, with the twin's ids. */
+        Map<String, String> twinValues(Reader reader) {
+            var values = values(reader);
+            values.putAll(twin);
+            return values;
+        }
+
+        /** The ids of the twin's observation and its problem. */
+        List<String> personalIds() {
+            return Stream.of("resultId", "problemId")
+                    .map(name -> Objects.requireNonNull(twin.get(name)))
+                    .toList();
+        }
+
+        /** The twin's ids, with the plain member's practice-page feedback for the on-work one. */
+        Map<String, String> twinPageValues() {
+            var values = twinValues();
+            values.putAll(twinPage);
+            return values;
+        }
+
+        Map<String, String> memberExportValues(Reader reader) {
+            var values = values(reader);
+            values.put("id", Objects.requireNonNull(exports.get(Reader.MEMBER)));
+            values.put("id:UUID", Objects.requireNonNull(deliveries.get(Reader.MEMBER)));
+            return values;
+        }
+    }
+
+    private Seeded seed() {
+        var scenario = data.scenario();
+        Workspace course = scenario.workspace();
+        long ws = Objects.requireNonNull(course.getId());
+        boards.takesBoardReviews(course, true);
+        long admin = account(course, WorkspaceRole.ADMIN);
+        long plain = account(course);
+        long member = account(course);
+        long removed = account(course);
+
+        Instant at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
+        var review = boards.review(
+                new ReviewIntegrationData.Scenario(course, scenario.account(), scenario.practice(), scenario.item()),
+                member,
+                BOARD,
+                at);
+        // The former member sent an earlier version of the same board.
+        boards.version(course, review.boardId(), removed, OWN);
+        UUID boardFeedback = new BoardReviewRows(JdbcClient.create(jdbc))
+                .boardFeedback(ws, review.boardId(), review.reviewId(), BOARD, review.resultId());
+
+        // The twin: a person's review of other work, addressed to the plain member.
+        var other = data.onOtherWork(scenario);
+        var twin = data.result(
+                new ReviewIntegrationData.Scenario(
+                        course, accounts.findById(plain).orElseThrow(), scenario.practice(), other.item()),
+                ResultOutcome.NOT_MET,
+                at);
+        UUID twinResult = Objects.requireNonNull(twin.getId());
+        UUID twinReview = Objects.requireNonNull(twin.getReviewId());
+        mark(twinResult, PERSONAL);
+        UUID twinFeedback = feedback(twinReview, twinResult, plain, TWIN, "ON_WORK");
+        // The card reads the copy on the work: without a posted copy it states only that approval is required.
+        postedCopy(twinFeedback);
+        UUID twinPage = feedback(twinReview, twinResult, plain, TWIN, "PRACTICE_PAGE");
+        Map<String, String> twinIds = Map.of(
+                "reviewId", twinReview.toString(),
+                "resultId", twinResult.toString(),
+                "problemId",
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                        "SELECT id FROM problem WHERE result_id = ? ORDER BY position LIMIT 1",
+                                        UUID.class,
+                                        twinResult))
+                                .toString(),
+                "feedbackId", twinFeedback.toString(),
+                "stepId", step(twinResult, "read", PERSONAL),
+                "itemId", Long.toString(Objects.requireNonNull(other.item().getId())));
+
+        // A person-data read needs the reader's identity: without one, the practice page answers nothing to anyone.
+        for (long reader : List.of(member, removed)) identity(reader);
+        String workUrl = standing(course, plain, scenario);
+        // The asker's own conversation is their control.
+        answer(ws, plain, TWIN);
+        memberships.leave(ws, removed);
+
+        String group = "canary-group";
+        Long groupId = jdbc.queryForObject(
+                "INSERT INTO practice_group(workspace_id, slug, name) VALUES (?, ?, 'Canary group') RETURNING id",
+                Long.class,
+                ws,
+                group);
+        jdbc.update(
+                "UPDATE practice SET group_id = ? WHERE workspace_id = ? AND id = ?",
+                groupId,
+                ws,
+                scenario.practice().getId());
+
+        Map<Reader, Long> readers = new EnumMap<>(Map.of(
+                Reader.PLAIN, plain,
+                Reader.MEMBER, member,
+                Reader.ADMIN, admin,
+                Reader.REMOVED, removed));
+        Map<Reader, String> trials = new EnumMap<>(Reader.class);
+        // No trial reads a board, so every reader asks for one that does not exist.
+        for (Reader reader : Reader.values())
+            trials.put(reader, UUID.randomUUID().toString());
+        Map<Reader, String> readyExports = new EnumMap<>(Reader.class);
+        readers.forEach((reader, account) -> readyExports.put(reader, Long.toString(readyExport(account))));
+        Map<Reader, String> deliveries = new EnumMap<>(Reader.class);
+        long operator = instanceAdmin();
+        readers.forEach((reader, account) ->
+                deliveries.put(reader, delivery(operator, account).toString()));
+        // A pending pairing request, so every reader probes the request read with an id that exists.
+        UUID pairing = UUID.randomUUID();
+        jdbc.update(
+                "INSERT INTO host_pairing(id, code_hash, code_choices, code_challenge, client_kind, device_label, status, created_at,"
+                        + " expires_at) VALUES (?, ?, 'BCDFGHJK,LMNPQRST,VWXZBCDF', 'challenge', 'FIGMA_PLUGIN', 'Figma', 'PENDING',"
+                        + " now(), now() + interval '5 minutes')",
+                pairing,
+                (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", ""));
+        Map<String, String> shared = new LinkedHashMap<>();
+        shared.put("pairingId", pairing.toString());
+        shared.put("workspaceSlug", course.getWorkspaceSlug());
+        shared.put("slug", course.getWorkspaceSlug());
+        shared.put("reviewId", review.reviewId().toString());
+        shared.put("resultId", review.resultId().toString());
+        shared.put("problemId", review.problemId().toString());
+        shared.put("feedbackId", boardFeedback.toString());
+        shared.put("itemId", Long.toString(review.itemId()));
+        shared.put("stepId", step(review.resultId(), "read-board", BOARD));
+        shared.put("comparisonId", UUID.randomUUID().toString());
+        shared.put("url", workUrl);
+        shared.put("versionId", review.versionId().toString());
+        shared.put("practiceSlug", scenario.practice().getSlug());
+        shared.put("groupSlug", group);
+        shared.put("kind", "REVIEW");
+        shared.put("source", review.sourceKey().toString());
+        // The result and problem ids carry no text, and still no reader of a shared page gets them.
+        return new Seeded(
+                readers,
+                shared,
+                readyExports,
+                deliveries,
+                trials,
+                twinIds,
+                Map.of("feedbackId", twinPage.toString()),
+                Set.of(review.resultId().toString(), review.problemId().toString()),
+                review.sourceKey().toString());
+    }
+
+    /** A finished step of the result's review that gave {@code marker} back. */
+    private String step(UUID result, String path, String marker) {
+        var basis = results.findById(result).orElseThrow();
+        return ReviewStepFixtures.store(
+                        basis.getWorkspaceId(),
+                        data.job(basis),
+                        path,
+                        ReviewStepStatus.SUCCEEDED,
+                        "{\"key\":\"%s\",\"output\":\"%s\"}".formatted(marker, marker))
+                .toString();
+    }
+
+    /** Puts {@code marker} in every text column of the result and its problem. */
+    private void mark(UUID result, String marker) {
+        replica(
+                "UPDATE result SET summary = ?, explanation = ?,"
+                        + " evidence = CASE WHEN evidence IS NULL THEN NULL ELSE replace(evidence::text, 'changed();', ?)::jsonb END"
+                        + " WHERE id = ?",
+                marker,
+                marker,
+                marker,
+                result);
+        replica(
+                "UPDATE problem SET summary = ?, explanation = ?, next_step = ?,"
+                        + " citations = CASE WHEN citations IS NULL THEN NULL ELSE replace(citations::text, 'changed();', ?)::jsonb END"
+                        + " WHERE result_id = ?",
+                marker,
+                marker,
+                marker,
+                marker,
+                result);
+    }
+
+    /** Delivered feedback at {@code destination}, resting on {@code result}, to its person, with {@code marker}. */
+    private UUID feedback(UUID review, UUID result, long person, String marker, String destination) {
+        var basis = results.findById(result).orElseThrow();
+        UUID id = UUID.randomUUID();
+        var at = Timestamp.from(basis.getRecordedAt());
+        jdbc.update(
+                "INSERT INTO feedback(id, workspace_id, review_id, item_id,item_kind, person_account_id, destination, state, body,"
+                        + " checks, created_at, delivered_at)"
+                        + " VALUES (?, ?, ?, ?,(SELECT kind FROM item WHERE id=? AND workspace_id=?), ?, ?, 'DELIVERED', ?, '{}'::jsonb, ?, ?)",
+                id,
+                basis.getWorkspaceId(),
+                review,
+                basis.getItemId(),
+                basis.getItemId(),
+                basis.getWorkspaceId(),
+                person,
+                destination,
+                marker,
+                at,
+                at);
+        jdbc.update(
+                "INSERT INTO text_source(id, workspace_id, feedback_id, result_id, person_account_id, ordinal)"
+                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, 0)",
+                basis.getWorkspaceId(),
+                id,
+                result,
+                person);
+        return id;
+    }
+
+    /**
+     * The summary of {@code feedback} as posted on the work. The practice-page card of its review states the problems
+     * the feedback rests on, which carry the twin's marker.
+     */
+    private void postedCopy(UUID feedback) {
+        long workspace = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM feedback WHERE id = ?", Long.class, feedback));
+        UUID id = UUID.randomUUID();
+        PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH sample (id,workspace_id,feedback_id,kind,position,state,external_ref,write_started_at,posted_at,write_key) AS (
+                 VALUES (CAST(? AS uuid),?,CAST(? AS uuid),'SUMMARY',0,'POSTED',?,now(),now(),?)
+                ), stored AS (
+                 INSERT INTO feedback_copy (id,workspace_id,feedback_id,kind,position)
+                 SELECT id,workspace_id,feedback_id,kind,position FROM sample RETURNING id
+                )
+                INSERT INTO comment_placement (copy_id,workspace_id,owner_id,wanted,seen,state,external_ref,write_started_at,posted_at,write_key)
+                SELECT id,workspace_id,feedback_id,'PRESENT','PRESENT',
+                       state,external_ref,write_started_at,posted_at,write_key FROM sample JOIN stored USING(id)
+                """, id, workspace, feedback, "canary:" + id, id.toString());
+    }
+
+    /** An update that the table's guard trigger refuses: written as a fixture, with the triggers off for it alone. */
+    private void replica(String sql, Object... args) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(sql, args);
+        });
+    }
+
+    private long account(Workspace workspace) {
+        return account(workspace, WorkspaceRole.MEMBER);
+    }
+
+    private long account(Workspace workspace, WorkspaceRole role) {
+        long id = Objects.requireNonNull(accounts.save(AccountFixtures.withStatus("Student", Account.Status.ACTIVE))
+                .getId());
+        memberships.createMembership(workspace, id, role);
+        return id;
+    }
+
+    /**
+     * The plain member's standing: their review of a monitored pull request, whose sources a standing checks before it
+     * quotes a result. It also links their identity, which the practice page needs. The work lookup uses the
+     * same pull request's provider URL.
+     */
+    private String standing(Workspace course, long plain, ReviewIntegrationData.Scenario base) {
+        long ws = Objects.requireNonNull(course.getId());
+        var work = monitoredPullRequests.of(new ReviewIntegrationData.Scenario(
+                course, accounts.findById(plain).orElseThrow(), base.practice(), base.item()));
+        var snapshot = productItems.pin(
+                productItems.require(ws, Objects.requireNonNull(work.item().getId())), null);
+        // A standing quotes only an admitted result, so it goes through admission as a sandbox's would.
+        var pending = admissions.pending(
+                work, Instant.now(), plain, snapshot.version().value());
+        admissions.running(pending, 0);
+        UUID review = pending.review().getId();
+        doReturn(Optional.of(new ReviewRuntimeSnapshot(List.of(new ReviewJobSnapshot(
+                        pending.jobId(),
+                        ReviewJobStatus.RUNNING,
+                        0,
+                        ProcessingStatus.PENDING,
+                        Instant.now(),
+                        Instant.now(),
+                        null,
+                        null,
+                        null,
+                        "canary-standing")))))
+                .when(runtime)
+                .runtime(ws, review);
+        var receipt = store.admit(
+                ws, review, pending.jobId(), 0, List.of(admissions.candidate(pending, ResultOutcome.NOT_MET)));
+        UUID id = receipt.resultIds().getFirst();
+        mark(id, PERSONAL);
+        feedback(review, id, plain, TWIN, "ON_WORK");
+        return Objects.requireNonNull(snapshot.label().url());
+    }
+
+    private void identity(long account) {
+        int rows = jdbc.update(
+                "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
+                        + " SELECT ?, id, ?, 'MANUAL' FROM identity_provider WHERE type = 'GITHUB' ORDER BY id LIMIT 1",
+                account,
+                // A provider identity's key is the provider's numeric user id.
+                Long.toString(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)));
+        assertThat(rows).as("the identity of account %d", account).isOne();
+    }
+
+    /** An answer with {@code marker} in the account's main conversation, written as its owner. */
+    private void answer(long ws, long account, String marker) {
+        transactions.executeWithoutResult(status -> {
+            ownerScope.ofJob(account);
+            var conversation = conversations.findOrCreateMain(ws, account);
+            conversationEntries.append(ws, conversation.getId(), ConversationLedgerFixtures.hephaestus(marker));
+        });
+    }
+
+    private long instanceAdmin() {
+        var admin = new Account("Delivering admin");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        return Objects.requireNonNull(accounts.save(admin).getId());
+    }
+
+    /** The account's records, previewed and delivered by an instance admin, so each reader probes their own. */
+    private UUID delivery(long admin, long account) {
+        var preview = Objects.requireNonNull(client.post()
+                .uri("/admin/person-data/preview")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("accountId", account, "identities", List.of()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
+        UUID request = UUID.fromString(preview.path("id").asString());
+        client.post()
+                .uri("/admin/person-data/{id}/delivery", request)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+        return request;
+    }
+
+    /** A ready data export of the account, so each reader probes the download of their own. */
+    private long readyExport(long account) {
+        long exportId = Objects.requireNonNull(transactions.execute(status -> {
+            ownerScope.ofJob(account);
+            return exports.save(new AccountExport(account)).getId();
+        }));
+        exportWorker.generate(exportId, account);
+        return exportId;
+    }
+}

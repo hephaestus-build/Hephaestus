@@ -6,14 +6,14 @@ import {
 	getOwnPracticeProfileOverviewOptions,
 	getWorkspaceSetupOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
-import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
-import { queryLoadState } from "@/components/common/panel-state";
+import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import { firstReviewLinks } from "@/components/practice-vocabulary/first-review-links";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { queryLoadState } from "@/lib/panel-state";
 import { useWorkProvider } from "@/lib/work-provider-context";
 
 /**
@@ -53,9 +53,10 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 	return getStartedState({
 		workspaceName,
 		isAdmin,
-		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },
-		workspaceSetup: isAdmin ? { state: queryLoadState(setup), open: setup.data?.open } : undefined,
+		workspaceSetup: isAdmin
+			? { state: queryLoadState(setup), open: setup.data?.open, sources: setup.data?.sources }
+			: undefined,
 		review: practicesEnabled
 			? {
 					state: queryLoadState(overview),
@@ -63,7 +64,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 					content:
 						readiness === null
 							? undefined
-							: firstRunContent(
+							: firstReviewContent(
 									{
 										workspaceName,
 										readiness,
@@ -71,7 +72,7 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 										finishedWithoutObservations:
 											overview.data?.finishedWithoutObservations ?? undefined,
 										reviewed: false,
-										...firstRunLinks({ workspaceSlug, isAdmin, returnTo: here }),
+										...firstReviewLinks({ workspaceSlug, isAdmin, returnTo: here }),
 									},
 									provider,
 								),
@@ -85,7 +86,9 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 					search={{ returnTo: here }}
 				/>
 			),
-			requestReview: <Link to="/w/$workspaceSlug/activity" params={{ workspaceSlug }} />,
+			requestReview: (
+				<Link to="/w/$workspaceSlug/work" params={{ workspaceSlug }} search={{ view: "yours" }} />
+			),
 			example: practicesEnabled ? (
 				<Link
 					to="/w/$workspaceSlug/example"

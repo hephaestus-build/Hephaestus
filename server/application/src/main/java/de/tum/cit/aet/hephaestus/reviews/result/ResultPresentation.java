@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultExampleDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.dto.ResultMarkDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ClaimBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -48,7 +47,13 @@ public class ResultPresentation {
     private final ProductReferenceQuery references;
     private final ResultCommunicationRepository communication;
     private final ResultFeedback feedback;
+    private final NotReadLines notRead;
     private final JsonMapper json;
+
+    /** What Hephaestus did not read for each of {@code readable}, by result id; absent when it left nothing out. */
+    public Map<UUID, String> notRead(long workspaceId, Collection<Result> readable) {
+        return notRead.of(workspaceId, readable);
+    }
 
     public String name(ResultView view) {
         return view.version() == null || view.version().name() == null
@@ -177,6 +182,7 @@ public class ResultPresentation {
                 r.getItemVersion(),
                 permitted ? r.getExplanation() : null,
                 evidence(r, permitted),
+                permitted ? notRead(r.getWorkspaceId(), List.of(r)).get(r.getId()) : null,
                 problems(r).stream().map(p -> problem(p, permitted)).toList(),
                 example(r, permitted),
                 coverage(r, permitted),
@@ -236,8 +242,8 @@ public class ResultPresentation {
                 m.getRemovalReason());
     }
 
-    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r, TeamContent content) {
-        return communication.boundFeedback(r.getWorkspaceId(), r.getId(), content.endedReviewsParameter()).stream()
+    public List<ReviewBoundFeedbackDTO> boundFeedback(Result r) {
+        return communication.boundFeedback(r.getWorkspaceId(), r.getId()).stream()
                 .map(row -> new ReviewBoundFeedbackDTO(
                         row.getId(), row.getDestination(), row.getState(), row.getDeliveredAt(), row.getWithdrawn()))
                 .toList();

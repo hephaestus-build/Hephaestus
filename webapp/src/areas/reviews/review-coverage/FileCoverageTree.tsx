@@ -3,24 +3,17 @@ import { useId } from "react";
 
 import type { ReviewFileCoverage, ReviewPair } from "@/api/types.gen";
 import { COVERAGE_MARK_DEFS } from "@/areas/reviews/review-coverage/coverage-mark-defs";
-import { withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
 import {
 	SCAN_ENTRY_DEFS,
 	SCAN_EXCLUSION_SENTENCES,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { definitionFor, type StatusDef } from "@/components/common/status-def";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor, type StatusDef } from "@/components/patterns/status/status-def";
 import { reviewReasonSentence } from "@/components/practice-vocabulary/review-status-defs";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { Tree, TreeSkeleton } from "@/components/ui/tree";
 import { formatNumber } from "@/lib/numbers";
+import type { PanelState } from "@/lib/panel-state";
 
 import { type CoverageTree, coverageTree, type NodeCoverage } from "./coverage-tree";
 
@@ -62,10 +55,6 @@ export function FileCoverageTree({
 		);
 	}
 	const { coverage } = state;
-	const withheld = withheldContentWords(coverage.contentState);
-	if (withheld !== undefined) {
-		return <p className="text-sm text-muted-foreground">{withheld}</p>;
-	}
 	const names = new Map(coverage.practices.map((p) => [p.practiceSlug, p.practiceName]));
 	const tree = coverageTree(coverage.files, (slug) => names.get(slug) ?? slug, observationHref);
 	const wholeRepository = coverage.practices.flatMap((practice) =>
@@ -75,15 +64,12 @@ export function FileCoverageTree({
 	);
 	if (tree.items.length === 0 && wholeRepository.length === 0) {
 		return (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<FolderXIcon aria-hidden />
-					</EmptyMedia>
-					<EmptyTitle>No files in this review</EmptyTitle>
-					<EmptyDescription>The review planned no practice for any file.</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<FolderXIcon aria-hidden />}
+				title="No files in this review"
+				description="The review planned no practice for any file."
+			/>
 		);
 	}
 	return (
@@ -130,7 +116,7 @@ export function FileCoverageTree({
 						}
 						renderEnd={(item) => <RowEnd tree={tree} value={item.value} />}
 					/>
-					{coverage.truncated && coverage.fileCount !== null && (
+					{coverage.truncated && (
 						<p className="text-sm text-muted-foreground">
 							Shows the first {formatNumber(coverage.files.length)} of{" "}
 							{formatNumber(coverage.fileCount)} files.

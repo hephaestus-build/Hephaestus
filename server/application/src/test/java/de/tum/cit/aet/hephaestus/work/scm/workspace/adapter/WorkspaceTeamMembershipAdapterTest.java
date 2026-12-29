@@ -15,13 +15,12 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.adapter.WorkspaceTeamMembershipAdapter.TeamsSyncedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderMembers;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSync;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspaceRootsAdapter;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.SyncedWorkspacesAdapter;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -60,7 +59,7 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         adapter = new WorkspaceTeamMembershipAdapter(
-                new WorkspaceRootsAdapter(workspaceRepository, mock(MembershipService.class)),
+                new SyncedWorkspacesAdapter(workspaceRepository),
                 organizations,
                 providerMembers,
                 syncLocks,
@@ -73,14 +72,15 @@ class WorkspaceTeamMembershipAdapterTest extends BaseUnitTest {
         workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
         workspace.setOrganizationId(group.getId());
-        lenient().when(organizations.find(workspace)).thenReturn(Optional.of(group));
+        lenient().when(organizations.find(workspace.getOrganizationId())).thenReturn(Optional.of(group));
         workspace.setMembersSyncedAt(Instant.now());
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         lenient()
                 .when(teamMembershipRepository.findDistinctUserIdsOfTeams(anyLong()))
                 .thenReturn(Set.of(7L));
         sync = mock(ProviderSync.class);
-        lenient().when(sync.workspace()).thenReturn(workspace);
+        lenient().when(sync.organizationId()).thenReturn(group.getId());
+        lenient().when(sync.hasSyncedMembers()).thenReturn(true);
         lenient().when(syncLocks.lockUsers(eq(WORKSPACE_ID), any())).thenReturn(Optional.of(sync));
     }
 

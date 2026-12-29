@@ -18,9 +18,9 @@ const counts = {
 };
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityCountCell,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: { category: "pull-requests", counts, providerType: "GITHUB" },
 });
 

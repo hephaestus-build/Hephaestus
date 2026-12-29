@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.FailureReason;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery.Replay;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -18,6 +17,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.cfg.EnumFeature;
 
 /**
  * The operator's manifest after recovery read it and checked its form, before the first step.
@@ -68,6 +68,7 @@ record RecoveryManifest(
             reason = FailureReason.MANIFEST_INVALID;
             ObjectReader strict = mapper.reader()
                     .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                    .with(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                     .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
             PrivacyJournalManifest manifest =
                     strict.forType(PrivacyJournalManifest.class).readValue(tree);
@@ -102,9 +103,7 @@ record RecoveryManifest(
         Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
         PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
         Instant recordedAt = fact.recordedAt();
-        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
-        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
-                || (recordedAt != null && recordedAt.isAfter(now))
+        if ((recordedAt != null && recordedAt.isAfter(now))
                 || PrivacyJournalReferences.hasFutureEvent(fact.kind(), refs, now)) {
             throw new IllegalStateException();
         }

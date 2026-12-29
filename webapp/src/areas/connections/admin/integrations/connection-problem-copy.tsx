@@ -6,8 +6,8 @@ import type {
 	IntegrationKindSchema,
 } from "@/api/schemas.gen";
 import type { ConnectionProblem, IntegrationKind } from "@/api/types.gen";
-import { DocLink } from "@/components/common/DocLink";
-import { definitionFor } from "@/components/common/status-def";
+import { DocLink } from "@/components/patterns/details/DocLink";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList } from "@/lib/text";
 
 type ProblemType = (typeof ConnectionProblemTypeSchema)["examples"][number];
@@ -182,7 +182,7 @@ export const REPAIR_COPY = {
 
 const unknownProblem = ({ name }: NamedTool): ProblemCopy => ({
 	title: `${name} needs attention`,
-	happened: "This page does not know the reported problem. Reload the page to get the latest text.",
+	happened: "We could not identify the connection problem. Reload the page for details.",
 });
 
 /** What an admin reads about a problem. A newer server can name a type, action or tool that this build does not know. */

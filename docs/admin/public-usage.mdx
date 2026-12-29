@@ -65,7 +65,7 @@ A withdrawal is final. You cannot show the figure again.
    A body with neither, or with both, is refused. A period that is not released is refused.
    The figures are `WORKSPACES`, `REVIEWED_PEOPLE`, `REVIEWED_WORK`, `PRACTICE_REVIEWS` and `FEEDBACK_DELIVERED`.
 
-The server stores each withdrawal in the instance settings, and the audit log records it as `PUBLIC_USAGE_WITHDRAWN`.
+The server stores each withdrawal with the switch of the page, and the audit log records it as `PUBLIC_USAGE_WITHDRAWN`.
 A shared cache can keep a response for 5 minutes. A request that starts more than 5 minutes after the change shows it. A page that is already open keeps what it loaded.
 
 ## Keep copies outside the database
@@ -165,17 +165,18 @@ That database has no released half-year, no saved choice and no withdrawal.
    ```bash
    tmp=$(mktemp usage-withdrawals.json.XXXXXX) &&
    kubectl -n hephaestus exec hephaestus-postgresql-0 -c postgresql -- \
-     sh -c 'exec psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT public_usage_withdrawn FROM instance_settings WHERE id = 1"' \
+     sh -c 'exec psql -At -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT public_usage_withdrawn FROM public_usage_policy WHERE id = 1"' \
      > "$tmp" && mv "$tmp" usage-withdrawals.json || { rm -f "$tmp"; false; }
    ```
 
+   If the command fails with `relation "public_usage_policy" does not exist`, the upgrade stopped before it renamed the table.
+   Then run the command again with `instance_settings` in place of `public_usage_policy`.
+
    Each entry is a withdrawn half-year, such as `2026-04`, or one of its figures, such as `2026-04/REVIEWED_PEOPLE`.
-   If either command exits with an error, stop. Do not restore the database until both copies are saved.
+   If either command exits with another error, stop. Do not restore the database until both copies are saved.
 3. Follow [Roll back](./upgrade-to-1-0#roll-back): restore the verified backup into the database, then install the previous release.
    Do not start the previous release on the upgraded database.
    Its audit log does not know the events `PUBLIC_USAGE_CHANGED` and `PUBLIC_USAGE_WITHDRAWN`.
    A page of the audit log that holds one of them fails to load, also for the events beside it.
 4. Before you upgrade again, set `config.publicUsage.enabled: false`. The saved choice is gone, so the chart value decides.
 5. After the upgrade, follow [Recover after a restore or a rollback](#recover-after-a-restore-or-a-rollback).
-
-The migration refuses its own rollback while released half-years, a saved choice or a withdrawal exist.

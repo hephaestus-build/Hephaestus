@@ -5,7 +5,7 @@ const code = "export const value = 1;";
 
 ruleTester.run("no-non-ascii-filename", noNonAsciiFilename, {
 	valid: [
-		{ code, filename: "src/components/common/relative-time.tsx" },
+		{ code, filename: "src/components/patterns/content/relative-time.tsx" },
 		{ code, filename: "src/lib/utils.ts" },
 		// Every character the repo's own names actually use.
 		{ code, filename: "src/routes/_authenticated/w/$workspaceSlug/index.tsx" },
@@ -36,7 +36,7 @@ ruleTester.run("no-non-ascii-filename", noNonAsciiFilename, {
 		{
 			// An em dash reads as the ASCII hyphen the neighbouring files use.
 			code,
-			filename: "src/components/common/relative—time.tsx",
+			filename: "src/components/patterns/content/relative—time.tsx",
 			errors: [{ messageId: "nonAscii" }],
 		},
 	],

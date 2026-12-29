@@ -26,7 +26,15 @@ import type {
 	Workspace,
 	WorkspaceListItem,
 } from "~/api/types.gen";
-import { consentRequired, forbidden, network, server, signedOut, stale } from "~/background/errors";
+import {
+	WorkerError,
+	consentRequired,
+	forbidden,
+	network,
+	server,
+	signedOut,
+	stale,
+} from "~/background/errors";
 import {
 	type AccessGrant,
 	type Credentials,
@@ -35,6 +43,18 @@ import {
 	type SessionStore,
 	tokensSchema,
 } from "~/background/session";
+import { readExtensionBlock } from "~/background/storage";
+import { extensionTooOldText } from "~/shared/server-version";
+
+export async function requireSupportedExtension(origin: string): Promise<void> {
+	const mismatch = await readExtensionBlock(origin);
+	if (mismatch !== undefined) {
+		throw new WorkerError(
+			"server",
+			extensionTooOldText({ ...mismatch, instanceHost: new URL(origin).host }),
+		);
+	}
+}
 
 /**
  * A client per call, never a shared mutable one: the base URL and the bearer belong to the call.
@@ -44,7 +64,12 @@ import {
  * in its body to wherever the redirect points. Interactive sign-in is a navigation inside
  * `launchWebAuthFlow` and keeps its own redirects.
  */
-export function clientFor(apiBase: string, token?: string): Client {
+export async function clientFor(apiBase: string, token?: string): Promise<Client> {
+	await requireSupportedExtension(new URL(apiBase).origin);
+	return createApiClient(apiBase, token);
+}
+
+function createApiClient(apiBase: string, token?: string): Client {
 	return createClient(
 		createConfig({
 			baseUrl: apiBase,
@@ -65,7 +90,10 @@ interface CallResult<T> {
 async function send<T>(call: () => Promise<CallResult<T>>): Promise<CallResult<T>> {
 	try {
 		return await call();
-	} catch {
+	} catch (error) {
+		if (error instanceof WorkerError) {
+			throw error;
+		}
 		throw network();
 	}
 }
@@ -94,24 +122,34 @@ export const publicApi = {
 	runtimeConfig: async (origin: string, signal?: AbortSignal): Promise<unknown> =>
 		body(
 			await send(async () =>
-				clientFor(origin).get({ url: "/.well-known/hephaestus.json", redirect: "error", signal }),
+				createApiClient(origin).get({
+					url: "/.well-known/hephaestus.json",
+					redirect: "error",
+					signal,
+				}),
 			),
 		),
 	async identityProviders(apiBase: string): Promise<IdentityProviderView[]> {
-		return body(await send(async () => listIdentityProviders({ client: clientFor(apiBase) })));
+		return body(
+			await send(async () => listIdentityProviders({ client: await clientFor(apiBase) })),
+		);
 	},
 
 	async isRegistered(apiBase: string, clientId: string): Promise<boolean> {
 		const result = await send(async () =>
-			getClientSignInConfiguration({ client: clientFor(apiBase), query: { clientId } }),
+			getClientSignInConfiguration({ client: await clientFor(apiBase), query: { clientId } }),
 		);
 		return body(result).registered;
 	},
 
 	async refresh(apiBase: string, refreshToken: string): Promise<RefreshOutcome> {
+		const client = await clientFor(apiBase);
 		let result: CallResult<unknown>;
 		try {
-			result = await refreshClientSession({ client: clientFor(apiBase), body: { refreshToken } });
+			result = await refreshClientSession({
+				client,
+				body: { refreshToken },
+			});
 		} catch {
 			return { status: "unavailable" };
 		}
@@ -125,7 +163,7 @@ export const publicApi = {
 
 	async revoke(apiBase: string, refreshToken: string): Promise<void> {
 		try {
-			await logoutClientSession({ client: clientFor(apiBase), body: { refreshToken } });
+			await logoutClientSession({ client: await clientFor(apiBase), body: { refreshToken } });
 		} catch {
 			// Offline sign-out is local: the session ends at its own deadline or on the next reuse.
 		}
@@ -178,10 +216,10 @@ export class AuthenticatedApi {
 
 	async #call<T>(call: (client: Client) => Promise<CallResult<T>>): Promise<CallResult<T>> {
 		const first = this.#check(await this.#session.access());
-		let result = await send(async () => call(clientFor(this.#apiBase, first.token)));
+		let result = await send(async () => call(await clientFor(this.#apiBase, first.token)));
 		if (result.response?.status === 401) {
 			const refreshed = this.#check(await this.#session.refresh(first));
-			result = await send(async () => call(clientFor(this.#apiBase, refreshed.token)));
+			result = await send(async () => call(await clientFor(this.#apiBase, refreshed.token)));
 			if (result.response?.status === 401) {
 				await this.#session.expire(refreshed);
 				throw signedOut();

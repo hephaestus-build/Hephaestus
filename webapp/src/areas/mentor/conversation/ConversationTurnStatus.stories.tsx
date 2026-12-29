@@ -21,7 +21,6 @@ function askedSecondsAgo(secondsAgo: number) {
 const meta = preview.meta({
 	component: ConversationTurnStatus,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		turn: {
 			createdAt: minutesBefore(1),

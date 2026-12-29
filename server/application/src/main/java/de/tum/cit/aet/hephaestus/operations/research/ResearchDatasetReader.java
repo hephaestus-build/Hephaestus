@@ -5,12 +5,13 @@ import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures;
 import de.tum.cit.aet.hephaestus.mentor.contract.MentorFigures.FeedbackRow;
 import de.tum.cit.aet.hephaestus.operations.research.ResearchRows.ItemRow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewPracticeRow;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -43,11 +44,12 @@ class ResearchDatasetReader {
     static final int FEEDBACK_LIMIT = 100_000;
 
     private final ResearchDatasetRepository rows;
+    private final MembershipPageQuery members;
     private final ResearchParticipationQuery consent;
     private final ResearchResults results;
     private final MentorFigures mentor;
     private final Reviews reviews;
-    private final Practices practices;
+    private final FeedbackPractices practices;
     private final WorkItems workItems;
 
     /**
@@ -62,12 +64,12 @@ class ResearchDatasetReader {
         if (to.isAfter(cutoff.plusSeconds(86_400))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The window cannot end after today.");
         }
-        Map<Long, Long> grants = consent.currentGrants(rows.members(workspaceId));
+        Map<Long, Long> grants = consent.currentGrants(members.accountIdsEverJoined(workspaceId));
         var found = results.read(workspaceId, grants.keySet(), from, to, RESULT_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
         var feedback = mentor.forResearch(workspaceId, grants.keySet(), from, to, FEEDBACK_LIMIT)
                 .orElseThrow(ResearchDatasetReader::tooMany);
-        // A review enters through these rows only, so no team review and no private review does.
+        // A review enters through these rows only, so no board review does.
         var reviewed = reviews.forResearch(
                 workspaceId,
                 Stream.concat(

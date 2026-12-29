@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import {
 	ada,
 	GITLAB_OPEN_WORK,
@@ -21,17 +21,17 @@ import { OpenWorkSections } from "./OpenWorkSections";
  * so it waits folded away with the rest of what waits on someone else — reversibly, with no setting.
  */
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: OpenWorkSections,
 	decorators: [
 		// The two sections are siblings on the Activity page, which spaces them.
 		(Story) => (
-			<PageLayout className="space-y-8">
+			<PageLayout>
 				<Story />
 			</PageLayout>
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", openWork: OPEN_WORK, login: ada.login },
 		providerType: "GITHUB",
@@ -115,9 +115,7 @@ export const NothingNeedsYou = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 		await expect(
-			canvas.getByText(
-				"Hephaestus lists only work in repositories that it can confirm you may read.",
-			),
+			canvas.getByText("Hephaestus checks your access to each repository before showing its work."),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Waiting on others/u })).toHaveAccessibleName(
 			"Waiting on others · 3",

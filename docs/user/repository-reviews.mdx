@@ -6,7 +6,7 @@ page_type: feature
 
 A repository review checks the default branch of a repository against your practices.
 It sends no feedback to anyone and judges no developer.
-Workspace admins and owners start it on **Practice reviews** and schedule it in **Review settings**, both under **Administration → Practices**.
+Workspace admins and owners start it under **Reviews**, on the **All reviews** tab, and schedule it on the **Settings** tab. **Reviews** is under **Admin** in the sidebar.
 
 Hephaestus can review GitHub and GitLab repositories. It cannot review Slack or Outline this way.
 
@@ -27,7 +27,7 @@ A workspace runs one repository review at a time.
 
 ## Review a repository once
 
-1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+1. Under **Admin**, open **Reviews**, then the **All reviews** tab.
 2. Select **Review repository**.
 3. Choose the **Repository**.
 4. Enter a **Budget (USD)**.
@@ -36,11 +36,14 @@ A workspace runs one repository review at a time.
 The budget is the most that this review may spend on AI models.
 When the review has spent it, the review stops, and its report keeps what it recorded until then.
 
+If none of the practices needs a model, you still enter a limit, but the review spends nothing.
+You can request that review even if no model is ready or the monthly AI budget is spent.
+
 To open the new review, select **View requested review**.
 
 ## Review repositories on a schedule
 
-1. Under **Administration → Practices**, open **Review settings**.
+1. Under **Admin**, open **Reviews**, then the **Settings** tab.
 2. Under **Add a recurring check**, select **Repositories** in **Kind of work**.
 3. In **How often**, choose **Every day** or **Every week**.
 4. Enter **Budget for all repositories (USD)**.
@@ -63,7 +66,7 @@ If the month's spend shows **Unavailable cost**, raising the cap does not resume
 
 ## Read the report
 
-1. Under **Administration → Practices**, open **Practice reviews**, then **Reviews**.
+1. Under **Admin**, open **Reviews**, then the **All reviews** tab.
 2. Open the review of the repository.
 3. Select **Open the report**.
 
@@ -89,8 +92,8 @@ A review without problems shows only that the work it reached had none, not that
 ### Compare with the earlier review
 
 Each problem in a file shows how it compares with the previous review of the same repository and branch: **New**, **Unchanged**, **Updated**, or **Absent**.
-A comparison needs the same practice standard and the same model.
-After a change to either, the practice shows **Standard changed** or **Method changed**.
+A comparison needs the same practice standard. After a change to it, the practice shows **Standard changed**.
+After a change to the model, the practice shows **Method changed**. Problems are still compared if the earlier review listed all files, but none is shown as **Absent**.
 A problem of the repository itself is not compared, and shows **Not compared**.
 
 A problem is **Absent** only when the new review read the changed file completely.
@@ -99,7 +102,7 @@ A renamed file counts as a new file.
 
 ## Cancel a repository review
 
-1. On **Practice reviews**, open the running review.
+1. On the **All reviews** tab of **Reviews**, open the running review.
 2. Select **Cancel review**.
 3. Select **Cancel review** in the confirmation.
 
@@ -128,9 +131,3 @@ On GitLab, Hephaestus usually records the change at the next sync, or at once if
 
 After the feedback retention period, the review's details expire, and the report shows **Details no longer kept**.
 Its totals stay readable, but SARIF export is no longer available.
-
-## Repository reviews for a team
-
-A project team's review of a repository follows the rules of [Team reviews](./practice-reviews.mdx#team-reviews).
-Only current team members can see its observations, its report, and its SARIF export.
-The report and the SARIF export also need a workspace owner or admin.

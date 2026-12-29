@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.slack;
 
+import de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementQuery;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.KeywordSlackConversationInputGuard;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackConversationInputGuard;
-import de.tum.cit.aet.hephaestus.workspaces.instance.OperatorStatementQuery;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;

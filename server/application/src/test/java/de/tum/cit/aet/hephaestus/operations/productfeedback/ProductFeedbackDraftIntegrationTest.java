@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentNextWaitsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtures;
+import de.tum.cit.aet.hephaestus.agentruns.practice.ReviewEngineBuild;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
@@ -272,7 +273,9 @@ class ProductFeedbackDraftIntegrationTest extends AbstractProductFeedbackFilingI
         var review = sandboxes.ensure(workspace, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         String reviewToken = issuer.issueForSandbox(
                 review.id(), workspace, review.subjectKey(), Instant.now().plusSeconds(60));
-        gateway.perform(post("/internal/agent/next").header(HttpHeaders.AUTHORIZATION, "Bearer " + reviewToken))
+        gateway.perform(post("/internal/agent/next")
+                        .header("X-Review-Engine", ReviewEngineBuild.CURRENT.digest())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + reviewToken))
                 .andExpect(status().isNoContent());
         gateway.perform(post(url + "/end")
                         .headers(claimHeaders(reviewToken, queued))

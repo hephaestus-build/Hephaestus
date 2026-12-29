@@ -1,7 +1,5 @@
 import { z } from "zod";
 
-import { isRecord } from "@/lib/is-record";
-
 import type {
 	Conversation,
 	ConversationEntry,
@@ -102,13 +100,4 @@ export function isRemovedEntry(
 		entry.kind === "ANSWER" &&
 		!(entry.surface === "SYSTEM" && (entry.thread?.replyCount ?? 0) > 0)
 	);
-}
-
-/** The time a pending read request asks the server to mark, read back from the mutation cache. */
-export function readAtOf(variables: unknown): Date | undefined {
-	if (!isRecord(variables) || !isRecord(variables.body)) {
-		return undefined;
-	}
-	const { at } = variables.body;
-	return at instanceof Date ? at : undefined;
 }

@@ -1,12 +1,23 @@
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import { InstanceNewWorkspaceBudgetDialog } from "./InstanceNewWorkspaceBudgetDialog";
 
 const meta = preview.meta({
 	component: InstanceNewWorkspaceBudgetDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<InstanceNewWorkspaceBudgetDialog
+					{...args}
+					budget={open ? args.budget : null}
+					onOpenChange={onOpenChange}
+				/>
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		budget: { choice: "NOT_CHOSEN" },
 		pending: false,

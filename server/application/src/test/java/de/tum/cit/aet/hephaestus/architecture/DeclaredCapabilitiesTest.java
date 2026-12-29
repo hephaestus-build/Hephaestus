@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -66,8 +66,8 @@ class DeclaredCapabilitiesTest extends HephaestusArchitectureTest {
     void shouldReportTheCapabilityOfEachInterfaceThatAClassImplements() {
         assertThat(reported(WebhookSignatureVerifier.class)).containsOnly(Capability.WEBHOOK_INGEST);
         assertThat(reported(TokenRenewal.class)).containsOnly(Capability.TOKEN_REFRESH);
-        assertThat(reported(SummaryWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
-        assertThat(reported(LineNoteWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
+        assertThat(reported(SummaryCommentWriter.class)).containsOnly(Capability.FEEDBACK_DELIVERY);
+        assertThat(reported(InlineCommentWriter.class)).containsOnly(Capability.INLINE_FEEDBACK);
     }
 
     /**

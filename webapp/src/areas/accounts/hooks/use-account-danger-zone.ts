@@ -14,9 +14,9 @@ import type {
 	DataExportState,
 	DeliveredRecordsState,
 } from "@/areas/accounts/settings/DangerZoneSection";
-import { panelState } from "@/components/common/panel-state";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { attachmentFilename, saveBlobFile } from "@/lib/download";
+import { panelState } from "@/lib/panel-state";
 import {
 	isProblemType,
 	problemStatusOf,
@@ -251,12 +251,7 @@ function useAccountDeletion(
 				}
 			},
 			maxAgeSeconds: challenge?.maxAgeSeconds,
-			providers: confirmAccess.providers,
-			loading: confirmAccess.loading,
-			error: confirmAccess.error,
-			onRetry: confirmAccess.retry,
-			retrying: confirmAccess.retrying,
-			onSignIn: confirmAccess.signIn,
+			...confirmAccess,
 		},
 	};
 }

@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * The ten modules that the server moves to, and the module that each of today's packages and classes belongs to. The
@@ -23,8 +24,18 @@ import java.util.TreeSet;
  * @param tablesClosed the modules whose tables no other module reads anew: each closed one, and those that close their
  *     tables first
  * @param packages the module of each listed package or class, or {@link #PLATFORM}
+ * @param published the classes that others use although they are no contract, such as the client of a provider
  */
-record TargetModules(List<String> order, Set<String> closed, Set<String> tablesClosed, Map<String, String> packages) {
+record TargetModules(
+        List<String> order,
+        Set<String> closed,
+        Set<String> tablesClosed,
+        Map<String, String> packages,
+        Set<String> published) {
+    private static final String PUBLISHED = "published";
+    /** One class. A package or a pattern would also publish what somebody adds to it later. */
+    private static final Pattern CLASS_NAME = Pattern.compile("(?:[a-z][a-z0-9]*\\.)+[A-Z][A-Za-z0-9]*");
+
     /** Technical means that every module can use. */
     private static final String PLATFORM = "platform";
 
@@ -47,10 +58,17 @@ record TargetModules(List<String> order, Set<String> closed, Set<String> tablesC
         var closed = new TreeSet<String>();
         var tablesClosed = new TreeSet<String>();
         var packages = new TreeMap<String, String>();
+        var published = new TreeSet<String>();
         for (String line : lines) {
             if (line.isBlank() || line.startsWith("#")) continue;
             String[] cells = line.split("\t", -1);
-            if (cells.length != 2) throw new IllegalStateException("Write a name, a tab and a value: " + line);
+            if (cells.length == 3 && cells[2].equals(PUBLISHED)) {
+                if (!CLASS_NAME.matcher(cells[0]).matches())
+                    throw new IllegalStateException("Publish one class, not a package or a pattern: " + line);
+                published.add(cells[0]);
+            } else if (cells.length != 2) {
+                throw new IllegalStateException("Write a name, a tab and a value: " + line);
+            }
             if (STATES.contains(cells[1])) {
                 order.add(cells[0]);
                 if (cells[1].equals(CLOSED)) closed.add(cells[0]);
@@ -61,7 +79,7 @@ record TargetModules(List<String> order, Set<String> closed, Set<String> tablesC
                 throw new IllegalStateException("Two lines for " + cells[0]);
             }
         }
-        return new TargetModules(order, closed, tablesClosed, packages);
+        return new TargetModules(order, closed, tablesClosed, packages, published);
     }
 
     /** The line that decides for a top-level class: its own, or the one of the nearest package around it. */
@@ -79,6 +97,11 @@ record TargetModules(List<String> order, Set<String> closed, Set<String> tablesC
     /** One of the ten modules, or empty for the platform and for code that belongs to no module. */
     Optional<String> moduleOf(String type) {
         return lineOf(type).map(packages::get).filter(order::contains);
+    }
+
+    /** Whether a top-level class has a line of its own that publishes it. */
+    boolean isPublished(String type) {
+        return lineOf(type).filter(published::contains).isPresent();
     }
 
     /** The classes that start the server belong to no module. */

@@ -1,0 +1,68 @@
+package de.tum.cit.aet.hephaestus.practices.version;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.catalog.CatalogLock;
+import de.tum.cit.aet.hephaestus.practices.contract.PinnedWorkflow;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** The only writer of workflow packages. The caller has decided that the workspace may save one. */
+@Service
+@ConditionalOnServerRole
+@OwnerScope.StoredOwnerOperation
+@RequiredArgsConstructor
+public class WorkflowVersionService {
+    private static final Pattern COMMIT = Pattern.compile("[0-9a-f]{7,64}");
+
+    private final WorkflowVersionRepository rows;
+    private final WorkflowFiles packages;
+    private final CatalogLock catalog;
+    private final WorkspaceLocks workspaces;
+    private final OwnerScope owners;
+    private final StoredWorkflows stored;
+
+    /** What a practice of this kind can choose: each fitting check of the newest version of each package. */
+    @Transactional
+    public List<PinnedWorkflow> choices(long workspaceId, ItemKind kind) {
+        owners.ofWorkspaceJob(workspaceId);
+        return stored.fitting(rows.newest(workspaceId), kind);
+    }
+
+    /**
+     * The id of the version of the package with these files. Files that the package had before give the version that
+     * exists; other files get the next number. This takes the catalog lock and then holds the workspace, so that no
+     * package outlives a purge. A caller saves the package before it locks the workspace or a practice.
+     */
+    @Transactional
+    public long save(long workspaceId, String workflowKey, Map<String, String> files, @Nullable String sourceCommit) {
+        if (!WorkflowFiles.isKey(workflowKey))
+            throw new InvalidInputException(
+                    "Write the key of a workflow package in lowercase letters, digits and single hyphens, with at most 64 characters.");
+        if (sourceCommit != null && !COMMIT.matcher(sourceCommit).matches())
+            throw new InvalidInputException("Write the source commit as 7 to 64 lowercase hexadecimal digits.");
+        var checked = packages.check(files);
+        catalog.acquire();
+        if (!workspaces.holdActive(workspaceId))
+            throw new InvalidInputException("This workspace is not active, so it cannot save a workflow package.");
+        owners.ofWorkspaceJob(workspaceId);
+        return rows.findByWorkspaceIdAndWorkflowKeyAndDigest(workspaceId, workflowKey, checked.digest())
+                .orElseGet(() -> rows.saveAndFlush(new WorkflowVersion(
+                        workspaceId,
+                        workflowKey,
+                        rows.findFirstByWorkspaceIdAndWorkflowKeyOrderByVersionDesc(workspaceId, workflowKey)
+                                .map(newest -> newest.getVersion() + 1)
+                                .orElse(1),
+                        checked,
+                        sourceCommit)))
+                .getId();
+    }
+}

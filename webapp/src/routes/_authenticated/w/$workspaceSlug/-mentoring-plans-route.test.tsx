@@ -128,7 +128,7 @@ describe("a person's own Mentoring Plans", () => {
 		await user.click(done);
 
 		await screen.findByText("We could not save your change");
-		await screen.findByRole("heading", { name: "No Mentoring Plans yet" });
+		await screen.findByRole("heading", { name: "No mentoring plans yet" });
 	});
 
 	it("closes the dialog and says so when the plan ended before a move", async () => {
@@ -185,11 +185,9 @@ describe("a person's own Mentoring Plans", () => {
 		await user.click(dialog.getByRole("button", { name: "Take my name off" }));
 
 		// The plan was not for this person otherwise, so it left with their name.
-		await screen.findByRole("heading", { name: "No Mentoring Plans yet" });
+		await screen.findByRole("heading", { name: "No mentoring plans yet" });
 		await waitFor(() =>
-			expect(document.activeElement).toBe(
-				screen.getByRole("heading", { name: "Your Mentoring Plans" }),
-			),
+			expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Mentoring plans" })),
 		);
 	});
 });

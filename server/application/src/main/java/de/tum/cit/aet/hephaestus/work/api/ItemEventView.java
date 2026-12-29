@@ -1,9 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 public record ItemEventView(
-        ItemEventName name, @Nullable String itemVersion, ItemEventState state, Instant occurredAt) {}
+        long itemId,
+        ItemEventName name,
+        @Nullable String itemVersion,
+        @Nullable Stop stop,
+        Instant occurredAt) {
+    /** A source fact that prevents another attempt to follow the event. */
+    public enum Stop {
+        DUPLICATE_VERSION,
+        VERSION_MOVED,
+        NO_RECORD,
+        REMOVED,
+        ARRIVED_LATE,
+        TIME_UNKNOWN
+    }
+}

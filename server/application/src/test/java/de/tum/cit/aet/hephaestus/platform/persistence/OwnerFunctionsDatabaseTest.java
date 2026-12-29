@@ -451,7 +451,7 @@ class OwnerFunctionsDatabaseTest {
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
             JdbcTemplate owner = jdbc(connection);
             var rows = new ArrayList<>(owner.queryForList(
-                    "SELECT 'work ' || w.id || ' of ' || w.account_id FROM captured_work w"
+                    "SELECT 'work ' || w.id || ' of ' || v.account_id FROM captured_work w"
                             + " JOIN captured_version v ON v.work_id = w.id ORDER BY w.id",
                     String.class));
             rows.addAll(owner.queryForList(
@@ -1148,11 +1148,10 @@ class OwnerFunctionsDatabaseTest {
     /** A captured work with one version that is this old and expires 90 days after its capture. */
     private static void insertCapture(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
         owner.update(
-                "INSERT INTO captured_work (id, workspace_id, account_id, kind, source_key, created_at)"
-                        + " VALUES (?, ?, ?, 'design.board', gen_random_uuid(), now())",
+                "INSERT INTO captured_work (id, workspace_id, kind, source_key, created_at)"
+                        + " VALUES (?, ?, 'design.board', gen_random_uuid(), now())",
                 work,
-                workspace,
-                account);
+                workspace);
         owner.update(
                 "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
                         + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"

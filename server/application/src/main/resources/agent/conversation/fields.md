@@ -128,7 +128,9 @@ a review `Review of #41`, or the kind of work that has no number, such as `docum
 the observation's one-line summary, and `problems`, each with its `problemId`, `severity`, `summary` and any recorded
 source location: the words that their practice page shows. Quote and link them with `resultId` and `problemId`. It is
 not a list of only current observations or a complete history. Read the exact `resource` for the captured evidence,
-criteria, example, open questions and explanation. An entry with
+criteria, example, open questions and explanation. `notRead` is Hephaestus's own line about what its capture left
+out of the work and of the other sources that the observation names: do not say that the work lacks something that this line names. An
+entry with
 `wordsUnavailable` has no `summary` and no `problems`: its words cannot be used here, so say that you cannot show
 what it recorded, never that it recorded nothing. `omittedForSize` counts rows left out.
 A problem with `developerResponse.resolution` is one that the developer answered with `DISAGREE` or `NOT_APPLICABLE`: it has

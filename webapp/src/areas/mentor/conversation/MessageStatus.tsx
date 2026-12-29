@@ -1,7 +1,7 @@
 import { CircleAlertIcon, CircleStopIcon, ClockIcon, RotateCcwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { statusToneClass } from "@/components/common/status-def";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 import { Button } from "@/components/ui/button";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 
@@ -98,7 +98,7 @@ export function MessageStatus({ state, subject }: MessageStatusProps) {
 						)
 					}
 				>
-					{state.next ? "Queued. This is answered next." : "Queued."}
+					{state.next ? "Next in queue" : "Queued"}
 				</Line>
 			);
 		}

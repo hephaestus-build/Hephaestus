@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-/** Stages only the pinned definitions and scripts assigned to this job. */
+/** Stages only the pinned definitions assigned to this job. */
 @Component
 public class PracticeCatalogInjector {
     private final ObjectMapper mapper;
@@ -51,16 +50,10 @@ public class PracticeCatalogInjector {
                     definition.reviewedBy().limits().stream()
                             .map(limit -> limit.description())
                             .toList(),
-                    definition.guidance().whyItMatters(),
-                    definition.questions()));
+                    definition.guidance().whyItMatters()));
             files.put(
                     SandboxLayout.PRACTICES_PREFIX + assignment.practiceSlug() + ".md",
                     definition.criteria().getBytes(StandardCharsets.UTF_8));
-            String script = definition.script();
-            if (script != null)
-                files.put(
-                        SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + assignment.practiceSlug() + ".ts",
-                        script.getBytes(StandardCharsets.UTF_8));
         }
         files.put(SandboxLayout.PRACTICES_PREFIX + "index.json", mapper.writeValueAsBytes(index));
     }
@@ -75,6 +68,5 @@ public class PracticeCatalogInjector {
             List<String> readsSources,
             List<String> exhaustiveSources,
             List<String> knownLimitations,
-            @Nullable String whyItMatters,
-            @Nullable List<PracticeQuestion> questions) {}
+            @Nullable String whyItMatters) {}
 }

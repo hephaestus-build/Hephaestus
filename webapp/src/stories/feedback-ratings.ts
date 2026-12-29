@@ -4,7 +4,7 @@ import type { FeedbackResponseRequest } from "@/api/types.gen";
 import {
 	nextRating,
 	nextResolution,
-	opensNoteBand,
+	opensNoteForm,
 	withComment,
 	withDisagreement,
 	withoutDisagreement,
@@ -15,7 +15,7 @@ import {
 	responseRequestOf,
 } from "@/components/practice-vocabulary/feedback-response";
 import type {
-	FeedbackBand,
+	ResponseFormKind,
 	FeedbackRatingProps,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
 import { pending as neverSettles } from "@/test/async";
@@ -23,7 +23,7 @@ import { pending as neverSettles } from "@/test/async";
 /** What the reader said about one piece of feedback, and the band still open under it. */
 interface FeedbackRating {
 	response: FeedbackResponseRequest;
-	openBand?: FeedbackBand;
+	openForm?: ResponseFormKind;
 }
 
 /**
@@ -47,35 +47,36 @@ export function useFeedbackRatings() {
 	const ratingProps = (feedbackId: string): FeedbackRatingProps => ({
 		usefulness: ratings[feedbackId]?.response.usefulness,
 		resolution: ratings[feedbackId]?.response.resolution,
-		openBand: ratings[feedbackId]?.openBand,
+		openForm: ratings[feedbackId]?.openForm,
 		onRate: (usefulness) =>
 			update(feedbackId, (current) => {
 				const response = nextRating(current?.response, usefulness);
-				return { response, openBand: opensNoteBand(response) ? "comment" : undefined };
+				return { response, openForm: opensNoteForm(response) ? "comment" : undefined };
 			}),
-		onSendComment: (comment) =>
+		onSaveNote: (comment) =>
 			update(
 				feedbackId,
 				(current) => current && { response: withComment(current.response, comment) },
 			),
-		onSkipComment: () => update(feedbackId, (current) => current && { response: current.response }),
+		onCancelResponse: () =>
+			update(feedbackId, (current) => current && { response: current.response }),
 		onDisagree: () =>
 			update(feedbackId, (current) =>
 				current?.response.resolution === "DISAGREE"
 					? { response: withoutDisagreement(current.response) }
 					: {
 							response: current?.response ?? {},
-							openBand: current?.openBand === "disagreement" ? undefined : "disagreement",
+							openForm: current?.openForm === "disagreement" ? undefined : "disagreement",
 						},
 			),
-		onSendDisagreement: (comment) =>
+		onSaveDisagreement: (comment) =>
 			update(feedbackId, (current) => ({
 				response: withDisagreement(current?.response, comment),
 			})),
 		onResolve: (answer) =>
 			update(feedbackId, (current) => ({
 				response: nextResolution(current?.response, answer),
-				openBand: current?.openBand,
+				openForm: current?.openForm,
 			})),
 	});
 

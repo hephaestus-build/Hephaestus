@@ -37,27 +37,24 @@ class FilingLifecycleTest {
                     Event.EDITED, FilingState.DRAFT_QUEUED,
                     Event.KEPT_PRIVATE, FilingState.QUEUED,
                     Event.REROUTED_PRIVATE, FilingState.QUEUED,
-                    Event.FILING_CLAIMED, FilingState.FILING,
+                    Event.FILING_CLAIMED, FilingState.HANDED_OVER,
                     Event.SAVED, FilingState.SAVED,
                     Event.STOPPED, FilingState.STOPPED),
             FilingState.QUEUED,
             Map.of(
                     Event.REROUTED_PRIVATE, FilingState.QUEUED,
-                    Event.FILING_CLAIMED, FilingState.FILING,
+                    Event.FILING_CLAIMED, FilingState.HANDED_OVER,
                     Event.SAVED, FilingState.SAVED,
                     Event.STOPPED, FilingState.STOPPED),
-            FilingState.FILING,
+            FilingState.HANDED_OVER,
             Map.of(
                     Event.FILING_REQUEUED, FilingState.QUEUED,
-                    Event.FILED, FilingState.FILED,
                     Event.STOPPED, FilingState.STOPPED),
-            FilingState.FILED,
-            Map.of(Event.ROUTE_CHANGED_ON_GITHUB, FilingState.FILED),
             FilingState.SAVED,
             Map.of(Event.MOVED_DRAFTED, FilingState.DRAFT_QUEUED, Event.MOVED_UNDRAFTED, FilingState.ANSWERED),
             FilingState.STOPPED,
             Map.of(
-                    Event.RETRIED_RECONCILE, FilingState.FILING,
+                    Event.RETRIED_RECONCILE, FilingState.HANDED_OVER,
                     Event.RETRIED_DRAFT, FilingState.DRAFT_QUEUED,
                     Event.RETRIED_ROUTE, FilingState.ANSWERED));
 
@@ -116,13 +113,13 @@ class FilingLifecycleTest {
 
     @Test
     void shouldRefuseAnIllegalEventAndChangeNothing() {
-        var filing = new ProductFeedbackFiling(UUID.randomUUID(), FilingState.FILED, false, Instant.EPOCH);
+        var filing = new ProductFeedbackFiling(UUID.randomUUID(), FilingState.HANDED_OVER, false, Instant.EPOCH);
 
         assertThatThrownBy(() -> filing.apply(Event.DRAFT_ENDED))
                 .isInstanceOf(FilingLifecycle.IllegalTransition.class)
                 .hasMessageContaining("DRAFT_ENDED")
-                .hasMessageContaining("FILED");
-        assertThat(filing.getState()).isEqualTo(FilingState.FILED);
+                .hasMessageContaining("HANDED_OVER");
+        assertThat(filing.getState()).isEqualTo(FilingState.HANDED_OVER);
     }
 
     @Test

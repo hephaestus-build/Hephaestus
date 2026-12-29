@@ -11,7 +11,6 @@ import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/ou
 const meta = preview.meta({
 	component: OutlineCollectionIcon,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 /** A name from Outline's icon registry — resolved to its Lucide equivalent, tinted with the collection colour. */

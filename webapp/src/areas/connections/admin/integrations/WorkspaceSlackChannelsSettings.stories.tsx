@@ -16,17 +16,15 @@ import { WorkspaceSlackChannelsSettings } from "./WorkspaceSlackChannelsSettings
 const meta = preview.meta({
 	component: WorkspaceSlackChannelsSettings,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		hasSlackConnection: true,
-		loading: false,
 		channels: [],
 		channelCandidates: [],
 		onRegisterChannel: fn(),
 		onUpdateConsent: fn(),
 		onRemoveChannel: fn(),
-		consentHistory: { pending: false, loading: false, onRetry: fn() },
+		consentHistory: { status: "ready", events: [] },
 		onHistoryOpenChange: fn(),
 	},
 });
@@ -271,16 +269,20 @@ export const RevokeTypeToConfirm = meta.story({
 
 /** Loading — skeleton rows while the channel list resolves. */
 export const Loading = meta.story({
-	args: { loading: true, channels: [] },
+	args: { state: { status: "loading" }, channels: [] },
 	play: async ({ canvas }) => {
 		canvas.getByText(/and uses AI to record practice observations/iu);
 		canvas.getByText("recent ones from before activation");
+		await expect(canvas.getByRole("table", { name: "Slack channels", busy: true })).toBeVisible();
 	},
 });
 
 /** The channel-list query failed — a distinct error panel with Retry, not the friendly empty state. */
 export const LoadError = meta.story({
-	args: { channels: [], isError: true, onRetry: fn() },
+	args: {
+		channels: [],
+		state: { status: "error", pending: false, error: new Error("Network error"), onRetry: fn() },
+	},
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/no channels monitored yet/iu)).not.toBeInTheDocument();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
@@ -289,13 +291,16 @@ export const LoadError = meta.story({
 
 		// Retry is wired, not decorative.
 		await userEvent.click(canvas.getByRole("button", { name: /^retry$/iu }));
-		await expect(args.onRetry).toHaveBeenCalledTimes(1);
+		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
 });
 
 /** The channel list was refused: it says so, offers no Retry, and shows no channel. */
 export const Refused = meta.story({
-	args: { channels: [], isError: true, error: { status: 403 }, onRetry: fn() },
+	args: {
+		channels: [],
+		state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the monitored channels");
 		await expect(canvas.queryByRole("button", { name: /^retry$/iu })).not.toBeInTheDocument();
@@ -307,7 +312,10 @@ export const Refused = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		channels: [pending, active],
-		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The monitored channels may be out of date");
@@ -319,7 +327,10 @@ export const RefreshFailed = meta.story({
 export const RefreshRetrying = meta.story({
 	args: {
 		channels: [pending, active],
-		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(

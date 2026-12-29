@@ -1,5 +1,5 @@
 import type { LabelInfo, RepositoryInfo, TeamInfo } from "@/api/types.gen";
-import { LabelBadge } from "@/components/common/LabelBadge";
+import { LabelBadge } from "@/areas/workspaces/admin/teams/LabelBadge";
 import { Toggle } from "@/components/ui/toggle";
 
 export interface RepositoryLabelsToggleProps {

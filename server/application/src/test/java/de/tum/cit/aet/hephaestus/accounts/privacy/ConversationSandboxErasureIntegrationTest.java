@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationSandboxCopi
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.PersonChannelWorkspaces;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoredResults;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -302,6 +303,13 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         var person = persistUser("personal-space-copy-person");
         long personId = accountId(person);
         long spaceId = PersonalSpaceFixtures.insert(jdbc, personId);
+        // A source check can have no event. The account purge must still remove it with its item.
+        assertThat(PostgreSQLTestContainer.ownerJdbc().update("""
+                WITH work AS (INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.repository',42)
+                    RETURNING id,workspace_id)
+                INSERT INTO review_occasion(id,workspace_id,item_id,state,decided_at,wake_id,wake_at)
+                SELECT gen_random_uuid(),workspace_id,id,'OBSERVED',now(),gen_random_uuid(),now() FROM work
+                """, spaceId)).isOne();
         UUID conversation = PersonalSpaceFixtures.insertFinishedTurn(jdbc, spaceId, personId);
         var otherPerson = persistUser("personal-space-copy-other");
         var otherWorkspace =
@@ -350,6 +358,10 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(service.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject("SELECT status FROM account WHERE id=?", String.class, personId))
                 .isEqualTo("DELETED");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT count(*) FROM review_occasion WHERE workspace_id=?", Long.class, spaceId))
+                .isZero();
         assertThat(copiedPerson).doesNotExist();
         assertThat(claims.names()).doesNotContain(copy.claimName());
         for (String table : List.of("workspace", "agent_sandbox", "conversation", "agent_run"))

@@ -1,6 +1,8 @@
 import { expect, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { expectNoPageOverflow } from "@/stories/reflow";
+
 import { AnswerUse } from "./AnswerUse";
 
 const meta = preview.meta({
@@ -13,7 +15,6 @@ const meta = preview.meta({
 			cited: true,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RESULTS_HISTORY", count: 1 },
 				{ kind: "REPOSITORY", count: 1 },
@@ -50,7 +51,7 @@ export const Default = meta.story({
 });
 
 /**
- * The sources an answer used, in the order it first used them. The person's goal links to Our work, where they keep
+ * The sources an answer used, in the order it first used them. The person's goal links to Personal goal, where they keep
  * it. No source shows a name: the wire carries none yet.
  */
 export const Sources = meta.story({
@@ -59,7 +60,6 @@ export const Sources = meta.story({
 			recorded: true,
 			cited: true,
 			askedFromPage: false,
-			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: true },
 				{ kind: "WORK_ITEM", available: true },
@@ -96,11 +96,10 @@ export const SourcesNoLongerAvailable = meta.story({
 			recorded: true,
 			cited: false,
 			askedFromPage: false,
-			anchors: [],
 			refs: [
 				{ kind: "GOAL", available: false },
 				{ kind: "OBSERVATION", available: false },
-				{ kind: "DECISION", available: true },
+				{ kind: "PROBLEM", available: true },
 			],
 			read: [],
 			couldNotCheck: [],
@@ -113,7 +112,7 @@ export const SourcesNoLongerAvailable = meta.story({
 		await expect(
 			within(sources).getByText("An observation of your work, no longer available"),
 		).toBeVisible();
-		await expect(within(sources).getByText("A team decision")).toBeVisible();
+		await expect(within(sources).getByText("A problem in your work")).toBeVisible();
 		await expect(within(sources).queryByRole("link")).toBeNull();
 		// The answer used sources, so the closing line does not claim that it opened nothing.
 		await expect(canvas.queryByText(/opened nothing beyond/u)).toBeNull();
@@ -127,7 +126,6 @@ export const UnknownSourceKind = meta.story({
 			recorded: false,
 			cited: false,
 			askedFromPage: false,
-			anchors: [],
 			refs: [{ kind: "A_KIND_FROM_A_NEWER_SERVER", available: true }],
 			read: [],
 			couldNotCheck: [],
@@ -149,7 +147,6 @@ export const CouldNotCheck = meta.story({
 			cited: false,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [{ kind: "CONTEXT_DOCUMENT", document: "MERGE_READINESS", count: 1 }],
 			couldNotCheck: [
 				{ kind: "REPOSITORY", count: 1 },
@@ -176,7 +173,6 @@ export const NothingOpened = meta.story({
 			read: [],
 			couldNotCheck: [],
 			refs: [],
-			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -197,7 +193,6 @@ export const AskedInSlack = meta.story({
 			cited: false,
 			askedFromPage: false,
 			refs: [],
-			anchors: [],
 			read: [{ kind: "COMMAND", count: 2 }],
 			couldNotCheck: [],
 		},
@@ -220,7 +215,6 @@ export const NotRecorded = meta.story({
 			read: [],
 			couldNotCheck: [],
 			refs: [],
-			anchors: [],
 		},
 	},
 	play: async ({ canvas }) => {
@@ -240,7 +234,6 @@ export const UnknownKinds = meta.story({
 			cited: false,
 			askedFromPage: false,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "A_KIND_FROM_A_NEWER_SERVER", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "toString", count: 2 },
@@ -263,7 +256,6 @@ export const ManySources = meta.story({
 			cited: true,
 			askedFromPage: true,
 			refs: [],
-			anchors: [],
 			read: [
 				{ kind: "CONTEXT_DOCUMENT", document: "RECENT_AUTHORED_WORK", count: 1 },
 				{ kind: "CONTEXT_DOCUMENT", document: "DELIVERED_FEEDBACK", count: 1 },
@@ -293,5 +285,6 @@ export const PhoneWidth = meta.story({
 		await expect(
 			canvas.getByText("Practice feedback prepared for this conversation"),
 		).toBeVisible();
+		await expectNoPageOverflow();
 	},
 });

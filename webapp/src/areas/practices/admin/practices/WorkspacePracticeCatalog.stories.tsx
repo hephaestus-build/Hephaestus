@@ -1,6 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
@@ -13,10 +13,13 @@ import {
 	catalogOrigin,
 	chosenFeedbackMode,
 	inheritedFeedbackMode,
+} from "@/mocks/fixtures/practice";
+import {
 	mockGroups,
 	mockPracticeLongText,
 	mockPractices,
 	mockUnassignedPractice,
+	practiceScript,
 } from "./fixtures";
 import { WorkspacePracticeCatalog } from "./WorkspacePracticeCatalog";
 
@@ -169,6 +172,7 @@ const meta = preview.meta({
 		onDeletePractice: fn(),
 		onStopPractice: fn(),
 		onResumePractice: fn(),
+		onResetPractice: fn(),
 		onDownloadPractice: fn(),
 		onMovePractice: fn(),
 	},
@@ -179,7 +183,6 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
 	render: (args) => (
 		<StatefulPatch initial={{ focusFilter: args.focusFilter, groups: args.groups }}>
 			{(view, patch) => (
@@ -211,6 +214,14 @@ const meta = preview.meta({
 			)}
 		</StatefulPatch>
 	),
+});
+
+export const VersionWaiting = meta.story({
+	args: { waiting: new Set([longTextPractice.slug]) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Version waiting for review")).toBeVisible();
+		await expectNoPageOverflow();
+	},
 });
 
 export const Populated = meta.story({
@@ -810,7 +821,9 @@ export const BlockedDestinationDrag = meta.story({
 });
 
 const stoppedPractices = practices.map((practice) =>
-	practice.slug === longTextPractice.slug ? { ...practice, state: "STOPPED" as const } : practice,
+	practice.slug === longTextPractice.slug
+		? { ...withDefinition(practice, { script: null }), state: "STOPPED" as const }
+		: practice,
 );
 
 /** Only the stopped practice carries the badge. It keeps its feedback mode, and its menu offers the resume. */
@@ -818,6 +831,8 @@ export const Stopped = meta.story({
 	args: { practices: stoppedPractices },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect(canvas.getAllByText("Stopped")).toHaveLength(1);
+		// An admin stopped it, and it has no script, so the row gives no reason.
+		await expect(canvas.queryByText("Its script needs to become a workflow")).toBeNull();
 		await userEvent.click(
 			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
 		);
@@ -825,6 +840,36 @@ export const Stopped = meta.story({
 		await expect(menu.queryByRole("menuitem", { name: "Stop practice" })).toBeNull();
 		await userEvent.click(menu.getByRole("menuitem", { name: "Resume practice" }));
 		await expect(args.onResumePractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
+		);
+	},
+});
+
+/** The upgrade stopped a practice with a script. The row says why, and its menu offers the way out. */
+export const StoppedByUpgrade = meta.story({
+	args: {
+		practices: stoppedPractices.map((practice) =>
+			practice.slug === longTextPractice.slug
+				? {
+						...withDefinition(practice, { script: practiceScript() }),
+						catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING"),
+					}
+				: practice,
+		),
+	},
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(canvas.getByText("Its script needs to become a workflow")).toBeVisible();
+		await expectNoPageOverflow();
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		const menu = within(await screen.findByRole("menu"));
+		await expect(menu.getByRole("menuitem", { name: "Resume practice" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await userEvent.click(menu.getByRole("menuitem", { name: "Reset to catalog" }));
+		await expect(args.onResetPractice).toHaveBeenCalledWith(
 			expect.objectContaining({ slug: mockPracticeLongText.slug }),
 		);
 	},

@@ -1,7 +1,7 @@
 import { cn } from "cn";
-import { HIT_AREA_24 } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
 import { Badge } from "@/components/ui/badge";
+import { HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 
 import type { GroupMark } from "./group-visuals";
 import { PracticeIcon } from "./level-icons";

@@ -20,7 +20,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -92,7 +91,7 @@ class ComposerReplayTest {
         doAnswer(invocation -> {
                     FeedbackPackage checked = invocation.getArgument(1);
                     for (var piece : checked.composition()) {
-                        var refusal = FeedbackTextPolicy.suppliedBy(List.of()).refusal(piece, Set.of());
+                        var refusal = FeedbackTextPolicy.suppliedBy(List.of()).refusal(piece);
                         if (refusal != null) throw new FeedbackTextRefusedException(piece.destination(), refusal);
                     }
                     return null;

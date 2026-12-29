@@ -19,7 +19,6 @@ const meta = preview.meta({
 		onChange: fn(),
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: (args) => (
 		<Stateful initial={args.value}>
 			{(value, setValue) => (
@@ -51,6 +50,12 @@ export const Empty = meta.story({
 export const Loading = meta.story({ args: { disabled: true } });
 export const Error = meta.story({
 	args: { error: "The conditions could not be saved. Try again." },
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByRole("alert")).toHaveTextContent(String(args.error));
+		await expect(canvas.getByRole("group", { name: "Applies when" })).toHaveAccessibleDescription(
+			"A review can start when any condition holds. The conditions could not be saved. Try again.",
+		);
+	},
 });
 
 export const DifferentCondition = meta.story({

@@ -67,20 +67,26 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
      * when neither side of the link is a person: {@code issue_assignee} and
      * {@code pull_request_requested_reviewers} carry a {@code user_id} and are mapped.
      *
-     * <p>{@code instance_settings} is an exception. It is here and in the map, because its texts can name a person but
+     * <p>{@code operator_statement} is an exception. It is here and in the map, because its texts can name a person but
      * nothing links them to one.
      */
     private static final Set<String> NOT_PERSONAL_DATA = Set.of(
+            // A tool, problem and repair, with the time and source revision. The workspace owns the notice.
+            "notice",
             // Erasure bookkeeping, like person_data_reply_deletion: a workspace and the ids of its connections whose
             // login the workspace's purge erases, no account. The purge deletes it when it erases the login, and a
             // workspace's deletion removes it. Erasing it as a person's row would undo that erasure.
             "workspace_namespace_erasure_connection",
             // The server origin, confirmation time and hold name no person. The audit event records the admin.
             "connection_public_address",
-            // The public usage switch, the last restore, and what an admin wrote for everybody: who runs the server and
-            // where people find help. These texts can name a person, but no column refers to an account or a
-            // contributor, so no erasure can select them. An instance admin changes them. The map describes them.
-            "instance_settings",
+            // The switch of the public usage page and its withdrawals, no account.
+            "public_usage_policy",
+            // What an admin wrote for everybody: who runs the server and where people find help. These texts can name a
+            // person, but no column refers to an account or a contributor, so no erasure can select them. An instance
+            // admin changes them. The map describes them.
+            "operator_statement",
+            // The two times of the last restore, no account.
+            "database_restore",
             // The instance's one restore barrier row: its times and the count of each outcome, no account.
             "restore_barrier",
             // Whether workspaces may publish their activity page: the choice and its version, no account.
@@ -90,28 +96,13 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_history",
             // A workspace's read of a provider work item for one barrier: the target key and times.
             "restore_target_read",
-            // A project team's staff-given name and its times, no account. Its members are in project_team_member.
-            "project_team",
-            // A team's join link: a team, a token and a time, no creator and no account.
-            "project_team_join_link",
-            // A team, a kind and times, no account and no title: the title and the submitter are on each version.
-            "team_item",
-            // A workspace's default project end and when it was set, no account.
-            "team_work_retention",
-            // A team project's work end and when it was set, no account. It goes with its team.
-            "team_project_work_end",
-            // A team, a repository item and a time. The admin audit, not this table, records who mapped it.
-            "project_team_repository",
-            // The project team of a team observation: a result id, a team id and a workspace, no person. A row goes
-            // with its result.
-            "team_result",
-            // Names a project team and a review, no account.
-            "team_thread",
-            // The ids and times of what a team message rests on, no account and no text. A row goes with its message.
-            "team_message_source",
-            // A team's guidance entry and the references behind its revisions: ids and state, no text and no person.
-            // The revision text is in the team_advice_revision store.
-            "team_advice",
+            // A board that was sent for a review: a workspace, a kind, a random key and a time, no account. The sender
+            // is
+            // on each version.
+            "captured_work",
+            // The feedback written from a board's reviews and the rows that it rests on: no account.
+            "board_feedback",
+            "board_feedback_source",
             // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
             // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
             // with the job. Only the time of acceptance stays with the review.
@@ -121,11 +112,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The people beside a plan are in the mentoring_plan_person store.
             "mentoring_plan",
             "mentoring_plan_version",
-            "team_advice_source",
-            "team_advice_decision_source",
-            // A project team's mentor ordering lock: workspace and team IDs. Its team's or workspace's deletion removes
-            // it.
-            "mentor_team_owner",
+            // A board's mentor ordering lock: workspace and board IDs. Its board's or workspace's deletion removes it.
+            "mentor_board_owner",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
@@ -141,8 +129,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
             // ids and the post's effect id, no words. It goes with the request's completion.
             "person_data_external_removal",
-            // What each practice script of a job did: a status, counts and model slots, no content or person.
-            "review_job_script_run",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",
@@ -180,26 +166,23 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "item", // Technical source references; personal proof is stored in the mapped result tables.
             "practice",
             "review_batch_target",
-            // A counter for each review, with no person. It goes with its review.
-            "review_progress",
             // Frozen practice/model configuration and typed readiness flags contain no person or captured words.
             "review_practice",
             "catalog_entry",
             "practice_group",
             // When the workspace got its copy of the catalog, with no person.
             "practice_settings",
+            // When a version of a practice came into use, with no person: the audit entry names who changed it.
+            "practice_version_use",
+            // Programs and prompts that check practices. It records no author; practice_version records its own.
+            "workflow_version",
             // Whether a workspace sends feedback, and how often it was paused, with no person.
             "feedback_settings",
             // Scope modes and version only. The selections stay on memberships and repository targets.
             "review_settings",
-            // Configuration of reviews: practices, item kind, audience and budget, with no person.
-            "review_setup",
-            "review_setup_practice",
-            "review_setup_team",
             "review_scope_repository",
             "pull_request_closing_issue",
             "pull_request_requested_team",
-            "release_start",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             // Rounded instance totals of a half-year that passed the floors of 5 people and 5 workspaces (ADR 0153).
@@ -308,14 +291,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The login of a provider organization",
             "git_commit.on_behalf_of_login",
             "The login of the organization on whose behalf a web commit was made",
-            "growth_point.made_by",
-            "What made the growth point: REVIEW, SELF_REPORT or IMPORT, a fixed code",
             "llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace_llm_model.operated_by",
             "Who operates the model: the own organisation or the provider",
             "workspace.public_activity_contributors_without_account",
-            "Whether the public activity page names contributors without an account: a workspace setting");
+            "Whether the public activity page names contributors without an account: a workspace setting",
+            "sync_job.held_by",
+            "The random value of the claim of the server that runs the job");
 
     @Test
     void everyTableIsEitherMappedOrDeclaredFreeOfPersonalData() throws IOException {
@@ -356,6 +339,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("ExternalFeedbackPersonDataStore");
         });
         required.remove("comment_placement");
+        // The resolution store exports the pair. Its erase step also deletes the message.
+        assertThat(required).contains("thread_message", "feedback_thread_resolution");
+        assertThat(registry.stores()).anySatisfy(store -> {
+            assertThat(store.store()).isEqualTo("feedback_thread_resolution_actor");
+            assertThat(jdbcStore(store, 3).map(jdbc -> storeField(jdbc, "table")))
+                    .contains("thread_actor_receipt");
+        });
+        required.remove("thread_message");
         assertThat(declared).doesNotContain("personal_goal");
         assertThat(accountErasure.stream().flatMap(contributor -> declared(contributor).stream()))
                 .contains("personal_goal.account_id");
@@ -501,8 +492,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "The webhook or subscription of the connection. It names no person",
             "account.primary_email",
             "AccountPurger clears it on the account row, which erasure keeps as a tombstone",
-            "team_snapshot.normalized_by",
-            "Whether the server or the client normalized the content: SERVER or CLIENT, never a person",
             "conversation.slack_user_id",
             "The owner's own Slack user id. The row goes when its owner is erased",
             "commit_contributor.email",

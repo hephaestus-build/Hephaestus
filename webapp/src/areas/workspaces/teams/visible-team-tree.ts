@@ -8,9 +8,9 @@ export interface VisibleTeamTree<TTeam> {
 }
 
 /**
- * The teams as a member sees them. A hidden team is spliced out rather than taking its subtree with
- * it: its children re-parent onto the nearest visible ancestor, and only a team with no visible
- * ancestor becomes a root. The data is the server's and nothing in the client validates it, so a
+ * The tree of the teams that are not hidden. Only an admin gets hidden teams from the server. One is
+ * spliced out rather than taking its subtree with it: its children re-parent onto the nearest visible
+ * ancestor, and only a team with no visible ancestor becomes a root. The data is the server's and nothing in the client validates it, so a
  * cycle in `parentId` reads as "no parent" on the way up, and a team reachable only round a cycle is
  * in no tree.
  */

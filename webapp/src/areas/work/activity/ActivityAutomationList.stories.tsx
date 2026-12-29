@@ -7,9 +7,9 @@ import { withStandardPage } from "@/stories/decorators";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 
 const meta = preview.meta({
+	parameters: { layout: "fullscreen" },
 	component: ActivityAutomationList,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: { automation: AUTOMATION },
 });
 

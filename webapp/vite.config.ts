@@ -15,6 +15,15 @@ import { appSourcePlugins } from "./vite.shared.ts";
 
 const lint = loadLintConfig(new URL(".oxlintrc.json", import.meta.url));
 
+// Only these public switches reach the development app.
+const publicFlags = ["BROWSER_FAULT_REPORTS", "PAGE_EXPERIENCE_METRICS", "PAGE_TOOLS"] as const;
+const flagEnv = loadEnv("development", path.resolve(import.meta.dirname, "../server"), [
+	...publicFlags,
+	...publicFlags.map((name) => `HEPHAESTUS_FEATURES_FLAGS_${name}`),
+]);
+const flagOn = (name: (typeof publicFlags)[number]) =>
+	(flagEnv[`HEPHAESTUS_FEATURES_FLAGS_${name}`] ?? flagEnv[name])?.toLowerCase() === "true";
+
 // The worktree's ports live in `server/.env` (docs/contributor/local-development.mdx § Port map). A variable in the
 // shell wins. `loadEnv` takes name prefixes, and nothing it returns reaches the bundle: only the ports below read it.
 const ports = loadEnv("development", path.resolve(import.meta.dirname, "../server"), [
@@ -32,7 +41,16 @@ const uiSdkParts = Object.keys(uiSdk.exports)
 	.filter((subpath) => subpath !== "./package.json")
 	.map((subpath) => `@ui-sdk/react${subpath.slice(1)}`);
 
-const viteConfig = defineConfig({
+const viteConfig = defineConfig(({ command, mode }) => ({
+	define: {
+		__DEV_FLAGS__: JSON.stringify({
+			browserFaultReports:
+				command === "serve" && mode === "development" && flagOn("BROWSER_FAULT_REPORTS"),
+			pageExperienceMetrics:
+				command === "serve" && mode === "development" && flagOn("PAGE_EXPERIENCE_METRICS"),
+			pageTools: command === "serve" && mode === "development" && flagOn("PAGE_TOOLS"),
+		}),
+	},
 	root: import.meta.dirname,
 	lint,
 	plugins: [
@@ -46,6 +64,8 @@ const viteConfig = defineConfig({
 	html: { cspNonce: "HEPHAESTUS_CSP_NONCE" },
 	build: {
 		license: { fileName: BUNDLE_LICENSE_FILE },
+		// index.html preloads the wordmark's font. An inlined font still paints late.
+		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
 		rolldownOptions: {
 			// The generated zod schemas carry no pure annotations. Without this, a chunk that imports one schema ships all of them.
 			// It marks every `z.*` call pure, so a call kept only for its side effect, such as `z.config(...)`, would be dropped.
@@ -89,8 +109,7 @@ const viteConfig = defineConfig({
 				"src/**/__mocks__/**",
 				"src/mocks/**",
 				"src/routes/**/-*-server.ts",
-				"src/runtime/feature-flags/testing.ts",
-				"src/components/layout/sidebar/sidebar-story-frame.tsx",
+				"src/components/patterns/navigation/sidebar/sidebar-story-frame.tsx",
 				"src/stories/**",
 				"src/test/**",
 			],
@@ -142,9 +161,7 @@ const viteConfig = defineConfig({
 				optimizeDeps: {
 					noDiscovery: true,
 					include: [
-						...runtimeDeps.filter(
-							(dependency) => dependency !== "monaco-editor" && dependency !== "@ui-sdk/react",
-						),
+						...runtimeDeps.filter((dependency) => dependency !== "@ui-sdk/react"),
 						...uiSdkParts,
 						// With `noDiscovery`, an entry is pre-bundled only when it is named here exactly. The stories
 						// import `motion/react`, not the `motion` root, and the preview and the mock handlers import `msw`.
@@ -187,6 +204,6 @@ const viteConfig = defineConfig({
 			allow: [path.resolve(import.meta.dirname, "..")],
 		},
 	},
-});
+}));
 
 export default viteConfig;

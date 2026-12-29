@@ -1,11 +1,18 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
+import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
+import java.util.Locale;
+
 /** The rule that refused the call, sent in {@link LlmProxyService#REFUSAL_HEADER}. */
 public enum ProxyRefusal {
     /** The workspace's AI choice no longer permits the model. */
     AI_CHOICE,
     /** The budget that funds the call does not permit it. */
     BUDGET,
+    /** The practice of the step has reached the gateway limit for calls or tokens. */
+    PRACTICE_BUDGET,
+    /** The step or its practice does not match the work of the attempt. */
+    STEP_REFUSED,
     /**
      * A mentor's call fits the budget's measured spend, but not the upper bounds of the workspace's calls still open:
      * ask again once they end.
@@ -20,10 +27,10 @@ public enum ProxyRefusal {
     /** The workspace's authority narrowed after the work was requested, so its run ended before the call (ADR 0134). */
     AUTHORITY_CHANGED,
     /**
-     * No team AI rule lets a model read this team review ({@code TeamAiReviewCheck}).
+     * Board reviews are off, so no model may read this board ({@code SharedWorkAiCheck}).
      * The attempt may send and admit nothing more, so the proxy reports an ended attempt.
      */
-    TEAM_AI_NOT_PERMITTED,
+    BOARD_REVIEWS_OFF,
     /**
      * The inputs that the call reads may no longer be used, and another attempt can capture them again. The attempt ended,
      * so its caller hears what an ended attempt hears.
@@ -45,5 +52,9 @@ public enum ProxyRefusal {
      * The dispatch grant refused a person's own call: the account, their AI choice, the operator's model or a personal
      * cap. {@code llm_personal_grants_total} names the reason.
      */
-    PERSONAL_NOT_GRANTED
+    PERSONAL_NOT_GRANTED;
+
+    static ModelCallFailure failure(String rule, int status) {
+        return new ModelCallFailure("refused_" + rule.toLowerCase(Locale.ROOT), status);
+    }
 }

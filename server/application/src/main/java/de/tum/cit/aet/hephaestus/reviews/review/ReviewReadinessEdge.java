@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.contract.PracticeMeanings;
+import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -44,27 +43,24 @@ class ReviewReadinessEdge {
     private final OwedPractices owed;
     private final OffPracticeMilestones offMilestones;
     private final Clock clock;
-    private final ItemEventService itemEvents;
+    private final ReviewWindows windows;
     private final ItemDescriptorRegistry itemOptions;
     private final ResultRepository results;
     private final ResultFreshness freshness;
     private final ReviewRuntimeQuery runtime;
-    private final PracticeMeanings meanings;
+    private final Practices meanings;
 
     /**
-     * The currentness of the item's open results in the request's lineage, for an event review whose occasions a
+     * The currentness of the item's open results, for an event review whose occasions a
      * continuing result can skip. A result that the locked step finds but this read did not judge is not current, so
-     * its practice is measured: another lineage's current result never skips one.
+     * its practice is measured.
      */
     Map<UUID, Currentness> currentness(ReviewRequest request, ItemSnapshot pinned) {
         if (request.origin() != ReviewOrigin.EVENT
                 || request.occasions().stream()
                         .anyMatch(name -> itemOptions.occasion(pinned.item().kind(), name) == OccasionKind.MILESTONE))
             return Map.of();
-        var claims =
-                results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId()).stream()
-                        .filter(claim -> Objects.equals(claim.getLineageSetupId(), request.setupId()))
-                        .toList();
+        var claims = results.findByWorkspaceIdAndItemIdAndEndedAtIsNull(request.workspaceId(), request.itemId());
         return freshness.states(request.workspaceId(), claims);
     }
 
@@ -75,7 +71,7 @@ class ReviewReadinessEdge {
      * earlier review of the item still measures (queued, or running with an unsettled job) holds the whole window until
      * that review ends, so its occasions are never lost. An event review that never started holds a window of
      * occasions that join it whatever it lists. The window's edge has already replaced it if its sources moved
-     * ({@link ItemEventReviewListener}), so one that still holds measures current sources, and its claim replaces it if
+     * ({@link ReviewOccasionWorker}), so one that still holds measures current sources, and its claim replaces it if
      * they move later. A continuing occasion leaves out every practice whose result is current; a milestone measures
      * them again.
      */
@@ -97,7 +93,7 @@ class ReviewReadinessEdge {
         var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());
         // Starting a review commits before its job is enqueued, so a running review with no job yet still measures.
         // One that never got a job stops holding the window one cap after it started.
-        Instant enqueuedBy = clock.instant().minus(itemEvents.quietWindowCap(kind));
+        Instant enqueuedBy = clock.instant().minus(windows.quietWindowCap(kind));
         // An event review that never started holds a window whatever it lists: the edge replaced it already if its
         // sources moved, and otherwise its claim replaces it once they move. Only an occasion that joins a window can
         // replace it.
@@ -130,7 +126,7 @@ class ReviewReadinessEdge {
                         currentness.get(result.getId()) == Currentness.CURRENT && result.getPracticeVersionId() != null)
                 .toList();
         // A current result of a version with the same meaning key still answers the current version.
-        var reviewed = meanings.keys(
+        var reviewed = meanings.meanings(
                         workspaceId, current.stream().map(Result::getPracticeId).collect(Collectors.toSet()))
                 .alike(current.stream()
                         .map(result -> Objects.requireNonNull(result.getPracticeVersionId()))

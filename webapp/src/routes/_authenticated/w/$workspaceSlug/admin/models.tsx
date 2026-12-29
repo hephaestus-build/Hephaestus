@@ -6,8 +6,10 @@ import {
 	toolChoiceTestState,
 	warnUntestedToolChoice,
 } from "@/areas/ai-models/lib/llm-tool-choice-test";
-import { QueryErrorAlert, queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { definitionFor } from "@/components/common/status-def";
+import { reportConnectionError } from "@/areas/ai-models/lib/report-connection-error";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
@@ -40,7 +42,6 @@ import type {
 	WorkspaceLlmConnection,
 	WorkspaceLlmModel,
 } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { currentMonthUtc } from "@/areas/ai-models/admin/usage/usage-utils";
 import {
 	ModelAssignmentsPage,
@@ -61,11 +62,7 @@ import {
 	MODEL_PURPOSES,
 	isModelPurpose,
 } from "@/areas/ai-models/vocabulary/model-purpose-defs";
-import {
-	combineReadFailures,
-	failedReadInFlight,
-	type LoadState,
-} from "@/components/common/panel-state";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import {
 	UNKNOWN_DATA_HANDLING_DEF,
 	DATA_HANDLING_DEFS,
@@ -76,7 +73,9 @@ import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { combineReadFailures, failedReadInFlight, type LoadState } from "@/lib/panel-state";
 import {
+	problemIsRetryable,
 	problemDetailOf,
 	problemStatusOf,
 	type StepUpChallenge,
@@ -89,7 +88,7 @@ const modelsSearchSchema = z.object({
 });
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/models")({
-	head: workspaceAdminHead("AI models"),
+	head: workspaceAdminHead(PAGE_LABELS["workspace-ai-models"]),
 	validateSearch: modelsSearchSchema,
 	remountDeps: ({ params }) => params.workspaceSlug,
 	component: ModelsContainer,
@@ -131,7 +130,7 @@ function slotRefusalOf(error: unknown): string {
 }
 
 function isRefusal(error: unknown): boolean {
-	return !queryErrorIsRetryable(error);
+	return !problemIsRetryable(error);
 }
 
 function ModelsContainer() {
@@ -344,17 +343,6 @@ function challengedIf(saved: ConnectionForm | null, challenge: StepUpChallenge) 
 	return function askSaved(current: ConnectionForm | null): ConnectionForm | null {
 		return current === saved ? { kind: "challenge", challenge } : current;
 	};
-}
-
-const STEP_UP_NOTICE = "Changes were not saved. Confirm access and try again.";
-
-/** A refusal that asks for a fresh sign-in is reported too, whether or not its form is still open. */
-function reportConnectionError(error: unknown, title: string) {
-	if (stepUpChallengeOf(error) === undefined) {
-		toast.error(title, { description: problemDetailOf(error) });
-	} else {
-		toast.error(STEP_UP_NOTICE);
-	}
 }
 
 interface WorkspaceProvidersProps {
@@ -670,12 +658,7 @@ function WorkspaceProviders({
 					}
 				}}
 				maxAgeSeconds={challengeForm?.challenge.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</>
 	);

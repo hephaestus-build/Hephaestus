@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -25,12 +24,13 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStatusFixture;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -38,10 +38,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionStatus;
@@ -57,13 +57,13 @@ class SyncJobServiceTest extends BaseUnitTest {
     private SyncJobRepository syncJobRepository;
 
     @Mock
+    private SyncRunRepository syncRunRepository;
+
+    @Mock
     private SyncConnections syncConnections;
 
     @Mock
     private WorkspaceSummaryQuery workspaceQueries;
-
-    @Mock
-    private ApplicationEventPublisher eventPublisher;
 
     @Mock
     private TransactionTemplate transactionTemplate;
@@ -109,7 +109,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncJobRepository.findAbandonedForConnection(anyLong(), anyLong(), anyLong()))
                 .thenReturn(List.of());
-        lenient().when(syncJobRepository.findAbandoned(anyLong())).thenReturn(List.of());
+        lenient().when(syncJobRepository.findAbandoned(any(), anyLong())).thenReturn(List.of());
         lenient()
                 .when(syncJobRepository.findFirstByWorkspaceIdAndConnectionIdAndStatusInOrderByCreatedAtDesc(
                         anyLong(), anyLong(), any()))
@@ -130,12 +130,13 @@ class SyncJobServiceTest extends BaseUnitTest {
         lenient()
                 .when(syncJobRepository.findById(any()))
                 .thenAnswer(inv -> Optional.ofNullable(store.get((Long) inv.getArgument(0))));
-        lenient().when(syncJobRepository.markRunning(anyLong())).thenAnswer(inv -> {
+        lenient().when(syncJobRepository.markRunning(anyLong(), any())).thenAnswer(inv -> {
             SyncJob job = store.get((Long) inv.getArgument(0));
             if (job == null || job.getStatus() != SyncJobStatus.PENDING) {
                 return 0;
             }
             job.setStatus(SyncJobStatus.RUNNING);
+            job.setHeldBy(inv.getArgument(1));
             job.setStartedAt(Instant.now());
             job.setHeartbeatAt(Instant.now());
             return 1;
@@ -155,6 +156,11 @@ class SyncJobServiceTest extends BaseUnitTest {
                         public boolean isCancelRequested() {
                             return job.isCancelRequested();
                         }
+
+                        @Override
+                        public @Nullable UUID getHeldBy() {
+                            return job.getHeldBy();
+                        }
                     })
                     .toList();
         });
@@ -163,26 +169,42 @@ class SyncJobServiceTest extends BaseUnitTest {
         // SyncJobActiveIndexIntegrationTest, not here — this fake only needs to update the shared store so
         // the service-orchestration assertions in this file can read the resulting status back.
         lenient()
-                .when(syncJobRepository.completeActiveJob(anyLong(), any(), any(), any(), any(), any(), any()))
+                .when(syncJobRepository.completeActiveJob(anyLong(), any(), any(), any(), any(), any(), any(), any()))
                 .thenAnswer(inv -> {
                     SyncJob job = store.get((Long) inv.getArgument(0));
                     if (job == null || !SyncJobStatus.ACTIVE.contains(job.getStatus())) {
                         return 0;
                     }
-                    job.setStatus(inv.getArgument(1));
+                    job.setStatus(inv.getArgument(2));
                     job.setFinishedAt(Instant.now());
-                    job.setErrorSummary(inv.getArgument(2));
-                    job.setItemsProcessed(inv.getArgument(3));
-                    job.setItemsTotal(inv.getArgument(4));
-                    Map<String, Object> progress = inv.getArgument(5);
+                    job.setErrorSummary(inv.getArgument(3));
+                    job.setItemsProcessed(inv.getArgument(4));
+                    job.setItemsTotal(inv.getArgument(5));
+                    Map<String, Object> progress = inv.getArgument(6);
                     if (!progress.isEmpty()) {
                         job.setProgress(progress);
                     }
                     return 1;
                 });
 
+        lenient()
+                .when(syncJobRepository.recordProgress(anyLong(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    SyncJob job = store.get((Long) inv.getArgument(0));
+                    if (job == null || !Objects.equals(job.getHeldBy(), inv.getArgument(1))) return 0;
+                    job.setItemsProcessed(inv.getArgument(2));
+                    job.setItemsTotal(inv.getArgument(3));
+                    job.setProgress(inv.getArgument(4));
+                    return 1;
+                });
+
         service = new SyncJobService(
-                syncJobRepository, syncConnections, workspaceQueries, eventPublisher, transactionTemplate, clock);
+                syncJobRepository,
+                syncRunRepository,
+                syncConnections,
+                new SyncRequests(syncJobRepository, syncConnections, workspaceQueries, transactionTemplate),
+                transactionTemplate,
+                clock);
     }
 
     private SyncJob newJob(long id, SyncJobStatus status) {
@@ -311,9 +333,6 @@ class SyncJobServiceTest extends BaseUnitTest {
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
         assertThat(started.job().getFinishedAt()).isNotNull();
         verify(syncJobRepository).pruneOldJobs(WORKSPACE_ID, CONNECTION_ID, 50);
-        verify(eventPublisher)
-                .publishEvent(new SyncStateChangedEvent(
-                        WORKSPACE_ID, CONNECTION_ID, IntegrationKind.GITHUB, SyncStateChangedEvent.Scope.RESOURCES));
     }
 
     @Test
@@ -346,7 +365,9 @@ class SyncJobServiceTest extends BaseUnitTest {
             service.executeBody(started, handle -> {});
             service.refreshLeases();
 
-            verify(syncJobRepository).touchHeartbeat(List.of(started.job().getId()));
+            verify(syncJobRepository)
+                    .touchHeartbeat(
+                            List.of(Objects.requireNonNull(started.handle().hold())));
             releaseBody.countDown();
             running.get(2, TimeUnit.SECONDS);
         }
@@ -391,7 +412,7 @@ class SyncJobServiceTest extends BaseUnitTest {
                 .isFalse();
         assertThat(started.job().getStatus()).isEqualTo(SyncJobStatus.CANCELLED);
         assertThat(started.job().getFinishedAt()).isNotNull();
-        verify(syncJobRepository, never()).markCancelRequested(started.job().getId(), SyncJobStatus.ACTIVE);
+        verify(syncJobRepository, never()).markCancelRequested(started.job().getId());
     }
 
     @Test
@@ -667,38 +688,6 @@ class SyncJobServiceTest extends BaseUnitTest {
     // #terminalTransition_isCompareAndSet_andPersistsProgressJson.
 
     /**
-     * Mid-flight progress must refresh the resources pane too. Publishing RESOURCES only at terminal is
-     * what made repo/issue/PR counts sit still for the whole run and then teleport to their final
-     * numbers — the "updated all at once" the counts pane showed.
-     */
-    @Test
-    void progressWrite_publishesResourcesScopeMidFlightAndNotOnlyAtCompletion() {
-        SyncJobService.Started started = beginTestJob();
-        List<SyncStateChangedEvent> published = new ArrayList<>();
-        doAnswer(inv -> {
-                    if (inv.getArgument(0) instanceof SyncStateChangedEvent e) {
-                        published.add(e);
-                    }
-                    return null;
-                })
-                .when(eventPublisher)
-                .publishEvent(any(Object.class));
-
-        List<SyncStateChangedEvent.Scope> seenWhileTheJobWasStillRunning = new ArrayList<>();
-        service.executeBody(started, handle -> {
-            handle.progress(1, 10, SyncProgress.of(SyncPhase.ISSUES, "syncing issues"));
-            // Snapshot INSIDE the body. completeJob publishes RESOURCES too, so asserting after
-            // executeBody returns would pass even if a progress write published nothing — which is
-            // precisely the bug: counts frozen for the whole run, then teleporting at the end.
-            published.forEach(e -> seenWhileTheJobWasStillRunning.add(e.scope()));
-        });
-
-        assertThat(seenWhileTheJobWasStillRunning)
-                .contains(SyncStateChangedEvent.Scope.RESOURCES)
-                .contains(SyncStateChangedEvent.Scope.JOB);
-    }
-
-    /**
      * The trailing flush, end to end. A runner that reports a phase boundary and then goes quiet for
      * minutes must not leave the row showing the state before it — the sweep is what lands that last
      * suppressed update while the runner is still busy.
@@ -742,38 +731,35 @@ class SyncJobServiceTest extends BaseUnitTest {
     void reapAbandonedJobs_findsAndFailsStaleRunningJobs() {
         SyncJob stale = newJob(8L, SyncJobStatus.RUNNING);
         stale.setHeartbeatAt(Instant.now().minus(Duration.ofMinutes(30)));
-        when(syncJobRepository.findAbandoned(900)).thenReturn(List.of(stale));
+        when(syncJobRepository.findAbandoned(List.of("GITHUB"), 900)).thenReturn(List.of(stale));
         when(syncJobRepository.markAbandoned(
                         8L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900))
                 .thenReturn(1);
 
-        int reaped = service.reapAbandonedJobs();
+        int reaped = service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB));
 
         assertThat(reaped).isEqualTo(1);
         verify(syncJobRepository)
                 .markAbandoned(8L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900);
-        verify(eventPublisher).publishEvent(any(SyncStateChangedEvent.class));
         verify(syncJobRepository, never()).save(any());
     }
 
     @Test
     void reapAbandonedJobs_noStaleJobs_reapsNothing() {
-        when(syncJobRepository.findAbandoned(anyLong())).thenReturn(List.of());
+        when(syncJobRepository.findAbandoned(any(), anyLong())).thenReturn(List.of());
 
-        assertThat(service.reapAbandonedJobs()).isZero();
+        assertThat(service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB))).isZero();
     }
 
     @Test
-    void reapAbandonedJobs_heartbeatRefreshedAfterCandidateRead_doesNotReapOrPublish() {
+    void reapAbandonedJobs_heartbeatRefreshedAfterCandidateRead_doesNotReap() {
         SyncJob candidate = newJob(8L, SyncJobStatus.RUNNING);
-        when(syncJobRepository.findAbandoned(900)).thenReturn(List.of(candidate));
+        when(syncJobRepository.findAbandoned(List.of("GITHUB"), 900)).thenReturn(List.of(candidate));
         when(syncJobRepository.markAbandoned(
                         8L, "Abandoned. The job sent no heartbeat, probably because the pod restarted.", 900))
                 .thenReturn(0);
 
-        assertThat(service.reapAbandonedJobs()).isZero();
-
-        verify(eventPublisher, never()).publishEvent(any(SyncStateChangedEvent.class));
+        assertThat(service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB))).isZero();
     }
 
     @Test
@@ -785,7 +771,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         CountDownLatch bodyEntered = new CountDownLatch(1);
         CountDownLatch releaseBody = new CountDownLatch(1);
         AtomicBoolean interrupted = new AtomicBoolean();
-        when(syncJobRepository.findAbandoned(900)).thenReturn(List.of(started.job()));
+        when(syncJobRepository.findAbandoned(List.of("GITHUB"), 900)).thenReturn(List.of(started.job()));
 
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var running = executor.submit(() -> service.executeBody(started, handle -> {
@@ -801,9 +787,10 @@ class SyncJobServiceTest extends BaseUnitTest {
             assertThat(bodyEntered.await(2, TimeUnit.SECONDS)).isTrue();
 
             try {
-                assertThat(service.reapAbandonedJobs()).isZero();
+                assertThat(service.reapAbandonedJobs(Set.of(IntegrationKind.GITHUB)))
+                        .isZero();
                 verify(syncJobRepository, never()).markAbandoned(anyLong(), any(), anyLong());
-                verify(syncJobRepository, never()).markCancelRequested(anyLong(), any());
+                verify(syncJobRepository, never()).markCancelRequested(anyLong());
                 assertThat(interrupted).isFalse();
             } finally {
                 releaseBody.countDown();
@@ -817,28 +804,46 @@ class SyncJobServiceTest extends BaseUnitTest {
     @Test
     void refreshLeases_touchesHeartbeatAndRefreshesRegisteredHandlesCancelFlag() {
         SyncJobService.Started started = beginTestJob();
-        long jobId = started.job().getId();
-        SyncJobRepository.CancelFlagProjection projection = mock(SyncJobRepository.CancelFlagProjection.class);
-        when(projection.getId()).thenReturn(jobId);
-        when(projection.isCancelRequested()).thenReturn(true);
-        when(syncJobRepository.findCancelFlags(List.of(jobId))).thenReturn(List.of(projection));
-
         // A handle is registered in the in-JVM registry only while executeBody is running, so drive the
         // heartbeat pass from inside the body — the one moment a genuinely-RUNNING job's lease exists.
-        service.executeBody(started, handle -> service.refreshLeases());
+        service.executeBody(started, handle -> {
+            started.job().setCancelRequested(true);
+            service.refreshLeases();
+        });
 
-        verify(syncJobRepository).touchHeartbeat(List.of(jobId));
+        verify(syncJobRepository)
+                .touchHeartbeat(List.of(Objects.requireNonNull(started.handle().hold())));
         assertThat(started.handle().isCancellationRequested()).isTrue();
+    }
+
+    @Test
+    void shouldStopTheRunnerWhenAnotherServerHoldsItsJob() {
+        SyncJobService.Started started = beginTestJob();
+
+        service.executeBody(started, handle -> {
+            started.job().setHeldBy(UUID.randomUUID());
+            service.refreshLeases();
+
+            assertThat(handle.isCancellationRequested()).isTrue();
+        });
+    }
+
+    /** The end of a job that never ran answers its request, or the next retry would start the sync that was cancelled. */
+    @Test
+    void shouldAnswerTheRequestWhenAnAdminCancelsTheSyncBeforeItRuns() {
+        SyncJobService.Started started = beginTestJob();
+        started.job().setStatus(SyncJobStatus.CANCELLED);
+        started.job().setCancelRequested(true);
+        var ran = new AtomicBoolean();
+
+        assertThat(service.executeBody(started, handle -> ran.set(true))).isTrue();
+
+        assertThat(ran).isFalse();
     }
 
     @Test
     void refreshLeases_staleFalseNeverClearsCancellation() {
         SyncJobService.Started started = beginTestJob();
-        long jobId = started.job().getId();
-        SyncJobRepository.CancelFlagProjection projection = mock(SyncJobRepository.CancelFlagProjection.class);
-        when(projection.getId()).thenReturn(jobId);
-        when(projection.isCancelRequested()).thenReturn(false);
-        when(syncJobRepository.findCancelFlags(List.of(jobId))).thenReturn(List.of(projection));
 
         service.executeBody(started, handle -> {
             handle.refreshCancellation(true);
@@ -861,11 +866,11 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJobService.Started started = beginTestJob(); // PENDING: no in-JVM handle registered yet
         long jobId = started.job().getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
 
         service.requestCancel(WORKSPACE_ID, jobId);
 
-        verify(syncJobRepository).markCancelRequested(jobId, SyncJobStatus.ACTIVE);
+        verify(syncJobRepository).markCancelRequested(jobId);
         assertThat(started.handle().isCancellationRequested()).isFalse();
     }
 
@@ -874,7 +879,7 @@ class SyncJobServiceTest extends BaseUnitTest {
         SyncJobService.Started started = beginTestJob();
         long jobId = started.job().getId();
         when(syncJobRepository.findByIdAndWorkspaceId(jobId, WORKSPACE_ID)).thenReturn(Optional.of(started.job()));
-        when(syncJobRepository.markCancelRequested(jobId, SyncJobStatus.ACTIVE)).thenReturn(1);
+        when(syncJobRepository.markCancelRequested(jobId)).thenReturn(1);
 
         // The handle is registered only while executeBody runs; issue the cancel from inside the body so it
         // lands on the same JVM that's executing the job and the local handle refreshes without the sweep.

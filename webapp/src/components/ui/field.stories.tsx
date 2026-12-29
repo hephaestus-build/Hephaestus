@@ -15,13 +15,7 @@ import {
 	FieldTitle,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 
 const color = (element: HTMLElement) => getComputedStyle(element).color;
@@ -39,17 +33,29 @@ const meta = preview.meta({
 		FieldSet,
 		FieldTitle,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	render: (args) => (
-		<Field {...args}>
-			<FieldLabel>Display name</FieldLabel>
-			<Input defaultValue="Octavia" />
-			{args.children}
-		</Field>
+	parameters: {
+		layout: "padded",
+		controls: { include: ["orientation", "disabled", "invalidTint"] },
+	},
+	args: { orientation: "vertical", disabled: false, invalidTint: "field" },
+	argTypes: {
+		orientation: { control: "inline-radio", options: ["vertical", "horizontal", "responsive"] },
+		invalidTint: { control: "inline-radio", options: ["field", "error"], if: { arg: "invalid" } },
+	},
+	render: ({ children, ...args }) => (
+		<FieldGroup className="max-w-xl">
+			<Field {...args}>
+				<FieldLabel>Display name</FieldLabel>
+				<FieldContent>
+					<Input defaultValue="Octavia" />
+					{children}
+				</FieldContent>
+			</Field>
+		</FieldGroup>
 	),
 });
 
+/** Click the label to focus the input. The responsive layout uses the width of the field group. */
 export const Default = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByRole("textbox", { name: "Display name" });
@@ -120,6 +126,7 @@ export const Disabled = meta.story({
 });
 
 export const Required = meta.story({
+	parameters: { controls: { include: ["disabled"] } },
 	render: (args) => (
 		<form className="space-y-4" onSubmit={(event) => event.preventDefault()}>
 			<Field {...args}>
@@ -161,22 +168,19 @@ const MODELS = [
  * opens the list over the trigger's row: an empty select opens it below, where it covers nothing.
  */
 export const SelectBesideSwitch = meta.story({
-	parameters: { layout: "padded" },
-	render: () => (
+	parameters: { controls: { include: ["disabled"] } },
+	render: ({ disabled }) => (
 		<div className="flex items-end gap-6">
-			<Field className="w-64">
+			<Field className="w-64" disabled={disabled}>
 				<FieldLabel>Model</FieldLabel>
 				<Select items={MODELS} defaultValue="small">
 					<SelectTrigger aria-label="Model" className="w-full">
 						<SelectValue placeholder="Select a model…" />
 					</SelectTrigger>
-					<SelectContent aria-label="Model">
-						<SelectItem value="small">Small model</SelectItem>
-						<SelectItem value="large">Large model</SelectItem>
-					</SelectContent>
+					<SelectContent aria-label="Model" />
 				</Select>
 			</Field>
-			<Field orientation="horizontal" className="w-auto">
+			<Field orientation="horizontal" className="w-auto" disabled={disabled}>
 				<FieldLabel>Use this model</FieldLabel>
 				<Switch />
 			</Field>
@@ -199,6 +203,5 @@ export const SelectBesideSwitch = meta.story({
 
 export const DarkMode = meta.story({
 	...WithError.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });

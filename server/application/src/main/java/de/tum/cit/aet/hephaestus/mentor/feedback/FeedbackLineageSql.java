@@ -39,7 +39,8 @@ public final class FeedbackLineageSql {
          AND (COALESCE(m.delivered_at,m.created_at) > :cutoff
           OR EXISTS(SELECT 1 FROM feedback_copy c LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id WHERE c.workspace_id=m.workspace_id AND c.feedback_id=m.id
             AND (""" + FeedbackCopyRepository.UNRESOLVED + """
-             OR EXISTS(SELECT 1 FROM feedback_thread_resolution t WHERE t.workspace_id=c.workspace_id
-               AND t.copy_id=c.id AND t.state='PENDING')))))
+             OR EXISTS(SELECT 1 FROM feedback_thread_resolution t
+               JOIN LATERAL public.thread_receipt(t.workspace_id,t.id) tm ON true WHERE t.workspace_id=c.workspace_id
+               AND t.copy_id=c.id AND t.stop_reason IS NULL AND tm.wanted IS DISTINCT FROM tm.seen)))))
         """;
 }

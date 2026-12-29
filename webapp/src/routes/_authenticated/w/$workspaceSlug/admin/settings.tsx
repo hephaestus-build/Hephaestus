@@ -1,17 +1,24 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useWorkspaceMcpClientGrants } from "@/areas/workspaces/hooks/use-workspace-mcp-client-grants";
 import { useWorkspacePasskeySettings } from "@/areas/workspaces/hooks/use-workspace-passkey-settings";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
-import { updateStatusMutation } from "@/api/@tanstack/react-query.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import {
+	getWorkspaceOptions,
+	listWorkspaceNoticesOptions,
+	updateStatusMutation,
+} from "@/api/@tanstack/react-query.gen";
+import { WorkspaceNotices } from "@/areas/delivery/notices/WorkspaceNotices";
 import { SuspendedWorkspaceCard } from "@/areas/workspaces/admin/settings/SuspendedWorkspaceCard";
 import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { WorkspaceMcpClientGrantsSection } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";
 import { WorkspacePasskeyPolicySection } from "@/areas/workspaces/admin/settings/WorkspacePasskeyPolicySection";
-import { WorkspaceSettingsPage } from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
+import {
+	WorkspaceSettingsPage,
+	WorkspaceSettingsHeader,
+} from "@/areas/workspaces/admin/settings/WorkspaceSettingsPage";
 import { WorkspaceSetupSummary } from "@/areas/workspaces/admin/settings/WorkspaceSetupSummary";
 import { WorkspaceSupportResourcesSection } from "@/areas/workspaces/admin/settings/WorkspaceSupportResourcesSection";
 import { useClosedWorkspaceErasure } from "@/areas/workspaces/hooks/use-closed-workspace-erasure";
@@ -19,13 +26,15 @@ import { useWorkspaceDangerZone } from "@/areas/workspaces/hooks/use-workspace-d
 import { useWorkspacePublicActivity } from "@/areas/workspaces/hooks/use-workspace-public-activity";
 import { useWorkspaceSetup } from "@/areas/workspaces/hooks/use-workspace-setup";
 import { useWorkspaceSupportResources } from "@/areas/workspaces/hooks/use-workspace-support-resources";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { PageBack } from "@/components/layout/PageBack";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useUpdateWorkspaceFeatures } from "@/hooks/use-update-workspace-features";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toScmProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
@@ -33,7 +42,7 @@ import { toast } from "@/lib/toast";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/settings")({
-	head: workspaceAdminHead("Workspace settings"),
+	head: workspaceAdminHead(PAGE_LABELS["workspace-settings"]),
 	// A write keeps the workspace it was made in: its callbacks, its pending state and an open
 	// confirmation do not move to the next workspace.
 	remountDeps: ({ params }) => params.workspaceSlug,
@@ -41,34 +50,6 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/set
 });
 
 const HEADING_ID = "workspace-settings-heading";
-
-/**
- * An instance operator who administers the workspace without membership returns to the instance list.
- * Every page of a suspended workspace leads its member admins back here, so they get no parent.
- */
-function SettingsHeader({ suspended = false }: { suspended?: boolean }) {
-	const { workspaceSlug } = Route.useParams();
-	const { administrationWorkspaceSlug } = useWorkspaceAccess();
-	let back: ReactNode;
-	if (administrationWorkspaceSlug !== undefined) {
-		back = <PageBack parent={{ path: "/admin/workspaces", name: "Workspaces" }} />;
-	} else if (!suspended) {
-		back = (
-			<PageBack
-				parent={{ path: `/w/${encodeURIComponent(workspaceSlug)}`, name: "workspace home" }}
-			/>
-		);
-	}
-	return (
-		<PageHeader
-			back={back}
-			icon={<Settings2 />}
-			title="Workspace settings"
-			headingId={HEADING_ID}
-			description="What this workspace offers its members, and its lifecycle."
-		/>
-	);
-}
 
 function AdminSettings() {
 	const {
@@ -122,7 +103,7 @@ function SuspendedSettings({
 	});
 	return (
 		<PageLayout>
-			<SettingsHeader suspended />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			<div className="max-w-4xl space-y-8">
 				<SuspendedWorkspaceCard
 					workspaceName={workspaceName}
@@ -145,6 +126,14 @@ function SuspendedSettings({
 
 function ActiveSettings() {
 	const routeSlug = Route.useParams().workspaceSlug;
+	const workspaceDetails = useQuery(getWorkspaceOptions({ path: { workspaceSlug: routeSlug } }));
+	const saveBoardReviews = useUpdateWorkspaceFeatures(routeSlug, {
+		success: "Board reviews setting saved.",
+		error: "We could not save the board reviews setting.",
+	});
+	const noticesQuery = useQuery(
+		listWorkspaceNoticesOptions({ path: { workspaceSlug: routeSlug } }),
+	);
 	const passkeys = useWorkspacePasskeySettings({ workspaceSlug: routeSlug });
 	const mcpClients = useWorkspaceMcpClientGrants({ workspaceSlug: routeSlug });
 	const supportResources = useWorkspaceSupportResources({ workspaceSlug: routeSlug });
@@ -192,6 +181,12 @@ function ActiveSettings() {
 	} else {
 		settings = (
 			<WorkspaceSettingsPage
+				notices={
+					<WorkspaceNotices
+						workspaceSlug={workspaceSlug}
+						state={panelState(noticesQuery, (notices) => ({ status: "ready" as const, notices }))}
+					/>
+				}
 				setupSummary={<WorkspaceSetupSummary workspaceSlug={workspaceSlug} state={setup} />}
 				supportResources={
 					supportResources === undefined ? undefined : (
@@ -204,6 +199,16 @@ function ActiveSettings() {
 				}
 				workspaceSlug={workspaceSlug}
 				practicesEnabled={workspace.practicesEnabled}
+				boardReviews={panelState(workspaceDetails, ({ boardReviewsEnabled }) => ({
+					status: "ready" as const,
+					enabled: boardReviewsEnabled,
+					pending: saveBoardReviews.isPending,
+					onChange: (enabled) =>
+						saveBoardReviews.mutate({
+							path: { workspaceSlug },
+							body: { boardReviewsEnabled: enabled },
+						}),
+				}))}
 				publicActivity={{
 					workspaceName: workspace.displayName,
 					providerType: toScmProviderType(workspace.providerType),
@@ -218,7 +223,7 @@ function ActiveSettings() {
 
 	return (
 		<PageLayout>
-			<SettingsHeader />
+			<WorkspaceSettingsHeader headingId={HEADING_ID} />
 			{settings}
 		</PageLayout>
 	);

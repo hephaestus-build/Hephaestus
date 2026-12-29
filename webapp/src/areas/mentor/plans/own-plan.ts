@@ -1,7 +1,7 @@
 import { CircleCheckIcon, CircleDashedIcon, CircleSlashIcon } from "lucide-react";
 
 import type { OwnMentoringPlan, OwnMilestone } from "@/api/types.gen";
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 import { formatCalendarDate } from "@/lib/dates";
 
 export const OWN_MILESTONE_STATUS_DEFS = {

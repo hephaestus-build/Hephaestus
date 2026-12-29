@@ -8,7 +8,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
-import de.tum.cit.aet.hephaestus.practices.practice.PracticeService;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeRemoval;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import java.util.Map;
@@ -32,12 +32,12 @@ class RemovePracticeToolTest {
     @Test
     void shouldNameHowToStopAPracticeThatHasReviewHistory() {
         WorkspaceContextHolder.setContext(new WorkspaceContext(10L, "workspace", "Workspace", null, null, Set.of()));
-        PracticeService practices = mock(PracticeService.class);
+        PracticeRemoval removal = mock(PracticeRemoval.class);
         doThrow(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
                         "This practice has recorded review history and cannot be deleted.", null))
-                .when(practices)
+                .when(removal)
                 .deletePractice(any(), eq("reviewed-before"), any());
-        var tool = new RemovePracticeTool(practices, JsonMapper.builder().build());
+        var tool = new RemovePracticeTool(removal, JsonMapper.builder().build());
 
         assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before", "etag", "read")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {

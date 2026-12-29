@@ -3,24 +3,18 @@ import type { ReactNode } from "react";
 import { ReviewListRefresh } from "./ReviewListRefresh";
 
 import type { ItemRef, ReviewSummary } from "@/api/types.gen";
+import type { FacetSource } from "@/areas/reviews/admin/practice-reviews/facet-source";
 import {
 	ReviewDayTable,
 	ReviewDayTableSkeleton,
 } from "@/areas/reviews/practice-trace/ReviewDayTable";
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
-import {
-	Empty,
-	EmptyContent,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import { ITEM_KIND, itemName } from "@/lib/item-kinds";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { REQUEST_BLOCKED, type RowReviewRequest } from "./RequestReviewAction";
 import type { PracticeFacetOption } from "./ResultFilters";
 import { clearedScope } from "./review-scope";
@@ -31,10 +25,8 @@ import {
 	hasReviewFilter,
 	ReviewFilters,
 } from "./ReviewFilters";
-import { loadingMoreRows, ReviewListEnd } from "./ReviewListEnd";
 import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 import { REVIEW_SUMMARY_COLUMNS, ReviewSummaryRow, reviewListedDate } from "./ReviewSummaryRow";
-import { ReviewTabIntro } from "./ReviewTabIntro";
 
 export interface ReviewRequestActions {
 	canRequest: (item: ItemRef) => boolean;
@@ -142,7 +134,7 @@ export function ReviewsPage({
 					reviews={rows}
 					dateOf={reviewListedDate}
 					reviewKey={(review) => review.id}
-					loadingMore={loadingMoreRows(reviews)}
+					loadingMore={reviews.isLoadingMore ? LOADING_MORE_ROWS : undefined}
 					renderRow={(review) => (
 						<ReviewSummaryRow
 							review={review}
@@ -151,39 +143,33 @@ export function ReviewsPage({
 						/>
 					)}
 					empty={
-						<Empty>
-							<EmptyHeader>
-								<EmptyMedia variant="icon">
-									<WorkflowIcon />
-								</EmptyMedia>
-								<EmptyTitle>
-									{hasFilter ? "No reviews match these filters" : "No reviews yet"}
-								</EmptyTitle>
-								<EmptyDescription>
-									{hasFilter
-										? "Change or clear the filters to see more."
-										: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."}
-								</EmptyDescription>
-							</EmptyHeader>
-							{hasFilter && (
-								<EmptyContent>
+						<EmptyState
+							variant="plain"
+							icon={<WorkflowIcon />}
+							title={hasFilter ? "No reviews match these filters" : "No reviews yet"}
+							description={
+								hasFilter
+									? "Change or clear the filters to see more."
+									: "Reviews appear when an event on the work starts one, when a recurring check runs, or when someone requests one."
+							}
+							action={
+								hasFilter && (
 									<Button variant="outline" size="sm" onClick={reset}>
 										Clear all filters
 									</Button>
-								</EmptyContent>
-							)}
-						</Empty>
+								)
+							}
+						/>
 					}
 				/>
-				{rows.length > 0 && <ReviewListEnd {...reviews} noun="reviews" />}
+				{rows.length > 0 && <LoadMore {...reviews} items="more reviews" />}
 			</>
 		);
 	}
 
 	return (
 		<section aria-label="Practice reviews" className="space-y-4">
-			<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-				<ReviewTabIntro tab="reviews" />
+			<div className="flex justify-end">
 				<Button type="button" variant="outline" size="sm" onClick={onReviewRepository}>
 					Review repository
 				</Button>

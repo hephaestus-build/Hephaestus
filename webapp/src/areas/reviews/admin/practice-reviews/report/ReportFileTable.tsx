@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { FileSearchIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ScanReportItem } from "@/api/types.gen";
 import { resultLevel } from "@/areas/reviews/admin/practice-reviews/review-levels";
@@ -10,15 +10,15 @@ import {
 	SCAN_ENTRY_DEFS,
 	type ScanEntryStatus,
 } from "@/areas/reviews/vocabulary/scan-entry-defs";
-import { EmptyState } from "@/components/common/EmptyState";
-import { type FilterOption, FilterToggle } from "@/components/common/FilterToggle";
-import { LOADING_MORE_ROWS } from "@/components/common/InfiniteListEnd";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
-import { detailSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { type FilterOption, FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, problemCount } from "@/components/practice-vocabulary/outcome-defs";
 import {
+	TableSkeleton,
 	Table,
 	TableBody,
 	TableCell,
@@ -30,8 +30,8 @@ import { formatDate } from "@/lib/dates";
 import { itemName } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
+import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { notReviewedSentence, type ReportProgress, withheldSentence } from "./report-display";
-import { ReportListMore, type ReportListState } from "./report-list-state";
 import { REPORT_FILE_FILTERS } from "./report-search";
 
 type FileFilter = ScanEntryStatus | "ALL";
@@ -47,7 +47,7 @@ const FILTER_OPTIONS: readonly FilterOption<FileFilter>[] = [
 export interface ReportFileTableProps {
 	/** Each row with a result opens it in Practice reviews in this workspace. */
 	workspaceSlug: string;
-	state: ReportListState<ScanReportItem>;
+	state: PagedListState<ScanReportItem>;
 	filter: ScanEntryStatus | undefined;
 	onFilterChange: (filter: ScanEntryStatus | undefined) => void;
 	progress: ReportProgress;
@@ -97,7 +97,7 @@ function ReportFileResults({
 	progress,
 }: {
 	workspaceSlug: string;
-	state: ReportListState<ScanReportItem>;
+	state: PagedListState<ScanReportItem>;
 	filtered: boolean;
 	progress: ReportProgress;
 }) {
@@ -111,7 +111,7 @@ function ReportFileResults({
 			/>
 		);
 	}
-	if (state.status === "ready" && state.entries.length === 0) {
+	if (state.status === "ready" && state.rows.length === 0) {
 		if (filtered) {
 			return (
 				<EmptyState icon={<FileSearchIcon />} headingLevel={2} title="No files match this filter" />
@@ -124,7 +124,7 @@ function ReportFileResults({
 			<Table
 				bordered
 				aria-label="Files and practices"
-				aria-busy={state.status === "loading" || state.loadingMore || undefined}
+				aria-busy={state.status === "loading" || state.isLoadingMore || undefined}
 			>
 				<TableHeader>
 					<TableRow>
@@ -138,10 +138,10 @@ function ReportFileResults({
 					</TableRow>
 				</TableHeader>
 				{state.status === "loading" ? (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={5} />
+					<TableSkeleton columns={SKELETON_COLUMNS} />
 				) : (
 					<TableBody>
-						{state.entries.map((entry) => {
+						{state.rows.map((entry) => {
 							const path = entry.item.path ?? itemName(entry.item);
 							const resultId = resultIdOf(entry);
 							return (
@@ -183,17 +183,19 @@ function ReportFileResults({
 						})}
 					</TableBody>
 				)}
-				{state.status === "ready" && state.loadingMore && (
-					<TableRowsSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
+				{state.status === "ready" && state.isLoadingMore && (
+					<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 				)}
 			</Table>
 			{state.status === "ready" && (
-				<ReportListMore
-					hasNext={state.hasNext}
-					loadingMore={state.loadingMore}
+				<LoadMore
+					hasMore={state.hasMore}
+					isLoadingMore={state.isLoadingMore}
+					isRefreshing={state.isRefreshing}
 					loadMoreError={state.loadMoreError}
 					onLoadMore={state.onLoadMore}
-					noun="files"
+					loadOnPress
+					items="more files"
 				/>
 			)}
 		</div>

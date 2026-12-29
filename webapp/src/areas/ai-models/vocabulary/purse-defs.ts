@@ -1,6 +1,6 @@
 import { KeyRoundIcon, type LucideIcon, ServerIcon } from "lucide-react";
 
-import { statusValues } from "@/components/common/status-def";
+import { statusValues } from "@/components/patterns/status/status-def";
 
 export type Purse = "SHARED" | "OWN_PROVIDER";
 

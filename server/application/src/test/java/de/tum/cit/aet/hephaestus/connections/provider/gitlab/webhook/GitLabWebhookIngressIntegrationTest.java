@@ -31,7 +31,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
@@ -46,7 +45,7 @@ class GitLabWebhookIngressIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WebTestClient webTestClient;
 
-    @MockitoSpyBean
+    @Autowired
     private ProviderEventReceiver publisher;
 
     @Autowired

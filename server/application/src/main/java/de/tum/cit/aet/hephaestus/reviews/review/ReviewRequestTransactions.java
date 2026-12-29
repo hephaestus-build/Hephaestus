@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ConversationContextShare;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,6 +15,18 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReviewRequestTransactions {
     private final ConversationContextShare context;
+
+    private final ItemIndexService items;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockItem(long workspaceId, long itemId) {
+        items.lock(workspaceId, itemId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean lockItemIfPresent(long workspaceId, long itemId) {
+        return items.lockIfPresent(workspaceId, itemId).isPresent();
+    }
 
     @Transactional(readOnly = true)
     public <T> T read(Supplier<T> unit) {

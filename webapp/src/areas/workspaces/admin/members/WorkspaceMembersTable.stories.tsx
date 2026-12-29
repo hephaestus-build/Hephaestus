@@ -34,7 +34,6 @@ const meta = preview.meta({
 	parameters: {
 		layout: "fullscreen",
 	},
-	tags: ["autodocs"],
 	args: {
 		members,
 		rowCount: members.length,
@@ -50,7 +49,7 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("textbox", { name: "Search members" })).toBeVisible();
+		await expect(canvas.getByRole("searchbox", { name: "Search members" })).toBeVisible();
 		await expect(
 			canvas.getByRole("button", { name: "Hide Alice Johnson from workspace activity" }),
 		).toHaveAttribute("data-agent-confirm", "Hides or shows Alice Johnson in workspace activity.");

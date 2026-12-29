@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.mentor.feedback.CommentSides;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,8 +38,8 @@ public final class FeedbackDraftBuilder {
     private FeedbackDraftBuilder() {}
 
     /**
-     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link, and only
-     *     their quotes and words a number, to a text there, so that no text on the work shows what a private result found
+     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link to a
+     *     text there, so that no text on the work shows what a private result found
      */
     public static List<FeedbackDraft> build(
             ReviewJob job,
@@ -47,7 +47,7 @@ public final class FeedbackDraftBuilder {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
+            Map<ComposedFeedback.Anchor, CommentAnchor> anchors) {
         return build(
                 new Source(
                         job.getId(),
@@ -68,7 +68,7 @@ public final class FeedbackDraftBuilder {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> publicResults,
             List<ResultHistoryEntry> historical,
-            Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors) {
+            Map<ComposedFeedback.Anchor, CommentAnchor> anchors) {
         var allowedResults = Set.copyOf(request.basisResultIds());
         @Nullable String publicationContext = request.publicComposition() ? request.publicationContext() : null;
         var byId = admitted.stream().collect(Collectors.toMap(AdmittedResultSnapshot::id, Function.identity()));
@@ -82,7 +82,7 @@ public final class FeedbackDraftBuilder {
         for (var piece : request.composition()) {
             if (!allowedResults.containsAll(piece.resultIds())) throw new AdmissionConflictException();
             var texts = piece.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
-            var refusal = texts.refusal(piece, verifiedCounts(piece, byId, historical));
+            var refusal = texts.refusal(piece);
             if (refusal != null) {
                 log.info(
                         "Refused composed {} feedback of review job {}: {} in {}",
@@ -94,7 +94,7 @@ public final class FeedbackDraftBuilder {
                 var corrections = new ArrayList<String>();
                 for (var other : request.composition()) {
                     var policy = other.destination() == FeedbackDestination.ON_WORK ? publicTexts : privateTexts;
-                    var refused = policy.refusal(other, verifiedCounts(other, byId, historical));
+                    var refused = policy.refusal(other);
                     if (refused == null) continue;
                     // A title that repeats a credential names no card, because the correction would repeat it too.
                     var card = request.composition().size() == 1
@@ -121,8 +121,7 @@ public final class FeedbackDraftBuilder {
                     .filter(id -> !byId.containsKey(id))
                     .map(id -> Objects.requireNonNull(historyById.get(id)))
                     .toList();
-            if ((!prior.isEmpty() && piece.destination() != FeedbackDestination.PRACTICE_PAGE)
-                    || (!piece.notes().isEmpty() && piece.destination() != FeedbackDestination.ON_WORK))
+            if (!prior.isEmpty() && piece.destination() != FeedbackDestination.PRACTICE_PAGE)
                 throw new AdmissionConflictException();
             Long developer = support.getFirst().candidate().developerId();
             if (developer == null
@@ -203,7 +202,6 @@ public final class FeedbackDraftBuilder {
                             .filter(copy -> copy.kind() == planned.kind() && copy.position() == planned.position())
                             .findFirst()
                             .orElseThrow(AdmissionConflictException::new);
-                    if (exact.basedOn().isEmpty()) throw new AdmissionConflictException();
                     if (planned.kind() == FeedbackCopyKind.LINE_NOTE) {
                         var note = piece.notes().get(planned.position() - (piece.summary() == null ? 0 : 1));
                         if (exact.basedOn().stream()
@@ -258,7 +256,7 @@ public final class FeedbackDraftBuilder {
             FeedbackCopyKind kind,
             int position,
             @Nullable String body,
-            @Nullable FeedbackAnchor anchor) {
+            @Nullable CommentAnchor anchor) {
         UUID id = FeedbackIds.copy(feedbackId, kind, position);
         return new FeedbackCopyInput(
                 id,
@@ -268,31 +266,7 @@ public final class FeedbackDraftBuilder {
                 anchor == null ? null : anchor.path(),
                 anchor == null ? null : anchor.startLine(),
                 anchor == null ? null : anchor.endLine(),
-                anchor == null ? null : anchor.side(),
+                anchor == null ? null : CommentSides.forCitation(anchor.side()),
                 id.toString());
-    }
-
-    /**
-     * The count that the server verified for a piece: the distinct items that a practice page pattern spans. They are
-     * the items of the piece's admitted rows and of the support history of the same practice and developer, because a
-     * card cites only this run's result. No other destination states such a count.
-     */
-    private static Set<String> verifiedCounts(
-            ComposedFeedback piece, Map<UUID, AdmittedResultSnapshot> admitted, List<ResultHistoryEntry> history) {
-        if (piece.destination() != FeedbackDestination.PRACTICE_PAGE) return Set.of();
-        var rows = piece.resultIds().stream()
-                .map(admitted::get)
-                .filter(Objects::nonNull)
-                .toList();
-        if (rows.isEmpty()) return Set.of();
-        long practice = rows.getFirst().candidate().practiceId();
-        Long developer = rows.getFirst().candidate().developerId();
-        var items = new HashSet<Long>();
-        rows.forEach(row -> items.add(row.candidate().itemId()));
-        history.stream()
-                .filter(entry ->
-                        entry.practiceId() == practice && Objects.equals(entry.developerAccountId(), developer))
-                .forEach(entry -> items.add(entry.itemId()));
-        return Set.of(Integer.toString(items.size()));
     }
 }

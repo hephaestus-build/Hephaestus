@@ -74,6 +74,14 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
+    public long countActiveTeamWorkspaces(List<Long> workspaceIds) {
+        return workspaceIds.isEmpty()
+                ? 0
+                : workspaces.countByIdInAndStatusAndKind(
+                        workspaceIds, Workspace.WorkspaceStatus.ACTIVE, WorkspaceKind.TEAM);
+    }
+
+    @Override
     public List<RepositoryTarget> reviewRepositoryTargets(long workspaceId) {
         return targets.findByWorkspaceId(workspaceId).stream()
                 .map(row -> new RepositoryTarget(row.getRepositoryMonitorId(), row.getBaseBranches()))
@@ -98,7 +106,7 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
 
     @Override
     public Optional<Long> organizationId(long workspaceId) {
-        return workspaces.findById(workspaceId).map(Workspace::getOrganizationId);
+        return workspaces.findOrganizationId(workspaceId);
     }
 
     @Override
@@ -130,6 +138,6 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
                         Boolean.TRUE.equals(features.getPracticesEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewEventEnabled()),
                         Boolean.TRUE.equals(features.getPracticeReviewRequestEnabled()),
-                        Boolean.TRUE.equals(features.getTeamMentorEnabled())));
+                        Boolean.TRUE.equals(features.getBoardReviewsEnabled())));
     }
 }

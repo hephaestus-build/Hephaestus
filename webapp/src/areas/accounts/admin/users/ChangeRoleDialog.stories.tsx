@@ -1,6 +1,7 @@
 import { ShieldCheck, ShieldOff } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { DialogExample } from "@/stories/DialogExample";
 
 import type { AdminAccountView } from "@/api/types.gen";
 
@@ -26,8 +27,14 @@ const adminUser: AdminAccountView = {
  */
 const meta = preview.meta({
 	component: ChangeRoleDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: (args) => (
+		<DialogExample onOpenChange={args.onOpenChange}>
+			{({ open, onOpenChange }) => (
+				<ChangeRoleDialog {...args} user={open ? args.user : null} onOpenChange={onOpenChange} />
+			)}
+		</DialogExample>
+	),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: { onOpenChange: fn(), onConfirm: fn(), pending: false },
 });
 
@@ -80,6 +87,16 @@ export const Refused = meta.story({
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(dialog.getByRole("alert")).toHaveTextContent(
 			"At least one instance admin must remain.",
+		);
+	},
+});
+
+/** Restored accounts can have only an ID until the next sign-in. */
+export const NoName = meta.story({
+	args: { user: { ...regularUser, displayName: "", primaryEmail: undefined }, icon: ShieldCheck },
+	play: async () => {
+		await expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+			"account 2 gets the Instance admin role",
 		);
 	},
 });

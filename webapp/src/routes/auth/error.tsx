@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { AuthErrorPage } from "@/areas/accounts/auth/AuthErrorPage";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageHead } from "@/lib/page-title";
 import { useAuth } from "@/runtime/auth/AuthContext";
@@ -43,16 +43,7 @@ function AuthErrorRoute() {
 						: { kind: "sign-in", returnTo: recovery ? destination : undefined }
 				}
 			/>
-			<ConfirmAccessDialog
-				open={confirming}
-				onOpenChange={setConfirming}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
-			/>
+			<ConfirmAccessDialog open={confirming} onOpenChange={setConfirming} {...confirmAccess} />
 		</>
 	);
 }

@@ -63,8 +63,7 @@ from the same module when you need the panel itself — the measuring assertions
 
 ## Published prose above a story is documentation, not a comment
 
-Nearly every story file carries `tags: ["autodocs"]`, so a JSDoc block above `meta` or above an exported
-story **is** the component's Docs page. It earns its place only if it records something the reader cannot derive from the code below.
+Autodocs publishes the JSDoc above the meta and each exported story. It earns its place only if it records something the reader cannot derive from the code below.
 This can be a rejected alternative, a real trap, or a reason.
 Address it to somebody reading the *component*, not the test. Restating the story's name is the common failure. Notes about
 how the assertion reaches the DOM are the other, and those belong in a `//` inside the play function.

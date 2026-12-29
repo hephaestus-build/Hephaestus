@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
 import { cn } from "cn";
-import { FOCUS_RING, HIT_AREA_24 } from "@/components/common/focus";
-import { InlineLink } from "@/components/common/InlineLink";
-import { definitionFor, statusToneClass } from "@/components/common/status-def";
+import { definitionFor, statusToneClass } from "@/components/patterns/status/status-def";
+import { FOCUS_RING, HIT_AREA_24 } from "@/components/ui/focus";
+import { InlineLink } from "@/components/ui/inline-link";
 import {
 	Timeline,
 	TimelineItem,
@@ -293,8 +293,9 @@ export function FeedbackWorkTimeline({
 									<InlineLink
 										href={piece.ref.url ?? undefined}
 										external
+										size="xs"
 										className={cn(
-											"text-xs font-medium whitespace-nowrap",
+											"whitespace-nowrap",
 											hasText(piece.ref.url) && [HIT_AREA_24, "before:-inset-y-1.5"],
 										)}
 									>

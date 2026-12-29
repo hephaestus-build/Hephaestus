@@ -1,7 +1,7 @@
 import { KeyRoundIcon } from "lucide-react";
 
 import type { LlmConnection } from "@/api/types.gen";
-import { RelativeTime } from "@/components/common/RelativeTime";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 export interface LlmKeyRefusedAlertProps {
@@ -28,8 +28,8 @@ export function LlmKeyRefusedAlert({
 			</AlertTitle>
 			<AlertDescription>
 				{hasApiKey
-					? "Its models cannot answer. Edit the connection and enter a new API key."
-					: "Its models cannot answer. Edit the connection and enter an API key."}{" "}
+					? "Its models cannot answer. Edit the provider and enter a new API key."
+					: "Its models cannot answer. Edit the provider and enter an API key."}{" "}
 				First refused <RelativeTime value={keyRefusedAt} />.
 			</AlertDescription>
 		</Alert>

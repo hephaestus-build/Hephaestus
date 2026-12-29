@@ -95,6 +95,7 @@ const RECORDING_TOOLS: ReadonlySet<string> = new Set([
  * outcome: the review's practice is not reached, and nothing is recorded for it.
  */
 export const NO_RESULT = "NOT_REACHED";
+export const NO_ACCESS = "NO_ACCESS";
 
 /** What a turn that must record does with what it read and what it did not. */
 export const RECORD_WHAT_WAS_READ =

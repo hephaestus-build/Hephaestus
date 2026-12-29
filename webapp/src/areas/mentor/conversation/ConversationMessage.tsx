@@ -3,17 +3,15 @@ import type { ReactNode } from "react";
 
 import type { ConversationEntry, ConversationLink } from "@/api/types.gen";
 import { isModelAnswer } from "@/areas/mentor/lib/is-model-answer";
-import { HephaestusMark } from "@/components/brand/HephaestusMark";
-import { InlineLink } from "@/components/common/InlineLink";
-import { UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
 import { SlackIcon } from "@/components/icons/brand";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
-import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Message, MessageContent, MessageFooter, MessageHeader } from "@/components/ui/message";
-import { getInitials } from "@/lib/avatar";
-import { formatTime } from "@/lib/dates";
+import {
+	MessageAttribution,
+	MessageText,
+	messageLabel,
+	type Speaker,
+} from "@/components/patterns/conversation/MessageAttribution";
+import { InlineLink } from "@/components/ui/inline-link";
+import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
 
@@ -28,7 +26,7 @@ export interface MessageAuthor {
 /** What a message shows. An unsent message has no id or `seq` yet, so it is not a whole entry. */
 type ShownMessage = Pick<
 	ConversationEntry,
-	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links"
+	"kind" | "surface" | "text" | "createdAt" | "editedAt" | "deleted" | "links" | "turnId"
 > &
 	Partial<Pick<ConversationEntry, "used">>;
 
@@ -45,17 +43,16 @@ function SurfaceMarker({ surface }: Pick<ConversationEntry, "surface">) {
 	);
 }
 
-function authorName(message: Pick<ShownMessage, "kind">, developer: MessageAuthor): string {
-	switch (message.kind) {
+function speakerOf(kind: ShownMessage["kind"], developer: MessageAuthor, ai: boolean): Speaker {
+	switch (kind) {
 		case "USER": {
-			return developer.name;
+			return { ...developer, kind: "member" };
 		}
 		case "ANSWER": {
-			return "Hephaestus";
+			return { kind: "hephaestus", ai };
 		}
-		// A kind that this build does not know: name no author for it.
 		default: {
-			return "Message";
+			return { kind: "unknown" };
 		}
 	}
 }
@@ -65,70 +62,10 @@ export function messageSubject(
 	message: Pick<ShownMessage, "kind" | "createdAt">,
 	developer: MessageAuthor = YOU,
 ): string {
-	return `${authorName(message, developer)}, ${formatTime(message.createdAt)}`;
+	return messageLabel(speakerOf(message.kind, developer, false), message.createdAt);
 }
 
-function authorOf(message: ShownMessage, developer: MessageAuthor) {
-	if (message.kind === "USER") {
-		return {
-			name: developer.name,
-			avatar: (
-				<Avatar>
-					{hasText(developer.avatarUrl) && <AvatarImage src={developer.avatarUrl} alt="" />}
-					<AvatarFallback>{getInitials(developer.name)}</AvatarFallback>
-				</Avatar>
-			),
-		};
-	}
-	return {
-		name: authorName(message, developer),
-		avatar: (
-			<Avatar>
-				<AvatarFallback className="bg-background text-foreground">
-					<AuthorMark kind={message.kind} />
-				</AvatarFallback>
-			</Avatar>
-		),
-	};
-}
-
-function AuthorMark({ kind }: Pick<ShownMessage, "kind">) {
-	if (kind === "ANSWER") {
-		return <HephaestusMark size={24} />;
-	}
-	const UnknownIcon = UNKNOWN_STATUS_DEF.icon;
-	return <UnknownIcon aria-hidden className="size-5" />;
-}
-
-/** One below the `h2` that heads each place a message shows: the conversation page, the thread panel and the Hephaestus panel. */
-const HEADING_LEVEL = 3;
-
-function MessageBody({ message, streaming }: { message: ShownMessage; streaming: boolean }) {
-	if (message.deleted) {
-		return <p className="text-sm text-muted-foreground italic">This message was deleted.</p>;
-	}
-	if (!hasText(message.text)) {
-		return null;
-	}
-	return (
-		<Bubble variant="ghost">
-			<BubbleContent className={UNTRUSTED_MARKDOWN_PROSE} dir="auto">
-				{streaming ? (
-					<UntrustedMarkdown streaming headingLevel={HEADING_LEVEL}>
-						{message.text}
-					</UntrustedMarkdown>
-				) : (
-					<UntrustedMarkdown headingLevel={HEADING_LEVEL}>{message.text}</UntrustedMarkdown>
-				)}
-			</BubbleContent>
-		</Bubble>
-	);
-}
-
-/**
- * A result, problem or feedback Hephaestus showed, in Hephaestus's words, as main's chat shows a shown link: a
- * bubble of its own. The work it is about links to the developer's feedback on that work.
- */
+/** A quoted source. Its link opens the reader's feedback on the work. */
 function LinkBody({
 	link,
 	text,
@@ -140,11 +77,7 @@ function LinkBody({
 }) {
 	return (
 		<>
-			<Bubble variant="ghost">
-				<BubbleContent className={UNTRUSTED_MARKDOWN_PROSE} dir="auto">
-					<UntrustedMarkdown headingLevel={HEADING_LEVEL}>{text}</UntrustedMarkdown>
-				</BubbleContent>
-			</Bubble>
+			<MessageText>{text}</MessageText>
 			{link.itemId !== undefined && workspaceSlug !== undefined && (
 				<p className="text-sm">
 					<InlineLink
@@ -183,10 +116,7 @@ export interface ConversationMessageProps {
 	workspaceSlug?: string;
 }
 
-/**
- * One message, laid out as a direct-message row: every row left-aligned, with the author's avatar,
- * name and time.
- */
+/** A personal conversation entry with its feedback links, source disclosure and actions. */
 export function ConversationMessage({
 	message,
 	developer = YOU,
@@ -197,8 +127,6 @@ export function ConversationMessage({
 	actions,
 	workspaceSlug,
 }: ConversationMessageProps) {
-	const author = authorOf(message, developer);
-	const groupedAuthor = grouped && message.kind === "USER";
 	// A link that the reader can no longer read carries only its kind and id, so it shows one line that names none of it.
 	const links = message.links.flatMap((link): { link: ConversationLink; text?: string }[] => {
 		if (!link.available) {
@@ -207,23 +135,21 @@ export function ConversationMessage({
 		return link.text !== undefined && hasText(link.text.trim()) ? [{ link, text: link.text }] : [];
 	});
 	return (
-		<Message className="gap-3">
-			<div className="w-8 shrink-0 pt-0.5">{!groupedAuthor && author.avatar}</div>
+		<Message>
+			<MessageAttribution
+				createdAt={message.createdAt}
+				speaker={speakerOf(message.kind, developer, isModelAnswer(message))}
+				grouped={grouped}
+			>
+				<SurfaceMarker surface={message.surface} />
+				{message.editedAt && <span className="font-normal">(edited)</span>}
+			</MessageAttribution>
 			<MessageContent>
-				{groupedAuthor ? (
-					<span className="sr-only">{messageSubject(message, developer)}</span>
+				{message.deleted ? (
+					<p className="text-sm text-muted-foreground italic">This message was deleted.</p>
 				) : (
-					<MessageHeader className="gap-2">
-						<span className="text-sm font-semibold text-foreground">
-							<bdi>{author.name}</bdi>
-						</span>
-						{isModelAnswer(message) && <Badge variant="muted">AI</Badge>}
-						<time dateTime={message.createdAt.toISOString()}>{formatTime(message.createdAt)}</time>
-						<SurfaceMarker surface={message.surface} />
-						{message.editedAt && <span className="font-normal">(edited)</span>}
-					</MessageHeader>
+					<MessageText streaming={streaming}>{message.text}</MessageText>
 				)}
-				<MessageBody message={message} streaming={streaming} />
 				{!message.deleted &&
 					links.map(({ link, text }) =>
 						text === undefined ? (
@@ -243,7 +169,13 @@ export function ConversationMessage({
 					<AnswerUse used={message.used} subject={subject} />
 				)}
 				{children}
-				{rendersContent(actions) && <MessageFooter>{actions}</MessageFooter>}
+				{rendersContent(actions) && (
+					<MessageFooter>
+						<div className="opacity-0 group-hover/message:opacity-100 focus-within:opacity-100 motion-safe:transition-opacity no-hover:opacity-100">
+							{actions}
+						</div>
+					</MessageFooter>
+				)}
 			</MessageContent>
 		</Message>
 	);

@@ -6,7 +6,7 @@ inputs:
     required: false
     default: "none"
   directory:
-    description: "The checkout whose dependencies a frozen install installs: the workspace by default. A second checkout in the same job, such as the base arm of feedback-eval-decision.yml, installs from its own lockfile. Node, pnpm and the Vite+ on PATH stay the workspace's."
+    description: "The checkout whose dependencies a frozen install installs: the workspace by default. A second checkout in the same job, such as the base of ci-visual-review.yml, installs from its own lockfile. Node, pnpm and the Vite+ on PATH stay the workspace's."
     required: false
     default: "."
 runs:
@@ -24,7 +24,6 @@ runs:
       shell: bash
       run: |
         echo "version=$(jq -r '.devEngines.packageManager.version' package.json)" >> "$GITHUB_OUTPUT"
-        # Use the native home directory, not Git Bash's MSYS path, on Windows.
         echo "dest=$(node -p 'require("node:path").join(require("node:os").homedir(), "setup-pnpm")')" >> "$GITHUB_OUTPUT"
     # Only the executable: pnpm/setup installs a Node runtime beside it, and setup-node owns Node.
     - id: pnpm-cache
@@ -33,9 +32,7 @@ runs:
         SEGMENT_DOWNLOAD_TIMEOUT_MINS: "1"
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/setup-pnpm/pnpm
-          ~/setup-pnpm/pnpm.exe
+        path: ~/setup-pnpm/pnpm
         key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}
     # A hit skips pnpm/setup, so it has to reproduce what that action exports: PNPM_HOME, and both
     # the destination and its bin directory on PATH.
@@ -93,9 +90,7 @@ runs:
     - if: inputs.install == 'frozen' && steps.pnpm-cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: |
-          ~/setup-pnpm/pnpm
-          ~/setup-pnpm/pnpm.exe
+        path: ~/setup-pnpm/pnpm
         key: pnpm-bin-v2-${{ runner.os }}-${{ runner.arch }}-${{ steps.pnpm.outputs.version }}
     # The runner image drops a Node version soon after a newer one, and setup-node then downloads the
     # pinned one from GitHub releases. After a timed-out download it installs Node from the retry but
@@ -185,7 +180,6 @@ runs:
           exit 1
         fi
         node_modules/.bin/vp --version | grep -F "vp v$pinned"
-        # The native path, not Git Bash's MSYS path, so that Windows child processes find vp.cmd.
         node -p 'require("node:path").resolve("node_modules/.bin")' >> "$GITHUB_PATH"
     - name: Verify pnpm verification cache
       if: inputs.install == 'frozen'

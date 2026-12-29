@@ -11,7 +11,6 @@ import { TOOL_CHOICE_DEFS } from "./tool-choice-defs";
 const meta = preview.meta({
 	component: LlmModelToolChoiceStatus,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { apiProtocol: "openai-completions" },
 });
 

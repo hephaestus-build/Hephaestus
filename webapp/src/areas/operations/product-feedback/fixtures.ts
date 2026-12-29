@@ -20,6 +20,7 @@ export const heldReport = {
 	createdAt: minutesBefore(1),
 	state: "HELD",
 	route: "PUBLIC",
+	visibility: "CAN_BECOME_PUBLIC",
 	filedAfter: minutesAfter(4),
 	draftTitle: "Practice page scrolls to the top when the filter changes",
 	draftDescription:
@@ -39,6 +40,7 @@ export const draftingReport = {
 	createdAt: minutesBefore(2),
 	state: "DRAFTING",
 	route: "PUBLIC",
+	visibility: "CAN_BECOME_PUBLIC",
 	filedAfter: minutesAfter(3),
 	draftingSince: minutesBefore(2),
 	draftDeadline: minutesAfter(10),
@@ -55,6 +57,7 @@ export const waitingForModelReport = {
 	createdAt: minutesBefore(4),
 	state: "DRAFTING",
 	route: "PRIVATE",
+	visibility: "PRIVATE",
 	draftingSince: minutesBefore(4),
 	draftDeadline: minutesAfter(8),
 	waitingForModel: true,
@@ -68,6 +71,7 @@ export const filingReport = {
 	createdAt: minutesBefore(6),
 	state: "FILING",
 	route: "PUBLIC",
+	visibility: "CAN_BECOME_PUBLIC",
 	allowPublic: true,
 } satisfies MyProductFeedback;
 
@@ -75,8 +79,6 @@ export const filingReport = {
 export const silentModeReport = {
 	...filingReport,
 	id: "b1b1b1b1-0000-0000-0000-000000000011",
-	route: "PRIVATE",
-	allowPublic: false,
 	heldBySilentMode: true,
 } satisfies MyProductFeedback;
 
@@ -88,6 +90,7 @@ export const publicIssue = {
 	createdAt: hoursBefore(3),
 	state: "FILED",
 	route: "PUBLIC",
+	visibility: "PUBLIC",
 	issueUrl: "https://github.com/hephaestus-build/Hephaestus/issues/1234",
 	issueNumber: 1234,
 	draftTitle: "Dark mode for the practice profile",
@@ -117,6 +120,7 @@ export const privateIssue = {
 	createdAt: daysBefore(1),
 	state: "FILED",
 	route: "PRIVATE",
+	visibility: "PRIVATE",
 	reason: "opted out",
 	canAllowPublic: true,
 } satisfies MyProductFeedback;
@@ -130,6 +134,7 @@ export const securityReport = {
 	createdAt: daysBefore(2),
 	state: "FILED",
 	route: "PRIVATE",
+	visibility: "PRIVATE",
 	reason: "security",
 } satisfies MyProductFeedback;
 
@@ -141,6 +146,7 @@ export const savedReport = {
 	createdAt: daysBefore(20),
 	state: "SAVED_FOR_ADMINS",
 	route: "ADMINS",
+	visibility: "PRIVATE",
 } satisfies MyProductFeedback;
 
 export const stoppedReport = {
@@ -151,6 +157,7 @@ export const stoppedReport = {
 	createdAt: daysBefore(3),
 	state: "STOPPED",
 	route: "PRIVATE",
+	visibility: "PRIVATE",
 	reason: "GitHub refused it",
 } satisfies MyProductFeedback;
 

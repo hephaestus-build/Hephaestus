@@ -9,9 +9,19 @@ import { expectNoPageOverflow, expectWithinViewport } from "@/stories/reflow";
 const meta = preview.meta({
 	component: Tooltip,
 	subcomponents: { TooltipTrigger, TooltipContent, TooltipShortcut },
-	tags: ["autodocs"],
-	parameters: { layout: "centered" },
-	args: { onOpenChange: fn() },
+	argTypes: {
+		delay: {
+			control: { type: "range", min: 0, max: 1000, step: 50 },
+			description:
+				"Time in milliseconds before hover opens the hint. Keyboard focus opens it immediately.",
+		},
+		closeDelay: {
+			control: { type: "range", min: 0, max: 500, step: 50 },
+			description: "Time in milliseconds after the pointer leaves the hint and trigger.",
+		},
+	},
+	parameters: { controls: { include: ["delay", "closeDelay", "disabled"] }, layout: "centered" },
+	args: { delay: 600, closeDelay: 0, disabled: false, onOpenChange: fn() },
 	render: (args) => (
 		<Tooltip {...args}>
 			<TooltipTrigger render={<Button variant="outline" />}>Copy link</TooltipTrigger>
@@ -59,6 +69,7 @@ export const Hover = meta.story({
 
 /** The tooltip names an icon button even before focus reaches it. */
 export const IconLabel = meta.story({
+	parameters: { controls: { include: ["delay", "closeDelay"] } },
 	args: { type: "label" },
 	render: (args) => (
 		<Tooltip {...args}>
@@ -81,6 +92,7 @@ export const IconLabel = meta.story({
  * name, so a screen reader hears the keys once.
  */
 export const Shortcut = meta.story({
+	parameters: { controls: { include: ["delay", "closeDelay"] } },
 	args: { type: "label", shortcut: "mod+b" },
 	render: (args) => (
 		<Tooltip {...args}>
@@ -139,7 +151,6 @@ export const ToggleOnPress = meta.story({
 /** The hint and its key cap stay legible when the surface inverts. */
 export const DarkMode = meta.story({
 	...Shortcut.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 

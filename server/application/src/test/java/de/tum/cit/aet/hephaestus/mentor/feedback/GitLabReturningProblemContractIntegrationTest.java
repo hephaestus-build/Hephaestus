@@ -23,7 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.PostedText;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.CommentText;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -216,10 +216,10 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         String thread = Objects.requireNonNull(note.getThreadRef());
         String t1 = Objects.requireNonNull(note.getExternalRef());
         assertThat(gitlab.threads().on(mergeRequest))
-                .anySatisfy(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)))
+                .anySatisfy(comment -> assertThat(comment.body()).contains(CommentText.of(SUMMARY)))
                 .anySatisfy(comment -> {
                     assertThat(comment.id()).isEqualTo(t1).startsWith("gid://gitlab/DiffNote/");
-                    assertThat(comment.body()).contains(PostedText.of(NOTE));
+                    assertThat(comment.body()).contains(CommentText.of(NOTE));
                 });
         String t1Body = body(mergeRequest, t1);
         assertThat(gitlab.resolved(t1)).isFalse();
@@ -340,7 +340,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         assertThat(feedback.findByIdAndWorkspaceId(sent, work.workspaceId()))
                 .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
         assertThat(gitlab.threads().on(mergeRequest))
-                .anySatisfy(comment -> assertThat(comment.body()).contains(PostedText.of(SUMMARY)));
+                .anySatisfy(comment -> assertThat(comment.body()).contains(CommentText.of(SUMMARY)));
     }
 
     /** Admits and publishes one review of the work whose problem is not met, then runs the send. */
@@ -658,7 +658,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                 .put("complete", true)
                 .set("receipts", mapper.valueToTree(receipts));
         return new SubmittedResultDTO(
-                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts);
+                review.practiceSlug(), Long.toString(review.itemId()), review.itemVersion(), candidate, receipts, null);
     }
 
     private AdmissionResponseDTO admitStaged(Claimed review, SubmittedResultDTO result) {
@@ -666,7 +666,7 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
         admission.stage(
                 identity,
                 new AdmissionRequestDTO(
-                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of(), null));
+                        3, review.reviewId(), identity.jobId(), identity.attempt(), List.of(result), List.of()));
         return compositionAdmissions.admit(
                 identity,
                 new SealResultsRequestDTO(3, review.reviewId(), identity.jobId(), identity.attempt()),
@@ -697,7 +697,6 @@ class GitLabReturningProblemContractIntegrationTest extends BaseIntegrationTest 
                         null)),
                 true,
                 publicationContext,
-                null,
                 null);
     }
 

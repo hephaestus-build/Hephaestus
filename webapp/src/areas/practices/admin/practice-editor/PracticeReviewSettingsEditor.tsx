@@ -1,12 +1,18 @@
 import { HandIcon, InboxIcon } from "lucide-react";
 import { useRef } from "react";
 
-import type { PracticeItemTypeOption, PracticeReadSource, ReviewOn } from "@/api/types.gen";
+import type {
+	PracticeItemTypeOption,
+	PracticeReadSource,
+	ReviewedByKind,
+	ReviewOn,
+} from "@/api/types.gen";
+import { FieldError } from "@/components/ui/field";
 import { itemKindIcon } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
 import { PracticeReadsEditor } from "./PracticeReadsEditor";
-import { REVIEW_ON_ID_PREFIX, type ReviewedByKind, reviewOnFieldId } from "./review-settings";
+import { REVIEW_ON_ID_PREFIX, reviewOnFieldId } from "./review-settings";
 import { ReviewOnEditor } from "./ReviewOnEditor";
 
 /** Also the `aria-describedby` target: focus lands on the control, not on the rendered message. */
@@ -105,19 +111,15 @@ export function PracticeReviewSettingsEditor({
 					<span>
 						This practice puts no feedback on the work itself.
 						{aboutADeveloper &&
-							" The developer it is about sees the result on their Practice profile."}
+							" The developer it is about sees the result on their Practices page."}
 					</span>
 				</p>
 			)}
 
 			{hasText(error) && (
-				<div
-					role="alert"
-					className="text-sm font-normal text-destructive"
-					id={REVIEW_SETTINGS_ERROR_ID}
-				>
+				<FieldError match role="alert" id={REVIEW_SETTINGS_ERROR_ID}>
 					{error}
-				</div>
+				</FieldError>
 			)}
 		</div>
 	);

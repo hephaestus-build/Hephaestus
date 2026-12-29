@@ -3,8 +3,8 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
+import de.tum.cit.aet.hephaestus.work.api.ItemEventView.Stop;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.OccasionSettlement;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Collections;
@@ -245,9 +244,16 @@ public class ScmItemEventRecorder {
             writer.restore(workspace, item.itemId());
             // Serializes every event write on the item: an unresolved occasion has no unique key to settle a race.
             writer.lock(workspace, item.itemId());
-            // Under the item lock, so a webhook and a sync that run at once decide one after the other.
-            if (ScmEventIdentity.covers(ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event))
+            boolean withheldOpening = false;
+            // An item opens once, even if a later delivery sees another version or the first record has no key.
+            if (name.equals(ScmItemEvents.PULL_REQUEST_OPENED) || name.equals(ScmItemEvents.ISSUE_OPENED)) {
+                Boolean recorded = ledger.hasOpeningRecord(workspace, item.itemId(), name.value());
+                if (Boolean.TRUE.equals(recorded)) continue;
+                withheldOpening = Boolean.FALSE.equals(recorded);
+            } else if (ScmEventIdentity.covers(
+                    ledger.findNewestSourceKey(workspace, item.itemId(), name.value()), event)) {
                 continue;
+            }
             ItemVersion version;
             FoundBy foundBy = context.isWebhook() ? FoundBy.WEBHOOK : FoundBy.SYNC;
             // The inbox knows how late the event is that a webhook reports. For any other, the time of the act at the
@@ -268,6 +274,7 @@ public class ScmItemEventRecorder {
                     ReviewRefusalRecorder.record(
                             meters, "submission", unavailable.code().name());
                 if (fence == null) {
+                    if (withheldOpening) continue;
                     // A later read cannot prove it describes the original work without a fence.
                     events.recordWithheld(item, name, context.occurredAt(), foundBy, context.actorUserId(), sourceKey);
                     continue;
@@ -350,11 +357,7 @@ public class ScmItemEventRecorder {
             } catch (ItemCaptureException unavailable) {
                 if (unavailable.code() == ItemCaptureCode.ITEM_REMOVED) {
                     for (var event : events.unresolved(workspace, item.itemId())) {
-                        withhold(
-                                workspace,
-                                event,
-                                OccasionSettlement.Outcome.ITEM_UNAVAILABLE,
-                                ReviewRequestReason.ITEM_GONE);
+                        events.stop(workspace, item.itemId(), event, Stop.REMOVED);
                     }
                     continue;
                 }
@@ -366,11 +369,7 @@ public class ScmItemEventRecorder {
             }
             for (var event : events.unresolved(workspace, item.itemId())) {
                 if (!event.pendingFence().equals(fence))
-                    withhold(
-                            workspace,
-                            event,
-                            OccasionSettlement.Outcome.REFUSED_NEWEST,
-                            ReviewRequestReason.VERSION_SUPERSEDED);
+                    events.stop(workspace, item.itemId(), event, Stop.VERSION_MOVED);
                 else if (version != null) {
                     String completed;
                     try {
@@ -407,18 +406,6 @@ public class ScmItemEventRecorder {
                 }
             }
         }
-    }
-
-    private void withhold(
-            long workspace,
-            ItemEventService.Unresolved event,
-            OccasionSettlement.Outcome outcome,
-            ReviewRequestReason reason) {
-        // An unresolved event has no window. The refusal applies to the event itself.
-        if (OccasionSettlement.next(event.state(), OccasionSettlement.Role.NEWEST, outcome, reason)
-                        .orElse(null)
-                instanceof OccasionSettlement.Next.Decide withheld)
-            events.decide(workspace, event.id(), event.state(), withheld.state(), withheld.reason());
     }
 
     /** The item's pending fence, or null while the source cannot compose one (no head stored, or not visible). */

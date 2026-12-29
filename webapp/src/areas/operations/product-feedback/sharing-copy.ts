@@ -1,4 +1,5 @@
 import type { FeedbackReceipt, MyProductFeedback } from "@/api/types.gen";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 /**
  * The wording for the choice about public GitHub issues. `detail` is the approved disclosure.
@@ -65,7 +66,7 @@ export function receiptLine(route: FeedbackReceipt["route"], canGoPublic: boolea
 		}
 		case "PRIVATE": {
 			return canGoPublic
-				? "Your report is saved. It becomes a private GitHub issue for the Hephaestus maintainers. To ask for a public issue, open Your reports."
+				? `Your report will become a private GitHub issue for the Hephaestus maintainers. To request a public issue, open “${PAGE_LABELS["feedback-history"]}”.`
 				: "Your report is saved. It becomes a private GitHub issue for the Hephaestus maintainers.";
 		}
 		case "ADMINS": {

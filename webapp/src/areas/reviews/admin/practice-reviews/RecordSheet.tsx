@@ -1,12 +1,12 @@
 import { Fragment, type ReactNode } from "react";
 
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
 import { CopyButton } from "@/components/ui/copy-button";
+import { DotSeparator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
 
-import { ReviewDayTime } from "./ReviewDayTime";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 /**
  * The parts every record sheet of Practice reviews is built from, in the same order on every sheet:
@@ -52,7 +52,7 @@ export function SheetStatusLine({ status, flag, figure, at }: SheetStatusLinePro
 		<span data-sheet-status className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
 			{parts.map((part, index) => (
 				<Fragment key={part.key}>
-					{index > 0 && <DotSeparator className="text-muted-foreground" />}
+					{index > 0 && <DotSeparator muted />}
 					<span className="inline-flex items-center gap-1.5">{part.node}</span>
 				</Fragment>
 			))}
@@ -206,9 +206,9 @@ export function SheetTechnical({
 			data-sheet-section="technical"
 		>
 			<div className="space-y-4">
-				<ReviewFactGrid>
+				<DescriptionList variant="grid">
 					{facts.map((fact) => (
-						<ReviewFact key={fact.label} label={fact.label}>
+						<DescriptionListRow key={fact.label} label={fact.label}>
 							<span className="flex min-w-0 items-start gap-1">
 								{/* An id is set a step smaller than the prose, so a whole one fits its column
 								    beside the copy button instead of leaving its last characters alone on a
@@ -218,9 +218,9 @@ export function SheetTechnical({
 									<CopyButton value={fact.copy} aria-label={`Copy ${fact.label.toLowerCase()}`} />
 								)}
 							</span>
-						</ReviewFact>
+						</DescriptionListRow>
 					))}
-				</ReviewFactGrid>
+				</DescriptionList>
 				{children}
 			</div>
 		</Section>

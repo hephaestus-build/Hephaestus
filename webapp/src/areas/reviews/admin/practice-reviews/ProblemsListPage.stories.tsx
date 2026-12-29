@@ -1,26 +1,14 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { STORY_GROUPS, STORY_PRACTICES } from "./story-scope-sources";
 
-import type { FacetSource } from "@/components/common/FacetMultiSelect";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
 import { expectPlaceholderRows } from "@/stories/loading-more";
 import { loadedList } from "@/stories/paged-list";
 import { StatefulPatch } from "@/stories/stateful";
 
-import { practiceGroups, reviewProblems, workspacePractices } from "./fixtures";
+import { reviewProblems } from "./fixtures";
 import { ProblemsListPage } from "./ProblemsListPage";
-import { groupFacetOptions, practiceFacetOptions } from "./ResultFilters";
-
-const GROUPS: FacetSource = {
-	options: groupFacetOptions(practiceGroups),
-	loading: false,
-	isError: false,
-};
-const PRACTICES: FacetSource = {
-	options: practiceFacetOptions(workspacePractices, practiceGroups),
-	loading: false,
-	isError: false,
-};
 
 const meta = preview.meta({
 	component: ProblemsListPage,
@@ -29,13 +17,13 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 768, 1440] },
 	},
 	decorators: [withWidePage, withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		search: { severity: undefined },
 		onSearchChange: fn(),
 		problems: loadedList(reviewProblems),
-		groups: GROUPS,
-		practices: PRACTICES,
+		groups: STORY_GROUPS,
+		practices: STORY_PRACTICES,
 	},
 	render: (args) => (
 		<StatefulPatch initial={args.search}>

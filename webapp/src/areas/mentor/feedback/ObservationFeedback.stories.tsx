@@ -35,7 +35,6 @@ const meta = preview.meta({
 		},
 	},
 	argTypes: { links: { control: false } },
-	tags: ["autodocs"],
 });
 
 /** Delivered feedback at each destination, each with the way to read it where it is. */

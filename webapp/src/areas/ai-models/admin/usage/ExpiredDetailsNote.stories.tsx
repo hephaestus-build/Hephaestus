@@ -6,7 +6,6 @@ import { ExpiredDetailsNote } from "./ExpiredDetailsNote";
 const meta = preview.meta({
 	component: ExpiredDetailsNote,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { hasTables: true },
 });
 

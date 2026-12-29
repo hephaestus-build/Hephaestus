@@ -68,6 +68,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFilterParams;
@@ -75,7 +76,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewOverviewController;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSummaryQueryService;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageFilterParams;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewLineageService;
 import de.tum.cit.aet.hephaestus.reviews.reviewoutput.ReviewResultQueryService;
@@ -168,9 +168,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
 
     @Autowired
     ProvenanceVerifier provenance;
-
-    @Autowired
-    FeedbackPreparationStore preparations;
 
     @Autowired
     FeedbackReadService staffReads;
@@ -508,8 +505,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add the steps that reproduce the failure."));
         var card = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -792,7 +788,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldApplyTheCumulativeByteCheckOnWorkAndDuringRepair() {
+    void shouldApplyTheCumulativeByteCheckOnWork() {
         var proposal =
                 compositionDraft(FeedbackPackageFixtures.quiet(FeedbackDestination.ON_WORK, supportingResult.getId()));
         var checks = mapper.createObjectNode().put("padding", "");
@@ -805,8 +801,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 reviewId);
 
         assertThatThrownBy(() -> store.checkPackage(ws, reviewId, List.of(proposal), null))
-                .hasMessageContaining("review checks limit");
-        assertThatThrownBy(() -> preparations.checkRepair(ws, reviewId, proposal))
                 .hasMessageContaining("review checks limit");
         assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(ws, reviewId))
                 .isEmpty();
@@ -1246,9 +1240,9 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         }
     }
 
-    /** A preparation that comes late or twice, around a mark that is set, removed and set again. */
+    /** A preparation that comes late or twice, around a mark that is set and removed. */
     @Test
-    void shouldLeaveNoReadyTextOnAMarkedResultHoweverOftenItIsPrepared() {
+    void shouldKeepACommentThatAMarkHeldBackUnsentHoweverOftenItIsPrepared() {
         long ws = workspace.getId();
         // A comment on the work reaches the decision on the held results. A conversation is refused before it.
         var piece = draft(false);
@@ -1259,10 +1253,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                 .returns(FeedbackStopReason.RESULT_MARKED_INCORRECT, Feedback::getStopReason);
 
         markWriter.remove(ws, supportingResult.getId(), mark, developerId, "The claim is verified");
-        assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
-        assertThat(current().getState()).isEqualTo(FeedbackState.READY);
-
-        markSupport();
         assertThat(store.prepareAll(ws, reviewId, List.of(piece))).isEqualTo(receipt);
         assertThat(current())
                 .returns(FeedbackState.WITHHELD, Feedback::getState)
@@ -1505,7 +1495,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                                 ws,
                                 new ReviewFilterParams(
                                         null, null, null, null, null, null, null, null, ReviewListSort.NEWEST, null),
-                                null,
                                 developerId,
                                 PageRequest.of(0, 20))
                         .getContent()));
@@ -1926,7 +1915,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                   || jsonb_build_object('id', ?::text, 'ordered_at', v.ordered_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, earlier.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(earlier, supportingResult, "CONVERSATION", "READY", null, false);
         UUID ofAnotherPractice = rows.feedback(earlier, negativeResult(), "CONVERSATION", "READY", null, false);
         jdbc.update("UPDATE feedback SET created_at=created_at+interval '1 minute' WHERE id=?", ofAnotherPractice);
@@ -1955,7 +1944,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         'created_at', v.created_at - interval '1 minute'))).*
                 FROM review v WHERE v.id = ?
                 """, later.toString(), reviewId);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
+        var rows = new BoardReviewRows(JdbcClient.create(jdbc));
         UUID queued = rows.feedback(later, supportingResult, "CONVERSATION", "READY", null, false);
         var late = conversationAboutThePractice(null);
 
@@ -2184,12 +2173,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         var proposal = FeedbackDraftBuilder.build(
                         job,
                         new FeedbackPackage(
-                                List.copyOf(Set.of(supportingResult.getId())),
-                                List.of(composed),
-                                false,
-                                null,
-                                null,
-                                null),
+                                List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
@@ -2285,7 +2269,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         List.of(conversation, withheld, card),
                         false,
                         null,
-                        null,
                         null),
                 admitted,
                 Set.of(),
@@ -2370,8 +2353,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         "Add a test that reaches the failure case."));
         var draft = FeedbackDraftBuilder.build(
                         job,
-                        new FeedbackPackage(
-                                List.of(supportingResult.getId()), List.of(composed), false, null, null, null),
+                        new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null, null),
                         List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),

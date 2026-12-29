@@ -1,5 +1,5 @@
 import { expect, fn, screen, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { WORK_LOG } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
@@ -22,8 +22,7 @@ const complete = copyOf(4);
 const meta = preview.meta({
 	component: CopyWorkAction,
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
-	parameters: { docs: { story: { inline: false, iframeHeight: "560px" } } },
+	parameters: { layout: "fullscreen", docs: isolatedDocs },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -37,6 +36,7 @@ const dialog = async () => within(await screen.findByRole("dialog", { name: "Cop
 export const Default = meta.story({
 	play: async ({ args, userEvent }) => {
 		const panel = await dialog();
+		await expect(panel.getByLabelText("Text to copy").textContent).toBe(complete.text);
 		await expect(panel.getByText(/Days are in Europe\/Berlin time/u)).toBeVisible();
 		await expect(panel.queryByText(/work can be missing/u)).not.toBeInTheDocument();
 		await userEvent.click(panel.getByRole("button", { name: `Copy ${complete.count} items` }));

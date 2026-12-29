@@ -13,23 +13,22 @@ const member: CommandListInputs = {
 	isOwner: false,
 	isAppAdmin: false,
 	showConversation: true,
-	returnTo: "/w/acme/teams",
+	returnTo: "/w/acme/people",
 };
 
-const ADMINISTRATION = [
+const ADMIN = [
 	"practice-reviews",
-	"practice-setup",
-	"create-practice",
+	"all-reviews",
+	"review-observations",
+	"review-problems",
 	"review-settings",
-	"members",
-	"team-setup",
-	"team-projects",
+	"sent-feedback",
 	"mentoring-plans",
 	"integrations",
 	"workspace-ai-models",
 	"workspace-ai-usage",
-	"workspace-audit-log",
 	"workspace-settings",
+	"workspace-audit-log",
 ];
 const EVERYONE = [
 	"toggle-sidebar",
@@ -58,52 +57,40 @@ function linkOf(commands: Command[], id: string) {
 describe("commandList", () => {
 	it("gives a member their own pages and the workspace's, and no administration", () => {
 		const commands = commandList(member);
-		expect(idsIn(commands, "You")).toStrictEqual([
-			"practice-profile",
-			"activity",
-			"your-mentoring-plans",
-			"ask-hephaestus",
-		]);
 		expect(idsIn(commands, "Workspace")).toStrictEqual([
-			"practices-across-the-workspace",
+			"ask-hephaestus",
+			"activity",
 			"workspace-activity",
+			"my-reviews",
+			"practice-profile",
+			"practices-across-the-workspace",
 			"teams",
 		]);
-		expect(idsIn(commands, "Administration")).toStrictEqual([]);
+		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([]);
-		expect(idsIn(commands, "Settings")).toStrictEqual(["ai-choice", "user-settings"]);
+		expect(idsIn(commands, "Your account")).toStrictEqual([
+			"user-settings",
+			"personal-goal",
+			"your-mentoring-plans",
+			"feedback-history",
+			"ai-choice",
+		]);
 		expect([...idsIn(commands, "Actions"), ...idsIn(commands, "Change theme")]).toStrictEqual(
 			EVERYONE,
 		);
 		expect(linkOf(commands, "activity")).toStrictEqual({
-			to: "/w/$workspaceSlug/activity",
+			to: "/w/$workspaceSlug/work",
 			params: { workspaceSlug: "acme" },
+			search: { view: "yours" },
 		});
 	});
 
-	it("names each page as the sidebar does", () => {
-		const labels = Object.fromEntries(
-			commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true }).map((command) => [
-				command.id,
-				command.label,
-			]),
-		);
-		expect(labels).toMatchObject({
-			"ask-hephaestus": "Ask Hephaestus",
-			"practices-across-the-workspace": "Practices across the workspace",
-			"practice-reviews": "Practice reviews",
-			"workspace-ai-models": "AI models",
-			"instance-ai-usage": "AI usage",
-			"instance-audit-log": "Audit log",
-			"ai-choice": "Your AI choice",
-			"user-settings": "User settings",
-			"send-product-feedback": "Send feedback about Hephaestus",
-		});
-	});
-
-	it("adds the workspace administration for an admin, without the owner's page", () => {
+	it("adds the pages for an admin, without the owner's page", () => {
 		const commands = commandList({ ...member, isAdmin: true });
-		expect(idsIn(commands, "Administration")).toStrictEqual(ADMINISTRATION);
+		expect(idsIn(commands, "Admin")).toStrictEqual(ADMIN);
+		expect(idsIn(commands, "Workspace")).toStrictEqual(
+			expect.arrayContaining(["practice-setup", "create-practice", "members", "team-setup"]),
+		);
 		expect(linkOf(commands, "practice-reviews")).toStrictEqual({
 			to: "/w/$workspaceSlug/admin/practices/reviews/overview",
 			params: { workspaceSlug: "acme" },
@@ -117,32 +104,32 @@ describe("commandList", () => {
 
 	it("adds member onboarding for the owner", () => {
 		const commands = commandList({ ...member, isAdmin: true, isOwner: true });
-		expect(idsIn(commands, "Administration")).toStrictEqual([
-			...ADMINISTRATION.slice(0, 8),
+		expect(idsIn(commands, "Admin")).toStrictEqual([
+			...ADMIN.slice(0, 11),
 			"member-onboarding",
-			...ADMINISTRATION.slice(8),
+			...ADMIN.slice(11),
 		]);
 	});
 
 	it("adds the instance administration for an instance admin, keeping the workspace in view", () => {
 		const commands = commandList({ ...member, isAppAdmin: true });
-		expect(idsIn(commands, "Administration")).toStrictEqual([]);
+		expect(idsIn(commands, "Admin")).toStrictEqual([]);
 		expect(idsIn(commands, "Instance administration")).toStrictEqual([
 			"instance-administration",
-			"provider-resource-cleanup",
-			"users",
-			"person-data",
-			"research-datasets",
 			"instance-workspaces",
 			"github-installations",
-			"login-providers",
+			"instance-failed-events",
+			"users",
+			"person-data",
 			"practice-catalog",
-			"reports",
 			"instance-ai-models",
 			"instance-ai-usage",
-			"instance-audit-log",
-			"instance-failed-events",
+			"reports",
 			"instance-settings",
+			"login-providers",
+			"instance-audit-log",
+			"provider-resource-cleanup",
+			"research-datasets",
 		]);
 		expect(linkOf(commands, "users")).toStrictEqual({
 			to: "/admin/users",
@@ -150,7 +137,7 @@ describe("commandList", () => {
 		});
 	});
 
-	it("offers only settings and actions without a workspace", () => {
+	it("offers account pages and actions without a workspace", () => {
 		const commands = commandList({
 			...member,
 			workspaces: [],
@@ -159,7 +146,12 @@ describe("commandList", () => {
 			isAdmin: true,
 			isOwner: true,
 		});
-		expect(commands.map((command) => command.id)).toStrictEqual(["user-settings", ...EVERYONE]);
+		expect(commands.map((command) => command.id)).toStrictEqual([
+			"user-settings",
+			"personal-goal",
+			"feedback-history",
+			...EVERYONE,
+		]);
 		expect(linkOf(commands, "user-settings")).toStrictEqual({
 			to: "/settings",
 			search: { chromeWorkspace: undefined },
@@ -172,8 +164,46 @@ describe("commandList", () => {
 			activeWorkspace: { workspaceSlug: "acme", practicesEnabled: false },
 			showConversation: false,
 		});
-		expect(idsIn(commands, "You")).toStrictEqual(["activity", "your-mentoring-plans"]);
-		expect(idsIn(commands, "Workspace")).toStrictEqual(["workspace-activity", "teams"]);
+		expect(idsIn(commands, "Workspace")).toStrictEqual([
+			"activity",
+			"workspace-activity",
+			"my-reviews",
+			"teams",
+		]);
+	});
+
+	/** What a page was called until the sidebar got one entry per topic. People still type it. */
+	const EARLIER_NAMES: [id: string, name: string][] = [
+		["practice-profile", "Practice profile"],
+		["activity", "Your activity"],
+		["workspace-activity", "Workspace activity"],
+		["my-reviews", "My reviews"],
+		["practices-across-the-workspace", "Workspace practices"],
+		["teams", "Teams"],
+		["feedback-history", "Feedback you sent"],
+		["user-settings", "User settings"],
+		["practice-reviews", "Practice reviews"],
+		["review-settings", "Review settings"],
+		["mentoring-plans", "Manage mentoring plans"],
+		["workspace-settings", "Workspace settings"],
+		["workspace-ai-usage", "AI usage"],
+		["users", "Users"],
+		["person-data", "Person data"],
+		["research-datasets", "Research datasets"],
+		["login-providers", "Sign-in providers"],
+		["provider-resource-cleanup", "Provider resource cleanup"],
+		["instance-settings", "Instance settings"],
+		["instance-ai-usage", "AI usage"],
+	];
+
+	it.each(EARLIER_NAMES)("finds %s by its earlier name %s", (id, name) => {
+		const commands = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true });
+		const found = commands
+			.filter(({ label, keywords }) =>
+				[label, ...keywords].some((word) => word.toLowerCase() === name.toLowerCase()),
+			)
+			.map((command) => command.id);
+		expect(found).toContain(id);
 	});
 
 	it("switches only to another workspace", () => {
@@ -189,7 +219,7 @@ describe("commandList", () => {
 		expect(linkOf(commandList(member), "ai-choice")).toStrictEqual({
 			to: "/w/$workspaceSlug/onboarding",
 			params: { workspaceSlug: "acme" },
-			search: { returnTo: "/w/acme/teams" },
+			search: { returnTo: "/w/acme/people" },
 		});
 	});
 
@@ -200,19 +230,19 @@ describe("commandList", () => {
 		expect(new Set(ids).size).toBe(ids.length);
 	});
 
-	it("goes to the pages that every member's sidebar offers with G and a stable letter", () => {
+	it("goes to the pages that members can open with G and a stable letter", () => {
 		const sequences = commandList({ ...member, isAdmin: true, isOwner: true, isAppAdmin: true })
 			.filter((command) => command.shortcut?.keys.length === 2)
 			.map((command) => [command.id, command.shortcut?.keys.join(" ")]);
 		// People learn these letters: changing one is a breaking change for them.
 		expect(sequences).toStrictEqual([
-			["practice-profile", "g p"],
-			["activity", "g a"],
-			["your-mentoring-plans", "g m"],
 			["ask-hephaestus", "g h"],
+			["activity", "g a"],
 			["workspace-activity", "g w"],
+			["practice-profile", "g p"],
 			["teams", "g t"],
 			["user-settings", "g s"],
+			["your-mentoring-plans", "g m"],
 		]);
 	});
 
@@ -229,18 +259,24 @@ describe("commandList", () => {
 });
 
 describe("shortcutSheet", () => {
-	it("lists the shortcuts under the palette's headings, with search and send beside them", () => {
-		const sheet = shortcutSheet(commandList(member)).map(({ heading, entries }) => [
+	it("groups shortcuts by where and how they work", () => {
+		const commands = commandList(member);
+		const destinations = commands
+			.filter((command) => command.shortcut?.keys.length === 2)
+			.map(({ id }) => id);
+		const sheet = shortcutSheet(commands).map(({ heading, entries }) => [
 			heading,
 			entries.map((entry) => entry.id),
 		]);
 		expect(sheet).toStrictEqual([
-			["You", ["practice-profile", "activity", "your-mentoring-plans", "ask-hephaestus"]],
-			["Workspace", ["workspace-activity", "teams"]],
-			["Settings", ["user-settings"]],
-			["Actions", ["search", "toggle-sidebar", "send-product-feedback", "keyboard-shortcuts"]],
-			["While you write", ["send-message", "send"]],
+			["General", ["search", "toggle-sidebar", "send-product-feedback"]],
+			["Writing", ["send-message", "send"]],
+			["Navigation", [...destinations, "keyboard-shortcuts"]],
 		]);
+	});
+
+	it("omits the composer shortcut when conversation is unavailable", () => {
+		expect(sheetIds({ ...member, showConversation: false })).not.toContain("send-message");
 	});
 
 	it("gives an admin no more shortcuts than a member", () => {

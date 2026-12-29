@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -165,6 +166,13 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     /** One server's evidence receipts: their erasure, their reads and their captures. */
     private record Evidence(
             EvidenceFolderPersonDataCatalog catalog, EvidenceReceipts receipts, EvidenceCaptures captures) {}
+
+    private static PersonDataContributor copies(Evidence evidence) {
+        return evidence.catalog().contributors().stream()
+                .filter(contributor -> contributor.store().equals("person_evidence_copy"))
+                .findFirst()
+                .orElseThrow();
+    }
 
     private Evidence evidence(Path store, PersonDataCopyRecorder recorder) {
         return evidence(store, recorder, fence);
@@ -424,10 +432,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 job("erased-writer"),
                 "READY",
                 Map.of("attempt", 0, "identities", List.of(writer("42")), "writers", List.of(writer("41"))));
-        var store = evidence(root, new ExactPersonDataCopyRecorder())
-                .catalog()
-                .contributors()
-                .getFirst();
+        var store = copies(evidence(root, new ExactPersonDataCopyRecorder()));
         var person = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "41", null)), List.of());
 
@@ -1366,12 +1371,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                             null,
                             List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)),
                             List.of());
-                    assertThat(evidence.catalog()
-                                    .contributors()
-                                    .getFirst()
-                                    .select(person)
-                                    .rows())
-                            .hasSize(1);
+                    assertThat(copies(evidence).select(person).rows()).hasSize(1);
                     assertThat(root.resolve("jobs")).doesNotExist();
                 }
             });
@@ -1431,7 +1431,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .when(sandboxOwner)
                 .release(job.getWorkspaceId(), sandboxId);
 
-        var contributor = owner.catalog().contributors().getFirst();
+        var contributor = copies(owner);
         var provider =
                 providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://runtime.example"));
         var person = new PersonScope(
@@ -1547,7 +1547,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var other = new PersonCopyIdentity("GITLAB", "https://folder.example", "84", null);
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
-        var store = evidence.catalog().contributors().getFirst();
+        var store = copies(evidence);
         var first = job("folder-first");
         var second = job("folder-second");
         var unrelated = job("folder-other");
@@ -1652,7 +1652,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 new IdentityProvider(IdentityProviderType.GITLAB, "https://erased-sweep.example"));
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
-        var store = evidence.catalog().contributors().getFirst();
+        var store = copies(evidence);
         var job = job("erased-sweep");
         if (earlierReceipt) receipt(job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of()));
         var inputs = copy(
@@ -1819,7 +1819,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM review_job WHERE id=?", job.getId());
         var person = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
-        var store = owner.catalog().contributors().getFirst();
+        var store = copies(owner);
         var selected = store.select(person);
 
         assertThat(jobs.findById(job.getId())).isEmpty();
@@ -1851,7 +1851,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var owner = evidence(root, recorder);
         var first = job("folder-origin-copy");
         copy(root, owner, recorder, first, identity).close();
-        var store = owner.catalog().contributors().getFirst();
+        var store = copies(owner);
         var scope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
         var selected = store.select(scope);
@@ -1939,7 +1939,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var owner = evidence(mounted, recorder);
         var job = job("folder-offline");
         copy(mounted, owner, recorder, job, identity).close();
-        var serverStore = evidence(server, recorder).catalog().contributors().getFirst();
+        var serverStore = copies(evidence(server, recorder));
         var selectedScope = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
         var selected = serverStore.select(selectedScope);
@@ -2034,7 +2034,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 null,
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)),
                 List.of(target.getId()));
-        var store = evidence.catalog().contributors().getFirst();
+        var store = copies(evidence);
         var issueOnly = new PersonScope(null, List.of(), List.of(), List.of(), List.of(), List.of(998803L));
         assertThat(recordedWork.repositoriesOf(issueOnly)).containsExactly(998801L);
         assertThat(store.select(issueOnly).rows()).isEmpty();
@@ -2099,7 +2099,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID requestId = preview.request().getId();
         var original = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         assertThat(original.derivedJobIds()).isEmpty();
-        var store = evidence.catalog().contributors().getFirst();
+        var store = copies(evidence);
         var selected = store.select(original);
         assertThat(selected.rows()).hasSize(1);
         // Capture may add a secondary native subject to an existing repository-only receipt.

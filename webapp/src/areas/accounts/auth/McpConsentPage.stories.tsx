@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { expect, fn, screen, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -32,15 +32,22 @@ const choice = {
 
 const meta = preview.meta({
 	component: McpConsentPage,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
+	tags: ["page"],
 	args: { state: { ...choice, status: "ready", request } },
 });
 
 export const Ready = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
-		await expect(canvas.getByText(/It can never read source code/u)).toBeVisible();
+		await expect(
+			canvas.getByText(request.clientName).closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(
+			canvas.getByRole("button", { name: "Allow" }).closest("[data-agent-hidden]"),
+		).not.toBeNull();
+		await expect(canvas.getByText(request.redirectHost)).toBeVisible();
+		await expect(canvas.getByText(/The client cannot read source code/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
@@ -70,7 +77,7 @@ function ChoosingScopes({ state, ...props }: McpConsentPageProps) {
 	);
 }
 
-const allScopes = ["practices:read", "practices:write", "plans:read", "plans:draft"];
+const allScopes = ["practices:read", "practices:write", "practices:publish"];
 
 /** Each permission has its own choice, and only the account's choice reaches the client. */
 export const SeveralPermissions = meta.story({
@@ -93,36 +100,20 @@ export const SeveralPermissions = meta.story({
 		await expect(readPractices).toBeChecked();
 		await expect(readPractices).toBeDisabled();
 
+		await userEvent.click(
+			canvas.getByRole("checkbox", { name: "Publish and use practice versions" }),
+		);
+		await expect(canvas.getByRole("checkbox", { name: "Change practices" })).toBeChecked();
 		await userEvent.click(canvas.getByRole("checkbox", { name: "Change practices" }));
 		await expect(readPractices).toBeChecked();
 		await expect(readPractices).toBeEnabled();
 
 		await userEvent.click(readPractices);
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
-		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Draft plans" }));
 		await expect(canvas.getByText(/Choose at least one permission/u)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeDisabled();
 
-		await userEvent.click(canvas.getByRole("checkbox", { name: "Read plans" }));
+		await userEvent.click(readPractices);
 		await expect(canvas.getByRole("button", { name: "Allow" })).toBeEnabled();
-	},
-});
-
-/** The client asks for less, so the page offers only that. */
-export const PlansOnly = meta.story({
-	args: {
-		state: {
-			...choice,
-			status: "ready",
-			request: { ...request, scopes: ["plans:read", "plans:draft"] },
-			chosenScopes: ["plans:read"],
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("checkbox", { name: "Read plans" })).toBeChecked();
-		await expect(canvas.getByRole("checkbox", { name: "Draft plans" })).not.toBeChecked();
-		await expect(canvas.queryByRole("checkbox", { name: /practices/u })).toBeNull();
 	},
 });
 
@@ -198,7 +189,7 @@ export const NeedsPasskey = meta.story({
 	},
 	play: async ({ canvas, args, userEvent }) => {
 		await expect(canvas.getByText("A passkey is required here")).toBeVisible();
-		await expect(canvas.getByText(/goes unused for 90 days/u)).toBeVisible();
+		await expect(canvas.getByText(/90 days of inactivity/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Confirm with passkey and allow" }));
 		if (args.state.status === "ready") {
 			await expect(args.state.onApprove).toHaveBeenCalledOnce();
@@ -347,13 +338,12 @@ export const AsksForARecentSignIn = meta.story({
 		confirmAccess: {
 			open: true,
 			onOpenChange: fn(),
-			providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
-			loading: false,
-			error: false,
+			state: {
+				status: "ready" as const,
+				providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+			},
 			maxAgeSeconds: 300,
 			onSignIn: fn(),
-			retrying: false,
-			onRetry: fn(),
 		},
 	},
 	play: async () => {

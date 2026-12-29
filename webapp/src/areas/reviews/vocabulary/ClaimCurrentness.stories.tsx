@@ -13,7 +13,6 @@ const meta = preview.meta({
 		freshness: { currentness: "STALE", unverifiableReason: null, capturedAt: CAPTURED_AT },
 	},
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 export const Stale = meta.story({

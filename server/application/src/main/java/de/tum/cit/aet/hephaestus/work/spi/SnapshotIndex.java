@@ -45,7 +45,7 @@ public record SnapshotIndex(List<Element> elements, List<Limitation> limitations
         }
     }
 
-    /** Something inside the selection that the capture did not hold. A review cannot then claim it is absent. */
+    /** Something inside the selection that the capture did not hold. The reader of a result is told about it. */
     public record Limitation(String code, int count) {
         public Limitation {
             if (code.isBlank() || count < 1) throw new IllegalArgumentException("Invalid limitation");

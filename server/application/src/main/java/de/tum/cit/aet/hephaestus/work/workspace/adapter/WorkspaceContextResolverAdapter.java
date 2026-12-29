@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.workspace.adapter;
 
+import de.tum.cit.aet.hephaestus.connections.inbox.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.work.spi.ScopeIdResolver;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
 import java.util.Optional;
 import org.springframework.dao.support.DataAccessUtils;

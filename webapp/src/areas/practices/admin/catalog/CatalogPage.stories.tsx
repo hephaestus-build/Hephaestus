@@ -115,7 +115,7 @@ const meta = preview.meta({
 		onPlacePractice: fn(),
 		onResetOrder: fn(),
 	},
-	tags: ["autodocs"],
+	tags: ["page"],
 });
 
 export const Everything = meta.story();
@@ -320,6 +320,35 @@ export const ExcludingAGroupListsItsPractices = meta.story({
 		const dialog = await screen.findByRole("alertdialog");
 		await within(dialog).findByText(/also excludes 3 included practices/u);
 		await within(dialog).findByText("Say what changed and why");
+	},
+});
+
+const blockedReason =
+	"Workspaces cannot adopt this practice, because it still has a script. Practice scripts are now workflows. Save the practice without the script, or restore the Hephaestus default.";
+
+export const ScriptNeedsReplacement = meta.story({
+	args: {
+		groups: [reviewReadyGroup],
+		practices: [
+			{
+				...explainsTheChange,
+				definition: { ...explainsTheChange.definition, script: "export default 1;" },
+				offered: false,
+				blockedReason,
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(blockedReason)).toBeVisible();
+		await expect(canvas.queryByText("Excluded because its group is excluded")).toBeNull();
+		await expect(canvas.queryByRole("switch", { name: /Say what changed and why/u })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Say what changed and why" })).toBeVisible();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "More actions for Say what changed and why" }),
+		);
+		await expect(await screen.findByRole("menuitem", { name: "Edit practice" })).toBeEnabled();
+		await expect(screen.queryByRole("menuitem", { name: "Include for workspaces" })).toBeNull();
+		await expect(screen.getByRole("menuitem", { name: "Exclude from workspaces" })).toBeEnabled();
 	},
 });
 

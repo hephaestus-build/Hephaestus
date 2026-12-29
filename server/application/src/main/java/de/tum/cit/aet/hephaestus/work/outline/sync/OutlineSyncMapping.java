@@ -49,8 +49,8 @@ final class OutlineSyncMapping {
 
     /**
      * The document's mirrored slug. The tree node's slug (already derived via {@link #slugFromUrl}) takes
-     * precedence when the full-reconcile path supplied one; otherwise the webhook targeted-refresh /
-     * catch-up paths (node {@code null}) derive the identical full-URL-trailing-segment slug from the
+     * precedence when the full-reconcile path supplied one; otherwise the webhook targeted-refresh
+     * path (node {@code null}) derives the identical full-URL-trailing-segment slug from the
      * metadata's {@code url}, falling back to the short {@code urlId} only when Outline omits {@code url}.
      * Keeping both paths' slug shape identical is what lets a reference extracted from a full Outline URL
      * (e.g. {@code setup-guide-psUl8qCles}) resolve a document regardless of which path last wrote the row.

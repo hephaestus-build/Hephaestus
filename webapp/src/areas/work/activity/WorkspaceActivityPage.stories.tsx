@@ -13,7 +13,7 @@ import {
 import { withProvider, withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { Stateful } from "@/stories/stateful";
+import { StatefulPatch } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
 import type { CopyWorkActionProps } from "./CopyWorkAction";
@@ -30,7 +30,7 @@ const meta = preview.meta({
 	component: WorkspaceActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		headingId: "workspace-activity-heading",
 		view: "people",
@@ -56,19 +56,44 @@ const meta = preview.meta({
 			copy,
 		},
 	},
-	render: (args) => (
-		<Stateful initial={args.view}>
-			{(view, setView) => (
+	render: (args, { id }) => (
+		<StatefulPatch
+			initial={{
+				view: args.view,
+				team: args.team,
+				repo: args.repo,
+				period: args.period,
+				order: args.order,
+			}}
+		>
+			{(filters, update) => (
 				<WorkspaceActivityPage
 					{...args}
-					view={view}
-					onViewChange={(next) => {
-						args.onViewChange(next);
-						setView(next);
+					{...filters}
+					headingId={id}
+					onViewChange={(view) => {
+						update({ view });
+						args.onViewChange(view);
+					}}
+					onTeamChange={(team) => {
+						update({ team });
+						args.onTeamChange(team);
+					}}
+					onRepoChange={(repo) => {
+						update({ repo });
+						args.onRepoChange(repo);
+					}}
+					onPeriodChange={(period) => {
+						update({ period });
+						args.onPeriodChange(period);
+					}}
+					onOrderChange={(order) => {
+						update({ order });
+						args.onOrderChange(order);
 					}}
 				/>
 			)}
-		</Stateful>
+		</StatefulPatch>
 	),
 });
 
@@ -77,7 +102,7 @@ export const Default = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Moved last", "Activity by person", "Automation"]);
+		await expect(headings).toStrictEqual(["Latest activity", "Activity by person", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
@@ -98,6 +123,9 @@ export const Default = meta.story({
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
 		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Platform / Payments",
+		);
 	},
 });
 
@@ -174,9 +202,11 @@ export const Empty = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		// The people say it once; the newest work does not say it again.
+		// The people say it once; recent activity does not say it again.
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Moved last" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("heading", { name: "Latest activity" }),
+		).not.toBeInTheDocument();
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("Everyone");
 	},
 });
@@ -236,12 +266,12 @@ export const EmptyReflow = meta.story({ ...NARROW, args: Empty.input.args });
 export const FailedReflow = meta.story({ ...NARROW, args: Failed.input.args });
 
 /** The newest work and the people are two reads: one can fail while the other stands. */
-export const MovedLastFailed = meta.story({
+export const LatestActivityFailed = meta.story({
 	args: {
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load the newest work");
+		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load recent activity");
 		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
 	},
 });

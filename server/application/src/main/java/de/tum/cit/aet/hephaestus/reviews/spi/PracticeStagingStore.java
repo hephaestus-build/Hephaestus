@@ -9,13 +9,15 @@ import tools.jackson.databind.JsonNode;
 
 /** Private verified candidates, retained on the invocation's memberships until its single seal. */
 public interface PracticeStagingStore {
+    /** @param stepPath the step that gave the candidate, for the review item; a stored receipt does not repeat it */
     record StagedPractice(
             ReviewAssignmentId assignment,
             int attempt,
             String digest,
             @Nullable ResultCandidate candidate,
             JsonNode evidence,
-            @Nullable String reason) {}
+            @Nullable String reason,
+            @Nullable String stepPath) {}
 
     Optional<StagedPractice> receipt(long workspaceId, UUID reviewId, UUID jobId, ReviewAssignmentId assignment);
 

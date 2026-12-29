@@ -1,4 +1,4 @@
-import { UntrustedMarkdownRenderer } from "@/components/common/UntrustedMarkdownRenderer";
+import { UntrustedMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdownRenderer";
 
 import { feedbackDisplayMarkdown } from "./feedback-display";
 

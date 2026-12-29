@@ -129,7 +129,7 @@ public record ActionRequest(
             case WORK_COMMENT -> options.operation() == FeedbackSendAction.RETRACT ? "retract" : "work";
             case SLACK_POST -> "slack";
             case SLACK_NOTICE -> "notify";
-            case MENTOR_EFFECT, FILE_ISSUE, RESOLVE_FEEDBACK_THREAD -> "task";
+            case MENTOR_EFFECT, FILE_ISSUE, WORK_THREAD -> "task";
             case SLACK_JOIN, SLACK_CONSENT -> "channel";
         };
         return new ActionRequest(

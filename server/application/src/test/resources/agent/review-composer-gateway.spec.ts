@@ -144,3 +144,14 @@ void test("line endings of any form separate the events", async () => {
 		refusal: null,
 	});
 });
+
+void test("a private session with only half its key cannot reach the model", async () => {
+	const { gateway } = client(
+		Response.json({
+			session: { destination: "CONVERSATION", scope: "f".repeat(64), model: {} },
+			deadline: new Date().toISOString(),
+			lastAttempt: false,
+		}),
+	);
+	await assert.rejects(gateway.next([]), /unreadable session key/u);
+});

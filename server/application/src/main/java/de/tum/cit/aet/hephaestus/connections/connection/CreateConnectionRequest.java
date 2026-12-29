@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import org.jspecify.annotations.Nullable;
 
@@ -14,7 +15,12 @@ import org.jspecify.annotations.Nullable;
         include = JsonTypeInfo.As.EXISTING_PROPERTY,
         property = "kind",
         visible = true)
-public interface CreateConnectionRequest {
+public interface CreateConnectionRequest extends RequiresRecentSignIn.OptionalCredential {
+    @Override
+    default boolean suppliesCredential() {
+        return token() != null;
+    }
+
     /** The {@code kind} as the caller wrote it. {@link #integration()} decides. */
     String kind();
 

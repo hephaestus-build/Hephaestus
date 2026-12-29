@@ -158,10 +158,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
 
     /** A second claimed developer, a member of the workspace. */
     protected long anotherMember(String name) {
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(ensureGitHubProvider().getId()),
-                UUID.randomUUID().toString(),
-                null);
+        return anotherMember(name, UUID.randomUUID().toString());
+    }
+
+    protected long anotherMember(String name, String subject) {
+        var identity =
+                new PersonIdentity(Objects.requireNonNull(ensureGitHubProvider().getId()), subject, null);
         people.ensureHuman(identity, name);
         long account = people.claim(identity);
         jdbc.update(
@@ -269,7 +271,7 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     """
                     {"name":"Regression tests","criteria":"Cover failures.","about":"AUTHOR",
                      "reviewOn":{"events":["scm.pull_request.updated"],"state":{}},"appliesWhen":null,
-                     "reads":{"contract":"3.2.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
+                     "reads":{"contract":"3.3.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
                      "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},
                      "script":null,"scan":null,"lineNotes":false,
                      "guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}

@@ -18,7 +18,8 @@ const browse = fn();
 const meta = preview.meta({
 	component: Empty,
 	subcomponents: { EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle },
-	tags: ["autodocs"],
+	argTypes: { variant: { control: "inline-radio", options: ["plain", "outlined"] } },
+
 	globals: { viewport: { value: "reflow" } },
 });
 
@@ -59,7 +60,6 @@ export const WithAction = meta.story({
 
 /** A valid empty result inside an existing panel needs no second outline. */
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 	render: (args) => (
 		<Empty {...args}>

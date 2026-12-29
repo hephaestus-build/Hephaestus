@@ -9,13 +9,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Audience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Belonging;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Board;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Nobody;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.People;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Person;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Space;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.SpaceState;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.Team;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingRequest.TeamMember;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,15 +53,15 @@ class ServingRequestTest extends BaseUnitTest {
             String answer,
             @Nullable String reason,
             @Nullable String models) {
-        var space = new Space(kind, state, !"practices".equals(off), !"team_mentor".equals(off));
+        var space = new Space(kind, state, !"practices".equals(off), !"board_reviews".equals(off));
         for (var part : uses.split(",", -1)) {
             var use = ServingUse.valueOf(part);
             if (answer.equals("ERROR")) {
                 assertThatIllegalArgumentException()
-                        .isThrownBy(() -> new ServingRequest(space, audience(audience, use, people), use, REQUESTED));
+                        .isThrownBy(() -> new ServingRequest(space, audience(audience, people), use, REQUESTED));
                 continue;
             }
-            assertThat(new ServingRequest(space, audience(audience, use, people), use, REQUESTED).answer())
+            assertThat(new ServingRequest(space, audience(audience, people), use, REQUESTED).answer())
                     .as(part)
                     .isEqualTo(expected(answer, reason, models, people));
             // The rule asks for No AI before it asks the scope. Others ask the scope alone.
@@ -71,19 +70,12 @@ class ServingRequestTest extends BaseUnitTest {
         }
     }
 
-    /** A team question needs a team, so a case for any use asks it for a member of the team. */
-    private static Audience audience(String audience, ServingUse use, @Nullable String people) {
+    private static Audience audience(String audience, @Nullable String people) {
         if (audience.equals("nobody")) return new Nobody();
         var cells = people == null ? List.<String>of() : List.of(people.split("; ", -1));
-        if (use == ServingUse.TEAM_QUESTION) {
-            var cell = cells.getFirst();
-            var team = cell.contains("outside_team") ? OUTSIDE : cell.contains("left_team_since") ? LEFT_SINCE : MEMBER;
-            return new Team(new TeamMember(person(1, cell), team));
-        }
-        if (audience.equals("team")) return new Team(null);
         var named = new ArrayList<Person>();
         for (var cell : cells) named.add(person(named.size() + 1, cell));
-        return new People(named);
+        return audience.equals("board") ? new Board(named.getFirst()) : new People(named);
     }
 
     private static Person person(long id, String cell) {
@@ -145,9 +137,7 @@ class ServingRequestTest extends BaseUnitTest {
                             assertThat(people)
                                     .as(shown)
                                     .allMatch(person -> person.workspace().now());
-                        if (space.kind() == WorkspaceKind.PERSONAL
-                                || use == ServingUse.PERSONAL_QUESTION
-                                || use == ServingUse.TEAM_QUESTION)
+                        if (space.kind() == WorkspaceKind.PERSONAL || use == ServingUse.PERSONAL_QUESTION)
                             assertThat(models).as(shown).doesNotContain(DataHandlingTier.UNDECLARED);
                     }
                 }
@@ -159,9 +149,11 @@ class ServingRequestTest extends BaseUnitTest {
     void shouldAnswerAStartedReviewAsItsStartWithoutAskingWhetherThePersonIsHidden() {
         for (var space : spaces()) {
             for (var audience : audiences(space, ServingUse.STARTED_REVIEW)) {
-                var shown = audience instanceof People(var people)
-                        ? new People(List.of(shown(people.getFirst())))
-                        : audience;
+                var shown = switch (audience) {
+                    case People(var people) -> new People(List.of(shown(people.getFirst())));
+                    case Board(var askedBy) -> new Board(shown(askedBy));
+                    case Nobody nobody -> nobody;
+                };
                 assertThat(new ServingRequest(space, audience, ServingUse.STARTED_REVIEW, REQUESTED).answer())
                         .isEqualTo(new ServingRequest(space, shown, ServingUse.REVIEW, REQUESTED).answer());
             }
@@ -204,15 +196,11 @@ class ServingRequestTest extends BaseUnitTest {
     void shouldRefuseAnAudienceThatCannotHaveTheUse() {
         var team = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
         var personal = new Space(WorkspaceKind.PERSONAL, SpaceState.ACTIVE, true, true);
-        var asker = new Team(new TeamMember(PLAIN, MEMBER));
         assertRefused(team, new Nobody(), ServingUse.PERSONAL_QUESTION);
         assertRefused(team, new Nobody(), ServingUse.WROTE_IN);
-        assertRefused(team, new People(List.of(PLAIN)), ServingUse.TEAM_QUESTION);
         assertRefused(team, new People(List.of(PLAIN, PLAIN)), ServingUse.WROTE_IN);
-        assertRefused(team, new Team(null), ServingUse.TEAM_QUESTION);
-        assertRefused(team, asker, ServingUse.REVIEW);
-        assertRefused(personal, new Team(null), ServingUse.REVIEW);
-        assertRefused(personal, asker, ServingUse.TEAM_QUESTION);
+        assertRefused(team, new Board(PLAIN), ServingUse.PERSONAL_QUESTION);
+        assertRefused(personal, new Board(PLAIN), ServingUse.REVIEW);
     }
 
     private static void assertRefused(Space space, Audience audience, ServingUse use) {
@@ -236,24 +224,18 @@ class ServingRequestTest extends BaseUnitTest {
         for (var kind : WorkspaceKind.values())
             for (var state : SpaceState.values())
                 for (var practices : List.of(true, false))
-                    for (var teamMentor : List.of(true, false))
-                        spaces.add(new Space(kind, state, practices, teamMentor));
+                    for (var boardReviews : List.of(true, false))
+                        spaces.add(new Space(kind, state, practices, boardReviews));
         return spaces;
     }
 
     private static List<? extends Audience> audiences(Space space, ServingUse use) {
-        if (use == ServingUse.TEAM_QUESTION) {
-            if (space.kind() == WorkspaceKind.PERSONAL) return List.of();
-            return persons()
-                    .flatMap(asker -> BELONGINGS.stream().map(team -> new Team(new TeamMember(asker, team))))
-                    .toList();
-        }
         var audiences = persons()
                 .<Audience>map(person -> new People(List.of(person)))
                 .collect(Collectors.toCollection(ArrayList::new));
         if (use.isReview()) {
             audiences.add(new Nobody());
-            if (space.kind() == WorkspaceKind.TEAM) audiences.add(new Team(null));
+            if (space.kind() == WorkspaceKind.TEAM) persons().map(Board::new).forEach(audiences::add);
         }
         return audiences;
     }
@@ -262,7 +244,7 @@ class ServingRequestTest extends BaseUnitTest {
         return switch (audience) {
             case Nobody _ -> List.of();
             case People(var people) -> people;
-            case Team(var asker) -> asker == null ? List.of() : List.of(asker.person());
+            case Board(var askedBy) -> List.of(askedBy);
         };
     }
 

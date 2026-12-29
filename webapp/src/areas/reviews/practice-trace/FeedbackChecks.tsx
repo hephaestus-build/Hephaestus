@@ -1,8 +1,9 @@
 import { CheckCircle2Icon, CircleStopIcon } from "lucide-react";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import type { FeedbackCheck, FeedbackCheckFacts } from "@/api/types.gen";
-import { ReviewDayTime } from "@/areas/reviews/admin/practice-reviews/ReviewDayTime";
-import { statusValues } from "@/components/common/status-def";
+import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
+import { statusValues } from "@/components/patterns/status/status-def";
 import {
 	Accordion,
 	AccordionContent,
@@ -88,13 +89,12 @@ const FACTS = statusValues(FEEDBACK_CHECK_FACT_LABELS);
 
 function CheckFacts({ facts }: { facts: FeedbackCheckFacts }) {
 	return (
-		<dl className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs text-muted-foreground">
+		<DescriptionList variant="compact" size="sm">
 			{FACTS.map((fact) => (
-				<div key={fact} className="contents">
-					<dt className="font-medium text-foreground">{FEEDBACK_CHECK_FACT_LABELS[fact]}</dt>
-					<dd className="min-w-0 break-words">{facts[fact] ? "yes" : "no"}</dd>
-				</div>
+				<DescriptionListRow key={fact} label={FEEDBACK_CHECK_FACT_LABELS[fact]}>
+					{facts[fact] ? "yes" : "no"}
+				</DescriptionListRow>
 			))}
-		</dl>
+		</DescriptionList>
 	);
 }

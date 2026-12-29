@@ -1,8 +1,9 @@
 import { expect, fn, screen, userEvent, within, mocked } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { WorkspaceLlmModel } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { DATA_HANDLING_DEFS } from "@/components/practice-vocabulary/data-handling-defs";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectDialogFitsViewport } from "@/stories/reflow";
@@ -53,8 +54,8 @@ const legacyModel: WorkspaceLlmModel = {
  */
 const meta = preview.meta({
 	component: WorkspaceLlmModelFormDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(WorkspaceLlmModelFormDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),

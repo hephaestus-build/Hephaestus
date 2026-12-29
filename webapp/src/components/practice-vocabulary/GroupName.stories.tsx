@@ -10,7 +10,6 @@ const packaging = getGroupVisual("Package", "sky");
 const meta = preview.meta({
 	component: GroupName,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		name: "Packaging work for review",
 		icon: packaging.Icon,

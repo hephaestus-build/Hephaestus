@@ -2,25 +2,19 @@ import { Link } from "@tanstack/react-router";
 import { format } from "date-fns";
 import { AlertCircle, CalendarClock } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
+import { combinePanelStates, type LoadState } from "@/lib/panel-state";
 
 import type { ReviewBatch, ReviewSchedule, ReviewScheduleInput } from "@/api/types.gen";
 import {
 	REVIEW_BATCH_STATUS_DEFS,
 	reviewBatchSkipSummary,
 } from "@/areas/practices/vocabulary/review-batch-status-defs";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { InlineLink } from "@/components/common/InlineLink";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
 import {
 	Field,
 	FieldContent,
@@ -29,13 +23,13 @@ import {
 	FieldGroup,
 	FieldLabel,
 } from "@/components/ui/field";
+import { InlineLink } from "@/components/ui/inline-link";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemTitle } from "@/components/ui/item";
 import {
 	requireSelection,
 	Select,
 	SelectContent,
-	SelectItem,
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
@@ -52,11 +46,9 @@ export interface WorkspacePracticeReviewScheduleProps {
 	workspaceSlug: string;
 	schedules: ReviewSchedule[];
 	recentBatches: ReviewBatch[];
-	loading: boolean;
-	isError: boolean;
-	isRunStatusError: boolean;
-	onRetry: () => void;
-	pending: boolean;
+	scheduleLoad: LoadState;
+	runLoad: LoadState;
+	pending?: "create" | { scheduleId: string; action: "replace" | "toggle" | "delete" };
 	onCreate: (input: ReviewScheduleInput) => void;
 	onReplace: (schedule: ReviewSchedule, input: ReviewScheduleInput) => void;
 	onSetEnabled: (schedule: ReviewSchedule, enabled: boolean) => void;
@@ -108,10 +100,8 @@ export function WorkspacePracticeReviewSchedule({
 	workspaceSlug,
 	schedules,
 	recentBatches,
-	loading,
-	isError,
-	isRunStatusError,
-	onRetry,
+	scheduleLoad,
+	runLoad,
 	pending,
 	onCreate,
 	onReplace,
@@ -122,7 +112,9 @@ export function WorkspacePracticeReviewSchedule({
 	const availableKinds = ITEM_KIND_ITEMS.filter((kind) => !scheduledKinds.has(kind.value));
 	// A first read that failed leaves no list to show: the error stands in for it, and "nothing is
 	// scheduled" would be a claim the page cannot make.
-	const unknown = isError && schedules.length === 0;
+	const reads = combinePanelStates([scheduleLoad, runLoad]);
+	const loading = scheduleLoad.status === "loading";
+	const unknown = scheduleLoad.status === "error" && schedules.length === 0;
 
 	let scheduleList: ReactNode;
 	if (unknown) {
@@ -136,18 +128,12 @@ export function WorkspacePracticeReviewSchedule({
 		);
 	} else if (schedules.length === 0) {
 		scheduleList = (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<CalendarClock />
-					</EmptyMedia>
-					<EmptyTitle>Nothing is checked on a schedule</EmptyTitle>
-					<EmptyDescription>
-						Work that never raised a notification is never reviewed, and nothing says so. Add a
-						check below to review the last few days again, or to review repositories regularly.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<CalendarClock />}
+				title="Nothing is checked on a schedule"
+				description="Work that never raised a notification is never reviewed, and nothing says so. Add a check below to review the last few days again, or to review repositories regularly."
+			/>
 		);
 	} else {
 		scheduleList = (
@@ -193,21 +179,21 @@ export function WorkspacePracticeReviewSchedule({
 					</InlineLink>
 				</p>
 			</div>
-			{isError || isRunStatusError ? (
+			{reads.status === "error" ? (
 				<Alert variant="destructive">
 					<AlertCircle />
 					<AlertTitle>
-						{isError
+						{scheduleLoad.status === "error"
 							? "We could not load recurring checks"
 							: "We could not load recent run statuses"}
 					</AlertTitle>
 					<AlertDescription>
 						<p>
-							{isError
+							{scheduleLoad.status === "error"
 								? "Scheduled checks keep running. Check your connection, then try again."
 								: "You can still change recurring checks. Retry to update their run statuses."}
 						</p>
-						<Button variant="outline" size="sm" onClick={onRetry}>
+						<Button variant="outline" size="sm" pending={reads.pending} onClick={reads.onRetry}>
 							Retry
 						</Button>
 					</AlertDescription>
@@ -224,8 +210,8 @@ export function WorkspacePracticeReviewSchedule({
 					<ScheduleForm
 						kinds={availableKinds}
 						initial={null}
-						pending={pending}
-						disabled={loading || unknown}
+						pending={pending === "create"}
+						disabled={loading || unknown || pending !== undefined}
 						onSubmit={onCreate}
 					/>
 				</section>
@@ -244,11 +230,14 @@ function ScheduleRow({
 }: {
 	schedule: ReviewSchedule;
 	recentBatch: ReviewBatch | undefined;
-	pending: boolean;
+	pending: WorkspacePracticeReviewScheduleProps["pending"];
 	onReplace: WorkspacePracticeReviewScheduleProps["onReplace"];
 	onSetEnabled: WorkspacePracticeReviewScheduleProps["onSetEnabled"];
 	onDelete: WorkspacePracticeReviewScheduleProps["onDelete"];
 }) {
+	const busy = pending !== undefined;
+	const action =
+		typeof pending === "object" && pending.scheduleId === schedule.id ? pending.action : undefined;
 	const [editing, setEditing] = useState(false);
 	const [deleting, setDeleting] = useState<ReviewSchedule | null>(null);
 	const kind = itemKindLabel(schedule.itemKind, 2);
@@ -274,7 +263,7 @@ function ScheduleRow({
 		<Collapsible
 			open={editing}
 			onOpenChange={setEditing}
-			disabled={pending}
+			disabled={busy}
 			render={<Item variant="outline" className="flex-wrap" />}
 		>
 			<ItemContent>
@@ -301,16 +290,27 @@ function ScheduleRow({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={pending}
+					disabled={busy}
+					pending={action === "toggle"}
 					onClick={() => onSetEnabled(schedule, !schedule.enabled)}
 				>
 					{schedule.enabled ? "Pause" : "Resume"}{" "}
 					<span className="sr-only">checking {kindNoun}</span>
 				</Button>
-				<CollapsibleTrigger render={<Button variant="outline" size="sm" disabled={pending} />}>
+				<CollapsibleTrigger
+					render={
+						<Button variant="outline" size="sm" pending={action === "replace"} disabled={busy} />
+					}
+				>
 					Edit <span className="sr-only">the recurring check on {kindNoun}</span>
 				</CollapsibleTrigger>
-				<Button variant="ghost" size="sm" disabled={pending} onClick={() => setDeleting(schedule)}>
+				<Button
+					variant="ghost"
+					size="sm"
+					disabled={busy}
+					pending={action === "delete"}
+					onClick={() => setDeleting(schedule)}
+				>
 					Delete <span className="sr-only">the recurring check on {kindNoun}</span>
 				</Button>
 			</ItemActions>
@@ -332,8 +332,8 @@ function ScheduleRow({
 					key={schedule.version}
 					kinds={[{ value: schedule.itemKind, label: kind }]}
 					initial={schedule}
-					pending={pending}
-					disabled={false}
+					pending={action === "replace"}
+					disabled={busy}
 					onSubmit={(input) => {
 						onReplace(schedule, input);
 						setEditing(false);
@@ -410,13 +410,7 @@ function ScheduleForm({
 							<SelectTrigger id={`${id}-kind`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-labelledby={`${id}-kind-label`}>
-								{kinds.map((kind) => (
-									<SelectItem key={kind.value} value={kind.value}>
-										{kind.label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-labelledby={`${id}-kind-label`} />
 						</Select>
 					</Field>
 				) : null}
@@ -430,13 +424,7 @@ function ScheduleForm({
 						<SelectTrigger id={`${id}-cadence`} className="w-full @md/field-group:w-56">
 							<SelectValue />
 						</SelectTrigger>
-						<SelectContent aria-labelledby={`${id}-cadence-label`}>
-							{CADENCES.map((option) => (
-								<SelectItem key={option.value} value={option.value}>
-									{option.label}
-								</SelectItem>
-							))}
-						</SelectContent>
+						<SelectContent aria-labelledby={`${id}-cadence-label`} />
 					</Select>
 				</Field>
 
@@ -478,13 +466,7 @@ function ScheduleForm({
 							<SelectTrigger id={`${id}-window`} className="w-full @md/field-group:w-56">
 								<SelectValue />
 							</SelectTrigger>
-							<SelectContent aria-labelledby={`${id}-window-label`}>
-								{windowItems.map((option) => (
-									<SelectItem key={option.value} value={option.value}>
-										{option.label}
-									</SelectItem>
-								))}
-							</SelectContent>
+							<SelectContent aria-labelledby={`${id}-window-label`} />
 						</Select>
 					</Field>
 				)}

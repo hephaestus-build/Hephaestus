@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { EvidenceCitation, ResultDetail } from "@/api/types.gen";
-import { loadMarkdownRenderer } from "@/components/common/UntrustedMarkdown";
+import { loadMarkdownRenderer } from "@/components/patterns/content/UntrustedMarkdown";
 import { observationFeedbackRows } from "@/stories/feedback-rows";
 import { detailResult, listedResult } from "@/stories/practice-detail-story-mock-data";
 
@@ -23,7 +23,9 @@ const result: ResultDetail = {
 function renderOpen(props: Partial<ReviewResultRowProps> = {}) {
 	return render(
 		<ul>
-			<ReviewResultRow result={result} {...props} />
+			<li>
+				<ReviewResultRow result={result} {...props} />
+			</li>
 		</ul>,
 	);
 }
@@ -165,9 +167,11 @@ describe("ReviewResultRow", () => {
 		expect(screen.queryByText("Marked incorrect")).toBeNull();
 		rerender(
 			<ul>
-				<ReviewResultRow
-					result={{ ...listed, markedIncorrectAt: new Date("2026-09-01T10:00:00Z") }}
-				/>
+				<li>
+					<ReviewResultRow
+						result={{ ...listed, markedIncorrectAt: new Date("2026-09-01T10:00:00Z") }}
+					/>
+				</li>
 			</ul>,
 		);
 		expect(screen.getAllByText("Marked incorrect").length).toBeGreaterThan(0);

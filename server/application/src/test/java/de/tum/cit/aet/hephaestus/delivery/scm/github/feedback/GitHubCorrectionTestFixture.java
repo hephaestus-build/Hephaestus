@@ -7,15 +7,15 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import org.springframework.graphql.client.HttpGraphQlClient;
 
 public final class GitHubCorrectionTestFixture {
     private GitHubCorrectionTestFixture() {}
 
-    public static LineNoteWriter writer(HttpGraphQlClient client) {
+    public static InlineCommentWriter writer(HttpGraphQlClient client) {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
         when(gitHub.ofWorkspace(1L)).thenReturn(access);
@@ -31,7 +31,7 @@ public final class GitHubCorrectionTestFixture {
 
     /** A summary writer for a test outside this package. */
     public static GitHubSummaryWriter summaryWriter(
-            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmFeedbackTargetResolver targets) {
+            GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {
         return new GitHubSummaryWriter(
                 gitHub, new GitHubPrNodeIdResolver(gitHub), egressGuard, targets, ScmFeedbackFixtures.formatter());
     }

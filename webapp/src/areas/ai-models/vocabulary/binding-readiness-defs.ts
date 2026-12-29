@@ -2,7 +2,7 @@ import { CircleAlertIcon } from "lucide-react";
 
 import type { ModelAssignment } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 /** Only the exception has a status: a bound model that can run is the normal case and draws nothing. */
 export type BindingReadiness = "NOT_READY";
@@ -17,7 +17,7 @@ export const BINDING_READINESS_DEFS: StatusDefs<BindingReadiness> = {
 		icon: CircleAlertIcon,
 		badgeVariant: "destructive",
 		description:
-			"This model cannot run: it or its connection is off, or it is no longer declared as this assignment’s tier.",
+			"This model cannot run: it or its provider is off, or it is no longer declared as this assignment’s tier.",
 	},
 };
 

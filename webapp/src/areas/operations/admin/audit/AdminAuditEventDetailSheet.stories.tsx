@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { AuthEventView } from "@/api/types.gen";
 import { expectSettledVisible } from "@/stories/overlay";
@@ -28,8 +28,7 @@ const failedSignIn: AuthEventView = {
 
 const meta = preview.meta({
 	component: AdminAuditEventDetailSheet,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
-	tags: ["autodocs"],
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	args: { event: failedSignIn, open: true, onOpenChange: fn() },
 });
 

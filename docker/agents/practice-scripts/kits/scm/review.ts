@@ -109,6 +109,19 @@ const linkedWorkItemSchema = z.object({
 const linkedWorkItemCaptureSchema = z.object({
 	workItems: z.array(linkedWorkItemSchema),
 	unresolvedReferences: z.array(z.int().positive()).optional(),
+	otherRepositories: z
+		.array(
+			z.strictObject({
+				reference: z
+					.string()
+					.max(266)
+					.regex(/^[\w.-]+(?:\/[\w.-]+)+#[1-9]\d{0,9}$/u),
+				closing: z.boolean(),
+			}),
+		)
+		.max(20)
+		.default([]),
+	otherRepositoriesOmitted: z.int().nonnegative().default(0),
 });
 const commentSchema = z.object({
 	body: z.string(),
@@ -213,6 +226,8 @@ async function readReviewRecord<T>(
 interface LinkedWorkItemCapture {
 	items: LinkedWorkItem[];
 	unresolved: number[];
+	otherRepositories: { reference: string; closing: boolean }[];
+	otherRepositoriesOmitted: number;
 }
 
 /** The linked-work-item capture; null when not captured. */
@@ -241,6 +256,8 @@ export async function readLinkedWorkItemCapture(
 				: {}),
 		})),
 		unresolved: record.data.unresolvedReferences ?? [],
+		otherRepositories: record.data.otherRepositories,
+		otherRepositoriesOmitted: record.data.otherRepositoriesOmitted,
 	};
 }
 

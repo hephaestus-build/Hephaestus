@@ -7,7 +7,11 @@ import {
 	CircleXIcon,
 	BanIcon,
 } from "lucide-react";
-import { definitionFor, type StatusDefs, UNKNOWN_STATUS_DEF } from "@/components/common/status-def";
+import {
+	definitionFor,
+	type StatusDefs,
+	UNKNOWN_STATUS_DEF,
+} from "@/components/patterns/status/status-def";
 
 import type {
 	ConnectionSyncStatus,
@@ -16,31 +20,8 @@ import type {
 	SyncJob,
 	TriggerSyncJobRequest,
 } from "@/api/types.gen";
-import type { FreshnessTone } from "@/components/common/RelativeTime";
+import type { FreshnessTone } from "@/components/patterns/content/RelativeTime";
 import { asDate } from "@/lib/dates";
-
-/**
- * Poll cadence for sync status/resources/jobs queries. SSE hint invalidation is the primary live
- * channel, so polling is not a co-equal partner — it is either a slow backstop or the degraded
- * substitute for a stream that is down:
- *
- * - **Healthy stream, job running →** 30s backstop. Hint delivery is at-most-once, so a dropped
- *   terminal hint would otherwise strand a "Running" job on screen forever. 30s bounds that
- *   staleness without competing with the sub-second freshness the hints already provide.
- * - **Healthy stream, idle →** no per-query interval. `useSyncEvents` refreshes the section every
- *   60s while visible, including catalogs that a connection change updates. That backstop also
- *   repairs a hint missed while the browser stream stays healthy.
- * - **`livePushUnavailable` →** polling *is* the freshness channel, so pay the full 5s/60s.
- */
-export function syncPollInterval(
-	hasActiveJob: boolean,
-	livePushUnavailable: boolean,
-): number | false {
-	if (livePushUnavailable) {
-		return hasActiveJob ? 5000 : 60_000;
-	}
-	return hasActiveJob ? 30_000 : false;
-}
 
 /**
  * Human "5 minutes ago" phrasing for a timestamp against the caller's `now`. A missing/invalid value
@@ -148,6 +129,14 @@ export const JOB_TYPE_LABEL = {
 	BACKFILL: "Backfill",
 } satisfies Record<string, string>;
 
+/**
+ * A job that already ran and that no server runs now: its server stopped, or the workspace is paused.
+ * Another server continues it.
+ */
+export function waitsToContinue(job: Pick<SyncJob, "status" | "startedAt">) {
+	return job.status === "PENDING" && asDate(job.startedAt) != null;
+}
+
 export function isActiveSyncJob(job: Pick<SyncJob, "status">) {
 	return job.status === "PENDING" || job.status === "RUNNING";
 }
@@ -186,6 +175,15 @@ export const JOB_TRIGGER_LABEL = {
  */
 export const jobStatusDef = (status: SyncJob["status"]) =>
 	definitionFor(JOB_STATUS_DEFS, status, { ...UNKNOWN_STATUS_DEF, label: stateLabel(status) });
+/** The status of one job in the history, where a stored `PENDING` has two meanings. */
+export const jobDef = (job: Pick<SyncJob, "status" | "startedAt">) =>
+	waitsToContinue(job)
+		? {
+				...JOB_STATUS_DEFS.PENDING,
+				label: "Waiting to continue",
+				description: "The sync stopped before its end and continues by itself.",
+			}
+		: jobStatusDef(job.status);
 export const jobStatusLabel = (status: SyncJob["status"]) => jobStatusDef(status).label;
 export const jobTypeLabel = (type: SyncJob["type"]) =>
 	definitionFor(JOB_TYPE_LABEL, type, stateLabel(type));

@@ -1,14 +1,29 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { Stateful } from "@/stories/stateful";
+
 import { PracticeFeedbackSection } from "./PracticeFeedbackSection";
 
 const meta = preview.meta({
 	component: PracticeFeedbackSection,
+	render: (args) => (
+		<Stateful initial={args.practiceFeedbackDeliveryEnabled}>
+			{(checked, setChecked) => (
+				<PracticeFeedbackSection
+					{...args}
+					practiceFeedbackDeliveryEnabled={checked}
+					onTogglePracticeFeedback={(next) => {
+						args.onTogglePracticeFeedback(next);
+						setChecked(next);
+					}}
+				/>
+			)}
+		</Stateful>
+	),
 	parameters: {
 		layout: "centered",
 	},
-	tags: ["autodocs"],
 	args: {
 		onTogglePracticeFeedback: fn(),
 	},
@@ -20,14 +35,26 @@ export const Enabled = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("switch", { name: "Comments on your work" })).toBeChecked();
-		await expect(canvas.getByText(/This choice applies in every workspace\./u)).toBeVisible();
+		await expect(canvas.getByText(/merge requests in all workspaces\./u)).toBeVisible();
 		await expect(
-			canvas.getByText(/Practice profile and your conversation with Hephaestus still get/u),
+			canvas.getByText(/It does not turn off reviews or private feedback/u),
 		).toBeVisible();
 	},
 });
 
+/** Space changes the setting without moving focus. A second press restores it. */
 export const Disabled = meta.story({
+	play: async ({ args, canvas, userEvent }) => {
+		const toggle = canvas.getByRole("switch", { name: "Comments on your work" });
+		toggle.focus();
+		await userEvent.keyboard(" ");
+		await expect(toggle).toBeChecked();
+		await expect(args.onTogglePracticeFeedback).toHaveBeenCalledWith(true);
+		await userEvent.keyboard(" ");
+		await expect(toggle).not.toBeChecked();
+		await expect(args.onTogglePracticeFeedback).toHaveBeenLastCalledWith(false);
+		await expect(toggle).toHaveFocus();
+	},
 	args: {
 		practiceFeedbackDeliveryEnabled: false,
 	},

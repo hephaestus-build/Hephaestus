@@ -283,13 +283,6 @@ export function projectBudget(
 	};
 }
 
-export function formatTokens(value: number | undefined): string {
-	if (value == null) {
-		return "—";
-	}
-	return formatNumber(value);
-}
-
 export const FIRST_COLUMN =
 	"sticky left-0 z-1 bg-card after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border";
 

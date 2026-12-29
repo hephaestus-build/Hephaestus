@@ -32,8 +32,8 @@ const meta = preview.meta({
 		TimelineTime,
 		TimelineTitle,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["orientation", "loop"] } },
+	argTypes: { orientation: { control: "inline-radio", options: ["vertical", "horizontal"] } },
 	decorators: [
 		(Story) => (
 			<div className="mx-auto w-full max-w-xl">
@@ -41,7 +41,7 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	args: { "aria-label": "Activity" },
+	args: { orientation: "vertical", loop: true, "aria-label": "Activity" },
 });
 
 const events = [
@@ -376,13 +376,11 @@ export const DashedConnector = meta.story({
 
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 export const Reflow = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 });

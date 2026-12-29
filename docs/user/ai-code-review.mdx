@@ -25,7 +25,7 @@ It does not mean that your work failed a practice.
 
 Hephaestus is an AI system, and it can be wrong.
 An AI model writes every piece of feedback.
-An observation comes from an AI model, or from the checks of a practice script that decide from the records alone.
+A workflow can check captured records with code alone or ask an agent to review them.
 
 In Hephaestus, each feedback card and the details of each observation carry this line:
 
@@ -58,20 +58,20 @@ For an operational review, a workspace admin can also [mark the observation inco
 ## Where feedback appears
 
 - On the work: a summary, line note, or file note about your current change.
-- On your [Practice profile](./practice-profile.mdx): private guidance about a pattern across your work.
+- On your [Practices page](./practice-profile.mdx): private guidance about a pattern across your work.
 - In conversation: private feedback that Hephaestus can show when it fits your conversation.
 
 Feedback on the work appears only on GitHub and GitLab: on pull requests and merge requests that you wrote.
 Hephaestus posts no feedback on an issue, in a monitored Slack channel, or in an Outline document.
-Feedback about an issue goes only to your Practice profile and your conversation with Hephaestus.
-For a Slack thread or a document, Hephaestus writes no feedback, and your Practice profile shows the observations.
+Feedback about an issue goes only to your Practices page and your conversation with Hephaestus.
+For a Slack thread or a document, Hephaestus writes no feedback, and your Practices page shows the observations.
 A comment that Hephaestus posted on an issue earlier stays there.
 
 Feedback on the work waits until your pull request or merge request is ready for review.
-While it is a draft, feedback goes only to your Practice profile and your conversation.
+While it is a draft, feedback goes only to your Practices page and your conversation.
 When you mark it ready, Hephaestus reviews it again and can comment on it.
 After the work is merged or closed, Hephaestus posts no new feedback on it.
-Private feedback on your Practice profile and in conversation can still arrive.
+Private feedback on your Practices page and in conversation can still arrive.
 
 A later review can correct a comment that Hephaestus posted on your pull request or merge request.
 The comment stays in the same thread with all its replies.
@@ -98,10 +98,10 @@ A change that this person makes can then look like Hephaestus's own, so Hephaest
 Mentions, issue references, and links in feedback appear as code.
 Thus, a comment notifies no one and runs no GitLab quick action.
 
-Feedback about your reviewing stays on your own Practice profile or in your conversation.
+Feedback about your reviewing stays on your own Practices page or in your conversation.
 It does not address the work of another author as yours.
 
-To stop comments on the work that you author, turn off **Comments on your work** in [User settings](./user-settings.mdx).
+To stop comments on the work that you author, turn off **Comments on your work** in [Your settings](./user-settings.mdx).
 
 ## A signed record in each comment
 
@@ -127,21 +127,21 @@ Workspace admins can set a different mode for a practice group or a single pract
 
 A workspace admin can correct observations from operational reviews, such as repository reviews.
 They can mark an observation incorrect if it was wrong when made.
-The observation stays in your Practice profile and stops supporting new feedback.
+The observation stays on your Practices page and stops supporting new feedback.
 Open it there to see the workspace admin’s reason next to the observation.
 
 Hephaestus edits each comment that rests on that observation in GitHub or GitLab to say that the feedback was withdrawn.
 Your other comments stay as they are.
 If GitHub or GitLab cannot make that edit, the posted words stay visible.
 
-If the admin removes the mark, Hephaestus checks again whether the observation can support feedback.
-It then puts the original words back in the same comments and does not post them again.
+Once the admin removes the last incorrect mark, the observation can support feedback again, and the private feedback it held back can show again.
+Removing the incorrect mark does not bring back a comment on the work.
 
 A workspace admin can accept an observation to remove it from open-problem lists.
 Acceptance does not change the outcome or claim that you fixed the work.
 It does not override an incorrect mark.
 
-In earlier versions, a workspace admin could also withdraw a card on your Practice profile whose words were wrong.
+In earlier versions, a workspace admin could also withdraw a card on your Practices page whose words were wrong.
 A card that was withdrawn stays withdrawn. Its observations did not change.
 
 ## Troubleshooting
@@ -161,7 +161,7 @@ Check these causes:
 
 ### No review ran on your work
 
-When no review can run on your work, your [Practice profile](./practice-profile.mdx) names the reason.
+When no review can run on your work, your [Practices page](./practice-profile.mdx) names the reason.
 Find the message below.
 If you are a workspace admin, the message links to the setting that changes it.
 
@@ -175,10 +175,10 @@ Select **Change your AI choice**.
 You chose In-house, and the workspace has no in-house model for reviews.
 Ask a workspace admin for an in-house model, or select **Change your AI choice**.
 
-#### "Practice reviews are not set up here yet"
+#### "No review model is ready for your work"
 
-The workspace has no review model that is ready for your work.
-Ask a workspace admin to add one.
+Practices that need a model cannot review your work right now.
+In a personal workspace, check your AI choice.
 
 #### "Reviews here start only on request"
 
@@ -198,7 +198,7 @@ Ask a workspace admin.
 #### "Hephaestus cannot match your work to you here yet"
 
 The workspace cannot match your work to your membership.
-In [User settings](./user-settings.mdx), connect the account that the workspace uses, or ask a workspace admin.
+In [Your settings](./user-settings.mdx), connect the account that the workspace uses, or ask a workspace admin.
 
 #### "Hephaestus cannot match an email address in the commits of this work" [#an-email-address-in-the-commits]
 

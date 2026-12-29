@@ -1,8 +1,8 @@
 import { LayersIcon } from "lucide-react";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReviewRef } from "@/api/types.gen";
-import { StatusBadge } from "@/components/common/StatusBadge";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { REVIEW_ORIGIN_DEFS } from "@/components/practice-vocabulary/review-origin-defs";
 import { Badge } from "@/components/ui/badge";
 

@@ -29,28 +29,33 @@ class RestoreClosePublicPagesTest {
     private static final String ANSWERS = """
             SELECT concat_ws(':', workspace_id, account_id, public_activity_seen)
             FROM membership ORDER BY workspace_id, account_id""";
-    private static final String USAGE = "SELECT public_usage_allowed::text FROM instance_settings WHERE id = 1";
 
-    /** Where the choice of the instance admin is stored. */
+    /** Where the two choices of the instance admin are stored. */
     enum Release {
-        CHOICE_IN_INSTANCE_SETTINGS("instance_settings", "public_activity_allowed"),
-        CHOICE_IN_ITS_OWN_TABLE("public_activity_policy", "allowed");
+        BOTH_IN_INSTANCE_SETTINGS("instance_settings", "public_activity_allowed", "instance_settings"),
+        ACTIVITY_IN_ITS_OWN_TABLE("public_activity_policy", "allowed", "instance_settings"),
+        USAGE_IN_ITS_OWN_TABLE("public_activity_policy", "allowed", "public_usage_policy");
 
         private final String table;
         private final String column;
+        private final String usageTable;
 
-        Release(String table, String column) {
+        Release(String table, String column, String usageTable) {
             this.table = table;
             this.column = column;
+            this.usageTable = usageTable;
         }
 
         TestDatabase database() throws Exception {
             var database = PostgreSQLTestContainer.createDatabase(
                     "close_public_" + UUID.randomUUID().toString().replace("-", ""));
-            if (this == CHOICE_IN_INSTANCE_SETTINGS) {
-                PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-settings-workspaces-reviews.xml");
-            } else {
-                PostgreSQLTestContainer.migrateDatabase(database, "prod");
+            switch (this) {
+                case BOTH_IN_INSTANCE_SETTINGS ->
+                    PracticeMigrationFixture.upgradeBefore(
+                            database, "prod", "-refactor-settings-workspaces-reviews.xml");
+                case ACTIVITY_IN_ITS_OWN_TABLE ->
+                    PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-public-usage-policy.xml");
+                case USAGE_IN_ITS_OWN_TABLE -> PostgreSQLTestContainer.migrateDatabase(database, "prod");
             }
             return database;
         }
@@ -68,6 +73,14 @@ class RestoreClosePublicPagesTest {
 
         List<@Nullable String> version(TestDatabase database) {
             return read(database, "SELECT version::text FROM %s WHERE id = 1".formatted(table));
+        }
+
+        List<@Nullable String> usage(TestDatabase database) {
+            return read(database, "SELECT public_usage_allowed::text FROM %s WHERE id = 1".formatted(usageTable));
+        }
+
+        List<@Nullable String> usageVersion(TestDatabase database) {
+            return read(database, "SELECT version::text FROM %s WHERE id = 1".formatted(usageTable));
         }
     }
 
@@ -90,7 +103,7 @@ class RestoreClosePublicPagesTest {
         assertThat(read(database, ANSWERS))
                 .as("both workspaces ask the shown person again, and nobody asks the person who said no")
                 .containsExactly("1:11:f", "1:12:t", "2:11:f");
-        assertThat(read(database, USAGE)).containsExactly("false");
+        assertThat(release.usage(database)).containsExactly("false");
     }
 
     @ParameterizedTest
@@ -102,11 +115,13 @@ class RestoreClosePublicPagesTest {
         PracticeMigrationFixture.execute(
                 database, "UPDATE membership SET public_activity_seen = TRUE WHERE account_id = 11");
         var version = release.version(database);
+        var usageVersion = release.usageVersion(database);
 
         close(database);
 
         assertThat(release.choice(database)).containsExactly("false");
         assertThat(release.version(database)).isEqualTo(version);
+        assertThat(release.usageVersion(database)).isEqualTo(usageVersion);
         assertThat(read(database, ACCOUNTS)).containsExactly("11:f:4", "12:f:3");
         assertThat(read(database, ANSWERS))
                 .as("the person answered no after the first run")
@@ -122,14 +137,14 @@ class RestoreClosePublicPagesTest {
         close(database);
 
         assertThat(release.choice(database)).containsExactly("false");
-        assertThat(read(database, USAGE)).containsExactly("false");
+        assertThat(release.usage(database)).containsExactly("false");
     }
 
     @ParameterizedTest
     @EnumSource
     void shouldStoreAClosedChoiceWhenTheInstanceHasNoRow(Release release) throws Exception {
         var database = release.database();
-        PracticeMigrationFixture.execute(database, "DELETE FROM instance_settings");
+        PracticeMigrationFixture.execute(database, "DELETE FROM " + release.usageTable);
         PracticeMigrationFixture.execute(database, "DELETE FROM " + release.table);
 
         close(database);
@@ -138,13 +153,15 @@ class RestoreClosePublicPagesTest {
         assertThat(Long.parseLong(String.valueOf(release.version(database).getFirst())))
                 .as("a page that an admin loaded without a row names version 0")
                 .isPositive();
-        assertThat(read(database, USAGE)).containsExactly("false");
+        assertThat(Long.parseLong(String.valueOf(release.usageVersion(database).getFirst())))
+                .isPositive();
+        assertThat(release.usage(database)).containsExactly("false");
     }
 
     /** Releases before Hephaestus in numbers have no column for its choice. */
     @Test
     void shouldCloseThePagesOfAReleaseWithoutHephaestusInNumbers() throws Exception {
-        var release = Release.CHOICE_IN_INSTANCE_SETTINGS;
+        var release = Release.BOTH_IN_INSTANCE_SETTINGS;
         var database = release.database();
         openEverything(release, database);
         PracticeMigrationFixture.execute(database, "ALTER TABLE instance_settings DROP COLUMN public_usage_allowed");
@@ -158,7 +175,7 @@ class RestoreClosePublicPagesTest {
     @ParameterizedTest
     @ValueSource(strings = {"workspace", "account"})
     void shouldFailAndChangeNothingWhenAPageStaysOpen(String unchanged) throws Exception {
-        var release = Release.CHOICE_IN_ITS_OWN_TABLE;
+        var release = Release.USAGE_IN_ITS_OWN_TABLE;
         var database = release.database();
         openEverything(release, database);
         PracticeMigrationFixture.execute(database, """
@@ -171,14 +188,14 @@ class RestoreClosePublicPagesTest {
         assertThat(release.choice(database)).containsExactly("true");
         assertThat(read(database, WORKSPACES)).containsExactly("1:t:t:t", "2:t:f:f");
         assertThat(read(database, ACCOUNTS)).containsExactly("11:t:3", "12:f:3");
-        assertThat(read(database, USAGE)).containsExactly("true");
+        assertThat(release.usage(database)).containsExactly("true");
     }
 
     /** Person 11 shows in both workspaces, and person 12 said no in the first. */
     private static void openEverything(Release release, TestDatabase database) {
         release.choose(database, "TRUE");
         PracticeMigrationFixture.execute(database, """
-                INSERT INTO instance_settings (id, public_usage_allowed) VALUES (1, TRUE)
+                INSERT INTO %s (id, public_usage_allowed) VALUES (1, TRUE)
                 ON CONFLICT (id) DO UPDATE SET public_usage_allowed = TRUE;
                 INSERT INTO workspace (id, account_login, account_type, display_name, slug, status,
                     public_activity_enabled, public_activity_search_engines, public_activity_contributors_without_account)
@@ -187,7 +204,7 @@ class RestoreClosePublicPagesTest {
                 INSERT INTO account (id, display_name, public_activity_visible, version)
                 VALUES (11, 'Shown', TRUE, 3), (12, 'Said no', FALSE, 3);
                 INSERT INTO membership (workspace_id, account_id, public_activity_seen)
-                VALUES (1, 11, TRUE), (2, 11, TRUE), (1, 12, TRUE)""");
+                VALUES (1, 11, TRUE), (2, 11, TRUE), (1, 12, TRUE)""".formatted(release.usageTable));
     }
 
     private static void close(TestDatabase database) throws Exception {

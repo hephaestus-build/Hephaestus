@@ -1,4 +1,4 @@
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 
 import { personLevel } from "./activity-search";
 import type { ActivityPeopleTableProps } from "./ActivityPeopleTable";

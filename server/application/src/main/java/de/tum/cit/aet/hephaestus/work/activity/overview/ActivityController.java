@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -42,7 +42,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Repository contributions and open work. Members read the activity of the monitored repositories that every
- * member may read on the provider (ADR 0125 decision 11). Open work follows the signed-in reader's access alone.
+ * member may read on the provider (ADR 0093 decision 1). Each member reads their own open work.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -86,7 +86,7 @@ public class ActivityController {
             operationId = "listHiddenContributors",
             summary = "List the contributors without a membership whom an admin hid from activity")
     @ApiResponse(responseCode = "200", description = "Hidden contributors listed")
-    public List<UserInfoDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
+    public List<HiddenContributorDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
         return publicObjections.hiddenContributors(workspaceContext.id());
     }
 
@@ -275,16 +275,14 @@ public class ActivityController {
                 .orElseThrow(() -> new EntityNotFoundException("Account", "current account"));
     }
 
-    @GetMapping("/members/{login}/open-work")
+    @GetMapping("/me/open-work")
     @Operation(
             operationId = "getOpenWork",
-            summary = "List what is open for a member",
-            description = "Review requests, open pull requests and assigned issues, most recently updated first."
+            summary = "List your open work in this workspace",
+            description = "Your review requests, open pull requests and assigned issues, most recently updated first."
                     + " Pull requests carry their reviewers.")
     @ApiResponse(responseCode = "200", description = "Open work listed")
-    public ResponseEntity<OpenWorkDTO> getOpenWork(
-            WorkspaceContext workspaceContext,
-            @Parameter(description = "The member's login") @PathVariable String login) {
-        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), login, currentAccount()));
+    public ResponseEntity<OpenWorkDTO> getOpenWork(WorkspaceContext workspaceContext) {
+        return ResponseEntity.ok(openWorkService.openWork(workspaceContext.id(), currentActor(), currentAccount()));
     }
 }

@@ -3,7 +3,7 @@ import {
 	UNKNOWN_STATUS_DEF,
 	type StatusDef,
 	type StatusDefs,
-} from "@/components/common/status-def";
+} from "@/components/patterns/status/status-def";
 
 import type { CatalogPracticeSummary } from "@/api/types.gen";
 

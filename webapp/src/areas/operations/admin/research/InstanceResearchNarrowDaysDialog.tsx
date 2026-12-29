@@ -3,7 +3,6 @@ import { type SubmitEvent, useId, useState } from "react";
 
 import type { ResearchDays } from "@/api/types.gen";
 import { isoDay } from "@/areas/operations/lib/research-release";
-import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,6 +28,7 @@ import {
 	FieldTitle,
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { hasText } from "@/lib/text";
 
 import { reservedDaysLabel } from "./research-labels";
@@ -185,9 +185,9 @@ function NarrowForm({
 								))}
 							</RadioGroup>
 							{missingStays && (
-								<div role="alert" className="text-sm font-normal text-destructive">
+								<FieldError match role="alert">
 									Choose which days stay reserved.
-								</div>
+								</FieldError>
 							)}
 						</FieldSet>
 						{stays === "SOME" && (

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { combineReadFailures, readRetry } from "@/components/common/panel-state";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { combineReadFailures } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -14,20 +15,17 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { IntegrationNextAction, SyncJob, TriggerSyncJobData } from "@/api/types.gen";
 import {
+	isActiveSyncJob,
 	returnedJobMessage,
 	type SyncTriggerType,
-	syncPollInterval,
 } from "@/areas/connections/admin/integrations/sync-format";
 import type { WorkspaceSyncJobsTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncJobsTable";
 import type { WorkspaceSyncResourcesTableProps } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
-import type {
-	SyncStatusHeaderError,
-	WorkspaceSyncStatusHeaderProps,
-} from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
-import { useLivePushUnavailable } from "@/areas/connections/hooks/use-sync-liveness";
+import type { WorkspaceSyncStatusHeaderProps } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { problemDetailOf } from "@/lib/problem-detail";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
-import { syncRead, useConnectionSyncStatus } from "./use-connection-sync-status";
+import { useConnectionSyncStatus } from "./use-connection-sync-status";
 
 const JOBS_PAGE_SIZE = 10;
 
@@ -41,8 +39,6 @@ export interface ConnectionSyncOptions extends Pick<
 	isConnectionActive: boolean;
 	nextAction: IntegrationNextAction | undefined;
 	/** The lookup that finds the connection: the status header shows its loading and failure as its own. */
-	isConnectionLoading: boolean;
-	connectionError: unknown;
 	connectionReads: Parameters<typeof combineReadFailures>[0];
 	/** What a cancelled run finishes before it stops, when that is not one resource. */
 	cancelsAfter?: string;
@@ -63,8 +59,6 @@ export function useConnectionSync({
 	connectionId,
 	isConnectionActive,
 	nextAction,
-	isConnectionLoading,
-	connectionError,
 	connectionReads,
 	resourceNoun,
 	resourceNounPlural,
@@ -74,7 +68,6 @@ export function useConnectionSync({
 	invalidateAlso,
 }: ConnectionSyncOptions) {
 	const queryClient = useQueryClient();
-	const livePushUnavailable = useLivePushUnavailable();
 	const [pagination, setPagination] = useState({ connectionId, page: 0 });
 	const jobsPage = pagination.connectionId === connectionId ? pagination.page : 0;
 	if (pagination.connectionId !== connectionId) {
@@ -83,21 +76,17 @@ export function useConnectionSync({
 	const hasConnection = connectionId != null;
 	const path = { workspaceSlug, connectionId: connectionId ?? -1 };
 
-	const { statusQuery, status } = useConnectionSyncStatus(
-		workspaceSlug,
-		connectionId,
-		livePushUnavailable,
-	);
+	const { statusQuery, status } = useConnectionSyncStatus(workspaceSlug, connectionId);
 	const hasActiveJob = status?.activeJob != null;
 
 	const resourcesOptions = listConnectionSyncResourcesOptions({ path });
 	const resourcesQuery = useQuery({
 		...resourcesOptions,
 		enabled: hasConnection,
-		refetchInterval: syncPollInterval(hasActiveJob, livePushUnavailable),
+		refetchInterval: syncPollInterval(hasActiveJob),
 	});
 	useQueryReadRefusal(resourcesOptions.queryKey, resourcesQuery.isError, resourcesQuery.error);
-	const resources = syncRead(resourcesQuery);
+	const resources = retainedRead(resourcesQuery);
 
 	const jobsOptions = listConnectionSyncJobsOptions({
 		path,
@@ -106,10 +95,12 @@ export function useConnectionSync({
 	const jobsQuery = useQuery({
 		...jobsOptions,
 		enabled: hasConnection,
-		refetchInterval: syncPollInterval(hasActiveJob, livePushUnavailable),
+		// The status read beside this one can already know the end of a job that this list still shows as active.
+		refetchInterval: ({ state }) =>
+			syncPollInterval(hasActiveJob || (state.data?.content.some(isActiveSyncJob) ?? false)),
 	});
 	useQueryReadRefusal(jobsOptions.queryKey, jobsQuery.isError, jobsQuery.error);
-	const jobs = syncRead(jobsQuery);
+	const jobs = retainedRead(jobsQuery);
 
 	const invalidateSyncActivity = async (target = hasConnection ? path : undefined) => {
 		const invalidations: Promise<void>[] = [];
@@ -176,31 +167,33 @@ export function useConnectionSync({
 		triggerSync.mutate({ path: { workspaceSlug, connectionId }, body: { type } });
 	};
 
-	// A connection that cannot be read makes its status meaningless, so the connection error wins
-	// when both are set.
-	let headerError: SyncStatusHeaderError | undefined;
-	if (connectionError != null) {
-		headerError = { failedQuery: "connection", cause: connectionError };
-	} else if (statusQuery.isError) {
-		headerError = { failedQuery: "status", cause: statusQuery.error };
-	}
-
 	// `onBackfill` is always offered; the header shows it only where the server reports
 	// `backfillSupported`, which is the one home for which providers can backfill.
 	const headerRetry = combineReadFailures([
 		...connectionReads,
 		hasConnection ? statusQuery : undefined,
 	]);
+	let headerState: WorkspaceSyncStatusHeaderProps["state"] = { status: "ready" };
+	if (headerRetry) {
+		headerState = {
+			...headerRetry,
+			failedQuery: connectionReads.some((read) => read?.isError === true) ? "connection" : "status",
+		};
+	} else if (
+		connectionReads.some((read) => read?.isPending === true) ||
+		(hasConnection && statusQuery.isPending)
+	) {
+		headerState = { status: "loading" };
+	}
 	const syncStatusHeaderProps: Omit<WorkspaceSyncStatusHeaderProps, "label" | "actions"> = {
 		status,
-		loading: isConnectionLoading || statusQuery.isLoading,
-		error: headerError,
+		state: headerState,
 		isConnectionActive,
 		nextAction,
-		triggeringType,
-		isCancelling: cancelJob.isPending && isCurrentConnection(cancelJob.variables.path),
-		onRetry: headerRetry?.onRetry,
-		pending: headerRetry?.pending ?? false,
+		pendingCommand:
+			cancelJob.isPending && isCurrentConnection(cancelJob.variables.path)
+				? "CANCEL"
+				: triggeringType,
 		onSync: () => triggerSyncOfType("RECONCILIATION"),
 		onBackfill: () => triggerSyncOfType("BACKFILL"),
 		onCancel: () => {
@@ -225,22 +218,14 @@ export function useConnectionSync({
 		headerRetry,
 		syncResourcesProps: {
 			resources: resources.data ?? [],
-			loading: resourcesQuery.isLoading,
-			isError: resources.isError,
-			error: resourcesQuery.error,
-			refreshFailure: resources.refreshFailure,
-			...readRetry(resourcesQuery),
+			state: resources.state,
 			resourceNoun,
 			resourceNounPlural,
 			expectedClassKeys,
 		} satisfies WorkspaceSyncResourcesTableProps,
 		jobHistoryProps: {
 			jobs: jobs.data?.content ?? [],
-			loading: jobsQuery.isLoading,
-			isError: jobs.isError,
-			error: jobsQuery.error,
-			refreshFailure: jobs.refreshFailure,
-			...readRetry(jobsQuery),
+			state: jobs.state,
 			page: jobsPage,
 			totalPages: jobs.data?.totalPages ?? 1,
 			onPageChange: (page: number) => setPagination({ connectionId, page }),

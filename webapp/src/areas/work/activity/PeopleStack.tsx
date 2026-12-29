@@ -1,11 +1,11 @@
 import { cn } from "cn";
 import type { UserInfo } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
+import { PersonAvatar } from "@/components/ui/avatar";
 import { ACTIVITY_TONES } from "./activity-tones";
-import { MemberAvatar } from "./MemberAvatar";
 import {
 	UNKNOWN_REVIEWER_STATE_DEF,
 	REVIEWER_STATE_DEFS,
@@ -57,7 +57,7 @@ export function PeopleStack({ people, providerType, "aria-label": label }: Peopl
 								render={<span role="img" aria-label={describe(person)} />}
 								className="relative flex"
 							>
-								<MemberAvatar user={person.user} size="sm" />
+								<PersonAvatar person={person.user} size="sm" />
 								{def && StateIcon && (
 									<span
 										aria-hidden

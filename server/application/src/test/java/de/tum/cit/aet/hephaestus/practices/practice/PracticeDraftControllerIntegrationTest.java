@@ -7,11 +7,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeDraftDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.dto.PracticeProposalDTO;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhen;
+import de.tum.cit.aet.hephaestus.practices.version.AppliesWhenClause;
 import de.tum.cit.aet.hephaestus.practices.version.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeFiles;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
@@ -25,14 +26,20 @@ import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
@@ -40,7 +47,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -88,6 +94,10 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
 
     /** The folder of the scenario's practice, with the criteria changed so it is a definition worth trying. */
     Map<String, String> folder(String criteria) {
+        return folder(criteria, null);
+    }
+
+    Map<String, String> folder(String criteria, @Nullable AppliesWhen appliesWhen) {
         var definition = versions.definitionOf(versionRows
                 .findById(Objects.requireNonNull(
                         scenario.practice().getCurrentVersion().getId()))
@@ -95,7 +105,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var changed = new PracticeDefinition(
                 definition.name(),
                 definition.reviewOn(),
-                definition.appliesWhen(),
+                appliesWhen == null ? definition.appliesWhen() : appliesWhen,
                 definition.about(),
                 definition.reads(),
                 definition.reviewedBy(),
@@ -103,23 +113,30 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 definition.script(),
                 definition.scan(),
                 definition.lineNotes(),
-                definition.guidance(),
-                null);
+                definition.guidance());
         return files.write(new CatalogPracticeDocument(new ItemKind("scm.pull_request"), null, changed));
     }
 
+    /** Saves the folder as a client that read the practice just before. */
     PracticeDraftDTO save(String slug, Map<String, String> folder) {
+        var body = new HashMap<String, Object>(Map.of("files", folder));
+        practices
+                .findWithDraftsByWorkspaceIdAndSlug(scenario.workspace().getId(), slug)
+                .ifPresent(known -> body.put(
+                        "expectedVersionId",
+                        String.valueOf(known.getCurrentVersion().getId())));
         return Objects.requireNonNull(http.put()
-                .uri(root() + "/practice-drafts/" + slug)
-                .headers(h -> h.setBearerAuth(token()))
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("files", folder))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(PracticeDraftDTO.class)
-                .returnResult()
-                .getResponseBody());
+                        .uri(root() + "/practice-drafts/" + slug)
+                        .headers(h -> h.setBearerAuth(token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .bodyValue(body)
+                        .exchange()
+                        .expectStatus()
+                        .isOk()
+                        .expectBody(new ParameterizedTypeReference<List<PracticeDraftDTO>>() {})
+                        .returnResult()
+                        .getResponseBody())
+                .getFirst();
     }
 
     List<String> draftSlugs() {
@@ -127,6 +144,20 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
                 .filter(proposal -> proposal.state() == PracticeState.DRAFT)
                 .map(PracticeProposalDTO::slug)
                 .toList();
+    }
+
+    @Test
+    void shouldSaveAPracticeOfNearlyTheLargestSize() {
+        var paths =
+                IntStream.range(0, 100).mapToObj(i -> i + "/" + "p".repeat(190)).toList();
+        var clause = new AppliesWhenClause(paths, null, null, null);
+        var folder = folder(
+                "Explain why the change is needed.",
+                new AppliesWhen(Collections.nCopies(38, clause), "Not for this work."));
+        assertThat(folder.values().stream().mapToInt(String::length).sum())
+                .isBetween(PracticeFiles.MAX_BYTES - 40 * 1024, PracticeFiles.MAX_BYTES);
+
+        assertThat(save("the-largest", folder).versionNumber()).isEqualTo(1);
     }
 
     @Test
@@ -219,6 +250,55 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(history).extracting(PracticeVersionDTO::id).doesNotContain(proposed.versionId());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"{name}", "{reviewedBy,by}"})
+    void shouldListAVersionThatThisReleaseCannotReadAndRefuseToEditIt(String missing) {
+        var slug = scenario.practice().getSlug();
+        var current = String.valueOf(scenario.practice().getCurrentVersion().getId());
+        var old = String.valueOf(jdbc.queryForObject(
+                """
+                INSERT INTO practice_version(workspace_id, practice_id, number, definition)
+                SELECT workspace_id, practice_id, 9, definition #- CAST(? AS text[])
+                FROM practice_version WHERE workspace_id = ? AND id = ? RETURNING id
+                """,
+                Long.class,
+                missing,
+                scenario.workspace().getId(),
+                scenario.practice().getCurrentVersion().getId()));
+
+        var history = http.get()
+                .uri(root() + "/practices/" + slug + "/versions")
+                .headers(h -> h.setBearerAuth(token()))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(new ParameterizedTypeReference<List<PracticeVersionDTO>>() {})
+                .returnResult()
+                .getResponseBody();
+        assertThat(history).extracting(PracticeVersionDTO::id).containsExactlyInAnyOrder(old, current);
+        assertThat(history)
+                .filteredOn(version -> version.id().equals(old))
+                .singleElement()
+                .satisfies(version -> {
+                    assertThat(version.definition()).isNull();
+                    assertThat(Objects.requireNonNull(version.status()).blockedReason())
+                            .contains("cannot check work with this version");
+                });
+
+        http.put()
+                .uri(root() + "/practice-drafts/" + slug)
+                .headers(h -> h.setBearerAuth(token()))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("instructions", "Name the risk.", "baseVersionId", old, "expectedVersionId", current))
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("Hephaestus cannot read this version any more. Start the change from the current version.");
+        assertThat(proposals()).isEmpty();
+    }
+
     @Test
     void shouldShowOnlyThisWorkspacesProposalsAndRefuseToActivateAReplacementDraft() {
         var draft = save("explain-the-change", folder("Explain why the change is needed."));
@@ -303,14 +383,8 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var proposed = DefinitionTestFixtures.withCriteria(current, criteria);
         var otherPin = DefinitionTestFixtures.onPredecessorContract(proposed);
         assertThat(otherPin).isNotEqualTo(proposed);
-        var stored = versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                mapper.valueToTree(otherPin),
-                null,
-                true,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        var stored = versionRows.saveAndFlush(
+                new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
         var storedId = Objects.requireNonNull(stored.getId()).toString();
         assertThat(proposalIds()).containsExactly(storedId);
 
@@ -321,31 +395,6 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         assertThat(proposalIds()).isEmpty();
     }
 
-    /** Publishing the proposal still saves a version, so the list keeps it until then. */
-    @Test
-    void shouldListAProposalWhenTheCurrentVersionStoresAQuestionWithSpaceAroundIt() {
-        var practice = scenario.practice();
-        var definition = DefinitionTestFixtures.withQuestions(
-                versions.definitionOf(practice.getCurrentVersion()),
-                List.of(new PracticeQuestion("names-change", "Does the description name the change?")));
-        ObjectNode spaced = mapper.valueToTree(definition);
-        ((ObjectNode) spaced.path("questions").get(0)).put("text", " Does the description name the change? ");
-        practice.setCurrentVersion(versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                spaced,
-                null,
-                false,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass()))));
-        practices.saveAndFlush(practice);
-
-        var proposed = versions.propose(practice, definition, null);
-
-        assertThat(proposalIds())
-                .containsExactly(Objects.requireNonNull(proposed.getId()).toString());
-    }
-
     /** A stopped practice is in use, so its proposals follow the same rules: another accepted pin alone is none. */
     @Test
     void shouldListAndDismissTheProposalsOfAStoppedPractice() {
@@ -353,14 +402,7 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         var current = versions.definitionOf(practice.getCurrentVersion());
         var otherPin = DefinitionTestFixtures.onPredecessorContract(current);
         assertThat(otherPin).isNotEqualTo(current);
-        versionRows.saveAndFlush(new PracticeVersion(
-                practice,
-                2,
-                mapper.valueToTree(otherPin),
-                null,
-                true,
-                Objects.requireNonNull(practice.getCurrentVersion().getIdentityKey()),
-                Objects.requireNonNull(practice.getCurrentVersion().getComparabilityClass())));
+        versionRows.saveAndFlush(new PracticeVersion(practice, 2, mapper.valueToTree(otherPin), null, true, null));
         var proposed = save(practice.getSlug(), folder("Explain the risk."));
 
         jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice.getId());
@@ -446,7 +488,14 @@ class PracticeDraftControllerIntegrationTest extends BaseIntegrationTest {
         String slug = scenario.practice().getSlug();
         var ctx = WorkspaceContext.fromWorkspace(scenario.workspace(), null, null);
         var folder = folder("Explain the risk of the change.");
-        var holder = HeldTransaction.holdIn(transactions, jdbc, () -> drafts.save(ctx, slug, folder));
+        var holder = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> drafts.save(
+                        ctx,
+                        slug,
+                        folder,
+                        scenario.practice().getCurrentVersion().getId()));
         var deletion = CompletableFuture.runAsync(() -> http.delete()
                 .uri(root() + "/practices/" + slug)
                 .header("If-Match", tag)

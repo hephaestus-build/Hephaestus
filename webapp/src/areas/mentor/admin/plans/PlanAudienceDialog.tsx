@@ -1,10 +1,9 @@
 import { type SubmitEvent, useId, useState } from "react";
 
 import type { MentoringPlan } from "@/api/types.gen";
-import { FacetMultiSelect } from "@/components/common/FacetMultiSelect";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RemovableToken } from "@/components/common/RemovableToken";
+import { FacetMultiSelect } from "@/components/patterns/results/FacetMultiSelect";
+import { RemovableToken } from "@/components/patterns/results/RemovableToken";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +28,7 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import { nameOrder } from "@/lib/text";
 
 type Audience = MentoringPlan["audience"];

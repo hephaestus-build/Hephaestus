@@ -1,11 +1,8 @@
 import { expect, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import {
-	definitionOf,
-	mockDefinitionOptions,
-	mockScan,
-} from "@/areas/practices/admin/practice-editor/fixtures";
+import { mockDefinitionOptions, mockScan } from "@/areas/practices/admin/practice-editor/fixtures";
+import { definitionOf } from "@/mocks/fixtures/practice";
 import {
 	realPracticeDefinition,
 	realPracticeKind,
@@ -15,6 +12,7 @@ import { bundledGuidance, bundledPractice } from "@/stories/practice-guidance-st
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { precedes } from "@/test/dom";
 
+import { handOffWorkflow } from "@/areas/practices/admin/catalog/fixtures";
 import { practiceScript } from "./fixtures";
 import { WorkspacePracticeDefinitionPreview } from "./WorkspacePracticeDefinitionPreview";
 
@@ -23,15 +21,6 @@ const definition = definitionOf({
 	criteria: "Confirm the pull request explains both the change and its motivation.",
 	script: practiceScript(),
 });
-
-const definitionWithQuestions = {
-	...definition,
-	script: null,
-	questions: [
-		{ key: "names-goal", text: "Does the description name the goal of the change?" },
-		{ key: "names-check", text: "Does the description say how the change was checked?" },
-	],
-};
 
 const meta = preview.meta({
 	component: WorkspacePracticeDefinitionPreview,
@@ -43,7 +32,6 @@ const meta = preview.meta({
 		definition: realPracticeDefinition,
 		options: mockDefinitionOptions,
 	},
-	tags: ["autodocs"],
 });
 
 export const Complete = meta.story({
@@ -96,10 +84,14 @@ export const NotRunnable = meta.story({
 	},
 });
 
-export const BuiltInScript = meta.story({
-	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
+export const StandardWorkflow = meta.story({
+	args: {
+		kind: "scm.pull_request",
+		definition: { ...definition, script: null },
+		workflowPackage: null,
+	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Built-in")).toBeVisible();
+		await expect(canvas.getByText("Standard")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Practice script" })).not.toBeInTheDocument();
 	},
 });
@@ -243,51 +235,6 @@ export const CriteriaIsMarkdown = meta.story({
 	},
 });
 
-/** A practice with questions shows them with its criteria, in the order in which Hephaestus asks them. */
-export const WithQuestions = meta.story({
-	args: {
-		kind: "scm.pull_request",
-		definition: definitionWithQuestions,
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("list", { name: "Questions" })).not.toBeInTheDocument();
-		await userEvent.click(canvas.getByRole("button", { name: "How it decides" }));
-		const questions = await canvas.findByRole("list", { name: "Questions" });
-		await expect(
-			within(questions)
-				.getAllByRole("listitem")
-				.map((question) => question.textContent),
-		).toEqual([
-			"Does the description name the goal of the change?",
-			"Does the description say how the change was checked?",
-		]);
-		await expect(
-			canvas.getByText(/The first answer that is not yes decides the outcome/u),
-		).toBeVisible();
-	},
-});
-
-/** A stopped practice keeps its questions, and the text does not say that Hephaestus asks them now. */
-export const QuestionsOfAStoppedPractice = meta.story({
-	args: {
-		kind: "scm.pull_request",
-		definition: {
-			...definitionWithQuestions,
-			reviewedBy: { by: "NOBODY", humanReason: null, limits: [] },
-		},
-	},
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "How it decides" }));
-		await expect(
-			await canvas.findByText(
-				"Hephaestus asks these questions only while it reviews this practice.",
-			),
-		).toBeVisible();
-		await expect(canvas.queryByText(/decides the outcome/u)).not.toBeInTheDocument();
-	},
-});
-
-// Adoption needs the rationale first; model instructions belong behind the criteria disclosure.
 export const RationaleLeadsTheCriteriaFollow = meta.story({
 	play: async ({ canvas }) => {
 		const rationale = canvas.getByText(realPracticeDefinition.guidance.whyItMatters);
@@ -390,5 +337,22 @@ export const UnderASheetSection = meta.story({
 		await expect(
 			await canvas.findByRole("heading", { name: "The standard", level: 5 }),
 		).toBeVisible();
+	},
+});
+
+export const WorkflowPackage = meta.story({
+	args: { definition: { ...definition, script: null }, workflowPackage: handOffWorkflow },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/Issue handoff · Read the description → Check the issue link/u),
+		).toBeVisible();
+		await expect(canvas.queryByText("Built-in")).toBeNull();
+	},
+});
+
+export const WorkflowNotSupplied = meta.story({
+	args: { kind: "scm.pull_request", definition: { ...definition, script: null } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("Standard")).toBeNull();
 	},
 });

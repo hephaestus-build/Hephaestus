@@ -1,7 +1,7 @@
 import { expect, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
+import { currentDefinition } from "@/lib/practice-definition";
 import { listOpenedBy } from "@/test/detail-stack";
 
 import { workspacePractices } from "./fixtures";
@@ -16,7 +16,6 @@ const { name, guidance } = currentDefinition(thinControllers);
 const meta = preview.meta({
 	component: ReviewPracticeLink,
 	parameters: { layout: "centered", chromatic: { viewports: [1440] } },
-	tags: ["autodocs"],
 	args: {
 		practiceSlug: thinControllers.slug,
 		practiceName: name,

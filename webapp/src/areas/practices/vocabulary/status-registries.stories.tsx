@@ -11,7 +11,6 @@ import { REVIEW_BATCH_STATUS_DEFS } from "./review-batch-status-defs";
  */
 const meta = preview.meta({
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 });
 
 export const EveryRegistry = meta.story({
@@ -23,7 +22,7 @@ export const EveryRegistry = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		canvas.getByText("On practice profiles");
+		canvas.getByText("On Practices pages");
 		canvas.getByText("Tried, no answer");
 		canvas.getByText("Run limit reached");
 	},

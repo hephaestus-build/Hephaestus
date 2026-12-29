@@ -53,17 +53,16 @@ public sealed interface ServingAnswer {
     /** The strongest reason first: an answer names the first one that holds. */
     enum EndReason {
         WORKSPACE_GONE,
-        /** The workspace has practices off, for a review, or the team mentor off, for a team question. */
+        /** The workspace has practices off for a review. */
         SWITCHED_OFF,
-        /** The team mentor is off, so no model may read a submitted version of a team. */
-        TEAM_AI_OFF,
+        /** Board reviews are off in the workspace, so no model may read a board. */
+        BOARD_REVIEWS_OFF,
         /** The person's account is being removed, or is removed. */
         PERSON_GONE,
         /** The person's account is blocked, or nobody has signed in to it and the work needs somebody who did. */
         NOT_ACTIVE,
         NOT_A_MEMBER,
-        NOT_IN_THE_TEAM,
-        /** The person left the workspace or the project team after the request. They may have joined again. */
+        /** The person left the workspace after the request. They may have joined again. */
         LEFT_SINCE,
         /** An admin hid the person, so no review of theirs starts. */
         NOT_REVIEWED

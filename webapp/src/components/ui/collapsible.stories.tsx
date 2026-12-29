@@ -23,8 +23,8 @@ const meta = preview.meta({
 			</div>
 		),
 	],
-	tags: ["autodocs"],
-	args: { onOpenChange: fn() },
+	argTypes: { disabled: { control: "boolean" } },
+	args: { disabled: false, onOpenChange: fn() },
 	render: (args) => (
 		<Collapsible {...args}>
 			<CollapsibleSummary>Review details</CollapsibleSummary>
@@ -50,7 +50,6 @@ export const Default = meta.story({
 
 /** Enter reveals the panel and Space closes it without moving focus. */
 export const Keyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ args, canvas, userEvent }) => {
 		const trigger = canvas.getByRole("button", { name: "Review details" });
 		await expect(trigger).toHaveAttribute("aria-expanded", "false");
@@ -97,7 +96,6 @@ export const Disabled = meta.story({
 
 /** Keeping a panel mounted does not expose its text while closed. */
 export const KeptMounted = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: (args) => (
 		<Collapsible {...args}>
 			<CollapsibleTrigger render={<Button />}>Review details</CollapsibleTrigger>
@@ -112,7 +110,6 @@ export const KeptMounted = meta.story({
 /** The expanded panel uses the page's dark surface. */
 export const DarkMode = meta.story({
 	...Expanded.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 

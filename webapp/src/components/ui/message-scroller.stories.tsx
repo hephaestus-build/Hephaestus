@@ -88,7 +88,6 @@ const meta = preview.meta({
 		MessageScrollerButton,
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	render: () => <Scroller rows={rowsOf(30)} />,
 	decorators: [
 		(Story) => (
@@ -145,6 +144,12 @@ function FirstQuestion() {
 
 /** Jump to the first question. The arrow takes you back to the latest reply. */
 export const Conversation = meta.story({
+	parameters: { controls: { include: ["type", "scrollHideDelay"] } },
+	args: { type: "hover", scrollHideDelay: 600 },
+	argTypes: {
+		type: { control: "inline-radio", options: ["hover", "scroll", "auto", "always"] },
+		scrollHideDelay: { control: { type: "range", min: 0, max: 2000, step: 100 } },
+	},
 	render: (args) => (
 		<MessageScrollerProvider>
 			<div className="flex h-full flex-col">
@@ -201,7 +206,6 @@ export const Conversation = meta.story({
  * are taller than the view, so the end is further down.
  */
 export const OpensAtTheLastAnchor = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const anchor = canvas.getByText("Message m 24");
@@ -216,7 +220,6 @@ export const OpensAtTheLastAnchor = meta.story({
 
 /** The last anchor and what follows it fit in the view: the list opens at its end. */
 export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <Scroller rows={[...rowsOf(30).slice(0, 29), ...rowsOf(2, "tail")]} />,
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -266,7 +269,6 @@ export const Empty = meta.story({
 
 /** Scrolling up brings the end button, and it takes the reader back to the end. */
 export const ScrollToEnd = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
@@ -292,7 +294,6 @@ export const ScrollToEnd = meta.story({
  * otherwise fall back to the page.
  */
 export const ScrollToEndByKeyboard = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		const button = canvas.getByRole("button", { name: "Scroll to end", hidden: true });
@@ -313,7 +314,6 @@ export const ScrollToEndByKeyboard = meta.story({
 
 /** Messages with nothing to focus: the list that scrolls is a Tab stop, so a keyboard reader can scroll it. */
 export const ListIsATabStopWithoutFocusableRows = meta.story({
-	tags: ["!dev", "!autodocs"],
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
 		await viewHeldStill(viewport);
@@ -323,7 +323,6 @@ export const ListIsATabStopWithoutFocusableRows = meta.story({
 
 /** Messages that hold a button, as each message holds Copy: Tab reaches the buttons, and the list is no stop of its own. */
 export const ListIsNoTabStopWithFocusableRows = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <Scroller rows={rowsOf(30)} actions />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -368,7 +367,6 @@ function SendsAQuestion() {
  * the answer leaves the view, it comes.
  */
 export const ScrollingUpFromAShortAnswer = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <SendsAQuestion />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -447,7 +445,6 @@ function LateLayoutAbove() {
  * right above it grows next, the view puts the question back near the top.
  */
 export const LateLayoutAboveKeepsTheQuestion = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <LateLayoutAbove />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -470,7 +467,6 @@ export const LateLayoutAboveKeepsTheQuestion = meta.story({
 
 /** Under reduced motion, the end button jumps at once. */
 export const ScrollToEndUnderReducedMotion = meta.story({
-	tags: ["!dev", "!autodocs"],
 	beforeEach: () => {
 		const scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
 		const matchMedia = window.matchMedia.bind(window);
@@ -514,7 +510,6 @@ function OlderRows() {
 
 /** Rows that arrive above leave what the reader looks at where it is. */
 export const OlderRowsKeepPlace = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <OlderRows />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -542,7 +537,6 @@ function JumpToRow() {
 
 /** A message comes to the top of the view. */
 export const ScrollsToAMessage = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => (
 		<div className="flex h-full flex-col">
 			<MessageScrollerProvider anchorPeek={PEEK}>
@@ -593,7 +587,6 @@ function RowsArriveLater() {
 
 /** Asked before its row is there, as a link opens before the first page, the jump waits for the row. */
 export const ScrollsToAMessageThatArrivesLater = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <RowsArriveLater />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -636,7 +629,6 @@ function ListMountsAgain() {
  * that still waited for its row in the old list does not move the new one.
  */
 export const OpensAgainWhenTheListMountsAgain = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: () => <ListMountsAgain />,
 	play: async ({ canvas, userEvent }) => {
 		const viewport = canvas.getByRole("region", { name: "Messages" });
@@ -665,7 +657,6 @@ export const DarkMode = meta.story({
 		await waitFor(async () => expect(distanceFromEnd(viewport)).toBeLessThanOrEqual(1));
 		await expectNoPageOverflow();
 	},
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });
 

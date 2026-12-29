@@ -22,7 +22,6 @@ const meta = preview.meta({
 	component: PracticeObservations,
 	parameters: { layout: "padded" },
 	decorators: [withProvider("GITHUB")],
-	tags: ["autodocs"],
 	args: {
 		practice: focusedChanges,
 		feed: {
@@ -67,16 +66,24 @@ export const Default = meta.story({
 	},
 });
 
-/** The reader types: the history narrows and the filter reaches the route. */
+/** The reader types: the history narrows and the filter reaches the route. Clear removes it from the filter. */
 export const Search = meta.story({
 	args: { onFilterChange: fn() },
 	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.type(canvas.getByRole("searchbox", { name: "Search observations" }), "x");
+		const search = canvas.getByRole("searchbox", { name: "Search observations" });
+		await userEvent.type(search, "x");
 		await expect(args.onFilterChange).toHaveBeenLastCalledWith({
 			query: "x",
 			observationId: undefined,
 			workId: undefined,
 		});
+		await userEvent.click(canvas.getByRole("button", { name: "Clear search" }));
+		await expect(args.onFilterChange).toHaveBeenLastCalledWith({
+			query: undefined,
+			observationId: undefined,
+			workId: undefined,
+		});
+		await expect(search).toHaveFocus();
 	},
 });
 

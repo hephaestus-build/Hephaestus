@@ -6,10 +6,9 @@ import type {
 	ReadSourceOption,
 	ScanDefinition,
 } from "@/api/types.gen";
+import { definitionOf, MOCK_SOURCE_CONTRACT } from "@/mocks/fixtures/practice";
 
 import type { PracticeDefinitionValue } from "./PracticeDefinitionForm";
-
-export const MOCK_SOURCE_CONTRACT = "3.0.0";
 
 function readSource(
 	source: string,
@@ -186,44 +185,6 @@ export const mockDefinitionOptions = {
 		mockFileItemType,
 	],
 } satisfies PracticeDefinitionOptions;
-
-/**
- * A complete pull request definition, reviewed by Hephaestus, with the given fields replaced. Every
- * field is spelled out, so a fixture never borrows a default the server does not have.
- */
-export function definitionOf(overrides: Partial<PracticeDefinition> = {}): PracticeDefinition {
-	return {
-		name: "Keep the change reviewable",
-		reviewOn: {
-			events: ["scm.pull_request.opened", "scm.pull_request.ready"],
-			state: { draftStatus: ["NOT_DRAFT"] },
-		},
-		appliesWhen: null,
-		about: "AUTHOR",
-		reads: {
-			contract: MOCK_SOURCE_CONTRACT,
-			sources: [
-				{ source: "scm.pull-request.core", need: "REQUIRED" },
-				{ source: "scm.pull-request.diff", need: "REQUIRED" },
-				{ source: "scm.repository.tree", need: "OPTIONAL" },
-			],
-		},
-		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
-		criteria: "Keep each change small enough to review in one sitting.",
-		script: null,
-		scan: null,
-		lineNotes: true,
-		questions: null,
-		guidance: {
-			whyItMatters: "Small changes are easier to review.",
-			whatGoodLooksLike: "One change with one clear purpose.",
-			goingWell: "You keep each change small enough to review in one sitting.",
-			visual: null,
-			guide: null,
-		},
-		...overrides,
-	};
-}
 
 export const mockScan = {
 	itemKind: "scm.file",

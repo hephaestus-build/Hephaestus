@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierEngagement;
+import de.tum.cit.aet.hephaestus.accounts.restore.RestoreHolds;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.io.IOException;
@@ -101,20 +101,20 @@ class PersonDataRecoveryStartupIntegrationTest extends BaseIntegrationTest {
 
         @Bean
         ApplicationListener<WebServerInitializedEvent> beforeRequests(
-                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
-            return event -> observed.beforeRequests().set(recovery.isRunning() && engagement.isRunning());
+                PersonDataRecovery recovery, RestoreHolds holds, Observed observed) {
+            return event -> observed.beforeRequests().set(recovery.isRunning() && holds.isRunning());
         }
 
         @Bean
         ApplicationListener<ContextRefreshedEvent> beforeSchedulers(
-                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
-            return event -> observed.beforeSchedulers().set(recovery.isRunning() && engagement.isRunning());
+                PersonDataRecovery recovery, RestoreHolds holds, Observed observed) {
+            return event -> observed.beforeSchedulers().set(recovery.isRunning() && holds.isRunning());
         }
 
         @Bean
         ApplicationListener<ApplicationReadyEvent> beforeConsumers(
-                PersonDataRecovery recovery, RestoreBarrierEngagement engagement, Observed observed) {
-            return event -> observed.beforeConsumers().set(recovery.isRunning() && engagement.isRunning());
+                PersonDataRecovery recovery, RestoreHolds holds, Observed observed) {
+            return event -> observed.beforeConsumers().set(recovery.isRunning() && holds.isRunning());
         }
     }
 }

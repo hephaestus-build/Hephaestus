@@ -2,7 +2,7 @@ import type { StoryContext } from "@storybook/react-vite";
 import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { PageLayout } from "@/components/layout/PageLayout";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { withStandardPage } from "@/stories/decorators";
 import { STORY_NOW } from "@/stories/story-clock";
 
@@ -36,7 +36,6 @@ const meta = preview.meta({
 		),
 		withStandardPage,
 	],
-	tags: ["autodocs"],
 	args: {
 		report: capped,
 		month: STORY_MONTH,

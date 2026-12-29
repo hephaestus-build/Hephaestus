@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798357776000-1" author="hephaestus">
+        <comment>The operator statement and the last database restore leave instance_settings, each for one row of its own. No row in operator_statement: the operator has not said anything. No row in database_restore: the instance was never restored. A stored restore with only one of its two times stops the migration, because both columns are NOT NULL.</comment>
+        <sql>SET LOCAL lock_timeout = '5s';
+            LOCK TABLE instance_settings IN ACCESS EXCLUSIVE MODE;</sql>
+        <createTable tableName="operator_statement">
+            <column name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="operator_statementPK"/>
+            </column>
+            <column name="name" type="VARCHAR(200)"/>
+            <column name="statement_url" type="VARCHAR(2000)"/>
+            <column name="not_employer" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="support_resources" type="VARCHAR(4000)"/>
+            <column name="revision" type="UUID" defaultValueComputed="gen_random_uuid()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createTable tableName="database_restore">
+            <column name="id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="database_restorePK"/>
+            </column>
+            <column name="restored_at" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="restore_point" type="TIMESTAMP(6) WITH TIME ZONE">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <sql>ALTER TABLE operator_statement
+                ADD CONSTRAINT ck_operator_statement_singleton CHECK (id = 1),
+                ADD CONSTRAINT ck_operator_statement_not_blank
+                    CHECK (name ~ '\S' AND statement_url ~ '\S' AND support_resources ~ '\S'),
+                ADD CONSTRAINT ck_operator_statement_not_employer CHECK (NOT not_employer OR name IS NOT NULL);
+            ALTER TABLE database_restore ADD CONSTRAINT ck_database_restore_singleton CHECK (id = 1);
+            INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)
+            SELECT id, operator_name, operator_statement_url, operator_not_employer, support_resources
+            FROM instance_settings
+            WHERE operator_name IS NOT NULL OR operator_statement_url IS NOT NULL OR operator_not_employer
+                OR support_resources IS NOT NULL;
+            INSERT INTO database_restore (id, restored_at, restore_point)
+            SELECT id, restored_at, restore_point FROM instance_settings
+            WHERE restored_at IS NOT NULL OR restore_point IS NOT NULL;
+            COMMENT ON COLUMN restore_barrier.raised_for_restore_point IS
+                'The database_restore.restore_point of the recovery that raised this barrier; null for a hold that an admin raised.';</sql>
+        <dropColumn tableName="instance_settings" columnName="operator_name"/>
+        <dropColumn tableName="instance_settings" columnName="operator_statement_url"/>
+        <dropColumn tableName="instance_settings" columnName="operator_not_employer"/>
+        <dropColumn tableName="instance_settings" columnName="support_resources"/>
+        <dropColumn tableName="instance_settings" columnName="restored_at"/>
+        <dropColumn tableName="instance_settings" columnName="restore_point"/>
+        <rollback>
+            <sql>SET LOCAL lock_timeout = '5s';
+                ALTER TABLE instance_settings
+                    ADD COLUMN operator_name VARCHAR(200),
+                    ADD COLUMN operator_statement_url VARCHAR(2000),
+                    ADD COLUMN operator_not_employer BOOLEAN NOT NULL DEFAULT FALSE,
+                    ADD COLUMN support_resources VARCHAR(4000),
+                    ADD COLUMN restore_point TIMESTAMP(6) WITH TIME ZONE,
+                    ADD COLUMN restored_at TIMESTAMP(6) WITH TIME ZONE,
+                    ADD CONSTRAINT ck_instance_settings_operator_not_blank
+                        CHECK (operator_name ~ '\S' AND operator_statement_url ~ '\S' AND support_resources ~ '\S'),
+                    ADD CONSTRAINT ck_instance_settings_operator_not_employer
+                        CHECK (NOT operator_not_employer OR operator_name IS NOT NULL);
+                INSERT INTO instance_settings (id, operator_name, operator_statement_url, operator_not_employer, support_resources)
+                SELECT id, name, statement_url, not_employer, support_resources FROM operator_statement
+                ON CONFLICT (id) DO UPDATE SET operator_name = EXCLUDED.operator_name,
+                    operator_statement_url = EXCLUDED.operator_statement_url,
+                    operator_not_employer = EXCLUDED.operator_not_employer,
+                    support_resources = EXCLUDED.support_resources;
+                INSERT INTO instance_settings (id, restored_at, restore_point)
+                SELECT id, restored_at, restore_point FROM database_restore
+                ON CONFLICT (id) DO UPDATE SET restored_at = EXCLUDED.restored_at, restore_point = EXCLUDED.restore_point;
+                COMMENT ON COLUMN restore_barrier.raised_for_restore_point IS
+                    'The instance_settings.restore_point of the recovery that raised this barrier; null for a hold that an admin raised.';</sql>
+            <dropTable tableName="operator_statement"/>
+            <dropTable tableName="database_restore"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

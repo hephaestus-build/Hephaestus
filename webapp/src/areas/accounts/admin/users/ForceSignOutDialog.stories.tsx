@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { AdminAccountView } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
@@ -24,8 +25,8 @@ const ada: AdminAccountView = {
 /** Confirms ending every session of an account in the instance users table. */
 const meta = preview.meta({
 	component: ForceSignOutDialog,
-	parameters: { docs: modalDocs },
-	tags: ["autodocs"],
+	render: renderDialog(ForceSignOutDialog),
+	parameters: { docs: isolatedDocs },
 	args: { user: ada, open: true, pending: false, onOpenChange: fn(), onConfirm: fn() },
 });
 
@@ -50,11 +51,11 @@ export const SigningOut = meta.story({
 	},
 });
 
-/** An account without a display name is named generically. */
+/** The email identifies the account when the display name is missing. */
 export const NoName = meta.story({
 	args: { user: { ...ada, displayName: "" } },
 	play: async () => {
-		await screen.findByRole("alertdialog", { name: "Force sign out this user?" });
+		await screen.findByRole("alertdialog", { name: "Force sign out ada@example.com?" });
 	},
 });
 

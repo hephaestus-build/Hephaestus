@@ -87,9 +87,9 @@ test.describe("a question that waits", () => {
 		await expect(page.getByRole("status").filter({ hasText: "Waiting to start…" })).toBeAttached();
 
 		const second = await ask(page, uniqueQuestion("Second question"));
-		await expect(second.getByText("Queued. This is answered next.")).toBeVisible();
+		await expect(second.getByText("Next in queue")).toBeVisible();
 		const third = await ask(page, uniqueQuestion("Third question"));
-		await expect(third.getByText("Queued.", { exact: true })).toBeVisible();
+		await expect(third.getByText("Queued", { exact: true })).toBeVisible();
 
 		await page
 			.getByRole("textbox", { name: "Message Hephaestus" })
@@ -158,7 +158,7 @@ test.describe("a question that waits", () => {
 		await item.getByRole("button", { name: /^Delete message \(/u }).click();
 		const dialog = page.getByRole("alertdialog", { name: "Delete this message?" });
 		await expect(
-			dialog.getByText("Hephaestus forgets it and erases its own later answers that used it."),
+			dialog.getByText("Hephaestus deletes this message and any later answers that used it."),
 		).toBeVisible();
 		await dialog.getByRole("button", { name: "Delete message" }).click();
 

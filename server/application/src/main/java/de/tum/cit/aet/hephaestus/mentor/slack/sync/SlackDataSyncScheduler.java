@@ -210,8 +210,7 @@ public class SlackDataSyncScheduler {
 
     /**
      * Targeted single-channel history sync. Exists as a pass-through on this {@link WorkspaceAgnostic} class
-     * so the executor thread — which carries no request tenancy scope — crosses the bypass hop, the same
-     * routing {@code OutlineDocumentSyncScheduler#syncCollectionNow} exists for.
+     * so the executor thread — which carries no request tenancy scope — crosses the bypass hop.
      *
      * <p>Skips silently when the workspace has no ACTIVE Slack connection, for the reason
      * {@link #syncWorkspaceNow} documents: every call would fail on token resolution and spend the pacing

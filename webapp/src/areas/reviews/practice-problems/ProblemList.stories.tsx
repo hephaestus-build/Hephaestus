@@ -44,7 +44,6 @@ const meta = preview.meta({
 		layout: "padded",
 		chromatic: { viewports: [320, 768, 1440] },
 	},
-	tags: ["autodocs"],
 	args: {
 		problems,
 		evidence: (problem: Problem) => <ResultEvidence citations={problem.citations} />,

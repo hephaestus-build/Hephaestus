@@ -20,9 +20,8 @@ import java.util.stream.Collectors;
 
 /**
  * The uses across the borders of {@link TargetModules} that must go, one file for each module below
- * {@code architecture/borders}. A line names the other module, the class, and the number of classes that use it. The line
- * of a table also names the kind of use, and its number counts the places ({@link TableUses}). A line names no package, so a class can move inside its
- * module. A test compares only the lines of its kinds. {@code scripts/check-module-borders.ts} compares the files
+ * {@code architecture/borders}. A line names the other module and a class or a table. A table also has a kind of use.
+ * A test compares only the lines of its kinds. {@code scripts/check-module-borders.ts} compares the files
  * with the base of a pull request.
  */
 final class Borders {
@@ -30,7 +29,7 @@ final class Borders {
     private static final Path FOUND = Path.of("build/architecture/borders");
     private static final String MARKER = "# debt: shrink-only";
     private static final Pattern LINE =
-            Pattern.compile("(\\w+ \\w+(?: (?:reads|writes|database-reads|database-writes|key))?) x([1-9][0-9]*)");
+            Pattern.compile("\\w+ \\w+(?: (?:reads|writes|database-reads|database-writes|key))?");
 
     private Borders() {}
 
@@ -44,7 +43,8 @@ final class Borders {
 
     /**
      * The uses of each module that must go, by line. A use of a higher module always does. A use of a lower one does when
-     * that module is closed, except of its contract and of its annotations, which declare a web endpoint or a role.
+     * that module is closed, except of its contract, of the classes that it publishes by name, and of its annotations, which declare a web
+     * endpoint or a role.
      */
     static Map<String, Map<String, Set<Use>>> refused(
             Collection<Use> uses, TargetModules modules, Set<String> annotations) {
@@ -56,6 +56,7 @@ final class Borders {
             if (modules.isBelow(other, module)
                     && (!modules.closed().contains(other)
                             || isContract(use.used())
+                            || modules.isPublished(use.used())
                             || annotations.contains(use.used()))) continue;
             String name = use.used().substring(use.used().lastIndexOf('.') + 1);
             refused.computeIfAbsent(module, key -> new TreeMap<>())
@@ -70,27 +71,20 @@ final class Borders {
         return type.startsWith("contract.", type.indexOf('.', BASE_PACKAGE.length() + 1) + 1);
     }
 
-    /**
-     * What is wrong with the list of one module: more uses than its line permits, and a line without a use. Fewer uses
-     * than the line permits are no error, so two changes that each remove one can merge in any order while one is left.
-     */
-    static List<String> problems(String module, Map<String, Integer> listed, Map<String, Set<Use>> found) {
+    static List<String> problems(String module, Set<String> listed, Map<String, Set<Use>> found) {
         var problems = new ArrayList<String>();
         found.forEach((line, uses) -> {
-            int permitted = listed.getOrDefault(line, 0);
-            if (uses.size() > permitted)
-                problems.add("%s uses %s in %d places, and its list permits %d: %s"
+            if (!listed.contains(line))
+                problems.add("%s uses %s from %s"
                         .formatted(
                                 module,
                                 line,
-                                uses.size(),
-                                permitted,
                                 uses.stream()
                                         .map(use -> use.user().replace(BASE_PACKAGE + ".", ""))
                                         .distinct()
                                         .collect(Collectors.joining(", "))));
         });
-        listed.keySet().stream()
+        listed.stream()
                 .filter(line -> !found.containsKey(line))
                 .forEach(line -> problems.add(module + " uses " + line + " no more: remove its line"));
         return problems;
@@ -101,8 +95,8 @@ final class Borders {
         var problems = new ArrayList<String>();
         for (String module : modules.order()) {
             var uses = found.getOrDefault(module, Map.of());
-            var listed = new TreeMap<>(read(module));
-            listed.keySet().removeIf(line -> !kinds.contains(kind(line)));
+            var listed = new TreeSet<>(read(module));
+            listed.removeIf(line -> !kinds.contains(kind(line)));
             write(module, kinds, uses);
             problems.addAll(problems(module, listed, uses));
         }
@@ -121,42 +115,36 @@ final class Borders {
         return words.length == 3 ? words[2] : "";
     }
 
-    private static Map<String, Integer> read(String module) {
+    private static Set<String> read(String module) {
         Path file = LISTED.resolve(file(module));
         try {
-            return Files.exists(file) ? parse(Files.readAllLines(file)) : Map.of();
+            return Files.exists(file) ? parse(Files.readAllLines(file)) : Set.of();
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }
     }
 
-    static Map<String, Integer> parse(List<String> lines) {
-        var listed = new TreeMap<String, Integer>();
+    static Set<String> parse(List<String> lines) {
+        var listed = new TreeSet<String>();
         for (String line : lines) {
             if (line.startsWith("#")) continue;
             var entry = LINE.matcher(line);
-            if (!entry.matches()) throw new IllegalStateException("Write a module, a class and xN: " + line);
-            if (listed.put(entry.group(1), Integer.valueOf(entry.group(2))) != null)
-                throw new IllegalStateException("Two lines for " + entry.group(1));
+            if (!entry.matches()) throw new IllegalStateException("Write a module and a class or table: " + line);
+            if (!listed.add(line)) throw new IllegalStateException("Two lines for " + line);
         }
         return listed;
     }
 
     /** The file as it would be now: the lines of the other kinds stay as they are listed. */
     private static void write(String module, Set<String> kinds, Map<String, Set<Use>> uses) {
-        var lines = new TreeMap<>(read(module));
-        lines.keySet().removeIf(line -> kinds.contains(kind(line)));
-        uses.forEach((line, places) -> lines.put(line, places.size()));
+        var lines = new TreeSet<>(read(module));
+        lines.removeIf(line -> kinds.contains(kind(line)));
+        lines.addAll(uses.keySet());
         try {
             Files.createDirectories(FOUND);
             Path file = FOUND.resolve(file(module));
             if (lines.isEmpty()) Files.deleteIfExists(file);
-            else
-                Files.writeString(
-                        file,
-                        lines.entrySet().stream()
-                                .map(line -> line.getKey() + " x" + line.getValue() + "\n")
-                                .collect(Collectors.joining("", MARKER + "\n", "")));
+            else Files.writeString(file, MARKER + "\n" + String.join("\n", lines) + "\n");
         } catch (IOException failure) {
             throw new UncheckedIOException(failure);
         }

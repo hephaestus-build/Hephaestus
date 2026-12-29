@@ -2,13 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
-import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -21,7 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
  * or an entry that cites a problem that an open note of an earlier review on the work still raises.
  */
 @Tag("unit")
-class ReviewOnWorkRepeatsTest {
+public class ReviewOnWorkRepeatsTest {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNode LINE = MAPPER.createObjectNode().put("anchorable", true);
     private static final String WORK_URL = "https://github.com/acme/app/pull/7";
@@ -35,8 +32,7 @@ class ReviewOnWorkRepeatsTest {
                     List.of(
                             new Evidence.Problem("p1", List.of(LINE, LINE), DROPPED),
                             new Evidence.Problem("p2", List.of(LINE), "scheme-1:" + "a".repeat(64)),
-                            new Evidence.Problem("p3", List.of(LINE), null)),
-                    List.of()));
+                            new Evidence.Problem("p3", List.of(LINE), null))));
     private static final String FIRST =
             "The new catch returns null and records nothing. Record or rethrow the failure so it stays visible.";
     private static final String EARLIER = "This catch hides the failure. Record it so the cause is not lost.";
@@ -171,80 +167,6 @@ class ReviewOnWorkRepeatsTest {
                 .isEmpty();
     }
 
-    /**
-     * The readback names a later note on the work that cites the same problem by its place, link and opening words,
-     * says that it raised the problem, and leaves the state as it is.
-     */
-    @Test
-    void shouldShowAReadbackRepeatWithTheOtherNotesOpeningWordsAndNoClaimThatItStillRaisesTheProblem() {
-        var copy = UUID.randomUUID();
-        var problem = UUID.randomUUID();
-        var status = new FeedbackRepairStatus(
-                UUID.randomUUID(),
-                FeedbackRepairStatus.State.READBACK,
-                0,
-                List.of(),
-                List.of(new FeedbackRepairStatus.Repeat(
-                        copy,
-                        List.of(problem),
-                        new FeedbackRepairStatus.OtherNote(
-                                "src/App.java",
-                                15,
-                                15,
-                                WORK_URL + "#discussion_r9",
-                                EARLIER + " " + "x".repeat(200),
-                                NoteThreadState.UNKNOWN))));
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.path("state").asString()).isEqualTo("READBACK");
-        var repeat = shown.path("repeats").get(0);
-        assertThat(repeat.path("copyId").asString()).isEqualTo(copy.toString());
-        assertThat(repeat.path("otherNote").path("link").asString()).isEqualTo(WORK_URL + "#discussion_r9");
-        assertThat(repeat.path("otherNote").has("body")).isFalse();
-        assertThat(repeat.path("otherNote").path("quote").asString())
-                .startsWith(EARLIER)
-                .endsWith("…");
-        assertThat(repeat.path("otherNote").path("thread").asString()).isEqualTo("UNKNOWN");
-        assertThat(shown.path("repeatsNext").asString())
-                .contains("another note on this work raised")
-                .contains("whether a person resolved that note's thread is not known")
-                .contains("edit_own")
-                .doesNotContain("still raises");
-    }
-
-    @Test
-    void shouldSayInTheReadbackThatTheOtherNotesThreadWasOpenWhenTheMirrorHeldItOpen() {
-        var status = new FeedbackRepairStatus(
-                UUID.randomUUID(),
-                FeedbackRepairStatus.State.READBACK,
-                0,
-                List.of(),
-                List.of(new FeedbackRepairStatus.Repeat(
-                        UUID.randomUUID(),
-                        List.of(UUID.randomUUID()),
-                        new FeedbackRepairStatus.OtherNote(
-                                "src/App.java", 15, 15, WORK_URL + "#discussion_r9", EARLIER, NoteThreadState.OPEN))));
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.path("repeats").get(0).path("otherNote").path("thread").asString())
-                .isEqualTo("OPEN");
-        assertThat(shown.path("repeatsNext").asString())
-                .contains("that note's thread was open in Hephaestus's mirror of the provider")
-                .doesNotContain("not known");
-    }
-
-    @Test
-    void shouldShowAReadbackWithoutRepeatsAsBefore() {
-        var status = new FeedbackRepairStatus(UUID.randomUUID(), FeedbackRepairStatus.State.READBACK, 0, List.of());
-
-        var shown = MAPPER.readTree(CompositionSessions.readbackText(MAPPER, status));
-
-        assertThat(shown.has("repeats")).isFalse();
-        assertThat(shown.has("repeatsNext")).isFalse();
-    }
-
     @Test
     void shouldShowTheModelEarlierNotesWithoutTheirLinkOrCitedProblems() {
         var history = history();
@@ -312,6 +234,32 @@ class ReviewOnWorkRepeatsTest {
         String quote = ReviewOnWork.quote("Line one\nline two " + "x".repeat(200));
 
         assertThat(quote).startsWith("Line one line two x").endsWith("…").hasSizeLessThanOrEqualTo(120);
+    }
+
+    /** Run the next review against the public entry that the history integration test read. */
+    public static void assertRepeatedNote(JsonNode prior, String practice, String identity) {
+        var read = history();
+        ((ArrayNode) read.path("history").path("feedback")).add(prior);
+        String readAt = prior.path("deliveredAt").asString();
+        var shown = ReviewOnWork.priorPublicFeedback(ReviewOnWork.publicHistory(read), work(), readAt, readAt);
+        assertThat(shown.feedback().getFirst().path("eligibleForAlreadySaid").asBoolean())
+                .isTrue();
+        assertThat(shown.feedback().getFirst().path("notes").get(0).path("body").asString())
+                .isEqualTo(prior.path("copies").get(0).path("body").asString());
+        var results = Map.of(
+                "r1",
+                new Evidence.Result(
+                        practice, false, "NOT_MET", List.of(new Evidence.Problem("p1", List.of(LINE), identity))));
+        var draft = draft();
+        note(draft, "p1", 0, FIRST);
+        var review = ReviewOnWork.read(draft, results, true, Map.of());
+        assertThat(review.errors()).isEmpty();
+        assertThat(ReviewOnWork.repeats(Objects.requireNonNull(review.review()), earlierNotes(read), results))
+                .singleElement()
+                .satisfies(repeat -> {
+                    assertThat(repeat.problemIds()).containsExactly("p1");
+                    assertThat(repeat.earlierNote()).isNotNull();
+                });
     }
 
     private static ObjectNode draft() {

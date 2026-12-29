@@ -1,3 +1,5 @@
+import { ClockIcon } from "lucide-react";
+
 import type { SyncJob } from "@/api/types.gen";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -5,7 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { hasText } from "@/lib/text";
 
 import { formatNumber } from "@/lib/numbers";
-import { jobTypeLabel, phaseLabel } from "./sync-format";
+import { jobTypeLabel, phaseLabel, waitsToContinue } from "./sync-format";
 
 export interface WorkspaceActiveJobProgressProps {
 	job?: SyncJob | null;
@@ -17,10 +19,21 @@ export interface WorkspaceActiveJobProgressProps {
  * phase-local sentence ("Backfilling ls1intum/Artemis: issues #4812 → #3200") and `progress.phase`
  * is the chip. `itemsTotal: null` means "not yet known" (a backfill has no high-water marks before its
  * first batch lands), and that path stays a spinner rather than inventing a denominator.
+ *
+ * A job that waits to continue shows neither: nothing moves until a server takes it.
  */
 export function WorkspaceActiveJobProgress({ job }: WorkspaceActiveJobProgressProps) {
 	if (!job) {
 		return null;
+	}
+
+	if (waitsToContinue(job)) {
+		return (
+			<p className="flex items-center gap-2 text-sm text-muted-foreground">
+				<ClockIcon className="size-4 shrink-0" aria-hidden />
+				{jobTypeLabel(job.type)} stopped and will continue by itself.
+			</p>
+		);
 	}
 
 	const processed = job.itemsProcessed ?? 0;

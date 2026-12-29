@@ -1,13 +1,14 @@
 import {
 	PaginationEllipsis as PaginationEllipsisPrimitive,
 	PaginationLink as PaginationLinkPrimitive,
+	PaginationItem,
 	PaginationList as PaginationListPrimitive,
 	PaginationNext as PaginationNextPrimitive,
 	PaginationPrevious as PaginationPreviousPrimitive,
 	Pagination as PaginationPrimitive,
 } from "@ui-sdk/react/pagination";
 import { ChevronLeftIcon, ChevronRightIcon, MoreHorizontalIcon } from "lucide-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactElement } from "react";
 
 import { cn } from "cn";
 import { buttonVariants } from "@/components/ui/button";
@@ -28,11 +29,20 @@ const stepClass = cn(
 	"@lg/pagination:w-auto @lg/pagination:gap-1.5 @lg/pagination:px-2",
 );
 
+export interface PaginationLinks {
+	/** The destination for a one-based page number. */
+	getHref: (page: number) => string;
+	/** The router link for the same destination. Disabled steps have no destination. */
+	renderLink?: (props: ComponentProps<"a">, state: { page: number }) => ReactElement;
+}
+
 /**
  * **Use it** to move between pages of results with a known page count.
  * **Not for** switching views of the same record. Use Tabs.
  *
- * Pass `getHref` to make pages addressable. Otherwise UI SDK renders buttons.
+ * Pages start at 1. Pass `getHref` for links and `renderLink` to use a router.
+ * Without a URL the controls are buttons. With one page or fewer the navigation disappears.
+ * The default list includes steps, page numbers and gaps. Supply children for a custom list.
  * Use `siblings` and `boundaries` to limit the range in a small panel.
  * During a refresh, set `disabled` to keep the current page and block duplicate requests.
  *
@@ -40,15 +50,50 @@ const stepClass = cn(
  */
 function Pagination({
 	className,
+	children,
+	renderLink,
 	"aria-label": ariaLabel = "pagination",
 	...props
-}: Omit<ComponentProps<typeof PaginationPrimitive>, "className"> & { className?: string }) {
+}: Omit<ComponentProps<typeof PaginationPrimitive>, "className" | "total" | "pageSize"> & {
+	pageCount: number;
+	className?: string;
+	renderLink?: PaginationLinks["renderLink"];
+}) {
+	if (props.pageCount <= 1) {
+		return null;
+	}
+	// Without the attribute, Safari's default Tab order skips a <button>. A link needs none.
+	const control = props.getHref === undefined ? { tabIndex: 0 } : { render: renderLink };
 	return (
 		<PaginationPrimitive
 			aria-label={ariaLabel}
 			className={cn("@container/pagination mx-auto flex w-full justify-center", className)}
 			{...props}
-		/>
+		>
+			{children ?? (
+				<PaginationList>
+					{({ items }) => (
+						<>
+							<PaginationItem>
+								<PaginationPrevious {...control} />
+							</PaginationItem>
+							{items.map((item) => (
+								<PaginationItem key={item}>
+									{typeof item === "number" ? (
+										<PaginationLink page={item} {...control} />
+									) : (
+										<PaginationEllipsis />
+									)}
+								</PaginationItem>
+							))}
+							<PaginationItem>
+								<PaginationNext {...control} />
+							</PaginationItem>
+						</>
+					)}
+				</PaginationList>
+			)}
+		</PaginationPrimitive>
 	);
 }
 

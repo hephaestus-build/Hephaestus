@@ -66,7 +66,6 @@ const notApplicable = fact(
 const meta = preview.meta({
 	component: InstanceConfigurationReadinessCard,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: {
 			status: "ready",
@@ -134,7 +133,9 @@ export const RefreshFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("We could not refresh. This card shows the last successful check."),
+			canvas.getByText(
+				"We could not refresh the results. You’re seeing the last successful check.",
+			),
 		).toBeVisible();
 		await expect(
 			canvas.getByText("Every check that applies to this instance passes."),
@@ -184,7 +185,9 @@ export const EmptyRefreshFailed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("We could not refresh. This card shows the last successful check."),
+			canvas.getByText(
+				"We could not refresh the results. You’re seeing the last successful check.",
+			),
 		).toBeVisible();
 		await expect(canvas.getByText("No configuration checks reported")).toBeVisible();
 	},

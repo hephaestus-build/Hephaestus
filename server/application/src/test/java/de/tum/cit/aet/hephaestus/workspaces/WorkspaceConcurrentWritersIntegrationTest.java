@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceRequest;
@@ -18,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -88,6 +92,12 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     @Autowired
     private WorkspaceLocks workspaceLocks;
 
+    @Autowired
+    private WorkflowVersionService workflowPackages;
+
+    @Autowired
+    private OwnerScope owners;
+
     private final ExecutorService threads = Executors.newFixedThreadPool(3);
 
     @AfterEach
@@ -108,6 +118,36 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(suspend.get(30, SECONDS)).isInstanceOf(WorkspaceLifecycleViolationException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))
                 .isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldLeaveNoWorkflowPackageWhenAPurgeRacesItsSave() throws Exception {
+        String slug = "race-" + UUID.randomUUID().toString().substring(0, 8);
+        long workspaceId = Objects.requireNonNull(workspaceRepository
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(slug))
+                .getId());
+        var files = Map.of("workflow.ts", "export {};\n", "workflow.json", """
+                {"format":"hephaestus.workflow/1","name":"Hand-off","runsTogether":false,
+                 "steps":[{"name":"read","kind":"READ","label":"Reading the description"}],
+                 "practices":{"names-issue":{"itemKind":"scm.pull_request","modelPurposes":[]}}}
+                """);
+
+        // The purge keeps the row of a team workspace, so no foreign key refuses a package that is saved beside it.
+        Future<Throwable> purge = whileFirstWriterHoldsItsTransaction(
+                () -> assertThat(workflowPackages.save(workspaceId, "hand-off", files, null))
+                        .isPositive(),
+                () -> lifecycle.purgeWorkspace(slug));
+
+        assertThat(purge.get(30, SECONDS)).isNull();
+        assertThat(jdbc.queryForObject("SELECT status FROM workspace WHERE id = ?", String.class, workspaceId))
+                .isEqualTo("PURGED");
+        // Row security shows the packages only to a transaction that is bound to their workspace.
+        assertThat(transactions.<Long>execute(status -> {
+                    owners.ofWorkspaceJob(workspaceId);
+                    return Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT count(*) FROM workflow_version WHERE workspace_id = ?", Long.class, workspaceId));
+                }))
+                .isZero();
     }
 
     @Test
@@ -164,6 +204,27 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(second.get(30, SECONDS)).isNull();
         assertThat(settings.isAdminPasskeyRequired(workspaceId)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAnAdminsChoiceWhenARosterSyncReadTheWorkspaceBeforeIt() {
+        var workspace = workspaceRepository.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                "race-" + UUID.randomUUID().toString().substring(0, 8)));
+        long workspaceId = Objects.requireNonNull(workspace.getId());
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> settings.updatePasskeyPolicy(workspaceId, true), threads)
+                    .join();
+            ProviderSyncs.sync(transactions, providerSyncLocks, providerMembers, workspace, Map.of());
+        });
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT admin_passkey_required, members_synced_at IS NOT NULL AS synced FROM workspace"
+                                + " WHERE id = ?",
+                        workspaceId))
+                .containsEntry("admin_passkey_required", true)
+                .containsEntry("synced", true);
     }
 
     @Test
@@ -716,6 +777,29 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(
                         fixture.workspace().getId(), administratorId))
                 .isPresent();
+    }
+
+    @Test
+    void shouldHoldTheStoredWorkspaceWhenAProviderSyncReadItBeforeAnotherTransactionChangedIt() {
+        MemberFixture fixture = memberFixture();
+        long workspaceId = fixture.workspace().getId();
+        Instant synced = Instant.parse("2026-05-01T10:00:00Z");
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(workspaceRepository.findById(workspaceId)).isPresent();
+            CompletableFuture.runAsync(() -> jdbc.update(
+                            "UPDATE workspace SET status = 'SUSPENDED', members_synced_at = ? WHERE id = ?",
+                            Timestamp.from(synced),
+                            workspaceId))
+                    .join();
+
+            var sync = providerSyncLocks
+                    .lockUsers(workspaceId, List.of(fixture.userId()))
+                    .orElseThrow();
+
+            assertThat(sync.active()).isFalse();
+            assertThat(sync.workspace().getMembersSyncedAt()).isEqualTo(synced);
+        });
     }
 
     /** A preview of the person's account and its erasure, admitted by {@code administratorId}. */

@@ -8,7 +8,6 @@ const onRetry = fn();
 const meta = preview.meta({
 	component: DependentAccountsNotice,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { removal: "disable", accounts: { status: "ready", count: 1204 } },
 });
 

@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Inbox } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
-import { readRetry } from "@/components/common/panel-state";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { readRetry } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
@@ -22,7 +22,6 @@ import {
 	getEmailStatusOptions,
 	updateProductFeedbackDestinationsMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	AdminFeedbackList,
 	type AdminFeedbackListState,
@@ -38,11 +37,12 @@ import {
 	type AdminProductFeedbackNeedsActionState,
 } from "@/areas/operations/admin/product-feedback/AdminProductFeedbackNeedsActionList";
 import { isSettling } from "@/areas/operations/product-feedback/sharing-copy";
-import { FilterToggle } from "@/components/common/FilterToggle";
-import { ResultCount } from "@/components/common/ResultCount";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Section } from "@/components/layout/Section";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { Section } from "@/components/patterns/page/Section";
+import { FilterToggle } from "@/components/patterns/results/FilterToggle";
+import { ResultCount } from "@/components/patterns/results/ResultCount";
 import { useClampedPage } from "@/hooks/use-clamped-page";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
@@ -66,7 +66,7 @@ const STATUS_OPTIONS: { value: FeedbackStatusFilter; label: string }[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/admin/feedback")({
-	head: instanceAdminHead("Product feedback"),
+	head: instanceAdminHead(PAGE_LABELS.reports),
 	validateSearch: z.object({
 		status: z
 			.enum(["OPEN", "IN_FLIGHT", "ON_GITHUB", "RESOLVED", "ALL"])
@@ -108,7 +108,9 @@ function AdminProductFeedbackPage() {
 				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
 				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
 			]);
-			toast.success(moved === 1 ? "1 report sent to filing" : `${moved} reports sent to filing`);
+			toast.success(
+				moved === 1 ? "1 report queued for GitHub" : `${moved} reports queued for GitHub`,
+			);
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -140,7 +142,7 @@ function AdminProductFeedbackPage() {
 				queryClient.invalidateQueries({ queryKey: adminListProductFeedbackQueryKey() }),
 				queryClient.invalidateQueries({ queryKey: getProductFeedbackDestinationsQueryKey() }),
 			]);
-			toast.success("Report sent to filing");
+			toast.success("Report queued for GitHub");
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -191,7 +193,7 @@ function AdminProductFeedbackPage() {
 	const retryFiling = useMutation({
 		...filedUnder(RETRY_KEY, retryProductFeedbackFilingMutation()),
 		onSuccess: () => {
-			toast.success("The report is filing again");
+			toast.success("Retry queued");
 		},
 		onError: (error) =>
 			toast.error("We could not retry the report", { description: problemDetailOf(error) }),
@@ -269,16 +271,15 @@ function AdminProductFeedbackPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<Inbox />}
-				title="Product feedback"
-				description="Ideas, bug reports and comments from users, and where the instance files them."
+				title={PAGE_LABELS.reports}
+				description="Review reports from users and choose where Hephaestus sends them."
 			/>
 
 			<AdminProductFeedbackDestinationsCard state={destinationsState} />
 
 			<Section
 				title="Needs action"
-				description="Reports that failed to file on GitHub, and erased reports whose issues a maintainer must finish removing. If this instance can send email, the admin email announces each one."
+				description="Retry failed reports or finish removing GitHub issues for erased reports. If email is available, Hephaestus sends each alert to the admin address."
 			>
 				<AdminProductFeedbackNeedsActionList
 					state={needsActionState}
@@ -292,8 +293,8 @@ function AdminProductFeedbackPage() {
 				title="Reports"
 				description={
 					emailStatus.data?.configured === false
-						? "This instance cannot send email, so no one is told about new reports. The sidebar count is the only signal. Marking one resolved does not notify the sender."
-						: "Marking one resolved does not notify the sender."
+						? "Email is unavailable. Check the sidebar for new reports. Resolving a report does not notify the sender."
+						: "Resolving a report does not notify the sender."
 				}
 			>
 				<div className="flex flex-wrap items-center justify-between gap-3">
@@ -342,12 +343,7 @@ function AdminProductFeedbackPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

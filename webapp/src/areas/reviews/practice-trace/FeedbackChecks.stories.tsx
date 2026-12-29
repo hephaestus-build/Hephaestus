@@ -28,7 +28,6 @@ async function openCheck(canvas: StoryContext["canvas"], name: RegExp) {
 
 const meta = preview.meta({
 	component: FeedbackChecks,
-	tags: ["autodocs"],
 	args: { checks: [deniedFeedbackCheck] },
 });
 

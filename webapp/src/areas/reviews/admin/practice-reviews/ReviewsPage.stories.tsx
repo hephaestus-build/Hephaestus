@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import type { ReviewSummary } from "@/api/types.gen";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { formatWeekdayDay } from "@/lib/dates";
 import type { PagedListState } from "@/runtime/tanstack-query/infinite-list";
 import { withStandardPage, withWidePage } from "@/stories/decorators";
@@ -60,7 +60,7 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 768, 1440] },
 	},
 	decorators: [withWidePage, withStandardPage],
-	tags: ["autodocs"],
+	tags: ["page"],
 	args: {
 		search: { status: undefined },
 		onSearchChange: fn(),

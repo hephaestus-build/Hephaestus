@@ -42,20 +42,23 @@ const requestReview = fn();
 const meta = preview.meta({
 	component: ReviewSummaryRow,
 	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
-	tags: ["autodocs"],
 	args: { review: completed },
 	decorators: [
-		(Story, { args }: StoryContext<ReviewSummaryRowProps>) => (
-			<ReviewDayTable
-				aria-label="Practice reviews, newest first"
-				timeLabel="Created"
-				columns={REVIEW_SUMMARY_COLUMNS}
-				reviews={[args.review]}
-				dateOf={(entry) => entry.createdAt}
-				reviewKey={(entry) => entry.id}
-				renderRow={() => <Story />}
-				empty={null}
-			/>
+		(Story, { args, parameters }: StoryContext<ReviewSummaryRowProps>) => (
+			<div
+				className={typeof parameters.frameClassName === "string" ? parameters.frameClassName : ""}
+			>
+				<ReviewDayTable
+					aria-label="Practice reviews, newest first"
+					timeLabel="Created"
+					columns={REVIEW_SUMMARY_COLUMNS}
+					reviews={[args.review]}
+					dateOf={(entry) => entry.createdAt}
+					reviewKey={(entry) => entry.id}
+					renderRow={() => <Story />}
+					empty={null}
+				/>
+			</div>
 		),
 	],
 });
@@ -73,15 +76,15 @@ export const Complete = meta.story({
 	},
 });
 
-/** A team review names the kind of work only, and says that its findings stay with the team. */
-export const TeamReview = meta.story({
+/** A board review names the kind of work only, and shows none of its observations. */
+export const BoardReview = meta.story({
 	args: { review: withheldReview(completed, "HIDDEN") },
 	play: async ({ canvas }) => {
 		canvas.getByText(WITHHELD_CONTENT.HIDDEN);
 		await expect(canvas.queryByText(/^#1423/u)).toBeNull();
 		// Its time is its UTC day (ADR 0125 decision 14): the date, with no clock time.
 		const day = utcDayOf(completed.createdAt);
-		canvas.getByRole("link", { name: `Open review of Team work, ${formatCalendarDate(day)}` });
+		canvas.getByRole("link", { name: `Open review of Captured board, ${formatCalendarDate(day)}` });
 		await expect(canvas.getByTitle(UTC_DAY_TITLE)).toHaveTextContent(formatUtcShortDay(day));
 	},
 });
@@ -191,11 +194,27 @@ export const PartialScan = meta.story({
 	},
 });
 
+async function expectButtonsAboveLink({ canvas }: Pick<StoryContext, "canvas">) {
+	const link = canvas.getByRole("link", { name: /^Open review of #1423,/u });
+	const trace = canvas.getByRole("link", { name: /^Trace review of #1423,/u });
+	await expect(trace.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+		link.getBoundingClientRect().top,
+	);
+}
+
+/** Stacked on a phone, the row's buttons end above the link that opens it. */
 export const Narrow = meta.story({
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async (context) => {
 		await expectNoPageOverflow();
+		await expectButtonsAboveLink(context);
 	},
+});
+
+/** The widest table that still stacks its rows, such as in a wide panel. */
+export const StackedAtItsWidest = meta.story({
+	parameters: { frameClassName: "w-167.5" },
+	play: expectButtonsAboveLink,
 });
 
 export const OpenInThePanel = meta.story({

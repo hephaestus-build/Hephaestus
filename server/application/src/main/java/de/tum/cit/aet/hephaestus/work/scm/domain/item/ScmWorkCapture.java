@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.CapturedReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.LinkedWorkItemContentSource;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import java.time.Clock;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -39,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -175,23 +178,22 @@ public class ScmWorkCapture {
     }
 
     /**
-     * Captures {@code work} as pinned, or what {@code occasion} retained of it. Every subject must consent, including
+     * What a capture of {@code verified} may read for {@code request}. Every subject must consent, including
      * one only the occasion still names; the capture leaves out the words of anyone else who refuses.
      * {@code preparation} holds the fetch that ran before the transaction.
      */
-    CaptureContribution capture(
-            ItemSnapshot pinned,
-            CaptureRequest request,
-            Issue work,
-            @Nullable PullRequestReview review,
-            @Nullable ScmOccasionEvidence occasion,
-            ScmCapturePreparation preparation) {
+    private ScmCaptureContext context(
+            ItemSnapshot pinned, CaptureRequest request, VerifiedWork verified, ScmCapturePreparation preparation) {
+        var work = verified.work().work();
+        var review = verified.work().review();
+        var occasion = verified.occasion();
         List<ScmCaptureConsent.Contributor> retained = new ArrayList<>();
         List<ScmCaptureConsent.Contributor> retainedOthers = new ArrayList<>();
         if (occasion != null)
             for (var participant : occasion.participants())
                 (occasion.subject(participant) ? retained : retainedOthers).add(participant.contributor());
         var stored = occasion != null ? occasion.work() : ScmCapturedWork.of(work, review);
+        CapturedReferences.repository(stored.repositoryId());
         var captured = occasion == null ? null : occasion.captured();
         var capturedAt = clock.instant();
         var commitPeople = commitPeople(
@@ -217,8 +219,7 @@ public class ScmWorkCapture {
             permitted.remove(PullRequestContentSource.DIFF);
             permittedRequest = request.withPermittedSources(permitted);
         }
-        return compose(
-                new ScmCaptureContext(pinned, permittedRequest, stored, preparation, capturedAt, captured, leftOut));
+        return new ScmCaptureContext(pinned, permittedRequest, stored, preparation, capturedAt, captured, leftOut);
     }
 
     /**
@@ -243,8 +244,75 @@ public class ScmWorkCapture {
         return people;
     }
 
-    @SuppressWarnings("ReferenceEquality") // Throwable.addSuppressed rejects the same exception instance.
-    private CaptureContribution compose(ScmCaptureContext context) {
+    /** The pinned work as a snapshot found it: the current work, or what {@code occasion} retained of it. */
+    record VerifiedWork(ScmWorkLookup.Work work, @Nullable ScmOccasionEvidence occasion) {}
+
+    private record PreparedTree(ScmCaptureContext context, CaptureContribution contribution) {}
+
+    /** Refuses a capture of work whose connection or people changed since it was pinned. */
+    static void requireUnchanged(ItemSnapshot pinned, ItemSnapshot verified) {
+        if (!Objects.equals(verified.integration(), pinned.integration())
+                || !verified.roles().equals(pinned.roles()))
+            throw new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned SCM version is unavailable");
+    }
+
+    /**
+     * Each request's capture in one snapshot. The tree of a pull request is prepared before it, with no transaction, because
+     * the copy of a large repository takes longer than a transaction may last. {@code verified} checks the pin and the
+     * access in the snapshot, and also before a tree. A failure releases every tree and contribution.
+     */
+    List<CaptureContribution> captureEach(
+            ItemSnapshot pinned,
+            List<CaptureRequest> requests,
+            ScmCapturePreparation preparation,
+            ScmItemTransactions transactions,
+            Supplier<VerifiedWork> verified) {
+        boolean mayReadTree = retains(pinned.item().kind());
+        var trees = new ArrayDeque<PreparedTree>();
+        var composed = new ArrayList<CaptureContribution>();
+        try {
+            var treeRequests = requests.stream()
+                    .filter(request -> mayReadTree && RepositoryTreeContentSource.readsClone(request.sources()))
+                    .toList();
+            if (!treeRequests.isEmpty()) {
+                var contexts = transactions.snapshot(() -> {
+                    var work = verified.get();
+                    return treeRequests.stream()
+                            .map(request -> context(pinned, request, work, preparation))
+                            .toList();
+                });
+                for (var context : contexts) trees.add(new PreparedTree(context, repositoryTree.prepare(context)));
+            }
+            return transactions.snapshot(() -> {
+                var work = verified.get();
+                for (var request : requests) {
+                    var tree = treeRequests.contains(request) ? trees.getFirst() : null;
+                    composed.add(capture(context(pinned, request, work, preparation), tree));
+                    if (tree != null) trees.removeFirst();
+                }
+                return List.copyOf(composed);
+            });
+        } catch (RuntimeException | Error failure) {
+            CaptureContribution.release(composed, failure);
+            CaptureContribution.release(
+                    trees.stream().map(PreparedTree::contribution).toList(), failure);
+            throw failure;
+        }
+    }
+
+    private CaptureContribution capture(ScmCaptureContext context, @Nullable PreparedTree tree) {
+        if (tree != null && !tree.contribution().directories().isEmpty()) {
+            var authorized = preparer.authorize(context);
+            var expected = tree.context().work();
+            var current = context.work();
+            var range = Objects.requireNonNull(tree.context().preparation().prepared());
+            if (!range.key().equals(authorized)
+                    || expected.sourceId() != current.sourceId()
+                    || !Objects.equals(expected.head(), current.head())
+                    || !Objects.equals(expected.base(), current.base()))
+                throw new ItemCaptureException(
+                        ItemCaptureCode.VERSION_UNAVAILABLE, "Prepared tree does not match the review");
+        }
         List<CaptureContribution> contributions = new ArrayList<>();
         try {
             if (context.pinned().item().kind().equals(ScmItemEvents.ISSUE))
@@ -256,16 +324,15 @@ public class ScmWorkCapture {
                         generalComments.capture(context, context.request().sources()));
                 contributions.add(threads.capture(context, context.request().sources()));
                 contributions.add(linked.capture(context, context.request().sources()));
-                contributions.add(
-                        repositoryTree.capture(context, context.request().sources()));
             }
-            return ScmCaptureContributions.combine(contributions);
-        } catch (RuntimeException failure) {
-            try {
-                CaptureContribution.closeAll(contributions);
-            } catch (Exception cleanupFailure) {
-                if (cleanupFailure != failure) failure.addSuppressed(cleanupFailure);
-            }
+            if (tree == null) return ScmCaptureContributions.combine(contributions);
+
+            // The caller owns the prepared tree until this contribution takes it over.
+            var withTree = new ArrayList<>(contributions);
+            withTree.add(tree.contribution());
+            return ScmCaptureContributions.combine(withTree);
+        } catch (RuntimeException | Error failure) {
+            CaptureContribution.release(contributions, failure);
             throw failure;
         }
     }

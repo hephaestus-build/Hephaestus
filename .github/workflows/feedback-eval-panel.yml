@@ -86,8 +86,7 @@ jobs:
     name: Model panel
     needs: [provider]
     if: needs.provider.outputs.configured == 'true'
-    # One composer at a time on the shared endpoint, panel or decision (feedback-eval-decision.yml), and
-    # none cancels another: each run was started by a person and may already have spent model calls. On
+    # One composer at a time on the shared endpoint, and none cancels another: each run was started by a person and may already have spent model calls. On
     # the job, not the workflow: a run for an unrelated label never enters the group.
     concurrency:
       group: ci-model-endpoint

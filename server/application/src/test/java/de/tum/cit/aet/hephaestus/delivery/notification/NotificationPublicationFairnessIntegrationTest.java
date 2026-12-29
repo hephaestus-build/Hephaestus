@@ -21,7 +21,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.ResubmissionOptions;
@@ -36,7 +35,6 @@ import tools.jackson.databind.ObjectMapper;
  * The redelivery sweep's fair order ({@link NotificationPublicationConfiguration}): a batch of failed publications
  * that keeps failing, or that only expires, never starves a later one. Listeners run inline here.
  */
-@Import(RegistryProbeConfiguration.class)
 class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -62,6 +60,7 @@ class NotificationPublicationFairnessIntegrationTest extends BaseIntegrationTest
 
     @AfterEach
     void stopFailing() {
+        probe.delivered().clear();
         probe.failing(false);
     }
 

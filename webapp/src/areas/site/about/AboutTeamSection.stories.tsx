@@ -1,3 +1,4 @@
+import { fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { STORY_CONTRIBUTORS, STORY_PROJECT_LEAD } from "@/stories/people-story-data";
@@ -9,37 +10,35 @@ const meta = preview.meta({
 	parameters: {
 		layout: "centered",
 	},
-	tags: ["autodocs"],
 });
 
 export const Default = meta.story({
 	args: {
 		projectManager: STORY_PROJECT_LEAD,
-		contributors: STORY_CONTRIBUTORS.slice(0, 2),
-		isContributorsLoading: false,
-		isContributorsError: false,
+		contributors: { people: STORY_CONTRIBUTORS.slice(0, 2), state: { status: "ready" } },
 	},
 });
 
 export const IsLoading = meta.story({
 	args: {
 		...Default.input.args,
-		contributors: [],
-		isContributorsLoading: true,
+		contributors: { people: [], state: { status: "loading" } },
 	},
 });
 
 export const IsError = meta.story({
 	args: {
 		...Default.input.args,
-		contributors: [],
-		isContributorsError: true,
+		contributors: {
+			people: [],
+			state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 });
 
 export const NoContributors = meta.story({
 	args: {
 		...Default.input.args,
-		contributors: [],
+		contributors: { people: [], state: { status: "ready" } },
 	},
 });

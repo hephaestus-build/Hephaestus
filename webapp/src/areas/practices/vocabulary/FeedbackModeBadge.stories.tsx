@@ -6,7 +6,6 @@ import { FeedbackModeBadge } from "./FeedbackModeBadge";
 const meta = preview.meta({
 	component: FeedbackModeBadge,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 });
 
 export const EveryFeedbackMode = meta.story({

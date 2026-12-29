@@ -13,12 +13,12 @@ import {
 	type StandingScope,
 } from "@/areas/reviews/vocabulary/practice-group-standing-defs";
 import { NEUTRAL_GREY } from "@/areas/reviews/vocabulary/standing-counts";
-import type { FilterOption } from "@/components/common/FilterToggle";
-import { definitionFor, statusValues } from "@/components/common/status-def";
+import type { FilterOption } from "@/components/patterns/results/FilterToggle";
+import { definitionFor, statusValues } from "@/components/patterns/status/status-def";
 import { count } from "@/components/practice-vocabulary/feedback-text";
 import { FEWER_THAN_SMALLEST, SHOWN_FROM_SMALLEST } from "@/lib/small-counts";
 
-import type { InfoLine } from "@/components/common/InfoTip";
+import type { InfoLine } from "@/components/patterns/content/InfoTip";
 
 export type AcrossWorkspaceWindow = PracticesAcrossWorkspaceTiles["window"];
 
@@ -58,11 +58,8 @@ export const windowPhrase = (window: AcrossWorkspaceWindow): string => WINDOW_DE
 
 export const windowHeading = (window: AcrossWorkspaceWindow): string => WINDOW_DEFS[window].label;
 
-/** The page's short name: its sidebar entry and the first crumb of its levels. */
-export const ACROSS_THE_WORKSPACE = "Across the workspace";
-
 /** One action from the group's header and from each practice row, so one label. */
-export const OPEN_IN_YOUR_PROFILE = "Open in your Practice profile";
+export const OPEN_IN_YOUR_PROFILE = "Open on your Practices page";
 
 /** The page's one visible line under its title; {@link PAGE_INTRO} says the rest behind an (i). */
 export const PAGE_INTRO_SHORT = "Where the developers in this workspace stand. Not a grade.";
@@ -77,7 +74,7 @@ export const PAGE_INTRO: readonly InfoLine[] = [
 		term: "Not a grade:",
 		text: "each standing comes from AI review of their work and can be wrong.",
 	},
-	{ term: "Your next step:", text: "it is in your Practice profile." },
+	{ term: "Your next step:", text: "it is on your Practices page." },
 ];
 
 /** The overview failed: the bars and the practice groups' levels have nothing to show. */

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { PracticeGuide } from "@/api/types.gen";
 import { PracticeGuideMarkdown } from "@/areas/practices/practice-guidance/PracticeGuideMarkdown";
 import { PracticeVisual } from "@/areas/practices/practice-guidance/PracticeVisual";
-import { DocLink } from "@/components/common/DocLink";
+import { DocLink } from "@/components/patterns/details/DocLink";
 import { Button } from "@/components/ui/button";
 import {
 	Field,
@@ -64,6 +64,8 @@ export function PracticeGuideEditor({
 	// Unset until then, so a figure added to text nobody has clicked into goes to the end rather than the top.
 	const cursor = useRef<number>(undefined);
 	const [figureError, setFigureError] = useState<string>();
+	// Keys the file input, so removing the guide also drops a figure that is still being read.
+	const [removals, setRemovals] = useState(0);
 	const names = Object.keys(value.figures);
 	const full = names.length >= MAX_GUIDE_FIGURES;
 
@@ -109,6 +111,7 @@ export function PracticeGuideEditor({
 					<TabsContent value="write">
 						<Textarea
 							id="practice-guide-markdown"
+							ref={(control) => control?.setCustomValidity(error ?? "")}
 							value={value.markdown}
 							onChange={(event) => {
 								cursor.current = event.target.selectionStart;
@@ -142,7 +145,7 @@ export function PracticeGuideEditor({
 			<div className="space-y-3">
 				<div className="flex flex-wrap items-center gap-2">
 					<SvgFileInput
-						draft={value}
+						key={removals}
 						onRead={addFigure}
 						onError={setFigureError}
 						aria-describedby={`practice-guide-figures-description${
@@ -160,13 +163,9 @@ export function PracticeGuideEditor({
 						: `Adds an SVG figure and a line that shows it at the cursor. Replace “${FIGURE_PLACEHOLDER}” with what the figure shows.`}
 				</FieldDescription>
 				{hasText(figureError) && (
-					<div
-						role="alert"
-						className="text-sm font-normal text-destructive"
-						id="practice-guide-figures-error"
-					>
+					<FieldError match role="alert" id="practice-guide-figures-error">
 						{figureError}
-					</div>
+					</FieldError>
 				)}
 				{names.length > 0 && (
 					<ul aria-label="Figures" className="grid gap-3 sm:grid-cols-2">
@@ -204,6 +203,7 @@ export function PracticeGuideEditor({
 						size="sm"
 						onClick={() => {
 							setFigureError(undefined);
+							setRemovals((count) => count + 1);
 							onChange(NO_GUIDE);
 						}}
 					>

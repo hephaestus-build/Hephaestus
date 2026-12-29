@@ -143,11 +143,6 @@ class StoredCommentPlacements
     }
 
     @Override
-    public void requestRestore(long workspaceId, UUID ownerId) {
-        rows.requestRestore(workspaceId, ownerId);
-    }
-
-    @Override
     public int recordError(
             long workspaceId,
             UUID ownerId,
@@ -186,5 +181,12 @@ class StoredCommentPlacements
     @Override
     public int restoreUnsent(long workspaceId, UUID ownerId, Collection<UUID> ids) {
         return rows.restoreUnsent(workspaceId, ownerId, ids);
+    }
+
+    @Override
+    public void removed(long workspaceId, UUID[] ids, Collection<String> references) {
+        if (ids.length == 0 || references.isEmpty()) return;
+        rows.hold(workspaceId, ids);
+        rows.removed(workspaceId, ids, references);
     }
 }

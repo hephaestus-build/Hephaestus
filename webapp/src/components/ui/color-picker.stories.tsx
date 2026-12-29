@@ -56,10 +56,20 @@ const meta = preview.meta({
 		ColorPickerSwatchItem,
 		ColorPickerEyeDropper,
 	},
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: {
+		layout: "padded",
+		controls: { include: ["space", "format", "disabled", "readOnly"] },
+	},
+	argTypes: {
+		space: { control: "inline-radio", options: ["hsv", "hsl", "oklch"] },
+		format: { control: "select", options: ["hex", "hsl", "srgb", "oklch"] },
+	},
 	args: {
 		"aria-label": "Label color",
+		space: "hsv",
+		format: "hex",
+		disabled: false,
+		readOnly: false,
 		defaultValue: "#2563eb",
 		onValueChange: fn(),
 		onValueCommit: fn(),
@@ -106,7 +116,6 @@ export const Default = meta.story({
 /** The edges of the area, the tracks and a white preset stay visible on a dark page. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -168,7 +177,6 @@ export const TypedColor = meta.story({
 
 /** A caller can refuse a change. Every part then keeps the color it had. */
 export const RefusedChange = meta.story({
-	tags: ["!dev", "!autodocs"],
 	args: {
 		onValueChange: fn<NonNullable<ComponentProps<typeof ColorPicker>["onValueChange"]>>(
 			(_value, details) => {
@@ -210,7 +218,12 @@ export const WithTransparency = meta.story({
 
 /** OKLCH keeps the perceived lightness while the hue changes. Its area is painted, because no gradient has this shape. */
 export const EvenLightness = meta.story({
-	args: { "aria-label": "Chart color", space: "oklch", defaultValue: "oklch(0.62 0.19 259)" },
+	args: {
+		"aria-label": "Chart color",
+		space: "oklch",
+		format: "oklch",
+		defaultValue: "oklch(0.62 0.19 259)",
+	},
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvasElement.querySelector("canvas")).toBeVisible();
 		canvas.getByRole("slider", { name: "Hue" }).focus();
@@ -258,7 +271,7 @@ function LabelColor(args: React.ComponentProps<typeof ColorPicker>) {
 
 /** In a form, a `Popover` keeps the picker behind one button. The button shows the color, and Escape returns focus to it. */
 export const InAPopover = meta.story({
-	args: { "aria-label": undefined },
+	args: { "aria-label": undefined, defaultValue: undefined },
 	render: (args) => <LabelColor {...args} />,
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("group", { name: "Label color" })).toBeVisible();

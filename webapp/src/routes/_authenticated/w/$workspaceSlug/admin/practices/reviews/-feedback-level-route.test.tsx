@@ -9,7 +9,7 @@ import {
 	uncertainWriteFeedbackDetail,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
 import { DELIVERY_POLL_MS } from "@/areas/reviews/hooks/use-feedback-controller";
-import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { server } from "@/mocks/server";
 import {
 	reviewHandlers,

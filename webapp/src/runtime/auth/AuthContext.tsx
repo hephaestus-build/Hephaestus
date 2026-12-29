@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext } from "react";
 
-import { failedReadInFlight } from "@/components/common/panel-state";
+import { failedReadInFlight } from "@/lib/panel-state";
 import { toast } from "@/lib/toast";
 
 import { authClient, toUserProfile, type UserProfile } from "./auth-client";
@@ -12,8 +12,6 @@ import {
 } from "./guard";
 
 import { hasText } from "@/lib/text";
-
-export type { UserProfile } from "./auth-client";
 
 export type Session = "loading" | "signed-in" | "signed-out" | "unavailable" | "unchecked";
 

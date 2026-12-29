@@ -1,5 +1,5 @@
 import type {
-	PracticeDefinition,
+	ReviewedByKind,
 	PracticeDefinitionOptions,
 	PracticeItemTypeOption,
 	PracticeReadSource,
@@ -10,7 +10,6 @@ import { itemKindRank } from "@/lib/item-kinds";
 
 export type ReadNeed = PracticeReadSource["need"];
 export type ReadChoice = ReadNeed | "NOT_USED";
-export type ReviewedByKind = PracticeDefinition["reviewedBy"]["by"];
 
 /** Canonical order prevents an untouched draft from comparing unequal to the saved definition. */
 export function normalizeReviewOn(reviewOn: ReviewOn): ReviewOn {

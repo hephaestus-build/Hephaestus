@@ -4,7 +4,7 @@ import { errorText, HostCheckError, type VerificationStep } from "./pi-error-tex
 import type { ProblemDrafts } from "./pi-problem-drafts.ts";
 import { RefusalError } from "./pi-result-normalize.ts";
 import { resultToolSchemas } from "./pi-result-schema.ts";
-import { NO_RESULT } from "./pi-review-turns.ts";
+import { NO_ACCESS, NO_RESULT } from "./pi-review-turns.ts";
 import {
 	prepareProblemArguments,
 	prepareResultArguments,
@@ -172,10 +172,10 @@ export function buildResultTools<T>(options: ResultToolOptions<T>) {
 			parameters: schemas.result,
 			prepareArguments: (raw) => {
 				const prepared = prepareResultArguments(raw);
-				if (prepared.outcome === NO_RESULT) {
+				if (prepared.outcome === NO_RESULT || prepared.outcome === NO_ACCESS) {
 					// Nothing of it is kept, so no detail that the model adds can refuse it.
 					return {
-						outcome: NO_RESULT,
+						outcome: prepared.outcome,
 						summary: "No result",
 						explanation: "No result",
 						citations: [],

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ReviewQueue } from "@/api/types.gen";
 
-import { reviewItem } from "./fixtures";
+import { reviewItem } from "@/areas/reviews/practice-trace/fixtures";
 import {
 	oldestWaitSeconds,
 	queueActive,

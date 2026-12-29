@@ -3,12 +3,19 @@ package de.tum.cit.aet.hephaestus.architecture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
 import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceCreation;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaces;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
 import java.lang.reflect.AnnotatedElement;
 import java.util.Arrays;
 import java.util.Map;
@@ -61,6 +68,81 @@ class AdminPasskeyScopeArchitectureTest extends HephaestusArchitectureTest {
                         + " or @RequireWorkspaceOwner")
                 .allSatisfy((element, expression) ->
                         assertThat(NON_ADMINISTRATIVE_EXPRESSIONS).contains(expression));
+    }
+
+    /**
+     * The rule above reads direct declarations, so a composed annotation must show here that it has a scope.
+     * {@link RequireWorkspaceCreation} has none: under the self-service policy, creation is not administrative.
+     */
+    @Test
+    void shouldCarryAssuranceScopeOnEveryComposedAnnotationExceptWorkspaceCreation() {
+        assertThat(composedWithoutScope(classes))
+                .as("Declare the scope of the administrative access with @AdminAccess")
+                .containsExactly(RequireWorkspaceCreation.class);
+    }
+
+    @Test
+    void shouldFindAComposedAnnotationWithoutAScope() {
+        assertThat(composedWithoutScope(new ClassFileImporter()
+                        .importClasses(Unscoped.class, UnscopedThroughAnother.class, RequireInstanceAdmin.class)))
+                .containsExactlyInAnyOrder(Unscoped.class, UnscopedThroughAnother.class);
+    }
+
+    /** The annotation has no scope, so only this call asks for the passkey that the creation policy needs. */
+    @Test
+    void shouldAskForTheCreationPasskeyInEveryHandlerThatCreatesAWorkspace() {
+        assertThat(creationHandlers(classes)).isNotEmpty();
+        assertThat(creationHandlers(classes).filter(handler -> !asksForCreationPasskey(handler)))
+                .as("Call NewWorkspaces.requireCreationPasskey() in the handler")
+                .isEmpty();
+    }
+
+    @Test
+    void shouldFindACreationHandlerThatAsksForNoPasskey() {
+        var fixtures = new ClassFileImporter().importClasses(CreationHandlers.class);
+
+        assertThat(creationHandlers(fixtures).filter(handler -> !asksForCreationPasskey(handler)))
+                .extracting(JavaMethod::getName)
+                .containsExactly("asksForNoPasskey");
+    }
+
+    private static Stream<Class<?>> composedWithoutScope(JavaClasses types) {
+        return types.stream()
+                .<Class<?>>map(JavaClass::reflect)
+                .filter(Class::isAnnotation)
+                .filter(type -> AnnotatedElementUtils.hasAnnotation(type, PreAuthorize.class))
+                .filter(type -> AnnotatedElementUtils.findMergedAnnotation(type, AdminAccess.class) == null);
+    }
+
+    private static Stream<JavaMethod> creationHandlers(JavaClasses types) {
+        return types.stream()
+                .flatMap(type -> type.getMethods().stream())
+                .filter(method -> method.isAnnotatedWith(RequireWorkspaceCreation.class));
+    }
+
+    private static boolean asksForCreationPasskey(JavaMethod handler) {
+        return handler.getMethodCallsFromSelf().stream()
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(NewWorkspaces.class)
+                        && call.getName().equals("requireCreationPasskey"));
+    }
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @PreAuthorize("hasAuthority('app_admin')")
+    @interface Unscoped {}
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Unscoped
+    @interface UnscopedThroughAnother {}
+
+    static class CreationHandlers {
+
+        @RequireWorkspaceCreation
+        void asksForThePasskey(NewWorkspaces workspaces) {
+            workspaces.requireCreationPasskey();
+        }
+
+        @RequireWorkspaceCreation
+        void asksForNoPasskey() {}
     }
 
     /** Silent mode is the only handler that accepts an earlier check in place of a recent one. */

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import {
 	ACTIVITY_CATEGORY_DEFS,
 	ACTIVITY_KIND_DEFS,
+	UNKNOWN_ACTIVITY_KIND_DEF,
 	ACTIVITY_KINDS,
 	actionPhrase,
 	countPhrase,
@@ -55,5 +57,13 @@ describe("ACTIVITY_CATEGORY_DEFS", () => {
 			{ kind: "REVIEW_COMMENTED", count: 1 },
 		]);
 		expect(ACTIVITY_CATEGORY_DEFS.comments.headline.count(tally)).toBe(5);
+	});
+});
+
+it("gives a new activity kind a neutral singular and plural", () => {
+	const activity = definitionFor(ACTIVITY_KIND_DEFS, "NEW_ACTIVITY", UNKNOWN_ACTIVITY_KIND_DEF);
+	expect(activity.noun("GITHUB")).toStrictEqual({
+		one: "unknown activity",
+		many: "unknown activities",
 	});
 });

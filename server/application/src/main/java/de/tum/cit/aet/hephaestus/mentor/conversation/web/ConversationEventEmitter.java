@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
 import java.net.SocketTimeoutException;
@@ -21,6 +22,7 @@ import org.apache.coyote.AbstractProcessor;
 import org.apache.tomcat.util.net.NioChannel;
 import org.apache.tomcat.util.net.SocketEvent;
 import org.apache.tomcat.util.net.SocketWrapperBase;
+import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyEmitter;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import org.springframework.web.util.WebUtils;
@@ -69,6 +71,18 @@ class ConversationEventEmitter extends SseEmitter {
         var processor = (AbstractProcessor) PROCESSOR.get(nativeResponse.getCoyoteResponse());
         socket = (SocketWrapperBase<?>) SOCKET.get(processor);
         connection = Objects.requireNonNull(((NioChannel) socket.getSocket()).getIOChannel());
+    }
+
+    @Override
+    protected void extendResponse(ServerHttpResponse outputMessage) {
+        super.extendResponse(outputMessage);
+        try {
+            // Commit the security headers before the hub can write. Spring flushes only after getBody().
+            outputMessage.getBody();
+            outputMessage.flush();
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     @Override

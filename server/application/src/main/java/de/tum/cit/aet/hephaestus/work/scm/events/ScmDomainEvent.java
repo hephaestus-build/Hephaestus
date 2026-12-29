@@ -1,19 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.events;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 public final class ScmDomainEvent {
 
     private ScmDomainEvent() {}
-
-    /** Synchronous maintenance event. A failed derived correction must roll back the provider answer. */
-    public record CommitIdentityCorrected(long resolutionId) {}
-
-    /** Synchronous maintenance event. An erasure removed the author of these commits, or found none on them. */
-    public record CommitAuthorsErased(List<Long> commitIds) {}
 
     public sealed interface Event
             permits IssueEvent,
@@ -186,8 +179,12 @@ public final class ScmDomainEvent {
             ScmEventPayload.CommentData comment, Long issueId, Set<String> changedFields, EventContext context)
             implements CommentEvent {}
 
-    public record CommentDeleted(Long commentId, @Nullable Long issueId, EventContext context)
-            implements CommentEvent {}
+    /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
+    public record CommentDeleted(
+            Long commentId,
+            @Nullable Long issueId,
+            @Nullable String providerCommentId,
+            EventContext context) implements CommentEvent {}
 
     /**
      * A stored comment's author changed to the person who wrote it, or to nobody when that person's data was erased.
@@ -237,7 +234,9 @@ public final class ScmDomainEvent {
             EventContext context)
             implements ReviewCommentEvent {}
 
-    public record ReviewCommentDeleted(Long commentId, Long pullRequestId, EventContext context)
+    /** providerCommentId is GitHub's node_id or GitLab's decimal note ID, or null if the event did not record it. */
+    public record ReviewCommentDeleted(
+            Long commentId, Long pullRequestId, @Nullable String providerCommentId, EventContext context)
             implements ReviewCommentEvent {}
 
     /** {@link CommentAuthorCorrected} for a review comment. */
@@ -281,17 +280,9 @@ public final class ScmDomainEvent {
         }
     }
 
-    public sealed interface CommitEvent extends Event, ContextualEvent permits CommitCreated, CommitAuthorsReconciled {
+    public sealed interface CommitEvent extends Event, ContextualEvent permits CommitCreated {
         ScmEventPayload.@Nullable CommitData commit();
     }
 
     public record CommitCreated(ScmEventPayload.CommitData commit, EventContext context) implements CommitEvent {}
-
-    /** Repository-wide author resolution permits ledger attribution to be checked again without per-commit events. */
-    public record CommitAuthorsReconciled(@Nullable Long repositoryId, EventContext context) implements CommitEvent {
-        @Override
-        public ScmEventPayload.@Nullable CommitData commit() {
-            return null;
-        }
-    }
 }

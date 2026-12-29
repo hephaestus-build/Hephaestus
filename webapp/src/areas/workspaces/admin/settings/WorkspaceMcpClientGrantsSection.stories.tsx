@@ -19,8 +19,7 @@ const grant = {
 
 const meta = preview.meta({
 	component: WorkspaceMcpClientGrantsSection,
-	tags: ["autodocs"],
-	args: { pending: false, grants: [grant], onRetry: fn(), onRevoke: fn() },
+	args: { state: { status: "ready" }, grants: [grant], onRevoke: fn() },
 });
 
 export const Connected = meta.story({
@@ -40,12 +39,15 @@ export const MayChange = meta.story({
 	},
 });
 
-/** A client for plans reaches no practice, and the list does not say that it does. */
-export const PlansOnly = meta.story({
-	args: { grants: [{ ...grant, scopes: ["plans:read", "plans:draft"] }] },
+export const MayPublish = meta.story({
+	args: { grants: [{ ...grant, scopes: ["practices:write", "practices:publish"] }] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Reads plans. Drafts plans")).toBeVisible();
-		await expect(canvas.queryByText(/practice configuration/u)).toBeNull();
+		await expect(
+			canvas.getByText(
+				"Reads and changes the practice configuration. Publishes and uses practice versions",
+			),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Disconnect/u })).toBeEnabled();
 	},
 });
 
@@ -84,12 +86,29 @@ export const Empty = meta.story({
 	},
 });
 
-export const Loading = meta.story({ args: { grants: undefined, loading: true } });
+export const Loading = meta.story({ args: { grants: [], state: { status: "loading" } } });
 
 export const Error = meta.story({
-	args: { grants: undefined, loadError: { status: 503 } },
+	args: {
+		grants: [],
+		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("We could not load the connected clients")).toBeVisible();
+	},
+});
+
+/** The last grant list stays visible while a temporary outage clears. */
+export const RefreshFailed = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not refresh the connected clients")).toBeVisible();
+		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });
 

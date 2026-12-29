@@ -3,13 +3,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback;
 import static de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.GRAPHQL_TIMEOUT;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
-import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -22,31 +18,11 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
-class GitLabDiffVersionReader implements ScmDiffVersionSource {
+class GitLabDiffVersionReader {
     private static final Logger log = LoggerFactory.getLogger(GitLabDiffVersionReader.class);
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 50;
     private static final String VERSIONS = "/projects/{project}/merge_requests/{iid}/versions";
-    private final GitLabCalls gitlab;
-
-    GitLabDiffVersionReader(GitLabCalls gitlab) {
-        this.gitlab = gitlab;
-    }
-
-    @Override
-    public IntegrationKind kind() {
-        return IntegrationKind.GITLAB;
-    }
-
-    @Override
-    public Version capture(long workspaceId, String projectPath, int number, String base, String head) {
-        try {
-            var mr = new GitLabMrResolver.MrCoordinates(projectPath, number);
-            return find(workspaceId, access(workspaceId), mr, base, head);
-        } catch (FeedbackDeliveryException e) {
-            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "GitLab diff version unavailable", e);
-        }
-    }
 
     // Only the reviewed version can prove a line unpositionable; any other answer stops before a write.
     GitLabDiffPositions.Version read(
@@ -68,8 +44,8 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
             var diffs = detail == null ? null : detail.diffs();
             if (detail == null
                     || detail.id() != version.id()
-                    || !version.head().equals(detail.head())
-                    || !version.base().equals(detail.base())
+                    || !head.equals(detail.head())
+                    || !Objects.equals(base, detail.base())
                     || !Objects.equals(version.start(), detail.start())
                     || diffs == null
                     || diffs.stream().anyMatch(Objects::isNull))
@@ -82,15 +58,7 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
         }
     }
 
-    private GitLabCalls.Access access(long workspaceId) {
-        try {
-            return gitlab.ofWorkspace(workspaceId);
-        } catch (RuntimeException e) {
-            throw new FeedbackDeliveryException("The GitLab connection could not be read", e);
-        }
-    }
-
-    private Version find(
+    private GitLabDiffPositions.Version find(
             long workspaceId, GitLabCalls.Access access, GitLabMrResolver.MrCoordinates mr, String base, String head) {
         try {
             for (int page = 1; page <= MAX_PAGES; page++) {
@@ -110,7 +78,7 @@ class GitLabDiffVersionReader implements ScmDiffVersionSource {
                     if (version.id() <= 0) throw new FeedbackDeliveryException("A GitLab diff version has no id");
                     if (!GitLabDiffPositions.validSha(version.start()))
                         throw new FeedbackDeliveryException("A GitLab diff version has no valid start SHA");
-                    return new Version(version.id(), base, Objects.requireNonNull(version.start()), head);
+                    return version;
                 }
                 if (versions.size() < PAGE_SIZE) {
                     log.warn(

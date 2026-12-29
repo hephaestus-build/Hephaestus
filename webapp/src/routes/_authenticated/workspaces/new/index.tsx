@@ -1,14 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeftIcon } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
 
 import { getProvidersOptions } from "@/api/@tanstack/react-query.gen";
 import {
 	type WorkspaceProvider,
-	WorkspaceProviderChoice,
-} from "@/areas/workspaces/create-workspace/WorkspaceProviderChoice";
+	CreateWorkspacePage,
+} from "@/areas/workspaces/create-workspace/CreateWorkspacePage";
 import { workspaceCreationOf } from "@/areas/workspaces/hooks/use-workspace-creation";
 import { pageHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/workspaces/new/")({
@@ -18,47 +18,27 @@ export const Route = createFileRoute("/_authenticated/workspaces/new/")({
 
 function ProviderSelectionPage() {
 	const { isAppAdmin } = useAuth();
-	const {
-		data: workspaceProviders,
-		isLoading,
-		isError,
-	} = useQuery({
+	const query = useQuery({
 		...getProvidersOptions(),
 		staleTime: 5 * 60 * 1000,
 	});
 
-	const kinds = new Set(workspaceProviders?.available.map((provider) => provider.kind));
-	const providers: WorkspaceProvider[] = [];
-	if (kinds.has("GITHUB")) {
-		providers.push("github");
-	}
-	if (kinds.has("GITLAB")) {
-		providers.push("gitlab");
-	}
-
 	return (
-		<div className="mx-auto w-full max-w-2xl">
-			<Link
-				to="/"
-				className="mb-6 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
-			>
-				<ArrowLeftIcon className="size-3.5" />
-				Back to app
-			</Link>
-			<div className="mb-8 space-y-1.5">
-				<h1 className="type-display text-3xl">Create workspace</h1>
-				<p className="text-muted-foreground">Choose your Git provider to get started.</p>
-			</div>
-			<WorkspaceProviderChoice
-				providers={providers}
-				loading={isLoading}
-				failed={isError}
-				// A non-admin under ADMIN_ONLY would get a 403 on submit, so say so before the wizard.
-				adminOnly={
-					workspaceCreationOf(workspaceProviders?.creationPolicy, isAppAdmin) ===
-					"instance-admin-only"
+		<CreateWorkspacePage
+			state={panelState(query, ({ creationPolicy, available }) => {
+				if (workspaceCreationOf(creationPolicy, isAppAdmin) === "instance-admin-only") {
+					return { status: "ready", adminOnly: true };
 				}
-			/>
-		</div>
+				const kinds = new Set(available.map((provider) => provider.kind));
+				const providers: WorkspaceProvider[] = [];
+				if (kinds.has("GITHUB")) {
+					providers.push("github");
+				}
+				if (kinds.has("GITLAB")) {
+					providers.push("gitlab");
+				}
+				return { status: "ready", providers };
+			})}
+		/>
 	);
 }

@@ -13,7 +13,7 @@ test("sending feedback can be paused and resumed", async ({ page }) => {
 	await loginAsDevAdmin(page);
 
 	await page.goto("/w/e2e/admin/practices/review?section=feedback-mode");
-	await expect(page.getByRole("heading", { name: "Review settings", exact: true })).toBeVisible();
+	await expect(page.getByRole("heading", { name: "Reviews", exact: true })).toBeVisible();
 	await expect(page.getByRole("tab", { name: "Feedback mode", selected: true })).toBeVisible();
 	await expect(page.getByRole("heading", { name: "Sending feedback", exact: true })).toBeVisible();
 

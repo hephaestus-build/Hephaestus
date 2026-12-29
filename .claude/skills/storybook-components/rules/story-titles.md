@@ -1,24 +1,22 @@
 # Story titles and the sidebar
 
-A story has no `title`.
-Storybook files it by its path below `src/areas/` or `src/components/`.
-`webapp/.storybook/main.ts` strips that prefix.
-Thus, `webapp/src/areas/ai-models/admin/workspace-llm/ModelPicker.stories.tsx` becomes `ai-models/admin/workspace-llm/ModelPicker`.
-The sidebar's top level is the areas, such as `reviews/…`, and the shared folders, such as `common/…` and `ui/…`.
+Omit the meta `title`. The `hephaestus/prefer-auto-story-title` rule checks this.
+Storybook gets the title from the story file and the title prefix in `webapp/.storybook/main.ts`.
+See [Find a story](../../../../webapp/DESIGN.md#find-a-story) for the four sections and the review questions.
 
-The few stories under `src/runtime/` keep that segment.
-Thus, `FeatureFlagDevTools.stories.tsx` is `runtime/feature-flags/FeatureFlagDevTools`. A story id is the kebab-cased title —
-`ai-models-admin-workspace-llm-modelpicker--default` — which is what a `?path=/story/…` link and
-`webapp/scripts/export-assets.ts` carry. `hephaestus/prefer-auto-story-title` rejects any explicit
-`title`.
+- Put the story beside its component. For a primitive, register the live example in `src/stories/primitive-groups.ts`.
+  For a shared pattern, register the file stem under one task in `src/stories/story-groups.ts`.
+  Storybook checks the shared names at startup.
+- Product titles follow the path below `src/areas/`.
+  For example, `src/areas/accounts/settings/SettingsPage.stories.tsx` gets `product/accounts/settings/SettingsPage`.
+  Tag the main view of a route with `page` and each detail level with `drawer-level`.
+- Check links when a title changes. Storybook uses the title and the named export to make the ID.
+  For example, `SettingsPage` has the ID `product-accounts-settings-settingspage--default` for its Default story.
+  Check `src/stories/recipes.ts` and the README capture in `webapp/scripts/export-assets.ts`.
+- Put acronym and brand spellings in `webapp/.storybook/component-name.ts`.
+- Keep a test across several primitives beside the primitives. Add its file stem to the checks in
+  `webapp/.storybook/shared-stories.ts` so readers can find it under Design system → Checks.
 
-`webapp/.storybook/manager.ts` renders each segment in start case: *AI Models › Admin › Workspace LLM › Model Picker*.
-A map in that file spells the acronyms and brands that the filename rule writes as words.
-Examples include `AI`, `LLM`, `SCM`, `UI`, and `GitLab`. A new acronym in a directory or component name goes into the map, or it
-reads as *Sso*.
-
-- **The file tree is the grouping.** To move a story in the sidebar, move the component. A directory
-  that reads badly in the sidebar reads badly in an import path too, so rename it there.
 - **Two story files never share a directory and a stem**.
   A story file never shares its stem with a sibling directory.
   Otherwise, Storybook files a leaf and a folder under one name. `gate:stories` fails on
@@ -27,6 +25,3 @@ reads as *Sso*.
   `index.stories.tsx` — while the directory holds any other story. Storybook folds that file into the
   parent node (`…/detail-drawer`, case-insensitively), where it shadows every sibling. `gate:stories`
   fails on it too.
-- **A cross-cutting regression suite is not a component.** A file with no `component`, covering several
-  primitives at once, lives beside them in `webapp/src/components/ui/` with a kebab-case stem — see
-  `overlay-reflow.stories.tsx`.

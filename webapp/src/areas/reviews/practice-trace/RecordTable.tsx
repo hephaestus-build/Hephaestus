@@ -2,9 +2,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { cn } from "cn";
 import { groupByDay } from "@/areas/reviews/practice-trace/review-groups";
-import type { StatusDef } from "@/components/common/status-def";
-import { useNow } from "@/components/common/use-now";
-import { Skeleton } from "@/components/ui/skeleton";
+import type { StatusDef } from "@/components/patterns/status/status-def";
 import {
 	Table,
 	TableBody,
@@ -13,7 +11,9 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	TableSkeleton,
 } from "@/components/ui/table";
+import { useNow } from "@/hooks/use-now";
 import { formatDayTime, formatTime, formatUtcShortDay } from "@/lib/dates";
 
 import { OPEN_ROW_BAR, ROW_ACTIONS_RULE } from "@/areas/reviews/vocabulary/PracticeTable";
@@ -41,34 +41,31 @@ export interface RecordTableColumn {
  */
 const ROW_END_TOP = "[&_tbody_td:last-child]:align-top";
 
-/**
- * Below the frame's `@2xl` a row is no longer a line of columns: the time stands on the left and
- * every other cell stacks beside it, its controls last, so nothing is cut off or out of reach on a
- * phone. Each row is its own grid, so the time's track has a floor that fits a status icon and any
- * time of day: the second column then starts at the same x in every row. The head is kept for a
- * screen reader; a cell whose value needs its column's name to be read
- * carries it in `data-label`, which is drawn before the value. The row's own link wraps there: its
- * words can be wider than the second column, and on one line they would push the row past the frame.
- */
+// A label above the first cell needs room above the entire row when the table stacks.
+const LABELLED_ROW = [
+	"[&_tr:has([data-row-label])]:outline-1 [&_tr:has([data-row-label])]:-outline-offset-1 [&_tr:has([data-row-label])]:outline-brand",
+	"@2xl:[&_tr:has([data-row-label])>td]:pt-7 @max-2xl:[&_tr:has([data-row-label])]:pt-7",
+].join(" ");
+
+// Keep the column headings accessible. On phones the timestamp takes its own line so the
+// record and its actions have the full width. Wider stacked rows share a time column.
 const STACKED = [
 	"@max-2xl:block @max-2xl:min-w-0",
 	"@max-2xl:[&_thead]:sr-only @max-2xl:[&_tbody]:block @max-2xl:[&_tfoot]:block",
-	"@max-2xl:[&_tr]:grid @max-2xl:[&_tr]:grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] @max-2xl:[&_tr]:gap-x-3 @max-2xl:[&_tr]:px-2 @max-2xl:[&_tr]:py-2.5",
-	"@max-2xl:[&_tr:has(th)]:p-0 @max-2xl:[&_th[scope=rowgroup]]:col-span-2",
-	"@max-2xl:[&_tr[data-separator]]:p-0 @max-2xl:[&_tr[data-separator]_td]:pb-0",
-	"@max-2xl:[&_td]:col-start-2 @max-2xl:[&_td]:block @max-2xl:[&_td]:p-0 @max-2xl:[&_td]:pb-1.5 @max-2xl:[&_td]:text-left @max-2xl:[&_td]:whitespace-normal",
+	"@max-2xl:[&_tr]:grid @max-sm:[&_tr]:grid-cols-1 @sm:@max-2xl:[&_tr]:grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] @max-2xl:[&_tr]:gap-x-3 @max-2xl:[&_tr]:px-2 @max-2xl:[&_tr]:py-2.5",
+	"@max-2xl:[&_tr:has(th)]:p-0 @max-2xl:[&_th[scope=rowgroup]]:col-span-full",
+
+	"@sm:@max-2xl:[&_td]:col-start-2 @max-2xl:[&_td]:block @max-2xl:[&_td]:p-0 @max-2xl:[&_td]:pb-1.5 @max-2xl:[&_td]:text-start @max-2xl:[&_td]:whitespace-normal",
 	"@max-2xl:[&_[data-row-link]]:whitespace-normal",
-	"@max-2xl:[&_td:first-child]:col-start-1 @max-2xl:[&_td:first-child]:row-span-12",
-	"@max-2xl:[&_td[colspan]]:col-span-2! @max-2xl:[&_td[colspan]]:col-start-1!",
+	"@max-2xl:[&_td:first-child]:col-start-1 @sm:@max-2xl:[&_td:first-child]:row-span-12",
+	"@max-2xl:[&_td[colspan]]:col-span-full! @max-2xl:[&_td[colspan]]:col-start-1!",
 	"@max-2xl:[&_td[data-label]]:before:text-muted-foreground @max-2xl:[&_td[data-label]]:before:content-[attr(data-label)_':_']",
 ].join(" ");
 
 interface RecordTableFrameProps {
 	"aria-label": string;
 	columns: readonly RecordTableColumn[];
-	busy?: boolean;
-	/** Classes on the `<table>`, such as the dimming of a stale answer. */
-	tableClassName?: string;
+	state?: "loading" | "stale";
 	/** A note under the rows, inside the frame. */
 	footer?: ReactNode;
 	children: ReactNode;
@@ -78,8 +75,7 @@ interface RecordTableFrameProps {
 function RecordTableFrame({
 	"aria-label": label,
 	columns,
-	busy = false,
-	tableClassName,
+	state,
 	footer,
 	children,
 }: RecordTableFrameProps) {
@@ -89,8 +85,9 @@ function RecordTableFrame({
 		<div className="@container shrink-0 overflow-hidden rounded-xl border bg-background">
 			<Table
 				aria-label={label}
-				aria-busy={busy || undefined}
-				className={cn("min-w-152", ROW_END_TOP, ROW_ACTIONS_RULE, STACKED, tableClassName)}
+				aria-busy={state !== undefined || undefined}
+				data-stale={state === "stale"}
+				className={cn("min-w-152", ROW_END_TOP, ROW_ACTIONS_RULE, LABELLED_ROW, STACKED)}
 			>
 				<TableHeader>
 					<TableRow>
@@ -99,7 +96,7 @@ function RecordTableFrame({
 								key={column.label}
 								numeric={column.numeric}
 								aria-describedby={column.describedBy}
-								className={cn(column.numeric === true && "text-right", column.className)}
+								className={column.className}
 							>
 								{column.srOnly === true && <span className="sr-only">{column.label}</span>}
 								{column.srOnly !== true && column.info === undefined && column.label}
@@ -143,8 +140,6 @@ interface RecordRowsProps<TRow> {
 	renderRow: (row: TRow) => ReactNode;
 	/** What the table says when there are no rows. */
 	empty: ReactNode;
-	/** Classes on the `<table>`, such as a list that centers its cells in the row. */
-	tableClassName?: string;
 }
 
 export interface RecordDayTableProps<TRow> extends RecordRowsProps<TRow> {
@@ -181,14 +176,12 @@ export function RecordGroupedTable<TRow>({
 	renderRow,
 	empty,
 	loadingMore = 0,
-	tableClassName,
 }: RecordGroupedTableProps<TRow>) {
 	return (
 		<RecordTableFrame
 			aria-label={label}
 			columns={columns}
-			busy={loadingMore > 0}
-			tableClassName={tableClassName}
+			state={loadingMore > 0 ? "loading" : undefined}
 		>
 			{groups.length === 0 && <EmptyBody span={columns.length}>{empty}</EmptyBody>}
 			{groups.map((group) => (
@@ -209,22 +202,15 @@ export function RecordGroupedTable<TRow>({
 				</TableBody>
 			))}
 			{loadingMore > 0 && (
-				<TableBody>
-					{/* A body's last row drops its border, so this line keeps the last record apart from the
-					    placeholders, as a group heading's line does. */}
-					<TableRow variant="static" divider="before" aria-hidden data-separator>
-						<TableCell colSpan={columns.length} className="p-0" />
-					</TableRow>
-					<SkeletonRows columns={columns} rows={loadingMore} tall />
-				</TableBody>
+				<TableSkeleton columns={skeletonColumns(columns)} rows={loadingMore} lines={2} continues />
 			)}
 		</RecordTableFrame>
 	);
 }
 
 export interface RecordTableProps<TRow> extends RecordRowsProps<TRow> {
-	busy?: boolean;
-	tableClassName?: string;
+	/** Keep the previous rows visible while a new range loads. */
+	stale?: boolean;
 	/** Rows after the records that stand for no record, such as a closing sentence; drawn when empty too. */
 	after?: ReactNode;
 	/** A row of totals in the table's foot, under every record. */
@@ -240,8 +226,7 @@ export function RecordTable<TRow>({
 	rowKey,
 	renderRow,
 	empty,
-	busy,
-	tableClassName,
+	stale = false,
 	after,
 	totals,
 	footer,
@@ -250,8 +235,7 @@ export function RecordTable<TRow>({
 		<RecordTableFrame
 			aria-label={label}
 			columns={columns}
-			busy={busy}
-			tableClassName={tableClassName}
+			state={stale ? "stale" : undefined}
 			footer={footer}
 		>
 			<TableBody>
@@ -272,8 +256,16 @@ export function RecordTable<TRow>({
 }
 
 const SKELETON_WIDTHS = ["w-16", "w-48", "w-32", "w-24"];
-/** The same widths as caps, for a placeholder among real rows. */
-const TALL_SKELETON_WIDTHS = ["max-w-16", "max-w-48", "max-w-32", "max-w-24"];
+function skeletonColumns(columns: readonly RecordTableColumn[]) {
+	return columns.map((column, index) => {
+		const width = column.numeric === true ? "w-10" : (SKELETON_WIDTHS[index] ?? "w-24");
+		return {
+			width: column.srOnly === true ? null : width,
+			numeric: column.numeric,
+			className: "align-top",
+		};
+	});
+}
 
 export interface RecordTableSkeletonProps {
 	"aria-label": string;
@@ -283,7 +275,6 @@ export interface RecordTableSkeletonProps {
 	 * disagree with the caller's page size, and the rows then arrive by moving the page.
 	 */
 	rows: number;
-	tableClassName?: string;
 	footer?: ReactNode;
 }
 
@@ -292,62 +283,13 @@ export function RecordTableSkeleton({
 	"aria-label": label,
 	columns,
 	rows,
-	tableClassName,
 	footer,
 }: RecordTableSkeletonProps) {
 	return (
-		<RecordTableFrame
-			aria-label={label}
-			columns={columns}
-			busy
-			tableClassName={tableClassName}
-			footer={footer}
-		>
-			<TableBody>
-				<SkeletonRows columns={columns} rows={rows} />
-			</TableBody>
+		<RecordTableFrame aria-label={label} columns={columns} state="loading" footer={footer}>
+			<TableSkeleton columns={skeletonColumns(columns)} rows={rows} />
 		</RecordTableFrame>
 	);
-}
-
-/**
- * Placeholder rows in the table's own columns: the first page's, and the next page's while it
- * loads. A `tall` row stands among rows already drawn: two lines, as a record's title and its facts,
- * and widths that only cap a bar, so a placeholder never widens a column that real rows have set.
- */
-function SkeletonRows({
-	columns,
-	rows,
-	tall = false,
-}: {
-	columns: readonly RecordTableColumn[];
-	rows: number;
-	tall?: boolean;
-}) {
-	return Array.from({ length: rows }, (_, index) => (
-		<TableRow key={index} variant="static" aria-hidden data-loading-row>
-			{columns.map((column, columnIndex) => {
-				if (column.srOnly === true) {
-					return <TableCell key={column.label} className="align-top" />;
-				}
-				const slot = Math.min(columnIndex, SKELETON_WIDTHS.length - 1);
-				const width = column.numeric === true ? "ml-auto w-10" : SKELETON_WIDTHS[slot];
-				const cap = column.numeric === true ? "ml-auto max-w-10" : TALL_SKELETON_WIDTHS[slot];
-				return (
-					<TableCell key={column.label} className="align-top">
-						{tall ? (
-							<div className="flex flex-col gap-2 py-1">
-								<Skeleton className={cn("h-4 w-full", cap)} />
-								<Skeleton className="h-3 w-full max-w-24" />
-							</div>
-						) : (
-							<Skeleton className={cn("h-4", width)} />
-						)}
-					</TableCell>
-				);
-			})}
-		</TableRow>
-	));
 }
 
 export interface RecordTimeCellProps {

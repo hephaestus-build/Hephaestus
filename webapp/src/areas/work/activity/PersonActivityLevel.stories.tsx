@@ -1,7 +1,7 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { DetailDrawerStack } from "@/components/layout/detail-drawer/DetailDrawerStack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { Button } from "@/components/ui/button";
 import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story-data";
 import { withPageBehind, withProvider } from "@/stories/decorators";
@@ -26,14 +26,14 @@ const copy: CopyWorkActionProps = {
 
 const meta = preview.meta({
 	component: PersonActivityLevel,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
 	// The level slides in; the accessibility check reads it only once it has landed.
 	play: async () => {
 		await expect(await settledDrawerPanel()).toBeVisible();
 	},
 	args: {
-		path: { behind: [{ label: "Workspace activity", depth: 0 }], onClose: fn() },
+		path: { behind: [{ label: "Work", depth: 0 }], onClose: fn() },
 		login: ada.login,
 		user: ada,
 		providerType: "GITHUB",
@@ -51,7 +51,7 @@ const meta = preview.meta({
 		},
 	},
 	argTypes: { path: { control: false } },
-	tags: ["autodocs"],
+	tags: ["drawer-level"],
 	render: (args) => (
 		<Stateful initial={[personLevel(ada.login)]}>
 			{(stack, setStack) => (

@@ -8,16 +8,24 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataSweeper;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionErasures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -50,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -72,6 +81,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
     private static final String FILE = "inputs/context/outline_docs.json";
     private static final String TEAM = "team-docs";
+    private static final String BLOCK = "test_block_outline_erasure";
 
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
@@ -128,6 +138,21 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
     private List<ItemErasure> modules;
 
     @Autowired
+    private ConnectionLifecycle lifecycle;
+
+    @Autowired
+    private ConnectionErasures erasures;
+
+    @Autowired
+    private ConnectionDataSweeper sweeper;
+
+    @Autowired
+    private List<ConnectionDataErasure> owners;
+
+    @Autowired
+    private List<ConnectionStrategy> strategies;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -135,6 +160,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    // A fixture changes the schema as its owner: the application role cannot.
+    private final JdbcTemplate schemaOwner = PostgreSQLTestContainer.ownerJdbc();
 
     private Workspace workspace;
     private long ws;
@@ -162,7 +190,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Result result = resultOn(document);
 
         retention.tombstone(
-                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked());
 
         assertThat(redacted(read.answer(), read.toolResult(), later)).containsExactly(true, true, true);
         assertThat(redacted(read.question())).containsExactly(false);
@@ -198,7 +226,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Result result = resultOn(document);
         tombstone(document);
         assertThat(mirror.dropStaleTombstones(
-                        outlineAccess.require(ws), Instant.now().plusSeconds(60), EventAttempt.none()))
+                        outlineAccess.require(ws), Instant.now().plusSeconds(60), EventSteps.untracked()))
                 .isOne();
         assertThat(exists(result)).isTrue();
 
@@ -251,7 +279,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws);
 
         String id = type == OutlineEventType.DOCUMENT ? document.getDocumentId() : document.getCollectionId();
-        retention.applyDeletion(source, new OutlineDeletion(type, id, Instant.now()), EventAttempt.none());
+        retention.applyDeletion(source, new OutlineDeletion(type, id, Instant.now()), EventSteps.untracked());
 
         assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
         assertThat(exists(result)).isTrue();
@@ -264,7 +292,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         Instant.now(),
                         null,
                         null,
-                        EventAttempt.none()))
+                        EventSteps.untracked()))
                 .isTrue();
     }
 
@@ -284,7 +312,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                     row.setBodyMarkdown("The words are back.");
                     row.setDeletedAt(null);
                 },
-                EventAttempt.none()));
+                EventSteps.untracked()));
         return documents.findById(written.id()).orElseThrow();
     }
 
@@ -461,8 +489,69 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(redacted(read.answer())).containsExactly(true);
     }
 
+    /**
+     * O3b: The Mentor and Work each commit their own part. If Work cannot delete the documents, the answers stay erased,
+     * and the stored date starts the next pass.
+     */
+    @Test
+    void shouldKeepTheAnswersErasedAndFinishLaterWhenTheDocumentsCannotBeDeleted() {
+        OutlineDocument document = document("stopped-disconnect");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the document.");
+        Result result = resultOn(document);
+        schemaOwner.execute("CREATE FUNCTION " + BLOCK
+                + "() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'erasure blocked'; END $$");
+        schemaOwner.execute(
+                "CREATE TRIGGER " + BLOCK + " BEFORE DELETE ON outline_document FOR EACH ROW WHEN (OLD.workspace_id = "
+                        + ws + ") EXECUTE FUNCTION " + BLOCK + "()");
+        try {
+            assertThatThrownBy(this::disconnect).hasStackTraceContaining("erasure blocked");
+        } finally {
+            schemaOwner.execute("DROP FUNCTION " + BLOCK + "() CASCADE");
+        }
+
+        assertThat(exists(result)).isFalse();
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(true, true);
+        assertThat(documents.existsById(document.getId())).isTrue();
+        assertThat(reloaded().getState()).isEqualTo(ConnectionState.DISCONNECTED);
+        assertThat(reloaded().getEraseAfter()).isNotNull();
+        assertThatThrownBy(() -> lifecycle.requireNothingToErase(ws, IntegrationKind.OUTLINE, TEAM))
+                .isInstanceOf(ConnectionDataKeptException.class);
+
+        sweeper.sweepNow();
+
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(true, true);
+        assertThat(documents.existsById(document.getId())).isFalse();
+        assertThat(reloaded().getEraseAfter()).isNull();
+    }
+
+    /** Reviews takes the reviews and the results, which come before the conversation rows in the lock order. */
+    @Test
+    void shouldAskReviewsBeforeTheMentorWhenOutlineEnds() {
+        assertThat(owners)
+                .filteredOn(owner ->
+                        owner.covers(IntegrationKind.OUTLINE) && owner.rows() == ConnectionDataErasure.Rows.DERIVED)
+                .extracting(owner -> AopUtils.getTargetClass(owner).getSimpleName())
+                .containsExactly("ConnectionResultErasure", "OutlineAnswerErasure");
+    }
+
+    private void disconnect() {
+        ConnectionFixtures.disconnect(
+                lifecycle,
+                erasures,
+                reloaded(),
+                new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
+                strategies.stream()
+                        .filter(strategy -> strategy.kind() == IntegrationKind.OUTLINE)
+                        .findFirst()
+                        .orElseThrow());
+    }
+
+    private Connection reloaded() {
+        return connections.findById(connection.getId()).orElseThrow();
+    }
+
     private ConnectionState state() {
-        return connections.findById(connection.getId()).orElseThrow().getState();
+        return reloaded().getState();
     }
 
     /** O4: the archive held the document, but the attempt opened another file and ran no command. */
@@ -473,7 +562,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                 List.of(document), readCall("inputs/context/results_history.json"), "From your results.");
 
         retention.tombstone(
-                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked());
 
         assertThat(redacted(other.answer(), other.toolResult())).containsExactly(false, false);
     }
@@ -500,7 +589,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered read = answerReadingArchive(List.of(document), call(parts[0], arguments), "It said so.");
 
         retention.tombstone(
-                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked());
 
         assertThat(redacted(read.answer())).containsExactly(true);
     }
@@ -514,7 +603,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
         Answered readErased = answerReadingArchive(List.of(erased), readCall(FILE), "From the erased document.");
 
         retention.tombstone(
-                outlineAccess.require(ws), erased.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
+                outlineAccess.require(ws), erased.getDocumentId(), Instant.now(), null, null, EventSteps.untracked());
 
         assertThat(redacted(readErased.answer(), readOther.answer(), readOther.toolResult()))
                 .containsExactly(true, false, false);
@@ -551,7 +640,7 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
                         List.of(new ConversationBasis.Source(SourceKind.OUTLINE_DOCUMENT, document.getId(), FILE))))
                 .isTrue());
         retention.tombstone(
-                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventAttempt.none());
+                outlineAccess.require(ws), document.getDocumentId(), Instant.now(), null, null, EventSteps.untracked());
 
         turns.end(
                 ws,

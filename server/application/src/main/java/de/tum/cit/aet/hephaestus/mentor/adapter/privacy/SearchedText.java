@@ -48,6 +48,7 @@ enum SearchedText {
             List.of(),
             "item_kind",
             "item_tool",
+            "audience",
             "destination",
             "state",
             "stop_reason",

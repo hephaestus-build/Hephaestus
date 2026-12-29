@@ -1,5 +1,6 @@
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { renderDialog } from "@/stories/DialogExample";
 
 import type { SlackChannelCandidate } from "@/api/types.gen";
 import { pending } from "@/test/async";
@@ -46,8 +47,8 @@ const candidates: SlackChannelCandidate[] = [
  */
 const meta = preview.meta({
 	component: AddChannelDialog,
-	parameters: { docs: modalDocs, layout: "centered" },
-	tags: ["autodocs"],
+	render: renderDialog(AddChannelDialog),
+	parameters: { docs: isolatedDocs, layout: "centered" },
 	args: {
 		open: true,
 		onOpenChange: fn(),
@@ -100,8 +101,14 @@ export const NoCandidates = meta.story({
 	args: { candidates: [] },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.click(dialog.getByLabelText(/paste a channel link or id/iu));
+		const field = dialog.getByLabelText(/paste a channel link or id/iu);
+		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
+		await expect(args.onSubmit).not.toHaveBeenCalled();
+		await expect(field).toHaveAttribute("aria-invalid", "true");
+		await expect(dialog.getByRole("alert")).toHaveTextContent(/Paste a Slack channel link/u);
+		await userEvent.click(field);
 		await userEvent.paste("https://acme.slack.com/archives/C0974LJBPBK");
+		await expect(dialog.queryByRole("alert")).toBeNull();
 		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
 
 		await expect(args.onSubmit).toHaveBeenCalledWith({
@@ -118,7 +125,10 @@ export const InvalidPaste = meta.story({
 		const dialog = within(await screen.findByRole("dialog"));
 		await userEvent.click(dialog.getByLabelText(/paste a channel link or id/iu));
 		await userEvent.paste("not-a-channel");
-		dialog.getByText(/paste a slack channel link, mention, or id/iu);
+		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
+		await expect(dialog.getByRole("alert")).toHaveTextContent(
+			/paste a slack channel link, mention, or id/iu,
+		);
 	},
 });
 

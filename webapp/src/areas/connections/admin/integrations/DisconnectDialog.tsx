@@ -1,6 +1,7 @@
 import type { DisconnectEffects } from "@/api/types.gen";
 import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 import { type DisconnectTool, disconnectWords, stopsWords, TOOL_WORDS } from "./disconnect-words";
 
@@ -62,38 +63,28 @@ function Effects({
 	const lists = effects && disconnectWords(tool, effects);
 	return (
 		<div className="flex flex-col gap-3 text-sm">
-			<dl className="flex flex-col gap-3 [&_dd]:text-muted-foreground [&_dt]:font-medium">
+			<DescriptionList variant="stacked">
 				{lists && (
 					<>
-						<div>
-							<dt>Erased now</dt>
-							<dd>
-								<ul className="list-disc pl-4">
-									{lists.erased.map((entry) => (
-										<li key={entry}>{entry}</li>
-									))}
-								</ul>
-							</dd>
-						</div>
-						{lists.atProvider.length > 0 && (
-							<div>
-								<dt>Still to do in {name}</dt>
-								{lists.atProvider.map((step) => (
-									<dd key={step}>{step}</dd>
+						<DescriptionListRow label="Erased now">
+							<ul className="list-disc ps-4">
+								{lists.erased.map((entry) => (
+									<li key={entry}>{entry}</li>
 								))}
-							</div>
+							</ul>
+						</DescriptionListRow>
+						{lists.atProvider.length > 0 && (
+							<DescriptionListRow label={`Still to do in ${name}`}>
+								{lists.atProvider.map((step) => (
+									<p key={step}>{step}</p>
+								))}
+							</DescriptionListRow>
 						)}
-						<div>
-							<dt>Stays</dt>
-							<dd>{lists.kept}</dd>
-						</div>
+						<DescriptionListRow label="Stays">{lists.kept}</DescriptionListRow>
 					</>
 				)}
-				<div>
-					<dt>If you connect {name} again</dt>
-					<dd>{again}</dd>
-				</div>
-			</dl>
+				<DescriptionListRow label={`If you connect ${name} again`}>{again}</DescriptionListRow>
+			</DescriptionList>
 			{otherWay !== undefined && <p>{otherWay}</p>}
 		</div>
 	);

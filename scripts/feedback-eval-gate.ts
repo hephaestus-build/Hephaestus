@@ -55,7 +55,7 @@ const catalog = catalogPractices(shippedPractices);
 const compositionsFile = readJson("scripts/feedback-eval/compositions.json");
 
 /**
- * G6: the bundled practice scripts are deterministic, so each runs over the authored corpus and must
+ * G6: the bundled workflow packages are deterministic, so each runs over the authored corpus and must
  * give its recorded snapshot. An intended change records new snapshots in the same pull request.
  */
 function practiceScripts(): string[] {
@@ -74,7 +74,7 @@ function practiceScripts(): string[] {
 		? [`${corpus} failed with exit status ${String(run.status)}; run it to see why`]
 		: differing.map(
 				(slug) =>
-					`${slug ?? "a program"} gives other leads than its snapshot; if intended, run node --test --test-update-snapshots ${corpus}`,
+					`${slug ?? "a package"} gives other leads than its snapshot; if intended, run node --test --test-update-snapshots ${corpus}`,
 			);
 }
 

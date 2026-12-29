@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -11,9 +11,8 @@ const BOB = { id: 12, login: "bob", name: "Bob Brenner", avatarUrl: "" };
 
 const meta = preview.meta({
 	component: WorkspaceHiddenPeopleSettings,
-	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
+	parameters: { docs: isolatedDocs, layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		workspaceSlug: "ase",
 		state: { status: "ready", people: [ADA, BOB] },
@@ -49,7 +48,7 @@ export const NobodyHidden = meta.story({
 	args: { state: { status: "ready", people: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
-		await expect(canvas.getByText("No person without a membership is hidden.")).toBeVisible();
+		await expect(canvas.getByText("No hidden nonmembers.")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Show again" })).toBeNull();
 	},
 });
@@ -69,7 +68,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { name: "Hidden people" })).toBeVisible();
-		await expect(canvas.queryByText("No person without a membership is hidden.")).toBeNull();
+		await expect(canvas.queryByText("No hidden nonmembers.")).toBeNull();
 		await expect(canvas.queryByRole("alert")).toBeNull();
 	},
 });

@@ -2,37 +2,11 @@ import type {
 	PracticeDefinition,
 	PracticeDefinitionInput,
 	ReviewedBy,
+	ReviewedByKind,
 	ReviewedByInput,
 	ReviewLimitInput,
 } from "@/api/types.gen";
 import { hasText } from "@/lib/text";
-
-import type { ReviewedByKind } from "./review-settings";
-
-/**
- * Who reviews a practice, in words. A plain map rather than a `StatusDefs` registry: Reviewed by is a
- * setting a practice was given, not a state anything is in. Keyed on the wire union, so a value the
- * server adds fails the build here.
- */
-export const REVIEWED_BY_LABELS: Record<ReviewedByKind, string> = {
-	HEPHAESTUS: "Hephaestus",
-	PEOPLE: "People",
-	NOBODY: "Nobody",
-};
-
-export const REVIEWED_BY_DESCRIPTIONS: Record<ReviewedByKind, string> = {
-	HEPHAESTUS:
-		"An automated review reads the work and records an observation. When a source it must read cannot be captured, the review is withheld rather than guessed.",
-	PEOPLE:
-		"A developer, peer or mentor reviews this practice. No automated review runs, and the practice still offers its guidance.",
-	NOBODY: "This practice offers guidance without automated review.",
-};
-
-export const REVIEWED_BY_ORDER = [
-	"HEPHAESTUS",
-	"PEOPLE",
-	"NOBODY",
-] as const satisfies readonly ReviewedByKind[];
 
 export const MAX_REASON_LENGTH = 500;
 
@@ -44,7 +18,7 @@ export type BulkReviewer = { by: "HEPHAESTUS" | "NOBODY" } | { by: "PEOPLE"; rea
 /**
  * The definition with only its reviewer changed, sent with the current source contract, as the editor sends it. The
  * server keeps the pin of the current version while the sources stay the same. The definition keeps the review limits,
- * reads, script and scan, so choosing Hephaestus again restores how it was reviewed.
+ * reads and scan, so choosing Hephaestus again restores how it was reviewed.
  */
 export function withReviewer(
 	definition: PracticeDefinition,
@@ -54,11 +28,11 @@ export function withReviewer(
 	return {
 		...definition,
 		reads: { ...definition.reads, contract: sourceContract },
-		reviewedBy: reviewedByOf({
+		reviewedBy: {
 			by: reviewer.by,
-			humanReason: { description: reviewer.by === "PEOPLE" ? reviewer.reason.trim() : "" },
+			humanReason: reviewer.by === "PEOPLE" ? { description: reviewer.reason.trim() } : null,
 			limits: definition.reviewedBy.limits,
-		}),
+		},
 	};
 }
 
@@ -66,14 +40,14 @@ export function withReviewer(
 export interface ReviewedByDraft {
 	by: ReviewedByKind;
 	humanReason: ReviewLimitInput;
-	limits: ReviewLimitInput[];
+	limits: (ReviewLimitInput & { rowId: string })[];
 }
 
 export function reviewedByDraftOf(reviewedBy: ReviewedBy): ReviewedByDraft {
 	return {
 		by: reviewedBy.by,
 		humanReason: reviewedBy.humanReason ?? { description: "" },
-		limits: reviewedBy.limits,
+		limits: reviewedBy.limits.map((limit, index) => ({ ...limit, rowId: String(index) })),
 	};
 }
 
@@ -81,12 +55,16 @@ export function reviewedByOf(draft: ReviewedByDraft): ReviewedByInput {
 	return {
 		by: draft.by,
 		humanReason: draft.by === "PEOPLE" ? draft.humanReason : null,
-		limits: draft.limits,
+		limits: draft.limits.map(({ rowId: _rowId, ...limit }) => limit),
 	};
 }
 
 export const HUMAN_REASON_FIELD_ID = "practice-human-reason";
 export const REVIEWED_BY_FIELD_ID = "practice-reviewed-by";
+
+export function reviewerFieldId(by: ReviewedByKind) {
+	return `${REVIEWED_BY_FIELD_ID}-${by}`;
+}
 
 export function limitFieldId(index: number): string {
 	return `practice-limit-description-${index}`;
@@ -118,7 +96,7 @@ export function reviewedByProblem(draft: ReviewedByDraft): ReviewedByProblem | u
 			? {
 					message:
 						"A kept review limit needs a description. Choose Hephaestus to edit or remove it.",
-					focusId: REVIEWED_BY_FIELD_ID,
+					focusId: reviewerFieldId(draft.by),
 				}
 			: {
 					message: "Each limit needs a description of 1–500 characters.",
@@ -131,6 +109,6 @@ export function reviewedByProblem(draft: ReviewedByDraft): ReviewedByProblem | u
 				message: kept
 					? "Two kept review limits say the same. Choose Hephaestus to edit them."
 					: "Describe each limit once.",
-				focusId: REVIEWED_BY_FIELD_ID,
+				focusId: reviewerFieldId(draft.by),
 			};
 }

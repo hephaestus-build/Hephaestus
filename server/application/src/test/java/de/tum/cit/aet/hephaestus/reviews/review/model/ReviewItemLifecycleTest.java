@@ -32,8 +32,7 @@ class ReviewItemLifecycleTest extends BaseUnitTest {
                                 .producedCandidate())
                         .isTrue();
                 assertThat(withheld("EXECUTION_FAILED").producedCandidate()).isFalse();
-                assertThat(withheld("TEAM_AI_NOT_PERMITTED").producedCandidate())
-                        .isFalse();
+                assertThat(withheld("BOARD_REVIEWS_OFF").producedCandidate()).isFalse();
             }
         }
     }

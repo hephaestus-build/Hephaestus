@@ -19,9 +19,11 @@ import { themeColor } from "@/stories/theme-color";
 const meta = preview.meta({
 	component: PasswordInput,
 	subcomponents: { PasswordInputControl, PasswordInputToggle },
-	tags: ["autodocs"],
-	parameters: { layout: "padded" },
+	parameters: { layout: "padded", controls: { include: ["disabled", "readOnly", "required"] } },
 	args: {
+		disabled: false,
+		readOnly: false,
+		required: false,
 		autoComplete: "off",
 		defaultValue: "glpat-abc123",
 		onValueChange: fn(),
@@ -44,6 +46,7 @@ export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const field = canvas.getByLabelText("Access token");
 		const toggle = canvas.getByRole("button", { name: "Show token" });
+		await expect(field).toHaveAttribute("data-agent-secret");
 		await expect(field).toHaveAttribute("type", "password");
 		await expect(field).toHaveAccessibleDescription("Use a group access token.");
 		await expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -56,6 +59,7 @@ export const Default = meta.story({
 		await userEvent.tab();
 		await expect(toggle).toHaveFocus();
 		await userEvent.keyboard("[Space]");
+		await expect(field).toHaveAttribute("data-agent-secret");
 		await expect(field).toHaveAttribute("type", "text");
 		await expect(toggle).toHaveAttribute("aria-pressed", "true");
 		await expect(toggle).toHaveFocus();
@@ -69,7 +73,6 @@ export const Default = meta.story({
 });
 
 export const DarkMode = meta.story({
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
@@ -88,7 +91,6 @@ export const Shown = meta.story({
 
 export const ShownDark = meta.story({
 	...Shown.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 

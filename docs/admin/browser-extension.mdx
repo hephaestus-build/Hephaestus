@@ -117,10 +117,21 @@ GitHub Enterprise Server is not supported.
 A new sign-in from that extension then fails.
 To end its sessions that exist, ask each user to end them in **User settings**, or force a sign-out as an instance admin.
 
+## Keep the extension current
+
+Before you upgrade the server, [verify the extension package](#get-the-extension-package) for that release.
+The server publishes the oldest extension version it supports as `oldestExtensionVersion` in `/.well-known/hephaestus.json`.
+If the server omits this field, the extension applies no minimum to its own version.
+
+If users see **This extension is too old for this server**, distribute the verified package.
+For managed Chrome, update the hosted `.crx` and its update manifest.
+For unpacked extensions, give users the ZIP and the [update steps](/user/browser-extension#install-it).
+An extension from before this check cannot show the warning.
+
 ## Keep the server current
 
 Chrome can update a managed extension before you upgrade the server.
-The extension works with every server that names version 1.0.0 or later in `/.well-known/hephaestus.json`.
+The extension requires server version 1.0.0 or later.
 On an older server, the extension says that the server is too old and asks users to contact you.
 After you upgrade, it works again without a reinstall.
 

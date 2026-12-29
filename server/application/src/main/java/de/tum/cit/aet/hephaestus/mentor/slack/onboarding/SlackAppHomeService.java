@@ -13,7 +13,7 @@ import com.slack.api.model.block.LayoutBlock;
 import com.slack.api.model.block.composition.ConfirmationDialogObject;
 import com.slack.api.model.view.View;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackHephaestusUiLinks;
@@ -234,7 +234,7 @@ public class SlackAppHomeService {
 
     List<LayoutBlock> channelMessageBlocks(boolean allowed) {
         String status = allowed
-                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practice profile and to answer you in the app. It also uses them in its reviews and answers for other people who wrote in the same thread. If you turn this off, Hephaestus stops future use. It also deletes the messages already collected from you, and the observations and feedback about you that came from them."
+                ? "*Channel-message context is allowed.* Hephaestus may use your messages in monitored channels to record observations on your private Practices page and to answer you in the app. It also uses them in its reviews and answers for other people who wrote in the same thread. If you turn this off, Hephaestus stops future use. It also deletes the messages already collected from you, and the observations and feedback about you that came from them."
                 : "*Channel-message context is not allowed.* Hephaestus does not use your messages in monitored channels.";
         return List.of(
                 section(s -> s.text(markdownText(status))),

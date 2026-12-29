@@ -1,14 +1,9 @@
-import {
-	CopyIcon,
-	MessageSquareReplyIcon,
-	ThumbsDownIcon,
-	ThumbsUpIcon,
-	Trash2Icon,
-} from "lucide-react";
+import { MessageSquareReplyIcon, ThumbsDownIcon, ThumbsUpIcon, Trash2Icon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { ConversationEntry } from "@/api/types.gen";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/ui/copy-button";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -19,7 +14,7 @@ export interface MessageActionsProps {
 	subject: string;
 	/** The words the copy action puts on the clipboard. */
 	text: string;
-	onCopy: (text: string) => void;
+
 	/** Offered on Hephaestus's messages: the developer's vote and how to change it. `null` clears it. */
 	vote?: { value: MessageVote | undefined; onChange: (vote: MessageVote | null) => void };
 	/** Offered on top-level messages. */
@@ -45,7 +40,7 @@ function Action({
 				render={
 					<Button
 						aria-label={`${label} (${subject})`}
-						className="pointer-coarse:w-10"
+						className="pointer-coarse:size-11"
 						variant="quiet"
 						size="icon"
 						onClick={onClick}
@@ -78,7 +73,7 @@ function VoteAction({
 				render={
 					<Toggle
 						aria-label={`${label} (${subject})`}
-						className="pointer-coarse:w-10"
+						className="pointer-coarse:size-11"
 						variant="quiet"
 						size="icon"
 						pressed={pressed}
@@ -95,24 +90,13 @@ function VoteAction({
 	);
 }
 
-/**
- * The row under one message. Where a pointer can hover, it rests hidden until the message is hovered
- * or a control in it has focus. Pressing the vote that is already pressed clears it, so a vote is
- * never a one-way door.
- */
-export function MessageActions({
-	subject,
-	text,
-	onCopy,
-	vote,
-	onReply,
-	onDelete,
-}: MessageActionsProps) {
+/** Copy a message, reply to it or rate the answer. Press the selected vote again to clear it. */
+export function MessageActions({ subject, text, vote, onReply, onDelete }: MessageActionsProps) {
 	return (
-		<div className="flex flex-row gap-0.5 opacity-0 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100 no-hover:opacity-100">
-			<Action subject={subject} label="Copy message" onClick={() => onCopy(text)}>
-				<CopyIcon />
-			</Action>
+		<div className="flex flex-wrap items-center gap-0.5">
+			<div className="grid size-9 place-items-center pointer-coarse:size-11">
+				<CopyButton value={text} aria-label={`Copy message (${subject})`} />
+			</div>
 			{vote && (
 				<>
 					<VoteAction

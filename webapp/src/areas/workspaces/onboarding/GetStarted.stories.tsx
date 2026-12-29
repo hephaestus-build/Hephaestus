@@ -1,9 +1,9 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import type { MemberReviewReadiness, WorkspaceOnboarding } from "@/api/types.gen";
-import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
-import type { LoadState } from "@/components/common/panel-state";
+import type { MemberReviewReadiness, WorkSource, WorkspaceOnboarding } from "@/api/types.gen";
+import { firstReviewContent } from "@/components/practice-vocabulary/first-review";
+import type { LoadState } from "@/lib/panel-state";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { expectSettledVisible } from "@/stories/overlay";
 import { LATEST_REVIEW, READY_REVIEW_READINESS } from "@/stories/practice-profile-story-mock-data";
@@ -92,16 +92,16 @@ function derived({
 	onboarding = workspaceOnboarding(),
 	isAdmin = false,
 	workspaceSetupOpen,
+	sources,
 	workspaceSetupState = { status: "ready" },
-	workspaceProvider,
 }: {
 	blocker?: MemberReviewReadiness["blocker"];
 	latestStatus?: string;
 	onboarding?: WorkspaceOnboarding;
 	isAdmin?: boolean;
 	workspaceSetupOpen?: boolean;
+	sources?: WorkSource[];
 	workspaceSetupState?: LoadState;
-	workspaceProvider?: string;
 }): GetStartedState {
 	const readiness = { ...READY_REVIEW_READINESS, blocker };
 	const overview = {
@@ -112,13 +112,12 @@ function derived({
 	return getStartedState({
 		workspaceName: "Acme",
 		isAdmin,
-		workspaceProvider,
 		onboarding: { state: { status: "ready" }, data: onboarding },
-		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen },
+		workspaceSetup: { state: workspaceSetupState, open: workspaceSetupOpen, sources },
 		review: {
 			state: { status: "ready" },
 			facts: reviewFromOverview(overview),
-			content: firstRunContent(
+			content: firstReviewContent(
 				{
 					workspaceName: "Acme",
 					readiness,
@@ -163,7 +162,6 @@ const card = async () => {
  */
 const meta = preview.meta({
 	component: GetStarted,
-	tags: ["autodocs"],
 	parameters: { layout: "centered", chromatic: { viewports: [1440] } },
 	args: {
 		state: PARTLY_DONE,
@@ -370,7 +368,7 @@ export const AdminSetupGap = meta.story({
 });
 
 /**
- * New workspace: an admin whose workspace has no GitHub or GitLab connection yet, by the server's
+ * New workspace: an admin whose workspace has no source of work yet, by the server's
  * own fact. The step comes first, so Continue leads to the setup summary.
  */
 export const AdminWorkspaceSetup = meta.story({
@@ -384,7 +382,7 @@ export const AdminWorkspaceSetup = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
 		const opened = await card();
 		const setup = within(opened.getByRole("list", { name: "Set up" }));
-		await expect(setup.getByText(/^Connect GitHub or GitLab/u)).toBeVisible();
+		await expect(setup.getByText(/^Connect a source/u)).toBeVisible();
 		await expect(
 			opened.getByRole("link", { name: "Continue: Set up the workspace" }),
 		).toHaveAttribute("href", "#admin-settings");
@@ -501,5 +499,29 @@ export const NarrowEntry = meta.story({
 		await expectNoOverflowingElement();
 		await userEvent.click(canvas.getByRole("button", { name: "Hide Get started" }));
 		await expect(args.onHide).toHaveBeenCalledOnce();
+	},
+});
+
+export const FirstCollectionSync = meta.story({
+	args: {
+		state: derived({
+			isAdmin: true,
+			workspaceSetupOpen: true,
+			sources: [
+				{
+					provider: "OUTLINE",
+					active: true,
+					usable: true,
+					selected: true,
+					ready: false,
+					failed: false,
+				},
+			],
+		}),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Get started 0 of 2 done/u }));
+		const opened = await card();
+		await expect(opened.getByText("Syncing work from Outline for the first time.")).toBeVisible();
 	},
 });

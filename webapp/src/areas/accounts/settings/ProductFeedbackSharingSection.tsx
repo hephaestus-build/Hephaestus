@@ -1,5 +1,6 @@
 import type { ProductFeedbackSharing, UpdateProductFeedbackSharing } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -37,14 +38,7 @@ const DATE_FORMAT = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: "medium" }
  */
 export function ProductFeedbackSharingSection({ state }: ProductFeedbackSharingSectionProps) {
 	return (
-		<section
-			id="product-feedback"
-			className="scroll-mt-20 space-y-4"
-			aria-labelledby="product-feedback-heading"
-		>
-			<h2 id="product-feedback-heading" className="type-display text-xl">
-				Product feedback
-			</h2>
+		<Section title="Product feedback" size="lg" aria-busy={state.status === "loading"}>
 			{state.status === "loading" && <Skeleton className="h-10 rounded-lg" />}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -55,7 +49,7 @@ export function ProductFeedbackSharingSection({ state }: ProductFeedbackSharingS
 				/>
 			)}
 			{state.status === "ready" && <SharingSwitches {...state} />}
-		</section>
+		</Section>
 	);
 }
 
@@ -79,7 +73,7 @@ function SharingSwitches({
 				</FieldContent>
 				<Switch
 					checked={allowPublic}
-					readOnly={pending}
+					pending={pending}
 					data-agent-hidden
 					data-agent-confirm="Allows or stops public GitHub issues for your product feedback."
 					// The switch shows the saved value, so it refuses the change and asks for it instead.
@@ -101,7 +95,7 @@ function SharingSwitches({
 					<Switch
 						checked={sharing.mention}
 						disabled={sharing.allowPublic === undefined}
-						readOnly={pending}
+						pending={pending}
 						data-agent-hidden
 						data-agent-confirm="Adds or removes the mention of your GitHub account on public issues for your product feedback."
 						onCheckedChange={(next, details) => {

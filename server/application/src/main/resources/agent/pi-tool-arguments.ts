@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { resultToolSchemas } from "./pi-result-schema.ts";
-import { NO_RESULT } from "./pi-review-turns.ts";
+import { NO_ACCESS, NO_RESULT } from "./pi-review-turns.ts";
 import { unwrapToolArguments } from "./pi-tool-validation.ts";
 
 import { isJsonObject as isRecord } from "./work/practice-scripts/lib/core/json.ts";
@@ -158,7 +158,7 @@ function placeholder(key: string): unknown {
 	const field = RESULT_FIELDS[key];
 	const schema = isRecord(field) ? field : {};
 	if (Array.isArray(schema.enum)) {
-		return `<${schema.enum.filter((value) => value !== NO_RESULT).join(" | ")}>`;
+		return `<${schema.enum.filter((value) => value !== NO_RESULT && value !== NO_ACCESS).join(" | ")}>`;
 	}
 	if (schema.type === "array") {
 		return [];
@@ -434,7 +434,7 @@ export function validateResultEvidence(
 			};
 			if (result.problems === null) {
 				throw new Error(
-					'problems: expected a nonempty array for NOT_MET, each with severity, summary, explanation, citations and basis. Corrected field example: {"problems":[{"severity":"MAJOR","summary":"<observed problem>","explanation":"<captured facts and consequence>","citations":[{"path":"<source you read>","startLine":1,"quote":"<exact captured text>"}],"basis":{"type":"duty","event":0,"criterionQuote":"<exact criterion>","explanation":"<how the cited event owes this duty>"}}]}. Use only evidence you read; select the outcome it supports.',
+					'problems: expected a nonempty array for NOT_MET, each with severity, summary, explanation, citations and basis. Corrected field example: {"problems":[{"severity":"MAJOR","summary":"<observed problem>","explanation":"<captured facts and consequence>","citations":[{"path":"<source you read>","startLine":1,"quote":"<exact captured text>"}],"basis":{"type":"duty","event":0,"criterionQuote":"<the part of the criteria that the problem rests on>","explanation":"<how the cited event owes this duty>"}}]}. Use only evidence you read; select the outcome it supports.',
 				);
 			}
 			break;

@@ -2,13 +2,34 @@ import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { Stateful } from "@/stories/stateful";
 
 import { PublicActivitySection } from "./PublicActivitySection";
 
 const meta = preview.meta({
 	component: PublicActivitySection,
+	render: ({ state }) => {
+		if (state.status !== "ready") {
+			return <PublicActivitySection state={state} />;
+		}
+		return (
+			<Stateful initial={state.visible}>
+				{(visible, setVisible) => (
+					<PublicActivitySection
+						state={{
+							...state,
+							visible,
+							onVisibleChange: (next) => {
+								state.onVisibleChange(next);
+								setVisible(next);
+							},
+						}}
+					/>
+				)}
+			</Stateful>
+		);
+	},
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: {
 		state: { status: "ready", visible: true, pending: false, onVisibleChange: fn() },
 	},
@@ -16,7 +37,7 @@ const meta = preview.meta({
 
 const SWITCH = "Show me on public activity pages";
 
-/** A person shows by default; one press hides them everywhere, and the switch says so at once. */
+/** When public activity is on, one press requests a change for every public page. */
 export const Visible = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: SWITCH });
@@ -25,6 +46,9 @@ export const Visible = meta.story({
 		await expect(
 			args.state.status === "ready" ? args.state.onVisibleChange : undefined,
 		).toHaveBeenCalledWith(false);
+		await expect(control).not.toBeChecked();
+		await userEvent.click(control);
+		await expect(control).toBeChecked();
 	},
 });
 
@@ -37,6 +61,9 @@ export const Hidden = meta.story({
 		await expect(
 			args.state.status === "ready" ? args.state.onVisibleChange : undefined,
 		).toHaveBeenCalledWith(true);
+		await expect(control).toBeChecked();
+		await userEvent.click(control);
+		await expect(control).not.toBeChecked();
 	},
 });
 
@@ -46,6 +73,7 @@ export const Saving = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const control = canvas.getByRole("switch", { name: SWITCH });
 		await expect(control).toHaveAttribute("aria-readonly", "true");
+		await expect(control).toHaveAttribute("aria-busy", "true");
 		control.focus();
 		await userEvent.click(control);
 		await expect(control).not.toBeChecked();

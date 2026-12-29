@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { FeedbackCopy } from "@/api/types.gen";
-import { WRITTEN_BY_HEPHAESTUS } from "@/components/common/WrittenByHephaestusNote";
+import { WRITTEN_BY_HEPHAESTUS } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { feedbackMarkdownLoader } from "./feedback-markdown-loader";
 import { PRIVATE_FEEDBACK_TEXT, reviewFeedbackDetail } from "./fixtures";
@@ -56,7 +56,6 @@ const meta = preview.meta({
 		chromatic: { viewports: [320, 1440] },
 	},
 	globals: { viewport: { value: "reflow" } },
-	tags: ["autodocs"],
 	args: { feedback, defaultExpanded: true },
 	decorators: [
 		(Story) => (

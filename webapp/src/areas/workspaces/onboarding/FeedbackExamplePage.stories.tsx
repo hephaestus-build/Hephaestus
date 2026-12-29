@@ -1,5 +1,6 @@
 import { expect, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { withStandardPage } from "@/stories/decorators";
 
 import { renderExampleObservation } from "@/stories/feedback-example-observation";
 import { expectNoPageOverflow, expectTargetSize } from "@/stories/reflow";
@@ -18,9 +19,10 @@ const EXAMPLE = feedbackExample(new Date(STORY_NOW), "GITHUB");
  * the page's own data, and it reads nothing.
  */
 const meta = preview.meta({
+	decorators: [withStandardPage],
 	component: FeedbackExamplePage,
-	tags: ["autodocs"],
-	parameters: { layout: "padded", chromatic: { viewports: [320, 1440] } },
+	tags: ["page"],
+	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	args: {
 		example: EXAMPLE,
 		view: "card",
@@ -58,11 +60,13 @@ export const Card = meta.story({
 		await expect(
 			canvas.getByText("Bug fixes arrive without a test that would catch the bug again"),
 		).toBeVisible();
-		await expect(canvas.getByText(/Hephaestus can show a feedback card/u)).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: /useful/iu })).toBeNull();
 		await expect(
-			canvas.getByText("The feedback card", { selector: "[aria-current]" }),
+			canvas.getByText(/Two reviews found missing tests in separate changes/u),
 		).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /useful/iu })).toBeNull();
+		await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent(
+			"The feedback card",
+		);
 		await expect(canvas.getByRole("link", { name: "Leave the example" })).toHaveAttribute(
 			"href",
 			"#leave",
@@ -92,7 +96,9 @@ export const Revision = meta.story({
 		).toBeVisible();
 		await expect(canvas.getByRole("figure", { name: /total\.test\.ts/u })).toBeVisible();
 		await expect(canvas.queryByRole("link", { name: /^Next:/u })).toBeNull();
-		await expect(canvas.getAllByRole("link", { name: "Leave the example" })).toHaveLength(2);
+		for (const name of ["Leave the example", "Finish the example"]) {
+			await expect(canvas.getByRole("link", { name })).toHaveAttribute("href", "#leave");
+		}
 	},
 });
 

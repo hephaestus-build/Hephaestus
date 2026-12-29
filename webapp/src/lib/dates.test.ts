@@ -11,6 +11,7 @@ import {
 	formatShortDay,
 	formatWeekdayDay,
 	formatZonedDayTime,
+	timeZoneOffset,
 	type Wire,
 } from "./dates";
 
@@ -115,6 +116,13 @@ describe("formatDayRange", () => {
 		[new Date(2025, 8, 28), new Date(2026, 8, 27), "28 September 2025 – 27 September 2026"],
 	])("writes %s to %s once per shared month and year", (from, to, expected) => {
 		expect(formatDayRange(from, to)).toBe(expected);
+	});
+});
+
+describe("timeZoneOffset", () => {
+	it("follows daylight saving time", () => {
+		expect(timeZoneOffset("America/New_York", new Date("2026-12-07T08:00:00Z"))).toBe("GMT-5");
+		expect(timeZoneOffset("America/New_York", new Date("2026-07-07T08:00:00Z"))).toBe("GMT-4");
 	});
 });
 

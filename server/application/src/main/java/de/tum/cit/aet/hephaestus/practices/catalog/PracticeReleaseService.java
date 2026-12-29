@@ -5,30 +5,37 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseFieldDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.AcceptPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseProposalDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.PracticeReleaseTargetDTO;
+import de.tum.cit.aet.hephaestus.practices.catalog.dto.PreviewPracticeReleaseRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeChangeRefusedException.Reason;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeChanges;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDefinitionSnapshot;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupSnapshot;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionField;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinitionMerge;
+import de.tum.cit.aet.hephaestus.practices.version.PracticePublication.Channel;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReleaseChoice;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
+import de.tum.cit.aet.hephaestus.practices.version.Publication.TestState;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -41,118 +48,152 @@ import tools.jackson.databind.json.JsonMapper;
 @ConditionalOnServerRole
 public class PracticeReleaseService {
     private final CatalogService catalog;
-    private final PracticeReviewDigest digest;
+    private final PracticeReleasePlanner planner;
     private final CatalogLock catalogLock;
     private final PracticeRepository practices;
     private final PracticeGroupRepository groupRepository;
     private final PracticeGroupService groups;
     private final PracticeVersionService versions;
-    private final SourceContractPins pins;
     private final WorkspaceQueries workspaces;
     private final JsonMapper mapper;
     private final AuditLog audit;
+    private final PracticeChanges changes;
+    private final WorkflowVersionService packages;
 
-    public List<PracticeReleaseProposalDTO> list(WorkspaceContext ctx) {
-        var effective = catalog.effectiveCatalog();
-        return practices.findAllForCatalog(ctx.id()).stream()
-                .filter(practice -> practice.getCatalogSlug() != null)
-                .filter(practice -> effective
-                        .practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                        .map(offer -> !pins.same(practice.getCatalogBase(), offer.effective()))
-                        .orElse(false))
-                .map(practice -> proposal(practice, effective))
-                .toList();
+    public List<PracticeReleaseProposalDTO> list(WorkspaceContext ctx, boolean includeDeclined) {
+        return planner.list(ctx, includeDeclined);
     }
 
-    public PracticeReleaseProposalDTO get(WorkspaceContext ctx, String slug) {
-        return proposal(practice(ctx, slug));
+    public PracticeReleaseProposalDTO get(WorkspaceContext ctx, String slug, boolean includeDeclined) {
+        return planner.get(ctx, slug, includeDeclined);
     }
 
-    private PracticeReleaseProposalDTO proposal(Practice practice) {
-        return proposal(practice, catalog.effectiveCatalog());
+    public PracticeReleaseProposalDTO preview(
+            WorkspaceContext ctx, String slug, PreviewPracticeReleaseRequestDTO request) {
+        return planner.preview(ctx, slug, request);
     }
 
-    private PracticeReleaseProposalDTO proposal(Practice practice, EffectiveCatalog effective) {
-        var source = practice.getCatalogSlug();
-        if (source == null) throw new EntityNotFoundException("Practice release", practice.getSlug());
-        var offer =
-                effective.practice(source).orElseThrow(() -> new EntityNotFoundException("Catalog practice", source));
-        var base = practice.getCatalogBase();
-        var current = versions.definitionOf(practice.getCurrentVersion());
-        // The preview shows what a reset saves, so a pin that the reset keeps is no difference.
-        var offered = pins.forCatalog(current, offer.effective().definition());
-        String tag = tag(practice, offer.etag());
-        return new PracticeReleaseProposalDTO(
-                practice.getSlug(),
-                Objects.requireNonNull(practice.getCurrentVersion().getId()).toString(),
-                current,
-                base == null ? null : base.definition(),
-                offered,
-                digest.of(offered),
-                tag,
-                pins.changes(base == null ? null : base.definition(), current, offered).stream()
-                        .map(change -> new PracticeReleaseFieldDTO(
-                                change.field(), change.changedLocally(), change.offeredChanged(), change.conflict()))
-                        .toList());
+    /** The reset tool obtains the expected version from the same read as the preview. */
+    public PracticeReleaseProposalDTO previewReset(WorkspaceContext ctx, String slug) {
+        return planner.previewReset(ctx, slug);
     }
 
     @Transactional
-    public Practice accept(
+    public List<Practice> accept(
             WorkspaceContext ctx,
             String slug,
             @Nullable EntityTagPrecondition precondition,
-            Map<PracticeDefinitionField, PracticeReleaseChoice> choices) {
-        lock(ctx);
-        Practice practice = practice(ctx, slug);
-        var proposal = proposal(practice);
-        EntityTagPrecondition.requireExact(precondition, proposal.etag());
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        var merged = PracticeDefinitionMerge.apply(
-                pins.changes(proposal.base(), proposal.current(), proposal.offered()),
-                proposal.current(),
-                proposal.offered(),
-                choices);
-        versions.appendFromCatalog(
-                practice, merged, SecurityUtils.getCurrentAccountId().orElseThrow());
-        practice.setCatalogBase(catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                .effective());
-        practices.save(practice);
-        auditPractice(ctx, practice, before);
-        return practice;
+            AcceptPracticeReleaseRequestDTO request,
+            Channel channel) {
+        return apply(
+                ctx,
+                slug,
+                precondition,
+                new PreviewPracticeReleaseRequestDTO(
+                        request.choices(), request.workflowChoice(), request.targets(), false),
+                request.confirmNotTested(),
+                channel);
     }
 
     @Transactional
-    public void decline(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition precondition) {
+    public Practice reset(
+            WorkspaceContext ctx,
+            PracticeReleaseTargetDTO target,
+            @Nullable EntityTagPrecondition precondition,
+            Channel channel) {
+        return apply(
+                        ctx,
+                        target.practiceSlug(),
+                        precondition,
+                        new PreviewPracticeReleaseRequestDTO(
+                                Map.of(), PracticeReleaseChoice.OFFERED, List.of(target), true),
+                        false,
+                        channel)
+                .getFirst();
+    }
+
+    private List<Practice> apply(
+            WorkspaceContext ctx,
+            String slug,
+            @Nullable EntityTagPrecondition precondition,
+            PreviewPracticeReleaseRequestDTO request,
+            boolean confirm,
+            Channel channel) {
         lock(ctx);
-        Practice practice = practice(ctx, slug);
-        EntityTagPrecondition.requireExact(precondition, proposal(practice).etag());
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        practice.setCatalogBase(catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                .effective());
-        practices.save(practice);
-        auditPractice(ctx, practice, before);
+        var data = planner.data(ctx);
+        var open = data.practice(slug);
+        var plan = planner.plan(open, data, request, precondition, true);
+        var answers = request.targets().stream()
+                .collect(Collectors.toMap(PracticeReleaseTargetDTO::practiceSlug, Function.identity()));
+        for (var candidate : plan.selected()) {
+            var view = candidate.view();
+            if (view.blockedReason() != null)
+                throw new PracticeChangeRefusedException(
+                        Reason.INCOMPATIBLE_WORKFLOW, view.practiceSlug(), view.blockedReason());
+            if (view.mixed() && !confirm)
+                throw new PracticeChangeRefusedException(
+                        Reason.MIXED_NOT_CONFIRMED,
+                        view.practiceSlug(),
+                        "Confirm that you want to use this combination without a test.");
+        }
+        plan.selected().stream()
+                .map(candidate -> candidate.practice().getId())
+                .sorted()
+                .forEach(practices::findWithDraftsByIdForUpdate);
+        var commands = new LinkedHashMap<PracticeChanges.Answered, TestState>();
+        for (var candidate : plan.selected()) {
+            var practice = candidate.practice();
+            var folder = candidate.folder();
+            var pin = candidate.keepWorkflow()
+                    ? practice.getCurrentVersion().getWorkflow()
+                    : folder == null
+                            ? null
+                            : new WorkflowPin(
+                                    packages.save(ctx.id(), folder.key(), folder.files(), null), folder.practice());
+            var answer = Objects.requireNonNull(answers.get(practice.getSlug()));
+            var version = versions.prepareCatalog(
+                    practice,
+                    candidate.definition(),
+                    pin,
+                    candidate.exact(),
+                    SecurityUtils.getCurrentAccountId().orElseThrow());
+            commands.put(
+                    new PracticeChanges.Answered(
+                            new PracticeChanges.Target(
+                                    practice.getSlug(),
+                                    Long.parseLong(answer.expectedVersionId()),
+                                    Objects.requireNonNull(version.getId())),
+                            answer.expectation(),
+                            answer.reason()),
+                    candidate.view().testState());
+        }
+        var accepted = changes.acceptCatalog(ctx, commands, channel);
+        for (var candidate : plan.selected()) {
+            var row = candidate.practice();
+            // A companion takes the shared package only. Keep an unrelated offer for its other fields open.
+            if (!row.getSlug().equals(open.getSlug()) && !candidate.exact()) continue;
+            var document = data.offer(row).effective();
+            var before = PracticeDefinitionSnapshot.of(row, mapper);
+            if (request.reset()) groups.restoreCatalogBinding(ctx, row, document.groupSlug());
+            row.setCatalogBase(document);
+            practices.save(row);
+            auditPractice(ctx, row, before);
+        }
+        return accepted;
     }
 
     @Transactional
-    public Practice reset(WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition precondition) {
+    public void decline(
+            WorkspaceContext ctx, String slug, @Nullable EntityTagPrecondition precondition, String expectedVersionId) {
         lock(ctx);
-        Practice practice = practice(ctx, slug);
-        var proposal = proposal(practice);
-        EntityTagPrecondition.requireExact(precondition, proposal.etag());
-        var before = PracticeDefinitionSnapshot.of(practice, mapper);
-        var document = catalog.practice(Objects.requireNonNull(practice.getCatalogSlug()))
-                .effective();
-        if (!practice.getKind().equals(document.kind()))
-            throw new InvalidInputException("A catalog reset cannot change the practice's item kind.");
-        groups.restoreCatalogBinding(ctx, practice, document.groupSlug());
-        versions.appendFromCatalog(
-                practice,
-                document.definition(),
-                SecurityUtils.getCurrentAccountId().orElseThrow());
-        practice.setCatalogBase(document);
-        practices.save(practice);
-        auditPractice(ctx, practice, before);
-        return practice;
+        var data = planner.data(ctx);
+        var row = data.practice(slug);
+        planner.selection(row, data, List.of(new PracticeReleaseTargetDTO(slug, expectedVersionId, null, null)));
+        var plan = planner.plan(row, data, null, precondition, true);
+        var before = PracticeDefinitionSnapshot.of(row, mapper);
+        row.setCatalogBase(plan.document());
+        practices.save(row);
+        auditPractice(ctx, row, before);
     }
 
     @Transactional
@@ -201,30 +242,6 @@ public class PracticeReleaseService {
                 ctx.id(),
                 before,
                 PracticeDefinitionSnapshot.of(practice, mapper)));
-    }
-
-    private String tag(Practice practice, String offeredTag) {
-        return new CanonicalDigest()
-                .add(practice.getId().toString())
-                .add(Objects.requireNonNull(practice.getCurrentVersion().getId())
-                        .toString())
-                .addNullable(
-                        practice.getCatalogBase() == null ? null : mapper.writeValueAsString(practice.getCatalogBase()))
-                .add(offeredTag)
-                // A reset also restores the catalog group, so a move after the preview makes the preview stale.
-                .addNullable(
-                        practice.getGroup() == null
-                                ? null
-                                : Objects.requireNonNull(practice.getGroup().getId())
-                                        .toString())
-                .addInt(practice.getPosition())
-                .hex();
-    }
-
-    private Practice practice(WorkspaceContext ctx, String slug) {
-        return practices
-                .findByWorkspaceIdAndSlug(ctx.id(), slug)
-                .orElseThrow(() -> new EntityNotFoundException("Practice", slug));
     }
 
     private void lock(WorkspaceContext ctx) {

@@ -1,7 +1,11 @@
 import { CircleAlertIcon, CircleCheckIcon, CircleHelpIcon } from "lucide-react";
 
 import type { ReviewFeedback } from "@/api/types.gen";
-import { definitionFor, isKnownValue, type StatusDefs } from "@/components/common/status-def";
+import {
+	definitionFor,
+	isKnownValue,
+	type StatusDefs,
+} from "@/components/patterns/status/status-def";
 
 // The developer's own feedback leaves out a missing delivery time; the admin's review feedback sends null.
 type DeliveryFacts = Pick<ReviewFeedback, "destination" | "state"> & { deliveredAt?: Date | null };

@@ -1,5 +1,5 @@
 import { expect, fn, within } from "storybook/test";
-import preview, { modalDocs } from "#.storybook/preview";
+import preview, { isolatedDocs } from "#.storybook/preview";
 
 import { ada } from "@/stories/activity-story-data";
 import { withPageBehind } from "@/stories/decorators";
@@ -14,9 +14,8 @@ import { PersonActivityHeader } from "./PersonActivityHeader";
  */
 const meta = preview.meta({
 	component: PersonActivityHeader,
-	parameters: { docs: modalDocs, layout: "fullscreen" },
+	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
-	tags: ["autodocs"],
 	args: {
 		path: { behind: [{ label: "Activity", depth: 0 }], onClose: fn() },
 		login: "ada",
@@ -56,5 +55,14 @@ export const PersonNotFound = meta.story({
 		const panel = await settledDrawerPanel();
 		await expect(within(panel).getByRole("heading", { level: 2 })).toHaveTextContent("ada");
 		await expect(panel.querySelectorAll('[data-slot="skeleton"]').length).toBe(0);
+	},
+});
+
+export const WithoutSourceControl = meta.story({
+	args: { providerType: "UNKNOWN" },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("ada")).toBeVisible();
+		await expect(panel.queryByText(/on Source/u)).not.toBeInTheDocument();
 	},
 });

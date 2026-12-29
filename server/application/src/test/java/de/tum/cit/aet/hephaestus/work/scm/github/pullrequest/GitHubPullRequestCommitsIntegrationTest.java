@@ -20,8 +20,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -56,13 +57,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullReque
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.StartedReviews;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -259,9 +260,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 coordinator,
                 classifier,
                 context.getBean(GitHubUserProcessor.class),
-                sourceWrites,
-                context,
-                Clock.systemUTC());
+                sourceWrites);
         metadata = new CommitMetadataEnrichmentService(
                 commits, contributors, clients, coordinator, classifier, sourceWrites, erased);
     }
@@ -283,7 +282,8 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 clients,
                 context.getBean(SourceWrites.class),
                 context.getBean(GitHubSyncProperties.class),
-                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null));
+                new SyncSchedulerProperties(true, 7, "0 0 3 * * *", 15, null, null),
+                context.getBean(StartedReviews.class));
     }
 
     /** A fork or a deleted branch keeps the commits out of the clone, and no commit names such a pull request. */
@@ -595,23 +595,20 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void shouldKeepOneCommitAndRecordNoActivityWhenAListedCommitIsCaptured(boolean mergeFirst) {
+    void shouldKeepOneCommitWhenAListedCommitIsCaptured(boolean mergeFirst) {
         lists(pullRequest(1, Issue.State.OPEN, NOW), commit("a"));
         PullRequest merged = pullRequest(2, Issue.State.OPEN, LONG_AGO);
         service.readCommits(workspaceId, repository, null);
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         Runnable merge = () -> observe(merged, "main", commit("a"));
         Runnable clone = () -> capture(commit("a"));
 
         (mergeFirst ? merge : clone).run();
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
         (mergeFirst ? clone : merge).run();
         merge.run();
 
         assertThat(storedCommits()).isOne();
-        assertThat(commitActs()).isZero();
     }
 
     /** Git and GitHub keep an erased person, so the list and the enrichment both bring them again. */
@@ -820,8 +817,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
 
     /** What the sync runs after the lists. */
     private void enrich() {
-        people.enrichCommitAuthors(
-                repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()), repository);
+        people.enrichCommitAuthors(repository.getId(), fullName, workspaceId, Objects.requireNonNull(provider.getId()));
         metadata.enrichCommitMetadata(repository.getId(), fullName, workspaceId);
     }
 
@@ -926,14 +922,7 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
                 repository,
                 new CommitDetailsPersister.Origin(
                         workspaceId, DataSource.GRAPHQL_SYNC, IdentityProviderType.GITHUB, sha -> sha, email -> null),
-                EventAttempt.none());
-    }
-
-    private long commitActs() {
-        return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT count(*) FROM activity_event WHERE workspace_id = ? AND event_type = 'COMMIT_CREATED'",
-                Long.class,
-                workspaceId));
+                EventSteps.untracked());
     }
 
     private static String head(PullRequest pullRequest) {
@@ -1022,22 +1011,16 @@ class GitHubPullRequestCommitsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void event(ItemRef item, String state) {
-        jdbc.update(
-                """
-                INSERT INTO item_event(id, workspace_id, item_id, name, item_version, occurred_at, found_by, state,
-                    decided_at, reason)
-                VALUES (?, ?, ?, 'scm.pull_request.opened', 'v1', now(), 'WEBHOOK', ?, now(), ?)
-                """,
-                UUID.randomUUID(),
-                item.workspaceId(),
-                item.itemId(),
-                state,
-                state.equals("WITHHELD") ? "COALESCED" : null);
+        var event = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO item_event(id,workspace_id,item_id,name,item_version,occurred_at,found_by)
+            VALUES(?,?,?,'scm.pull_request.opened','v1',now(),'WEBHOOK')
+            """, event, item.workspaceId(), item.itemId());
+        OccasionHistory.decide(event, state, state.equals("WITHHELD") ? "COALESCED" : null, null);
     }
 
     private List<Integer> unread() {
-        return pullRequests.findNumbersWithUnreadCommits(
-                workspaceId, repository.getId(), NOW.minus(Duration.ofDays(7)));
+        return service.unread(workspaceId, repository.getId(), NOW.minus(Duration.ofDays(7)));
     }
 
     private List<@Nullable String> linked(PullRequest pullRequest) {

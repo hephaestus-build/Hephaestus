@@ -2,7 +2,8 @@ import { ArchiveIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import type { GitLabStoppedProject } from "@/api/types.gen";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
@@ -16,30 +17,16 @@ import {
 	AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
-import {
-	Empty,
-	EmptyDescription,
-	EmptyHeader,
-	EmptyMedia,
-	EmptyTitle,
-} from "@/components/ui/empty";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Item, ItemActions, ItemContent, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { problemDetailOf } from "@/lib/problem-detail";
-import type { RefreshFailure } from "@/runtime/tanstack-query/infinite-list";
-
-import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
+import type { RetainedReadState } from "@/runtime/tanstack-query/retained-read";
 
 export interface WorkspaceStoppedGitLabProjectsProps {
 	/** The stopped projects whose synced work this workspace keeps, as the current list reads them. */
 	projects: GitLabStoppedProject[];
-	loading: boolean;
-	error: unknown;
-	/** Reading the list again failed; the projects last read stay, with the failure above them. */
-	refreshFailure?: RefreshFailure;
-	onRetry?: () => void;
-	pending: boolean;
+	state: RetainedReadState;
 	/** Removes the synced work of exactly this listed Stop. Resolves once it is removed; rejects to keep the confirmation open. */
 	onRemove: (project: GitLabStoppedProject) => Promise<void>;
 }
@@ -151,15 +138,12 @@ function StoppedProjectRow({
  */
 export function WorkspaceStoppedGitLabProjects({
 	projects,
-	loading,
-	error,
-	refreshFailure,
-	onRetry,
-	pending,
+	state,
 	onRemove,
 }: WorkspaceStoppedGitLabProjectsProps) {
+	const refreshFailure = state.status === "ready" ? state.refreshFailure : undefined;
 	let list: ReactNode;
-	if (loading) {
+	if (state.status === "loading") {
 		list = (
 			<ItemGroup aria-busy="true">
 				{Array.from({ length: 2 }, (_, index) => (
@@ -174,13 +158,13 @@ export function WorkspaceStoppedGitLabProjects({
 				))}
 			</ItemGroup>
 		);
-	} else if (error != null) {
+	} else if (state.status === "error") {
 		list = (
 			<QueryErrorAlert
-				error={error}
+				error={state.error}
 				title="We could not load the stopped projects"
-				pending={pending}
-				onRetry={onRetry}
+				pending={state.pending}
+				onRetry={state.onRetry}
 			/>
 		);
 	} else if (projects.length > 0) {
@@ -197,25 +181,19 @@ export function WorkspaceStoppedGitLabProjects({
 		);
 	} else {
 		list = (
-			<Empty>
-				<EmptyHeader>
-					<EmptyMedia variant="icon">
-						<ArchiveIcon />
-					</EmptyMedia>
-					<EmptyTitle>No stopped projects</EmptyTitle>
-					<EmptyDescription>
-						When you stop syncing a project, the work Hephaestus synced from it stays here until you
-						remove it.
-					</EmptyDescription>
-				</EmptyHeader>
-			</Empty>
+			<EmptyState
+				variant="plain"
+				icon={<ArchiveIcon />}
+				title="No stopped projects"
+				description="When you stop syncing a project, the work Hephaestus synced from it stays here until you remove it."
+			/>
 		);
 	}
 
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading>Stopped projects</WorkspaceIntegrationCardHeading>
+				<CardTitle render={<h2>Stopped projects</h2>} />
 				<CardDescription>
 					Hephaestus no longer syncs these projects, but this workspace keeps the work it already
 					synced from them. To sync a project again, add it under Manage repositories with its

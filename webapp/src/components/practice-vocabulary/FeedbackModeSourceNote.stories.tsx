@@ -6,7 +6,6 @@ import { FeedbackModeSourceNote } from "./FeedbackModeSourceNote";
 const meta = preview.meta({
 	component: FeedbackModeSourceNote,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: { source: { kind: "inherited", from: "the workspace default" } },
 });
 

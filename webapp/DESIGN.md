@@ -13,11 +13,17 @@ Each principle rests on a page of the [Apple Human Interface Guidelines](https:/
 We apply the reasons, not Apple's visual style.
 Words follow the [writing standard](../docs/contributor/simplified-technical-english.mdx) and the [product vocabulary](../docs/contributor/practice-feedback-language.mdx).
 
+Use [page labels](src/lib/navigation-labels.ts) for the same destination in the sidebar, search, and the page title.
+Keep command IDs stable. Add other search terms to the command’s keywords.
+If two consoles have the same page name, show the scope where the reader cannot see the console heading.
+Use a description for a consequence, a permission, or a next step that the label cannot explain.
+Omit instructions that repeat the label.
+
 **1. The work comes first.**
 Feedback, its evidence, and the next step get the space and the attention.
 Chrome, brand, and decoration step back. § Practice surfaces palette owns the accent.
 
-- Do: the Ask Hephaestus button stays off admin, settings, and legal pages.
+- Do: offer Ask about this page in Search on workspace pages where the person can share the page.
 - Do not: animate the Hephaestus mark beside a settings row.
 - Rests on: [Design principles](https://developer.apple.com/design/human-interface-guidelines/design-principles), [Branding](https://developer.apple.com/design/human-interface-guidelines/branding).
 
@@ -67,8 +73,8 @@ The existing system is the starting point:
 
 | Fact | Authoritative owner |
 | --- | --- |
-| Colors, light/dark roles, shadows, radius and the display face | `src/styles/theme-tokens.css` |
-| The body font and integration palettes | `src/styles.css` |
+| Colors, light/dark roles, shadows, radius and the system font | `src/styles/theme-tokens.css` |
+| The monospace font and integration palettes | `src/styles.css` |
 | Control geometry and semantic variants | `src/components/ui/` |
 | Brand artwork | `../docs/contributor/brand-assets.mdx` |
 | Product language | `../docs/contributor/practice-feedback-language.mdx` |
@@ -81,8 +87,8 @@ Hephaestus is one figure: a calm flame with two eyes. Use its components for the
 
 | Place | Component |
 | --- | --- |
-| The product name, the button that opens Hephaestus, an answer, a notice | `HephaestusMark`, 14 to 64 pixels. It is still. |
-| The entry in the navigation menu | A line icon, as its neighbors have. The logo and the header button beside it already show the figure. |
+| The product name, the conversation title, an answer, a notice | `HephaestusMark`, 14 to 64 pixels. It is still. |
+| The entry in the navigation menu | A line icon like its neighbors. A dot marks an unread answer. |
 | Hephaestus works on an answer | `HephaestusMark` with `state="working"`. It moves for about three seconds and rests again. |
 | A public page introduces Hephaestus | `HephaestusFlame`, one time on the page. The page gives a button that pauses it. |
 | An admin table, an admin setting, a chart | No figure. A kind of model takes a Lucide icon. |
@@ -144,9 +150,15 @@ It also checks `foreground`, `muted-foreground` and `highlight` on the gray fill
 
 ### Large headings
 
-`type-display` gives a page title, a level title and a large figure the display face, Funnel Display.
-The caller gives the size: `text-3xl` for a page, `text-2xl` for a drawer level, `text-xl` for a section of a long page.
-Body text, a card title and a table keep the body font.
+Use the system font for headings and interface text. Use monospace for code.
+Only the Hephaestus wordmark uses the Funnel Display subset in `font-wordmark`.
+The `type-display` utility sets weight, tracking and line breaks in the body font.
+`PageHeader` uses `text-xl` below 36 rem of available header width and `text-2xl` from 36 rem.
+`DrawerTitle size="lg"` uses `text-lg` below 28 rem of header width and `text-xl` from 28 rem.
+
+Use `Section size="lg"` for a major section of a long page. Use the default size for an admin section.
+Use `size="sm"` for a subsection and `size="label"` for a short label above related facts.
+Set the heading level by the outline, independently of its size.
 
 ### Layers
 
@@ -156,9 +168,19 @@ Each layer uses only the layers above it.
 | --- | --- | --- |
 | Tokens | `src/styles/theme-tokens.css`, `src/styles.css` | A color role with its light and dark values, the radius, the fonts and the easing curves |
 | Primitives | `src/components/ui/` | One control or surface, with UI SDK's shape and our look (§ Behavior layer). It knows no product word and no API type. |
-| Shared components | `common/`, `layout/`, `practice-vocabulary/`, `icons/` and `brand/` in `src/components/` | A composite that more than one product area renders, such as `StatusBadge`, `ConfirmDialog` or `PageHeader` |
-| Patterns | This document | A recipe for one need, such as a standard page, a drawer level or a loading region. § Composition owners lists them. |
-| Product workflows | `src/areas/<area>/` and `src/routes/` | The screens. A route owns the data, and its components take props (`AGENTS.md` § Container/presentation split). |
+| Shared patterns | `patterns/` and `practice-vocabulary/` in `src/components/` | A repeated decision, such as where focus goes after a filter clears, how to present an error or how to name a review status |
+| Product UI | `src/areas/<area>/` | Pages and their parts. A feature owns its terms, permissions, states and actions. |
+| Routes | `src/routes/` | Load data, check access, own the URL and compose features. |
+
+Keep a rule as close as possible to the code that uses it.
+Use the primitive directly if a wrapper would only rename props, pass a class or hide a single child.
+Move a generic correction to the primitive so that all callers get it.
+
+A shared pattern can set a product default or coordinate several controls. Name that decision before you add a component.
+For example, `Select` maps options to items. `TimeZoneSelect` adds search terms for IANA names and handles a choice that must save first.
+
+An audit table knows audit events and access states. It stays in Operations even when two consoles render it.
+Brand marks and provider icons have their own asset folders.
 
 Three rules keep the layers apart:
 
@@ -186,13 +208,18 @@ Three rules keep the layers apart:
   In `definePrimitive`, the rule allows two forms: ARIA state that a slot's `attrs` returns, and `roving.focus(key)`.
   An interactive `role` on a slot still counts.
 
-  Check: `hephaestus/owned-interaction` counts the keyboard handlers, focus moves, ARIA state, interactive roles and attributes on UI SDK parts in each file of `src/`.
-  `tools/owned-interaction-baseline.json` records the count that each file can keep.
-  The baseline equals the code. When you remove interaction code, lower the entry of the file.
+  Choose the behavior that matches the task.
 
-  `gate:components` runs `node scripts/owned-interaction-ledger.ts --check`.
-  It fails when a count grows or a file is added, compared with the baseline where your branch left `main`.
-  Without `--check`, the script prints the baseline per directory.
+  - Use `CurrentList` to mark the record in view or the current step. The links and buttons in each item keep their tab stops.
+    Use `RadioGroup` for a choice and `Stepper` to switch between steps.
+  - Use `Collapsible` when a button shows or hides details. Use a form to submit on Enter.
+  - Use `useShellShortcut` for app shortcuts and `useFocusedShortcut` for a shortcut that belongs to a panel or form.
+  - Set `finalFocus` on a menu when an action moves its trigger. Use `keepFocus` when a later update can move the same control again.
+    Use `useFocusOnLeave` when a control disappears and focus needs a new destination. Keep the target stable across renders.
+
+  The `hephaestus/owned-interaction` lint rule rejects custom keyboard handlers, direct focus calls, widget roles and ARIA state in application code.
+  Use the props on the UI SDK part. Use native links for navigation to a field or section.
+  For an interaction that UI SDK does not provide, define the behavior in a primitive. Its slots own the ARIA state.
 
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
@@ -213,14 +240,36 @@ Use the available page width for data and the existing prose measure for explana
 
 | Need | Existing recipe |
 | --- | --- |
-| Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/layout/` |
-| Scrollable data | `Table` and the feature's table composition. The table owns horizontal scroll |
+| Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/patterns/page/` |
+| A long page | `SettingsSections` for responsive section links. Use `SectionIndex` for a custom arrangement. |
+| Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Reset must clear several filters and return focus. |
+| Data | `DescriptionList` for one record. `Table` for rows, `TableHead` for sort controls and `TableSkeleton` for placeholders. `DataTableHeader` and `DataTableCells` bind a TanStack table. |
+| Growing list | Use `LoadMore` after the rows. Set `loadOnPress` if automatic paging would push later content out of reach. |
+| Result pages | `Pagination` shows numbered pages, steps and gaps. Convert a zero-based index to a page number at the call site. Use `getHref` for links and `renderLink` for client-side routing. |
+| Empty result | `EmptyState` for a title, optional icon and action. Compose `Empty` for a custom illustration or first-run guidance. |
+| Confirm a change | `ConfirmDialog` when the parent reports the outcome. Use `ConfirmDialogContent` inside a trigger-owned dialog. Compose `AlertDialog` when a failed request must keep a draft open. |
+| Links | `InlineLink` for prose and in-place actions. `DocLink` chooses the guide for the installed release. |
 | Empty, error and pending regions | § Loading and errors |
 | Contextual levels | § Drawer or route and § Panel regions |
 | Practice surface emphasis | § Practice surfaces palette |
 | Observable component states | Existing feature stories and `design-system-axes.stories.tsx` |
 
-Standard page recipes apply where the route uses the standard surface. Fullscreen and existing specialized surfaces keep their own layout owners. Contextual navigation follows the individual level's supported contract. This document does not add URL or parent-navigation behavior.
+The standard route supplies `StandardPageSurface` once. It sets the outer margins to 16, 24 or 32 px as the window grows.
+In a fullscreen story, use `withStandardPage` to supply the same margins.
+A fullscreen conversation owns its scroll area and uses `PAGE_GUTTERS` for its header.
+
+Start a standard page with `PageLayout`. Keep the same width while it loads, after a failed request and after a retry.
+Use the default width for lists, `focused` for an editor, `reading` for prose and `narrow` for one decision.
+Put `PageHeader` first. The page leaves 24 px between regions and 32 px when the available width reaches 48 rem.
+Use `back` for the return path, `status` for the state beside the title and `actions` for controls that apply to the page.
+
+Leave out Back on destinations in the sidebar and the account menu.
+Use `PageBack` on a detail page when the reader can return to a list or to the page that opened the detail.
+Supply a named parent for a direct visit. Keep the saved filters when a link identifies a return page.
+Use `PageBackLink` with a router link when the destination stays the same regardless of history.
+
+For a long settings page, pass the available sections to `SettingsSections` in reading order.
+Keep each section ID stable so links still work after sign-in. Use `cards` when the sections have their own borders.
 
 ## Component contract
 
@@ -257,8 +306,17 @@ The rules below have no other owner.
 These are the names that UI SDK and HTML use: a state is an adjective, as in `disabled`.
 A product component uses the names of the primitive that it renders, so a route passes `pending={mutation.isPending}`.
 
-For a query, pass one `PanelState` per region. Use `LoadState` when the region keeps cached data during a refresh.
-The `no-flat-query-props` lint rule checks boolean declarations. Remove an existing exception when you remove its prop.
+Pass one `PanelState` per region. Its ready state holds the data.
+Use `LoadState` if the component needs the read status and receives the data separately.
+Use `retainedRead` for lists that can show previous results during a temporary outage.
+If the server refuses access, hide those results.
+
+A skeleton can take `loading` alone. Pass the read state to any component that can show a read failure or retry it.
+The `no-flat-query-props` lint rule checks pattern and product props.
+
+Keep a save failure separate so the form stays available.
+For actions that exclude each other, pass the active operation and the record it applies to.
+A catalog decision applies to one practice and one revision.
 
 **A wrapper keeps the shape of the part that it wraps.**
 § Behavior layer gives the shape. A primitive or a shared component that wraps a part keeps `render`.
@@ -286,24 +344,91 @@ Follow [Storybook's interaction testing guide](https://storybook.js.org/docs/wri
 **A story names the component that it shows.**
 `meta.component` is the real component, so the docs page and the [Storybook manifest](https://storybook.js.org/docs/ai/best-practices) publish its props.
 A developer and an agent then read one API.
-`common/DataTableHeader` and `create-workspace/CreateWorkspaceSkeletons` name no component, although each shows real components.
+`patterns/results/DataTableHeader` and `create-workspace/CreateWorkspaceSkeletons` name no component, although each shows real components.
 A gallery that shows a cross-cutting rule, such as `keyboard-focus` or `motion`, names no component and says why in its meta.
 
 Check: the docgen output lists each story file. An entry with no component is a gallery.
 
-**Open Design System in Storybook.**
+### Find a story
+
+| Start with | What to look for |
+| --- | --- |
+| Design system | Foundations, live examples in Library, [Workflows](src/components/design-system/Workflows.mdx), brand assets, icons and checks across components |
+| Primitives | One interaction or surface, grouped by the same tasks as Library |
+| Patterns | Page structure, navigation, drawers, forms, access, filters, status, content, metrics, conversation and practice feedback |
+| Product | One feature and its pages, panels and dialogs together in the area that owns the task |
+
+In Workflows, **Tasks** links to specific states for a member, a workspace admin or an instance admin.
+**Reuse** connects a primitive to a pattern and a product example. **Areas** lists entry points.
+On a component docs page, **Built with** and **Used by** follow direct imports between documented modules at Storybook startup.
+They omit indirect uses, type imports, routes and modules without their own stories.
+
+Put a shared pattern in `src/components/patterns/<task>/`. The directory sets its Storybook group.
+Keep terms and displays that several areas use for practice feedback in `src/components/practice-vocabulary/`.
+Add a task name in [story-groups.ts](src/stories/story-groups.ts) only when a new directory needs one.
+Restart Storybook after you move a shared file or change its task.
+
+Keep a page with the parts it uses. Add the `page` tag to a product story that presents the main view of a route and `drawer-level` to a detail level.
+These [Storybook filters](https://storybook.js.org/docs/writing-stories/tags) let a reader inspect one kind across all areas.
+A route can compose a screen without a page component. Test access and URL changes at the route.
+
+Use the [server module map](../docs/contributor/modules/index.mdx) for ownership. In the client, AI models and Operations name the tasks in AI and Instance. Public site has its own area.
+
+### Review a change to the library
+
+Test the following tasks with the sidebar closed first, then with search off.
+Each row needs evidence. Fix a failed task before adding another copy of a component.
+
+| Question | Pass condition | Basis |
+| --- | --- | --- |
+| Can a reader find the control? | Search by name and browse by task. Both paths lead to one set of examples. | [Storybook hierarchy](https://storybook.js.org/docs/writing-stories/naming-components-and-hierarchy) |
+| Can a reader choose what to reuse? | Show the rule the pattern adds and one real caller. A change to the primitive reaches that caller. | [GOV.UK patterns](https://design-system.service.gov.uk/patterns/) and [Carbon patterns](https://carbondesignsystem.com/patterns/overview/) |
+| Can a reader see the whole task? | Start with the page, open the relevant part and follow the outcome. Keep steps that cross areas in Workflows. | [Atomic design](https://atomicdesign.bradfrost.com/chapter-2/) and [Storybook pages](https://storybook.js.org/docs/writing-stories/build-pages-with-storybook) |
+| Can each role act? | Try the same action as an allowed and a denied user. Keep names and icons consistent across pages. | [WCAG consistent identification](https://www.w3.org/WAI/WCAG22/Understanding/consistent-identification.html) |
+| Can the reader recover? | Exercise loading, empty, stale and error states that the API permits. Retry, cancel and check focus after dismissal. Test the narrow view and both themes. | [Storybook interaction tests](https://storybook.js.org/docs/writing-tests/interaction-testing) |
+
+For a navigation study, give people the task without the name of its menu. Record the first choice, wrong turns and outcome.
+[Tree testing](https://www.nngroup.com/articles/tree-testing/) measures whether people can find it. Automated checks only verify the paths and the interaction.
+
+### Write a story
 [Foundations](src/components/design-system/Foundations.mdx) and [Library](src/components/design-system/Library.mdx) use [MDX](https://storybook.js.org/docs/writing-docs/mdx) to show tested stories at the available width.
-Search the library by task or name. Put each new primitive in [one task group](src/stories/primitive-groups.ts).
+Search the library by task, name or exported part. For example, `SearchInput` opens under Input Group.
+Put each new primitive in [one task group](src/stories/primitive-groups.ts).
 
-Keep a distinct use or state in the sidebar. For a test that repeats a visible example, set [Storybook tags](https://storybook.js.org/docs/writing-stories/tags) to `["!dev", "!autodocs"]`. The test still runs.
-A docs page shows the primary example once. Open **Props and controls** to edit it.
+Give a standalone controlled dialog a caller. Use `renderDialog` for `open` and `onOpenChange`.
+Use `DialogExample` for a selected record. Dismissal clears the selection. Test reopening after dismissal.
+When the caller refuses a change, call `details.cancel()` in the UI SDK callback.
 
-**Open modal examples one at a time.**
-When a story opens a modal on mount, import `modalDocs` with `preview` from `#.storybook/preview`.
-Set `parameters: { docs: modalDocs }` on the meta, as in [ConfirmDialog](src/components/common/ConfirmDialog.stories.tsx).
+Storybook publishes each story in the sidebar and Autodocs. The preview sets the `autodocs` tag once.
+The index check compares the story files on disk with the published index.
+It requires the `dev`, `autodocs` and `test` tags and a Docs page for each story.
+Keep keyboard, dark and narrow examples beside the interaction they cover.
 
-Inline examples share one document. A modal in any example blocks the rest of the docs page.
-The docs list links to Canvas for each example. Keep the standard inline docs for controls that open on a press.
+Scroll through examples or use **Jump to example**. **All props** lists the component and its parts.
+**Run in Canvas** runs the interaction at the story's viewport. **Open in Canvas** opens a story without an interaction test.
+The examples in Docs start before the test runs so a reader can try each step.
+
+Put the most useful interactive example first. Its **Controls** open below the preview when it has editable args.
+Pass the args to the component.
+
+Docs infers controls from scalar args. Use `argTypes` for text labels, bounded ranges and options.
+Use `parameters.controls.include` only when the example uses a subset of those args.
+A render function without parameters has no live controls in Docs.
+
+For a second interaction with the same starting state, add a story with only a `play` function.
+Docs puts its name, description and **Run in Canvas** link beside the shared preview.
+A story with its own args, render function, decorator, theme or viewport gets a separate preview.
+
+Give a comparison one control that changes all samples, such as the size of each toggle.
+Keep actions, JSX and controllers in the props reference. Use separate examples for states that need different data.
+A static guide needs no invented props.
+
+Inline examples share one document. Use unique IDs and register page shortcuts only in the shell.
+For an open dialog, a fixed page anchor or an example that moves focus on arrival, import `isolatedDocs` from `#.storybook/preview`.
+Set `parameters: { docs: isolatedDocs }` on the story. Set it on the meta only when the whole group needs it.
+
+The isolated preview loads in a frame as you scroll. Edit its args in Canvas.
+Keep dialogs that open on a press inline so the reader can edit them on the docs page.
 
 ## Styling
 
@@ -354,7 +479,7 @@ Nothing else paints a ground.
 Its tokens are not named `accent`, because shadcn already uses that name for hover surfaces.
 Use at most one main button per surface.
 The accent marks new content, the current selection or sort, and links on hover or focus.
-On Practices across the workspace, it also marks the reader: the **You** bracket over a bar and the pin on a tile.
+On Workspace practices, it also marks the reader: the **You** bracket over a bar and the pin on a tile.
 
 A link is plain text at rest, except a count that opens its list.
 That count uses `InlineLink tone="count"`, with a faint `decoration-border` underline at rest.
@@ -377,7 +502,7 @@ The loading card does not know its state yet, so its band keeps the neutral grou
 
 ## Drawer or route
 
-A detail surface goes in a `DetailDrawerStack` level (`src/components/layout/detail-drawer/`) when
+A detail surface goes in a `DetailDrawerStack` level (`src/components/patterns/details/drawer/`) when
 **all three** hold. Fail one and it is a route.
 
 1. **Contextual** — the covered page is why the reader is here.
@@ -427,12 +552,9 @@ Only `DrawerBody` scrolls.
 - **The panel is the measure.** A `max-w-*` on the controls is a page-era convention. Inside a panel sized
   for the form it only strands the footer's buttons to the right of the fields. Cap *prose* instead,
   which is what `WorkspacePracticeDefinitionPreview` does.
-- **The header content row has at most two columns.** The second is the title block.
-  At 320px, a drawer fills the viewport.
-  Dismiss, padding, and a leading chip already use 40% of it.
-  Text, such as a badge, status, or provenance, goes *below* the title inside that block.
-  The row wraps as a fallback.
-  A third column is a design mistake, not a wrap case.
+- **Give the path its own row.** Put the dismiss button beside the path in `DetailDrawerHeader`.
+  Use `LevelHeader` for a record. Its mark sits beside the title, and badges and details go below the title.
+  A summary moves below the title block when the two do not fit side by side.
 
   A picture summary, such as a ring and its counts, can sit beside the title.
   It wraps below the title below `sm`.
@@ -583,7 +705,7 @@ A drawer level mounted by URL state hits this.
 So does a popup that a press elsewhere mounts open, such as Get started from the account menu.
 
 Mount it closed and open it one layout effect later.
-`useArrived` (`src/components/layout/detail-drawer/use-arrived.ts`) does this and explains why.
+`useArrived` (`src/components/patterns/details/drawer/use-arrived.ts`) does this and explains why.
 
 ## Status vocabularies
 
@@ -645,7 +767,7 @@ It supports the sentence beside it and does not replace it. If the fix fits in t
 - **Underlined at rest.** A link on a practice surface is plain text at rest. A docs link is underlined, because it sits in muted text.
   There, its colour alone does not mark it (WCAG 2.2 SC 1.4.1).
 
-`DocLink` (`src/components/common/DocLink.tsx`) does all of this.
+`DocLink` (`src/components/patterns/details/DocLink.tsx`) does all of this.
 It takes an entry of `src/lib/doc-targets.ts`, never an address (`hephaestus/no-raw-docs-url`).
 The docs build fails when an entry's page or heading is missing (`scripts/check-doc-targets.ts`).
 `src/lib/docs-url.ts` picks the docs site: a release reads the site root, which serves the latest release, and any other build reads `next/`.
@@ -668,7 +790,7 @@ A confirmed request keeps the reader's focus on the page:
 
 - While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
 - When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
-- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/components/common/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Reset in `FilterToolbar` sends focus to the toolbar.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Reset in `FilterToolbar` sends focus to the toolbar.
 - A drawer level can remove the row that opened it. Then `removedFocusId` of `DetailDrawerStack` names the heading that takes focus.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:

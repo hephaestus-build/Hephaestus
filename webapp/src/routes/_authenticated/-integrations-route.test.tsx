@@ -31,8 +31,6 @@ beforeEach(() => {
 	server.use(http.get("*/workspaces", () => HttpResponse.json([])));
 });
 
-vi.mock("@/areas/connections/hooks/use-sync-events", () => ({ useSyncEvents: () => false }));
-
 const CONFLICT =
 	"This is already connected to another workspace in Hephaestus. Disconnect it there first, or ask an instance admin.";
 
@@ -82,7 +80,7 @@ function mockIntegrationPage(entry = SLACK) {
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
-		teamMentorEnabled: false,
+		boardReviewsEnabled: false,
 		updatedAt: listed.createdAt,
 	} satisfies Workspace;
 	server.use(

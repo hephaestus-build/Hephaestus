@@ -15,7 +15,6 @@ const status = (overrides: Partial<CatalogEntryStatus> = {}): CatalogEntryStatus
 const meta = preview.meta({
 	component: CatalogEntryBadges,
 	parameters: { layout: "centered" },
-	tags: ["autodocs"],
 	args: { kind: "practice", status: status() },
 });
 

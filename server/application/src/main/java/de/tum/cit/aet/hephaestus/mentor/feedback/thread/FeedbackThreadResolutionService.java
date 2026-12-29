@@ -1,108 +1,90 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.thread;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
+import de.tum.cit.aet.hephaestus.delivery.contract.MessageOwner;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackTargetResolver;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import java.time.Duration;
-import java.util.List;
-import java.util.Objects;
+import de.tum.cit.aet.hephaestus.work.contract.Evidence;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
-/**
- * Carries out one ask to resolve or reopen a thread ({@link FeedbackThreadResolutionAdapter}). Each database step runs
- * in a transaction of its own ({@link FeedbackThreadSteps}), and no transaction is open during a provider call. The
- * writing account is recorded with the write fence, before the write, so the thread event that the write causes is
- * recognized as Hephaestus's own whenever it arrives.
- */
+/** Resolves the place outside the database steps. Pinning the work can call its provider. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class FeedbackThreadResolutionService {
-    private static final Duration ACTOR_UNKNOWN = Duration.ofMinutes(1);
-
+class FeedbackThreadResolutionService implements MessageOwner.Threads {
     private final FeedbackThreadSteps steps;
     private final FeedbackTargetResolver targets;
-    private final List<ThreadResolutionWriter> writers;
+    private final Evidence work;
 
-    ActionResult execute(ActionAttempt attempt, FeedbackThreadResolver.Payload ask) {
-        long workspaceId = Objects.requireNonNull(attempt.workspaceId());
-        var plan = steps.plan(workspaceId, ask);
-        if (plan == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        FeedbackTarget target;
-        try {
-            target = targets.resolveExisting(plan.feedback());
-        } catch (FeedbackTargetResolver.TargetUnavailable unavailable) {
-            // Removed work ends the thread; work that cannot be read now may be readable again for a later decision.
-            steps.stop(
-                    workspaceId,
-                    ask,
-                    unavailable.reason() == FeedbackStopReason.ITEM_GONE
-                            ? FeedbackThreadStopReason.GONE
-                            : FeedbackThreadStopReason.UNAVAILABLE);
-            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        }
-        var writer = writerFor(target);
-        if (writer == null) {
-            steps.stop(workspaceId, ask, FeedbackThreadStopReason.UNSUPPORTED);
-            return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
-        }
-        if (!plan.resolved() && !writer.reopensThreads()) {
-            steps.stop(workspaceId, ask, FeedbackThreadStopReason.WITHDRAWN);
-            return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        }
-        String actor = writer.actor(target);
-        if (actor == null) return new ActionResult.Retry(ACTOR_UNKNOWN);
-        var refused = steps.begin(
-                workspaceId,
-                ask,
-                new FeedbackThreadSteps.Writer(target.integration().kind(), writer.reopensThreads(), actor),
-                attempt,
-                plan.feedback().getDeveloperId());
-        if (refused != null) return refused;
-        return steps.settle(
-                workspaceId, ask, writer.resolveThread(targets.current(target), plan.copy(), plan.resolved(), actor));
+    @Override
+    public MessageOwner.Permission mayGo(
+            long workspaceId, UUID id, MessageOwner.ThreadPlace place, boolean resolved, int generation) {
+        return steps.mayGo(workspaceId, id, place, resolved, generation);
     }
 
-    CheckResult check(long workspaceId, FeedbackThreadResolver.Payload ask) {
-        var plan = steps.checkPlan(workspaceId, ask);
-        // Nothing is left to write, so there is nothing to read. The attempt after the lift plans again.
-        if (plan == null) return new CheckResult.Absent();
+    @Override
+    public boolean hold(long workspaceId, UUID id) {
+        return steps.hold(workspaceId, id);
+    }
+
+    @Override
+    public void ended(long workspaceId, UUID id, boolean resolved, MessageOwner.End end) {
+        steps.ended(workspaceId, id, resolved, end);
+    }
+
+    @Override
+    public void taken(long workspaceId, UUID id) {
+        steps.taken(workspaceId, id);
+    }
+
+    @Override
+    public MessageOwner.Destination place(long workspaceId, UUID id, int generation, boolean resolved, boolean check) {
+        var plan = steps.plan(workspaceId, id, generation, resolved, check);
+        if (plan == null) return MessageOwner.Missing.OBSOLETE;
         try {
             var target = targets.resolveExisting(plan.feedback());
-            var writer = writerFor(target);
-            Boolean resolved = writer == null ? null : writer.readResolved(target, plan.copy());
-            if (resolved == null) return new CheckResult.Unknown();
-            return resolved == plan.resolved() ? new CheckResult.Found(null) : new CheckResult.Absent();
-        } catch (FeedbackTargetResolver.TargetUnavailable | FeedbackNotSentException unavailable) {
-            return new CheckResult.Unknown();
+            var location = target.place();
+            var connection = target.integration();
+            if (location == null
+                    || connection.workspaceId() != workspaceId
+                    || target.item().workspaceId() != workspaceId) return MessageOwner.Missing.UNAVAILABLE;
+            return new MessageOwner.ThreadPlace(
+                    workspaceId,
+                    target.item().itemId(),
+                    plan.feedback().getDeveloperId(),
+                    connection.kind().name(),
+                    connection.connectionId(),
+                    connection.providerAccountId(),
+                    location.serverUrl(),
+                    location.subject(),
+                    plan.address(),
+                    target.version().value(),
+                    target.version().baseVersion());
+        } catch (FeedbackTargetResolver.TargetUnavailable unavailable) {
+            return unavailable.reason() == FeedbackStopReason.ITEM_GONE
+                    ? MessageOwner.Missing.GONE
+                    : MessageOwner.Missing.UNAVAILABLE;
         }
     }
 
-    private @Nullable ThreadResolutionWriter writerFor(FeedbackTarget target) {
-        var matching = writers.stream()
-                .filter(writer -> writer.kind() == target.integration().kind())
-                .toList();
-        return matching.size() == 1 ? matching.getFirst() : null;
-    }
-
-    void hold(long workspaceId, UUID resolutionId) {
-        steps.hold(workspaceId, resolutionId);
-    }
-
-    /** Ends the ask of an action that ended without confirming it, whoever ended it. */
-    void ended(long workspaceId, FeedbackThreadResolver.Payload ask, ActionState state) {
-        if (state == ActionState.DONE) steps.confirmed(workspaceId, ask);
-        else steps.failed(workspaceId, ask);
+    @Override
+    public MessageOwner.Destination current(MessageOwner.ThreadPlace pinned) {
+        var location = work.place(pinned.workspaceId(), pinned.itemId(), pinned.version(), pinned.baseVersion())
+                .orElse(null);
+        if (location == null || !location.provider().equals(pinned.tool())) return MessageOwner.Missing.UNAVAILABLE;
+        return new MessageOwner.ThreadPlace(
+                pinned.workspaceId(),
+                pinned.itemId(),
+                pinned.accountId(),
+                pinned.tool(),
+                pinned.connectionId(),
+                pinned.providerAccountId(),
+                location.serverUrl(),
+                location.subject(),
+                pinned.address(),
+                pinned.version(),
+                pinned.baseVersion());
     }
 }

@@ -1,9 +1,12 @@
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
+import { fakeBrowser } from "@webext-core/fake-browser";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { discoverInstance } from "~/background/instance";
+
+vi.mock("@wxt-dev/browser", () => ({ browser: fakeBrowser }));
 
 const servers: Server[] = [];
 
@@ -34,9 +37,9 @@ describe("discoverInstance", () => {
 			atInstance.push(String(request.url));
 			response.end("[]");
 		});
-		let atRedirect = 0;
+		const atRedirect: string[] = [];
 		const redirecting = await listen((request, response) => {
-			atRedirect += 1;
+			atRedirect.push(String(request.url));
 			response.writeHead(308, { location: `${instance}/w/acme${String(request.url)}` }).end();
 		});
 
@@ -45,6 +48,6 @@ describe("discoverInstance", () => {
 		);
 
 		expect(atInstance).toStrictEqual([]);
-		expect(atRedirect).toBe(1);
+		expect(atRedirect).toStrictEqual(["/.well-known/hephaestus.json", "/api/identity-providers"]);
 	});
 });

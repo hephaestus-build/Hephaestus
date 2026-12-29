@@ -26,8 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookRegistrar;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookRoutingProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabWebhookRoute;
@@ -175,7 +175,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
             assertThat(reads.afterAGap(workspaceId)).isNotEmpty();
         });
         reads.afterAGap(workspaceId).forEach(reads::start);
-        assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION SYSTEM");
+        assertThat(syncs()).as("it reads what the refused events said").containsExactly("RECONCILIATION LIFECYCLE");
         assertThat(ConnectionFixtures.problemsOf(current())).isEmpty();
         assertThat(held().registration()).isNotEqualTo(migrated.registration());
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {

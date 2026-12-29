@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ConfigAuditEntryView } from "@/api/types.gen";
-import { toFacetOptions } from "@/components/common/FacetMultiSelect";
+import { toFacetOptions } from "@/components/patterns/results/FacetMultiSelect";
 import { narrowToEnum } from "@/lib/search-params";
 
 import {

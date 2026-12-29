@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import type { ReviewFeedbackOutcomeSchema } from "@/api/schemas.gen";
 import type { FeedbackAfterReview, ReviewFeedback } from "@/api/types.gen";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDefs } from "@/components/patterns/status/status-def";
 
 export type WithholdingReason = NonNullable<ReviewFeedback["stopReason"]>;
 export type WithholdingFamily =
@@ -231,6 +231,7 @@ const FEEDBACK_WORDS = {
 		work: "Hephaestus has no comment on the work to show here.",
 		personal: "Hephaestus has no personal feedback from this review to show here.",
 	},
+	NO_MODEL: "Hephaestus did not write feedback because this review had no model.",
 	NOT_WRITTEN: {
 		work: "Hephaestus could not write its comment on the work.",
 		personal: "Hephaestus could not write your personal feedback.",

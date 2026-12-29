@@ -239,14 +239,12 @@ public class GitHubIssueDependencySyncService {
             } catch (Exception e) {
                 failedRepoCount++;
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
-                graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
+                graphQlSyncHelper.handleFinalGraphQlFailure(
                         classification,
-                        0,
-                        MAX_RETRY_ATTEMPTS,
                         "dependency sync",
                         "repoName",
                         Objects.requireNonNullElse(sanitizeForLog(repoNameWithOwner), "<unknown>"),
-                        log));
+                        log);
             }
         }
 

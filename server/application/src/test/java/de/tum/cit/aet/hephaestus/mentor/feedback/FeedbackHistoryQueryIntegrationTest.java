@@ -16,8 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackRepairStatus;
-import de.tum.cit.aet.hephaestus.delivery.spi.NoteThreadState;
+import de.tum.cit.aet.hephaestus.mentor.composer.ReviewOnWorkRepeatsTest;
 import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
@@ -39,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -49,6 +46,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -56,7 +54,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
-import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -77,8 +74,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -106,9 +103,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
     @Autowired
     SqlStatementCounter statements;
-
-    @Autowired
-    FeedbackRepair repairs;
 
     @MockitoBean(extraInterfaces = ReviewContextResults.class)
     ResultHistoryQuery permission;
@@ -1000,9 +994,11 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                             notes.get(index).getId(), null))));
             // Hephaestus resolved the first two notes' threads on GitLab, where it never reopens one.
             if (position < 3) jdbc.update("""
-                        INSERT INTO feedback_thread_resolution (id, workspace_id, item_id, thread_ref, copy_id,
-                          generation, resolved, resolve_written, reopens, provider, state, changed_at)
-                        VALUES (?, ?, ?, ?, ?, 1, true, true, false, 'GITLAB', 'DONE', now())
+                        WITH decision AS (
+                          INSERT INTO feedback_thread_resolution(id,workspace_id,item_id,thread_ref,copy_id,changed_at)
+                          VALUES (?,?,?,?,?,now()) RETURNING workspace_id,id)
+                        INSERT INTO thread_message(workspace_id,id,generation,wanted,seen,resolve_written,reopens,provider)
+                        SELECT workspace_id,id,1,true,true,true,false,'GITLAB' FROM decision
                         """, UUID.randomUUID(), workspace.getId(), itemId, thread, copyId);
         }
         jdbc.update(
@@ -1020,6 +1016,63 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         // Only the practice whose every note is closed: not the one that only the summary carries, nor the mixed one.
         assertThat(publicHistory.path("closedPractices").valueStream().map(JsonNode::asString))
                 .containsExactly(slug(closed));
+    }
+
+    @Test
+    void shouldWarnTheNextReviewAboutRepeatingADeletedNoteWithoutASummary() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        jdbc.update(
+                "UPDATE problem SET identity='key:missing-test' WHERE workspace_id=? AND result_id=?",
+                workspace.getId(),
+                proof.getId());
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE copy_id=?", note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").isNull()).isTrue();
+        assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
+        ReviewOnWorkRepeatsTest.assertRepeatedNote(prior, slug(proof), "key:missing-test");
+    }
+
+    @Test
+    void shouldRememberAdviceTheDeveloperAskedToRemove() {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        bind(row, proof);
+        var summary = summary(row, FeedbackCopyState.POSTED);
+        jdbc.update("UPDATE feedback_copy SET removal_asked_at=now() WHERE id=?", summary.getId());
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?", summary.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("body").asString()).isEqualTo(row.getBody());
+        assertThat(prior.path("copies").get(0).path("state").asString()).isEqualTo("RETRACTED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOnlyCountThePartHephaestusLeftOnTheWork(boolean removedSummary) {
+        var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        var proof = negativeResult();
+        authorize(proof);
+        var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
+        var summary = summary(row, FeedbackCopyState.POSTED);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE comment_placement SET state='RETRACTED' WHERE copy_id=?",
+                        removedSummary ? summary.getId() : note.getId());
+
+        var prior = Objects.requireNonNull(onWork(1).getFirst().publicHistory());
+        assertThat(prior.path("copies")
+                        .valueStream()
+                        .map(copy -> copy.path("kind").asString()))
+                .containsExactly(removedSummary ? "LINE_NOTE" : "SUMMARY");
+        assertThat(prior.path("body").isNull()).isEqualTo(removedSummary);
+        assertThat(prior.path("bodyUnavailable").asBoolean()).isFalse();
     }
 
     @Test
@@ -1175,196 +1228,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .isNull())
                 .as("a summary has no thread")
                 .isTrue();
-    }
-
-    @Test
-    void shouldFlagInTheReadbackANoteWhoseProblemANoteOfAnotherReviewOnTheWorkCites() {
-        // Another review's note reached the work after this piece was prepared, at AT: it raced this review.
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        readBack(later, laterNote);
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
-        assertThat(status.repeats()).containsExactly(race.repeatOf(laterNote));
-    }
-
-    /** The readback compares a note with no note of a review that is no context. */
-    @Test
-    void shouldFlagNoNoteInTheReadbackForAReviewFromBeforeTheHistoryStart() {
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        readBack(later, postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT));
-        when(permission.reviewsReadAsContext(anyLong(), any(), any())).thenReturn(Set.of());
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.state()).isEqualTo(FeedbackRepairStatus.State.READBACK);
-        assertThat(status.repeats()).isEmpty();
-    }
-
-    @Test
-    void shouldFlagInTheReadbackTheNotesOfTwoPiecesOfOneOtherReviewThatCiteTheSameProblem() {
-        UUID earlierReview = reviewId;
-        long earlierDeveloper = developerId;
-        var race = race(AT.plusSeconds(120));
-        UUID laterReview = reviewId;
-        long laterDeveloper = developerId;
-        // A second piece of the earlier review cites the same problem in another provider comment.
-        reviewId = earlierReview;
-        developerId = earlierDeveloper;
-        var second = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var secondNote = postedNote(
-                second, race.earlier(), "https://github.com/acme/app/pull/7#discussion_r3", AT.plusSeconds(120));
-        reviewId = laterReview;
-        developerId = laterDeveloper;
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        readBack(later, laterNote);
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.repeats())
-                .containsExactlyInAnyOrder(race.repeatOf(laterNote), race.repeatOf(laterNote, secondNote));
-    }
-
-    @Test
-    void shouldFlagAtAQuietEditsReadbackANoteThatAnotherReviewPostedBetweenTheFirstPublicationAndTheEdit() {
-        // The other note arrived after this composition first published, at AT, and before its quiet edit.
-        var race = race(AT.plusSeconds(120));
-        var root = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        postedNote(root, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        var edit = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(300));
-        jdbc.update(
-                "UPDATE feedback SET created_at = ? WHERE id = ?", Timestamp.from(AT.plusSeconds(300)), edit.getId());
-        var editNote = postedNote(edit, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        feedback.updateComposition(
-                workspace.getId(),
-                root.getId(),
-                mapper.createObjectNode().put("latest", edit.getId().toString()));
-        readBack(edit, editNote);
-        jdbc.update(
-                """
-                UPDATE feedback SET composition = composition || jsonb_build_object('root', ?::text, 'editOf', ?::text,
-                  'latest', ?::text) WHERE id = ?
-                """,
-                root.getId().toString(),
-                root.getId().toString(),
-                edit.getId().toString(),
-                edit.getId());
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.feedbackId()).isEqualTo(edit.getId());
-        assertThat(status.repeats()).containsExactly(race.repeatOf(editNote));
-    }
-
-    @Test
-    void shouldFlagNoNoteOfATeamReviewInAReadback() {
-        UUID earlierReview = reviewId;
-        var race = race(AT.plusSeconds(120));
-        var later = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT.plusSeconds(60));
-        var laterNote = postedNote(later, race.result(), "https://github.com/acme/app/pull/7#discussion_r2", AT);
-        readBack(later, laterNote);
-        var rows = new TeamReviewRows(JdbcClient.create(jdbc));
-        rows.readBy(earlierReview, rows.team(workspace.getId(), developerId));
-        assertThat(feedback.findShown(race.other().getFeedbackId(), workspace.getId()))
-                .as("control: today's readers call the other piece unknown")
-                .isEmpty();
-
-        var status = repairs.statusWithRepeats(workspace.getId(), reviewId);
-
-        assertThat(status.repeats()).isEmpty();
-    }
-
-    /**
-     * Another review's note on the work, and this review's result of the same problem for another developer. The other
-     * review's result is {@code earlier}.
-     */
-    private record Race(Result result, FeedbackCopy other, UUID problem, Result earlier) {
-        FeedbackRepairStatus.Repeat repeatOf(FeedbackCopy mine) {
-            return repeatOf(mine, other);
-        }
-
-        /** The repeat of {@code mine} that {@code note}, a line note at line 1 of another review's piece, flags. */
-        FeedbackRepairStatus.Repeat repeatOf(FeedbackCopy mine, FeedbackCopy note) {
-            return new FeedbackRepairStatus.Repeat(
-                    mine.getId(),
-                    List.of(problem),
-                    new FeedbackRepairStatus.OtherNote(
-                            "src/A.java", 1, 1, note.getExternalUrl(), note.getBody(), NoteThreadState.UNKNOWN));
-        }
-    }
-
-    private Race race(Instant otherPostedAt) {
-        var earlierResult = negativeResult();
-        authorize(earlierResult);
-        var earlier = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var earlierNote =
-                postedNote(earlier, earlierResult, "https://github.com/acme/app/pull/7#discussion_r1", otherPostedAt);
-        var earlierReview = reviewId;
-        // This review measures the same practice on the same work for another developer, and finds the same problem.
-        reviewId = UUID.randomUUID();
-        developerId = Objects.requireNonNull(
-                ensureMembership(workspace, persistUser("second-developer"), Membership.WorkspaceRole.MEMBER)
-                        .getAccountId());
-        jdbc.update("""
-                INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v)
-                  || jsonb_build_object('id', ?::text))).* FROM review v WHERE v.id = ?
-                """, reviewId.toString(), earlierReview);
-        jdbc.update("""
-                INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
-                  || jsonb_build_object('review_id', ?::text))).* FROM review_practice p WHERE p.review_id = ?
-                """, reviewId.toString(), earlierReview);
-        jdbc.update("""
-                INSERT INTO review_item SELECT (jsonb_populate_record(NULL::review_item, to_jsonb(m)
-                  || jsonb_build_object('review_id', ?::text))).* FROM review_item m WHERE m.review_id = ?
-                """, reviewId.toString(), earlierReview);
-        UUID laterResultId = UUID.randomUUID();
-        // One statement: a NOT_MET result must hold its problem when the statement ends.
-        jdbc.update(
-                """
-                WITH copied AS (
-                  INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                    || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'person_account_id', ?::bigint,
-                      'ended_at', r.recorded_at, 'end_reason', 'REPLACED'))).*
-                  FROM result r WHERE r.id = ? RETURNING id)
-                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
-                  || jsonb_build_object('id', gen_random_uuid()::text, 'result_id', (SELECT id FROM copied)::text))).*
-                FROM problem p WHERE p.result_id = ?
-                """,
-                laterResultId.toString(),
-                reviewId.toString(),
-                developerId,
-                earlierResult.getId(),
-                earlierResult.getId());
-        jdbc.update(
-                "UPDATE problem SET identity = 'key:missing-test' WHERE workspace_id = ? AND result_id IN (?, ?)",
-                workspace.getId(),
-                earlierResult.getId(),
-                laterResultId);
-        var laterResult =
-                results.findByIdAndWorkspaceId(laterResultId, workspace.getId()).orElseThrow();
-        authorize(laterResult);
-        return new Race(laterResult, earlierNote, problemOf(laterResult), earlierResult);
-    }
-
-    /** The provider found the note and it is not resolved. */
-    private void readBack(Feedback row, FeedbackCopy note) {
-        var readback = mapper.createArrayNode();
-        readback.addObject()
-                .put("copyId", note.getId().toString())
-                .put("status", "FOUND")
-                .put("body", "Cover the failure case here.")
-                .put("renderedBody", "Cover the failure case here.")
-                .putNull("anchor")
-                .put("resolved", false)
-                .put("outdated", false);
-        var state = mapper.createObjectNode();
-        state.set("readback", readback);
-        feedback.updateComposition(workspace.getId(), row.getId(), state);
     }
 
     /** A posted line note at position 1 of the piece, resting on the result's problem, with its composition support. */
@@ -1580,6 +1443,14 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                         .path("body")
                         .asString())
                 .isEqualTo(row.getBody());
+
+        PostgreSQLTestContainer.ownerJdbc()
+                .update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", row.getId());
+        var removed = Objects.requireNonNull(onWork(1).getFirst().publicHistory())
+                .path("copies")
+                .get(0);
+        assertThat(removed.path("body").asString()).isEqualTo(row.getBody());
+        assertThat(removed.path("state").asString()).isEqualTo("POSTED");
         verify(permission, never())
                 .find(workspace.getId(), proof.getId(), developerId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         when(publicPermission.authorized(any(), any(), eq(SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)))
@@ -1663,6 +1534,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 List.of(),
                 List.of(),
                 List.of(),
+                null,
                 new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null),
                 ReviewOrigin.REQUEST,
                 null,

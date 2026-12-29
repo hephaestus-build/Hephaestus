@@ -11,7 +11,7 @@ const KIND: Readonly<Record<string, string>> = {
 	actorId: "owner",
 	batchId: "batch",
 	connectionId: "connection",
-	entityId: "team",
+	entityId: "practiceId",
 	entryId: "entry",
 	expectedVersionId: "practiceVersion",
 	feedbackId: "feedback",
@@ -23,7 +23,6 @@ const KIND: Readonly<Record<string, string>> = {
 	jobId: "job",
 	labelId: "label",
 	login: "login",
-	messageId: "message",
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
@@ -39,19 +38,15 @@ const KIND: Readonly<Record<string, string>> = {
 	resultId: "result",
 	reviewId: "review",
 	scheduleId: "schedule",
-	setupId: "setup",
 	slugs: "group",
 	source: "source",
 	sourceKey: "source",
-	supersedes: "decision",
+	stepId: "step",
 	team: "teamNameAtProvider",
-	teamId: "team",
-	teamProjectId: "team",
 	trialId: "trial",
 	turnId: "turn",
 	url: "address",
 	userId: "user",
-	versionId: "version",
 	workspaceModelId: "model",
 	workspaceSlug: "workspace",
 };
@@ -59,38 +54,46 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/team-project-joins\//u, { token: "joinToken" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],
-	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
-	[/^\/practice-drafts\//u, { practiceSlug: "draft", expectedVersionId: "draftVersion" }],
-	[/^\/members$/u, { team: "teamAtProvider" }],
-	[/^\/conversation\/turns$/u, { id: "board", revision: "version" }],
-	// Without a team in the path, the work is the member's own.
 	[
-		/^\/host\/(?!teams\/)/u,
+		/^\/practice-trials\//u,
+		{ caseRef: "caseRef", comparisonId: "comparisonId", practiceVersionIds: "practiceVersion" },
+	],
+	[/^\/practice-drafts\/proposals\//u, { versionId: "practiceVersion" }],
+	[
+		/^\/practice-drafts\//u,
 		{
-			practiceIds: "ownBoardPractice",
-			reviewId: "ownBoardReview",
-			source: "ownBoardSource",
-			sourceKey: "ownBoardSource",
-			versionId: "ownBoardVersion",
+			baseVersionId: "draftVersion",
+			practiceSlug: "draft",
+			expectedVersionId: "draftVersion",
+			versionId: "draftVersion",
 		},
 	],
-	[/^\/host\//u, { itemId: "board", reviewId: "teamReview" }],
-	[/^\/team-projects\//u, { problemId: "teamProblem", reviewId: "teamReview" }],
-	[/^\/reviews\//u, { reviewId: "teamReview" }],
+	[/^\/practices\/\{practiceSlug\}\/(?:workflow|use)$/u, { versionId: "practiceVersion" }],
+	[/^\/members$/u, { team: "teamAtProvider" }],
+	[
+		/^\/host\//u,
+		{
+			boardKey: "boardKey",
+			practiceIds: "boardPractice",
+			reviewId: "boardReview",
+			sourceKey: "boardKey",
+			versionId: "boardVersion",
+		},
+	],
+	// The steps of a personal review stay with its person.
+	[/^\/practices\/reviews\/\{reviewId\}\/steps\/\{/u, { reviewId: "workReview" }],
 	[/^\/practices\/feedback\/\{/u, { feedbackId: "feedbackOnPage" }],
-	// An owner reads there what a team was told, and never what one person was told.
+	// An owner reads there what a review says of the work, and never what one person was told.
 	[
 		/^\/practices\/reviews\/(?:results|problems|lineage|tab-counts)/u,
 		{
-			practiceSlug: "boardPractice",
-			problemId: "teamProblem",
-			resultId: "teamResult",
-			reviewId: "teamReview",
+			problemId: "workProblem",
+			resultId: "workResult",
+			reviewId: "workReview",
 		},
 	],
 ];
@@ -110,6 +113,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"draft",
 		"files",
 		"icon",
+		"instructions",
 		"liveLink",
 		"message",
 		"name",
@@ -126,7 +130,6 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /llm/connections/{connectionId}/models slug",
 		"POST /practice-groups slug",
 		"POST /practices slug",
-		"PUT /practice-drafts/{practiceSlug} practiceSlug",
 	],
 	"A choice from a list, or a type of work.": [
 		"sort",
@@ -157,8 +160,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"token",
 		"upstreamModelId",
 	],
+	"The words of the admin on their own case.": [
+		"POST /practice-trials/cases note",
+		"PUT /practice-trials/cases/{caseRef}/note note",
+	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
-	"A count that the caller has seen.": ["versionsEndedNow", "versionsShortened"],
 	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
@@ -175,6 +181,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"POST /practice-catalog/adoption/groups/{slug} slug",
 		"DELETE /practices/releases/{slug} slug",
 		"GET /practices/releases/{slug} slug",
+		"POST /practices/releases/{slug}/preview slug",
 		"PUT /practices/releases/{slug} slug",
 	],
 };
@@ -187,9 +194,10 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 		"POST /failed-events/{id}/replays id",
 	],
 	"Every model of the instance here is open to every workspace.": ["instanceModelId"],
+	"No workspace here has a workflow package. PracticeWorkflowRoutesIntegrationTest asks for one of another workspace.":
+		["practiceKey", "shared", "workflowVersionId"],
 	"A workspace runs one trial at a time, and no trial here ends.": [
 		"POST /practice-trials practiceVersionId",
-		"POST /practice-trials versionId",
 	],
 	"A workspace that has an owner takes no other one from an instance admin.": [
 		"POST /members/owner accountId",
@@ -202,12 +210,10 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 /** Reads that answer the same for a thing of the own workspace, so that they show nothing here, by the reason. */
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
-	"The provider has not confirmed that every member may read the repository.":
-		/^GET \/workspaces\/\S*\/activity\/\S* query repo$/u,
 	"The person has no activity at the provider.":
-		/\/activity\/people\/\{userId\}\S* (?:query team|path userId)$/u,
+		/\/activity\/people\/\{userId\}\S* (?:query (?:repo|team)|path userId)$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":
-		/\/practices\/reviews\/(?:(?:results|problems) query (?:item|practice|group|result)|tab-counts query resultId|feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
+		/\/practices\/reviews\/(?:feedback(?:\/locations)? query (?:group|practice)Slug|feedback\/reasons query)|\/practices\/items\/\{itemId\}\/reviews path itemId/u,
 	"The workspace has no review of a repository and no removal at the provider.":
 		/\/practices\/reviews\/\{reviewId\}\/report\S* (?:query practiceSlug|path reviewId)|\/provider-resource-cleanup path connectionId/u,
 };

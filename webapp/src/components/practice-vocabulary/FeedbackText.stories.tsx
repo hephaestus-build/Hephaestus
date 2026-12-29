@@ -31,7 +31,6 @@ const SENTENCE = [
 const meta = preview.meta({
 	component: FeedbackText,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		segments: SENTENCE,
 		groups,

@@ -1,0 +1,40 @@
+import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
+import { PracticeTestResult } from "./PracticeTestResult";
+
+const meta = preview.meta({
+	component: PracticeTestResult,
+	args: {
+		outcome: {
+			outcome: "MET",
+			summary: "The change names the settings.",
+			explanation: "The guide lists each new setting.",
+			problems: [],
+			citations: [],
+		},
+	},
+});
+export const NoProblems = meta.story({});
+export const OneProblem = meta.story({
+	args: {
+		outcome: {
+			outcome: "NOT_MET",
+			summary: "The guide misses a setting.",
+			explanation: "The timeout has no entry.",
+			problems: [
+				{
+					summary: "The timeout is missing.",
+					explanation: "Operators need to know the unit.",
+					nextStep: "Add the timeout in seconds.",
+					severity: "MINOR",
+					citations: [],
+				},
+			],
+			citations: [],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Not met · 1 problem")).toBeVisible();
+		await expect(canvas.getByText("Add the timeout in seconds.")).toBeVisible();
+	},
+});

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { levelInfo } from "@/components/layout/detail-drawer/level-info";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { levelInfo } from "@/components/patterns/details/drawer/level-info";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { ALL_PRACTICE_GROUPS } from "@/components/practice-vocabulary/practice-group-text";
 import { DrawerBody } from "@/components/ui/drawer";
 
@@ -33,10 +33,7 @@ export function AllPracticeGroupsLevel({ nested, path, children }: AllPracticeGr
 					label: "About this level",
 					lead: "Every practice this workspace reviews, sorted into its group.",
 					content: (
-						<p>
-							Practices that need attention are named, the rest are counted. Open a group for the
-							work behind it.
-						</p>
+						<p>Open a group to see which practices need attention and the work behind them.</p>
 					),
 				})}
 			/>

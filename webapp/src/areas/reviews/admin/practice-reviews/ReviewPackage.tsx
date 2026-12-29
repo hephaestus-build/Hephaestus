@@ -1,14 +1,17 @@
 import { FileCode2Icon } from "lucide-react";
 
 import type { FeedbackCopy, ReviewFeedbackDetail } from "@/api/types.gen";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
 import {
 	copyStateDef,
 	FEEDBACK_COPY_KIND_DEFS,
 } from "@/components/practice-vocabulary/feedback-copy-defs";
 import { adminWithheldText } from "@/components/practice-vocabulary/feedback-destination-defs";
 import { StatusLabel } from "@/components/practice-vocabulary/StatusTooltip";
+import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import {
 	Accordion,
 	AccordionContent,

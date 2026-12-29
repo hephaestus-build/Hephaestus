@@ -410,6 +410,7 @@ public class GitHubIssueSyncService {
                         abortReason = SyncResult.Status.ABORTED_ERROR;
                     }
                 }
+                exceptionClassifier.recordFailure(category);
                 break;
             }
         }

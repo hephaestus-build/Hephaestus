@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import io.micrometer.common.util.StringUtils;
@@ -62,7 +62,7 @@ public class GitLabRepositorySelectionService {
     @Transactional(readOnly = true)
     public RepositorySelection getGitLabRepositorySelection(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
-        Long workspaceId = requireWorkspace(slug).getId();
+        Long workspaceId = requireWorkspace(slug).id();
         if (sources.findActive(workspaceId, IntegrationKind.GITLAB).isEmpty()) {
             throw gitLabNotActive(slug);
         }
@@ -73,7 +73,7 @@ public class GitLabRepositorySelectionService {
     public RepositorySelection updateGitLabRepositorySelection(
             WorkspaceContext workspaceContext, RepositorySelection requested) {
         String slug = requireSlug(workspaceContext);
-        Long workspaceId = requireWorkspace(slug).getId();
+        Long workspaceId = requireWorkspace(slug).id();
         RepositorySelection selection = transactionTemplate.execute(status -> {
             var _ = workspaceLocks
                     .lock(workspaceId)
@@ -100,7 +100,7 @@ public class GitLabRepositorySelectionService {
         return states.followsSelectedOnly(workspaceId) ? RepositorySelection.SELECTED : RepositorySelection.ALL;
     }
 
-    private Workspace requireWorkspace(String slug) {
+    private SyncedWorkspace requireWorkspace(String slug) {
         if (StringUtils.isBlank(slug)) {
             throw new IllegalArgumentException("Workspace slug must not be blank.");
         }

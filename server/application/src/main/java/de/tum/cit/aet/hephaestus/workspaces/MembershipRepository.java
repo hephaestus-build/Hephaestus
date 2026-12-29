@@ -52,6 +52,11 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.leftAt IS NULL ORDER BY m.id.accountId")
     List<Long> findCurrentAccountIds(@Param("workspaceId") long workspaceId);
 
+    /** The accounts that are or were members. A contributor who only was hidden never was one. */
+    @Query(
+            "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.neverJoined = false ORDER BY m.id.accountId")
+    List<Long> findAccountIdsEverJoined(@Param("workspaceId") long workspaceId);
+
     @Query(
             "SELECT m.id.accountId FROM Membership m WHERE m.workspace.id = :workspaceId AND m.reviewSelected = true ORDER BY m.id.accountId")
     List<Long> findSelectedAccountIds(@Param("workspaceId") long workspaceId);
@@ -325,36 +330,6 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
         FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId
         """)
     Optional<PlaceFacts> findPlaceFacts(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);
-
-    /**
-     * A new membership of an account that joins by its own act through a team project join link. A membership row that
-     * exists stays as it is.
-     */
-    @Modifying
-    @Query(value = """
-        INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected,
-                                public_activity_seen, joined_at)
-        VALUES (:workspaceId, :accountId, :role, :source, false, false, false, CURRENT_TIMESTAMP)
-        ON CONFLICT (workspace_id, account_id) DO NOTHING
-        """, nativeQuery = true)
-    int insertJoinedByLink(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("role") String role,
-            @Param("source") String source);
-
-    /** An ended membership that comes back by the account's own act. A current one stays as it is. */
-    @Modifying
-    @Query(value = """
-        UPDATE membership SET left_at = NULL, role = :role, role_source = :source,
-            joined_at = CASE WHEN never_joined THEN CURRENT_TIMESTAMP ELSE joined_at END
-        WHERE workspace_id = :workspaceId AND account_id = :accountId AND left_at IS NOT NULL
-        """, nativeQuery = true)
-    int rejoinByLink(
-            @Param("workspaceId") long workspaceId,
-            @Param("accountId") long accountId,
-            @Param("role") String role,
-            @Param("source") String source);
 
     /**
      * Does not replace an existing membership or its role under concurrent insertion. The row of a hidden contributor

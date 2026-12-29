@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { readRetry } from "@/components/common/panel-state";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	listMcpClientGrantsOptions,
@@ -32,8 +32,10 @@ export function useWorkspaceMcpClientGrants({
 	if (grants.isError && problemStatusOf(grants.error) === 404) {
 		return undefined;
 	}
+	const { state, data } = retainedRead(grants);
 	return {
-		grants: grants.data?.map((grant) => ({
+		state,
+		grants: (data ?? []).map((grant) => ({
 			id: grant.id,
 			clientHost: grant.clientHost,
 			clientName: grant.clientName,
@@ -44,11 +46,8 @@ export function useWorkspaceMcpClientGrants({
 			lastUsedAt: grant.lastUsedAt,
 			expiresAt: grant.expiresAt,
 		})),
-		loading: grants.isPending,
-		loadError: grants.isError ? grants.error : undefined,
 		revokeError: revoke.isError ? revoke.error : undefined,
 		revokingId: revoke.isPending ? revoke.variables.path.grantId : undefined,
-		...readRetry(grants),
 		onRevoke: (grantId) => revoke.mutate({ path: { ...options.path, grantId } }),
 	};
 }

@@ -21,8 +21,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.Piece;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.State;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -31,7 +29,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -119,23 +116,6 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
 
         assertThat(before).hasSize(1);
         assertThat(read(Set.of(result), result)).isEqualTo(before);
-    }
-
-    @Test
-    void shouldBringNoFeedbackOfATeamReviewThatTheReaderMayNotRead() {
-        var scenario = data.scenario();
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
-        var later = data.operationalResult(data.onOtherWork(scenario), ResultOutcome.MET, AT.plusSeconds(1));
-        var teams = new TeamReviewRows(jdbc);
-        teams.feedback(later.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
-        assertThat(read(Set.of(result), result)).hasSize(1);
-
-        var team = teams.team(
-                result.getWorkspaceId(),
-                Objects.requireNonNull(scenario.account().getId()));
-        teams.readBy(later.getReviewId(), team);
-
-        assertThat(read(Set.of(result), result)).isEmpty();
     }
 
     @Test
@@ -239,6 +219,10 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         assertThat(onWork(read(Set.of(result), result)).copies())
                 .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.POSTED, AT, URL));
 
+        PostgreSQLTestContainer.ownerJdbc().update("UPDATE comment_placement SET seen='GONE' WHERE owner_id=?", id);
+        assertThat(onWork(read(Set.of(result), result)).copies())
+                .containsExactly(new Copy(Kind.FILE_NOTE, CopyState.REMOVED, AT, null));
+
         JdbcClient.create(PostgreSQLTestContainer.ownerJdbc())
                 .sql("UPDATE comment_placement SET state='RETRACTED' WHERE owner_id=:id")
                 .param("id", id)
@@ -270,7 +254,6 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                         feedback, new FeedbackBasisRead(basisRows, results, policy, views), copies, decisions)
                 .forStaff(
                         asked[0].getWorkspaceId(),
-                        TeamContent.NONE,
                         Arrays.stream(asked).map(Result::getId).toList());
     }
 

@@ -5,7 +5,6 @@ import { LandingClosingSection } from "./LandingClosingSection";
 const meta = preview.meta({
 	component: LandingClosingSection,
 	parameters: { layout: "fullscreen" },
-	tags: ["autodocs"],
 	args: { onSignIn: fn() },
 });
 

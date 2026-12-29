@@ -24,13 +24,24 @@ export function invocationCompletedAt(
 }
 
 /**
- * When the review's first attempt started, while that is still known. Attempts count from 0, and a
- * later attempt reuses its job and replaces the job's start, so once any job is past its first
- * attempt the first start is gone. An earlier ledger, capture or trace time is a different event.
+ * When the review's first attempt started. A review from before Hephaestus kept that time has only the
+ * starts of its jobs. Attempts count from 0, and a later attempt reuses its job and replaces the job's
+ * start, so there the first start is gone once any job is past its first attempt.
  */
 export function firstStartedAt(
-	jobs: readonly Pick<ReviewJob, "attempt" | "startedAt">[],
+	runtime:
+		| {
+				firstStartedAt: Date | null;
+				jobs: readonly Pick<ReviewJob, "attempt" | "startedAt">[];
+		  }
+		| null
+		| undefined,
 ): Date | undefined {
+	const kept = asDate(runtime?.firstStartedAt);
+	if (kept !== undefined) {
+		return kept;
+	}
+	const jobs = runtime?.jobs ?? [];
 	if (jobs.some((job) => job.attempt > 0)) {
 		return undefined;
 	}

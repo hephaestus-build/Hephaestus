@@ -6,7 +6,6 @@ import {
 	CheckIcon,
 	ItalicIcon,
 	PlusIcon,
-	SearchIcon,
 	Undo2Icon,
 } from "lucide-react";
 import { useId, useState } from "react";
@@ -18,12 +17,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { DateInput } from "@/components/ui/date-input";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-	InputGroup,
-	InputGroupAddon,
-	InputGroupClear,
-	InputGroupInput,
-} from "@/components/ui/input-group";
+import { SearchInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { Listbox, ListboxItem } from "@/components/ui/listbox";
 import { NumberInput, NumberInputControl } from "@/components/ui/number-input";
@@ -34,13 +28,7 @@ import {
 } from "@/components/ui/password-input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SelectEmpty, SelectInput, SelectList } from "@/components/ui/select-search";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -136,28 +124,21 @@ const languages = ["Deutsch", "English", "Español", "Français", "Italiano", "P
 );
 
 function Language({ search = false }: { search?: boolean }) {
-	const options = languages.map(({ value, label }) => (
-		<SelectItem key={value} value={value}>
-			{label}
-		</SelectItem>
-	));
 	const name = search ? "Translation language" : "Default language";
 	return (
 		<Select items={languages} defaultValue={search ? "Español" : "English"}>
 			<SelectTrigger aria-label={name} className="w-full">
 				<SelectValue />
 			</SelectTrigger>
-			<SelectContent aria-label={name}>
-				{search ? (
-					<>
-						<SelectInput aria-label="Search languages" placeholder="Find a language" />
-						<SelectEmpty>No matching language.</SelectEmpty>
-						<SelectList aria-label="Languages">{options}</SelectList>
-					</>
-				) : (
-					options
-				)}
-			</SelectContent>
+			{search ? (
+				<SelectContent aria-label={name}>
+					<SelectInput aria-label="Search languages" placeholder="Find a language" />
+					<SelectEmpty>No matching language.</SelectEmpty>
+					<SelectList aria-label="Languages" />
+				</SelectContent>
+			) : (
+				<SelectContent aria-label={name} />
+			)}
 		</Select>
 	);
 }
@@ -204,18 +185,11 @@ export const controlPreviews = {
 	Label: <LabeledChoice />,
 	Input: <Input aria-label="Workspace name" defaultValue="Design studio" />,
 	"Input Group": (
-		<InputGroup aria-label="Repository search">
-			<InputGroupAddon>
-				<SearchIcon aria-hidden />
-			</InputGroupAddon>
-			<InputGroupInput
-				type="search"
-				aria-label="Find a repository"
-				defaultValue="webapp"
-				placeholder="Find a repository"
-			/>
-			<InputGroupClear aria-label="Clear repository search" />
-		</InputGroup>
+		<SearchInput
+			aria-label="Find a repository"
+			defaultValue="webapp"
+			placeholder="Find a repository"
+		/>
 	),
 	Textarea: (
 		<Textarea

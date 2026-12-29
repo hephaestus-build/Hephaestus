@@ -6,20 +6,22 @@ import { SlackChannelPasteField } from "./SlackChannelPasteField";
 /**
  * The escape hatch behind the combobox: a channel Slack did not list (typically a private one the
  * bot has not been invited to) can still be reached by pasting its link, mention or id. Parsing —
- * and the `invalid` verdict — belongs to the caller; the field just reflects it, showing an inline
- * error only once the text is non-empty and does not parse.
+ * and the `invalid` verdict — belongs to the caller; the field just reflects it, showing one inline
+ * error for a malformed reference or an empty submission.
  */
 const meta = preview.meta({
 	component: SlackChannelPasteField,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		id: "paste-channel",
 		value: "",
 		onChange: fn(),
 	},
 	argTypes: {
-		invalid: { control: "boolean", description: "Text is non-empty and does not parse." },
+		invalid: {
+			control: "boolean",
+			description: "The reference is malformed or missing on submit.",
+		},
 		disabled: { control: "boolean" },
 	},
 });

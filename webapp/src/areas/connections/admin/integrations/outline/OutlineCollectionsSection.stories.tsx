@@ -17,17 +17,15 @@ import { OutlineCollectionsSection } from "./OutlineCollectionsSection";
 const meta = preview.meta({
 	component: OutlineCollectionsSection,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
-		pending: false,
+		state: { status: "ready" },
 		collections: [],
-		loading: false,
 		onRegisterCollection: fn(),
 		onUpdateCollectionState: fn(),
 		onRemoveCollection: fn(),
 		addOpen: false,
 		onAddOpenChange: fn(),
-		collectionCandidates: { pending: false, loading: true, onRetry: fn() },
+		collectionCandidates: { status: "loading" },
 	},
 });
 
@@ -103,15 +101,24 @@ export const Populated = meta.story({
 
 /** Loading — skeleton rows while the collection list resolves. */
 export const Loading = meta.story({
-	args: { loading: true, collections: [] },
+	args: { state: { status: "loading" }, collections: [] },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByRole("table", { name: "Outline collections", busy: true }),
+		).toBeVisible();
+	},
 });
 
 /** The collection-list query failed — the shared error alert with Retry, not the empty state. */
 export const LoadError = meta.story({
 	args: {
 		collections: [],
-		error: { status: 503, title: "Service Unavailable", detail: "Outline sync is unavailable." },
-		onRetry: fn(),
+		state: {
+			status: "error",
+			pending: false,
+			error: { status: 503, title: "Service Unavailable", detail: "Outline sync is unavailable." },
+			onRetry: fn(),
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/no collections mirrored yet/iu)).not.toBeInTheDocument();
@@ -123,7 +130,10 @@ export const LoadError = meta.story({
 
 /** The collection list was refused: it says so, offers no Retry, and lists no collection to remove. */
 export const Refused = meta.story({
-	args: { collections: [], error: { status: 403 }, onRetry: fn() },
+	args: {
+		collections: [],
+		state: { status: "error", pending: false, error: { status: 403 }, onRetry: fn() },
+	},
 	play: async ({ canvas }) => {
 		canvas.getByText("You do not have access to the mirrored collections");
 		await expect(canvas.queryByRole("button", { name: /^retry$/iu })).not.toBeInTheDocument();
@@ -135,7 +145,10 @@ export const Refused = meta.story({
 export const RefreshFailed = meta.story({
 	args: {
 		collections: [engineering, decisions],
-		refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		canvas.getByText("The mirrored collections may be out of date");
@@ -148,7 +161,10 @@ export const RefreshFailed = meta.story({
 export const RefreshRetrying = meta.story({
 	args: {
 		collections: [engineering, decisions],
-		refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		state: {
+			status: "ready",
+			refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
+		},
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(

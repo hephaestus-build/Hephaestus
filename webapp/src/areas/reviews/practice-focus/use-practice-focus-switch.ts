@@ -1,6 +1,6 @@
 import { useNavigate, useRouter } from "@tanstack/react-router";
 
-import { detailStackKey } from "@/components/layout/detail-drawer/detail-stack";
+import { detailStackKey } from "@/components/patterns/details/drawer/detail-stack";
 
 import {
 	focusSwitchHistory,
@@ -12,7 +12,7 @@ import {
 export interface PracticeFocusSwitch {
 	/** The same group or practice in the reader's own Practice profile. */
 	toProfile: (focus: PracticeFocus) => void;
-	/** The same group, with the practice marked, on Practices across the workspace. */
+	/** The same group, with the practice marked, on Workspace practices. */
 	toWorkspace: (focus: PracticeFocus) => void;
 }
 
@@ -29,19 +29,19 @@ export function usePracticeFocusSwitch(workspaceSlug: string): PracticeFocusSwit
 	return {
 		toProfile: (focus) => {
 			void navigate({
-				to: "/w/$workspaceSlug/practice-profile",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug },
-				search: { detail: profileStackOf(focus).map(detailStackKey) },
+				search: { view: "yours", detail: profileStackOf(focus).map(detailStackKey) },
 				resetScroll: false,
 				...history(),
 			});
 		},
 		toWorkspace: (focus) => {
 			void navigate({
-				to: "/w/$workspaceSlug/practices-across-the-workspace",
+				to: "/w/$workspaceSlug/practices",
 				params: { workspaceSlug },
 				// Nothing of the profile's search goes along; the workspace page opens at its default window.
-				search: workspaceSearchOf(focus),
+				search: { view: "workspace", ...workspaceSearchOf(focus) },
 				resetScroll: false,
 				...history(),
 			});

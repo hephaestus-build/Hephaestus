@@ -21,13 +21,14 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
 /*
  * Deliberate choices:
  *
- * 1. `DialogContent` is height-bound and scrollable: upstream's popup is `fixed` with no
+ * 1. Floating dialogs are height-bound and scrollable: upstream's popup is `fixed` with no
  *    `max-height`, and a fixed element taller than the viewport cannot be scrolled back into view
  *    (WCAG 2.2 SC 1.4.10).
  * 2. `DialogBody`, the opt-in scrollable middle, keyboard-focusable for the same reason as
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
- * 4. `placement="docked"` is a panel at the bottom end of the viewport with no backdrop. Pair it with
+ * 4. Docked panels float at the bottom end of the viewport. Inline panels share the page layout.
+ *    Both omit the backdrop. Pair either placement with
  *    `modal={false}` on `Dialog`, so the page behind stays usable, Tab can leave and a press on the page
  *    does not close it. A non-modal dialog hears Escape only while focus is inside it.
  * 5. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
@@ -79,8 +80,8 @@ const DOCKED_MOTION =
 	"transition-[opacity,translate] duration-280 ease-enter data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0";
 
 /**
- * Displays the dialog and bounds its height to the viewport. `center` shows it over a backdrop.
- * Pair `docked` with `modal={false}` to keep the page usable beside the panel.
+ * Displays the dialog over a backdrop by default.
+ * Pair `modal={false}` with `docked` for a floating panel or `inline` for a panel in the page layout.
  */
 function DialogContent({
 	className,
@@ -89,40 +90,41 @@ function DialogContent({
 	motion = "default",
 	placement = "center",
 	...props
-}: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children"> & {
+}: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children" | "inline"> & {
 	children?: React.ReactNode;
 	showCloseButton?: boolean;
 	motion?: keyof typeof DIALOG_MOTION;
-	placement?: "center" | "docked";
+	placement?: "center" | "docked" | "inline";
 }) {
-	const docked = placement === "docked";
 	return (
 		<>
-			{!docked && (
+			{placement === "center" && (
 				<DialogBackdrop
 					className={cn("fixed inset-0 isolate z-50 bg-scrim", DIALOG_MOTION[motion].backdrop)}
 				/>
 			)}
 			<DialogContentPrimitive
 				{...mergeProps({ ref: markFirstField }, props)}
+				inline={placement === "inline"}
 				data-placement={placement}
 				className={cn(
 					"group/dialog",
 					showCloseButton &&
 						"[&>[data-slot=dialog-header]]:pe-12 [&>form>[data-slot=dialog-header]]:pe-12",
-					docked
-						? [
-								"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
-								motion === "default" && DOCKED_MOTION,
-							]
-						: [
-								"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-								DIALOG_MOTION[motion].content,
-								// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
-								// resize the dialog under the user's finger.
-								"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
-								"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
-							],
+					placement === "inline" &&
+						"relative flex min-h-0 flex-1 flex-col focus-visible:outline-hidden",
+					placement === "docked" && [
+						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
+						motion === "default" && DOCKED_MOTION,
+					],
+					placement === "center" && [
+						"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
+						DIALOG_MOTION[motion].content,
+						// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
+						// resize the dialog under the user's finger.
+						"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
+						"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
+					],
 					className,
 				)}
 			>

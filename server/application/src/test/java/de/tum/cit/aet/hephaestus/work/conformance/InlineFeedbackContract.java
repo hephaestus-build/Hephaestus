@@ -12,14 +12,13 @@ import static org.mockito.Mockito.withSettings;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentTargetResolver;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
+import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyNotSentReason;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
-import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
 import java.sql.SQLTransientConnectionException;
 import java.util.Optional;
 import java.util.function.IntSupplier;
@@ -32,26 +31,26 @@ public interface InlineFeedbackContract {
     IntegrationKind kind();
 
     record Scenario(
-            LineNoteWriter writer,
-            FeedbackTarget target,
-            OnWorkPackage publication,
+            InlineCommentWriter writer,
+            CommentTarget target,
+            CommentBatch publication,
             String repository,
             String origin,
             IntSupplier publishedNotes) {}
 
-    Scenario inlineScenario(ScmFeedbackTargetResolver targets);
+    Scenario inlineScenario(ScmCommentTargetResolver targets);
 
     @Test
     default void shouldExplainAnUnreadableReviewedRevision() {
         var scenario = inlineScenario(ScmFeedbackFixtures.resolver());
         var target = scenario.target();
         var place = target.reachable();
-        var invalid = new FeedbackTarget(
+        var invalid = new CommentTarget(
                 target.item(),
                 target.integration(),
-                new ItemVersion("invalid", "base"),
+                new CommentTarget.Version("invalid", "base"),
                 null,
-                new FeedbackTarget.Place(place.serverUrl(), place.subject(), place.nativeId(), "base", null));
+                new CommentTarget.Place(place.serverUrl(), place.subject(), place.nativeId(), "base", null));
         var publication = scenario.publication();
 
         assertThat(scenario.writer().postPackage(invalid, publication, (ids, done) -> true))
@@ -80,7 +79,7 @@ public interface InlineFeedbackContract {
 
     @Test
     default void shouldRecordAnUnexpectedFailureBeforeTheFenceWithoutProviderText() {
-        var targets = mock(ScmFeedbackTargetResolver.class);
+        var targets = mock(ScmCommentTargetResolver.class);
         var scenario = inlineScenario(targets);
         when(targets.subject(scenario.target(), kind())).thenThrow(new IllegalStateException("private text"));
         var publication = scenario.publication();
@@ -117,17 +116,17 @@ public interface InlineFeedbackContract {
         var connections = mock(
                 ActiveConnections.class,
                 withSettings().defaultAnswer(CALLS_REAL_METHODS).strictness(Strictness.LENIENT));
-        var scenario = inlineScenario(new ScmFeedbackTargetResolver(connections));
+        var scenario = inlineScenario(new ScmCommentTargetResolver(connections));
         assertThat(scenario.writer().kind()).isEqualTo(kind());
         var item = scenario.target().item();
         long workspace = item.workspaceId();
         var place = scenario.target().reachable();
-        var target = new FeedbackTarget(
+        var target = new CommentTarget(
                 item,
                 new WorkspaceConnectionRef(kind(), workspace, "T1", 11L),
                 scenario.target().version(),
                 null,
-                new FeedbackTarget.Place(
+                new CommentTarget.Place(
                         scenario.origin(), place.subject(), place.nativeId(), place.base(), place.head()));
         when(connections.findActive(workspace))
                 .thenReturn(Optional.of(withProviderAccountId(token(kind(), 11L, scenario.origin()), "T1")));

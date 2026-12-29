@@ -1,4 +1,4 @@
-import type { FilterOption } from "@/components/common/FilterToggle";
+import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 import { ITEM_KIND, itemKindLabel, type KnownItemKind } from "@/lib/item-kinds";
 
 const ITEM_KIND_HINTS: Record<string, string> = {

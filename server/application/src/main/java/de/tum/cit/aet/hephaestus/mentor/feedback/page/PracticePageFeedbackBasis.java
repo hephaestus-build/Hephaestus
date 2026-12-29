@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackDisplayEvidence;
 import de.tum.cit.aet.hephaestus.mentor.feedback.TextSource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
+import de.tum.cit.aet.hephaestus.practices.contract.VersionAt;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
@@ -44,12 +46,13 @@ public class PracticePageFeedbackBasis {
     private final ResultFactsQuery results;
     private final PageResults pageResults;
     private final Practices practices;
+    private final FeedbackPractices feedbackPractices;
     private final ResultVisibilityPolicy visibility;
     private final FeedbackViews views;
 
     /** The feedback mode of a practice that sets none of its own. */
     public FeedbackMode workspaceFeedbackMode(long workspaceId) {
-        return practices.workspaceFeedbackMode(workspaceId);
+        return feedbackPractices.workspaceFeedbackMode(workspaceId);
     }
 
     public Map<UUID, List<ResultFacts>> visibleEvidence(long workspaceId, Collection<UUID> feedbackIds) {
@@ -105,31 +108,34 @@ public class PracticePageFeedbackBasis {
 
     /** The practices with these IDs that are in use, as they are now. */
     public Map<Long, PresentPractice> practicesById(long workspaceId, Set<Long> practiceIds) {
-        return practices.facts(workspaceId, practiceIds).values().stream()
+        return practices.practices(workspaceId, practiceIds).values().stream()
                 .filter(PresentPractice::inUse)
                 .collect(Collectors.toMap(PresentPractice::id, Function.identity()));
     }
 
     public Map<UUID, Instant> practiceChangedAt(Map<UUID, List<ResultFacts>> evidenceByFeedback) {
-        Map<Long, Instant> changedAt = new HashMap<>();
+        Map<Long, Map<VersionAt, Instant>> changedAt = new HashMap<>();
         evidenceByFeedback.values().stream()
                 .flatMap(List::stream)
                 .filter(result -> result.practiceVersionId() != null)
                 .collect(Collectors.groupingBy(
                         ResultFacts::workspaceId,
-                        Collectors.mapping(
-                                result -> Objects.requireNonNull(result.practiceVersionId()), Collectors.toSet())))
-                .forEach((workspaceId, versionIds) ->
-                        changedAt.putAll(practices.questionChangedAt(workspaceId, versionIds)));
+                        Collectors.mapping(PracticePageFeedbackBasis::versionAt, Collectors.toSet())))
+                .forEach((workspaceId, versions) ->
+                        changedAt.put(workspaceId, practices.questionChangedAt(workspaceId, versions)));
         Map<UUID, Instant> changed = new LinkedHashMap<>();
         evidenceByFeedback.forEach((feedbackId, evidence) -> evidence.stream()
-                .map(ResultFacts::practiceVersionId)
-                .filter(Objects::nonNull)
-                .map(changedAt::get)
+                .filter(result -> result.practiceVersionId() != null)
+                .map(result -> Objects.requireNonNull(changedAt.get(result.workspaceId()))
+                        .get(versionAt(result)))
                 .filter(Objects::nonNull)
                 .min(Comparator.naturalOrder())
                 .ifPresent(first -> changed.put(feedbackId, first)));
         return changed;
+    }
+
+    private static VersionAt versionAt(ResultFacts result) {
+        return new VersionAt(Objects.requireNonNull(result.practiceVersionId()), result.recordedAt());
     }
 
     public static @Nullable Instant resolvedByDeveloperAt(@Nullable FeedbackResponseDTO response) {

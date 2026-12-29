@@ -11,10 +11,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
-import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
 import de.tum.cit.aet.hephaestus.practices.practice.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeDeletionTags;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.practice.PracticeVersionStatuses;
 import de.tum.cit.aet.hephaestus.practices.spi.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -42,9 +42,12 @@ class PracticeVersionRuntimeRoleContextTest extends BaseUnitTest {
             .withBean(WorkspaceReviewDefaultsProvider.class, () -> mock(WorkspaceReviewDefaultsProvider.class))
             .withBean(EntityManagerFactory.class, () -> mock(EntityManagerFactory.class))
             .withBean(PracticeRepository.class, () -> mock(PracticeRepository.class))
-            .withBean(PracticeIdentities.class, () -> new PracticeIdentities(ShippedCatalogFixture.LOADER))
             .withBean(PracticeVersionRepository.class, () -> mock(PracticeVersionRepository.class))
+            .withBean(PracticePublications.class, () -> mock(PracticePublications.class))
+            .withBean(PracticeVersionStatuses.class, () -> mock(PracticeVersionStatuses.class))
             .withBean(SourceContractPins.class, () -> mock(SourceContractPins.class))
+            .withBean(StoredWorkflows.class, () -> mock(StoredWorkflows.class))
+            .withBean(PracticeFiles.class, () -> mock(PracticeFiles.class))
             .withBean(JsonMapper.class, () -> mapper)
             .withBean(People.class, () -> accounts)
             .withBean(AccountIdentityQuery.class, () -> identities)

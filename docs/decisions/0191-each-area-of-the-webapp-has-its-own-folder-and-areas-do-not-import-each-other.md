@@ -58,3 +58,16 @@ The Storybook address of a moved story changes, so an old link to a story no lon
 
 Silent mode moved to the server module Delivery, so its cards moved from `operations` to the new area `delivery`.
 Ten areas now have the name of their server module.
+
+## Update — 2026-12-27 — Remove the exceptions
+
+The last imports between areas and the last cycles between feature folders are gone.
+The check now rejects a violation without consulting a baseline.
+It checks imports between areas in tests and stories too.
+Routes and integration tests combine areas.
+
+Shared controls live in `src/components/ui/`.
+A pattern combines controls for a task that several features share.
+The folder under `src/components/patterns/` names the task and sets its group in Storybook.
+Practice terms stay in `src/components/practice-vocabulary/`.
+Production controls cannot import patterns or practice terms.

@@ -9,7 +9,6 @@ const meta = preview.meta({
 	component: SuspendedWorkspaceCard,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
 	decorators: [withStandardPage],
-	tags: ["autodocs"],
 	args: {
 		workspaceName: "Applied Software Engineering",
 		closed: false,

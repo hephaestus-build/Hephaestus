@@ -35,18 +35,18 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Each scope reaches exactly the tools that name it (ADR 0110 decision 14), through the endpoint's own route, filters
- * and server. The four tools stand for the four scopes, because the endpoint has no tool for plans yet.
+ * and server. One test tool stands for each scope.
  */
 @Tag("unit")
 class McpToolScopesTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final String PRACTICE_TOOLS = "read_practices change_practices";
-    private static final String PLAN_TOOLS = "read_plans draft_plans";
+    private static final String DRAFT_TOOLS = "read_practices change_practices";
+    private static final String PRACTICE_TOOLS = DRAFT_TOOLS + " publish_practices";
 
     private final List<String> calls = new ArrayList<>();
     private final List<McpTool> tools =
-            List.of(new ReadPractices(calls), new ChangePractices(calls), new ReadPlans(calls), new DraftPlans(calls));
+            List.of(new ReadPractices(calls), new ChangePractices(calls), new PublishPractices(calls));
     private @Nullable McpStatelessSyncServer server;
 
     @AfterEach
@@ -57,12 +57,10 @@ class McpToolScopesTest {
     @ParameterizedTest
     @CsvSource({
         "practices:read, read_practices, " + PRACTICE_TOOLS,
-        "practices:write, " + PRACTICE_TOOLS + ", " + PRACTICE_TOOLS,
-        "practices:read practices:write, " + PRACTICE_TOOLS + ", " + PRACTICE_TOOLS,
-        "plans:read, read_plans, " + PLAN_TOOLS,
-        "plans:draft, draft_plans, " + PLAN_TOOLS,
-        "plans:read plans:draft, " + PLAN_TOOLS + ", " + PLAN_TOOLS,
-        "practices:read plans:draft, read_practices draft_plans, " + PRACTICE_TOOLS + " " + PLAN_TOOLS,
+        "practices:write, " + DRAFT_TOOLS + ", " + PRACTICE_TOOLS,
+        "practices:read practices:write, " + DRAFT_TOOLS + ", " + PRACTICE_TOOLS,
+        "practices:publish, publish_practices, " + PRACTICE_TOOLS,
+        "practices:write practices:publish, " + PRACTICE_TOOLS + ", " + PRACTICE_TOOLS,
     })
     void shouldRunOnlyTheToolsOfTheGrantedScopes(String granted, String callable, String listed) throws Exception {
         MockMvc endpoint = endpointFor(granted);
@@ -200,19 +198,11 @@ class McpToolScopesTest {
         }
     }
 
-    @McpToolFor(controller = Object.class, method = "none", scope = McpScope.PLANS_READ)
-    private record ReadPlans(List<String> calls) implements RecordingTool {
+    @McpToolFor(controller = Object.class, method = "none", scope = McpScope.PRACTICES_PUBLISH)
+    private record PublishPractices(List<String> calls) implements RecordingTool {
         @Override
         public String name() {
-            return "read_plans";
-        }
-    }
-
-    @McpToolFor(controller = Object.class, method = "none", scope = McpScope.PLANS_DRAFT)
-    private record DraftPlans(List<String> calls) implements RecordingTool {
-        @Override
-        public String name() {
-            return "draft_plans";
+            return "publish_practices";
         }
     }
 }

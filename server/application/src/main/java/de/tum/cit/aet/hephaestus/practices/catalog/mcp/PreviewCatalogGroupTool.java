@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.catalog.adoption.CatalogAdoptionController;
 import de.tum.cit.aet.hephaestus.practices.catalog.adoption.CatalogAdoptionService;
 import de.tum.cit.aet.hephaestus.practices.catalog.adoption.CatalogGroupAdoptionPreviewDTO;
+import de.tum.cit.aet.hephaestus.practices.version.dto.WorkflowPackageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
@@ -35,9 +36,10 @@ class PreviewCatalogGroupTool implements McpTool {
              "additionalProperties": false,
              "properties": {
                "slug": {"type": "string"}, "disposition": {"type": "string"},
-               "practices": {"type": "array", "items": {"type": "object", "required": ["slug", "kind", "availability", "groupSlug"],
+               "practices": {"type": "array", "items": {"type": "object", "required": ["slug", "kind", "availability", "groupSlug", "workflowPackage"],
                  "additionalProperties": false,
                  "properties": {"slug": {"type": "string"}, "kind": {"type": "string"}, "availability": {"type": "string"},
+                                "workflowPackage": {"type": ["object", "null"]},
                                 "groupSlug": {"type": ["string", "null"]}}}},
                "actions": {"type": "array", "items": {"type": "object", "required": ["slug", "action"], "additionalProperties": false,
                  "properties": {"slug": {"type": "string"}, "action": {"type": "string"}}}},
@@ -78,7 +80,8 @@ class PreviewCatalogGroupTool implements McpTool {
                                 practice.slug(),
                                 practice.kind(),
                                 practice.availability().name(),
-                                practice.group().slug()))
+                                practice.group().slug(),
+                                practice.workflowPackage()))
                         .toList(),
                 preview.actions().stream()
                         .map(action ->
@@ -92,7 +95,8 @@ class PreviewCatalogGroupTool implements McpTool {
                 String slug,
                 String kind,
                 String availability,
-                @Nullable String groupSlug) {}
+                @Nullable String groupSlug,
+                @Nullable WorkflowPackageDTO workflowPackage) {}
 
         record Action(String slug, String action) {}
     }

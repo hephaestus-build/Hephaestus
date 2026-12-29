@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
 import { deferred } from "@/test/async";
@@ -18,7 +18,7 @@ function Harness({ onRegister }: { onRegister: () => Promise<void> }) {
 	const [open, setOpen] = useState(true);
 	return (
 		<AddCollectionDialog
-			candidates={{ pending: false, items: [product], loading: false, onRetry: () => undefined }}
+			candidates={{ status: "ready", items: [product] }}
 			open={open}
 			onOpenChange={setOpen}
 			onRegister={onRegister}
@@ -66,4 +66,40 @@ it("allows dismissal again after registration fails", async () => {
 	} finally {
 		cleanup();
 	}
+});
+
+it("rechecks the selected collections after a failed read", async () => {
+	const user = userEvent.setup();
+	const props = { open: true, onOpenChange: vi.fn(), onRegister: vi.fn() };
+	const { rerender } = render(
+		<AddCollectionDialog {...props} candidates={{ status: "ready", items: [product] }} />,
+	);
+	await user.click(await screen.findByRole("option", { name: /Product/u }));
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add 1 collection" }).disabled).toBe(
+		false,
+	);
+
+	const onRetry = vi.fn();
+	rerender(
+		<AddCollectionDialog
+			{...props}
+			candidates={{ status: "error", error: { status: 503 }, pending: false, onRetry }}
+		/>,
+	);
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add collections" }).disabled).toBe(
+		true,
+	);
+	await user.click(screen.getByRole("button", { name: "Retry" }));
+	expect(onRetry).toHaveBeenCalledOnce();
+
+	rerender(
+		<AddCollectionDialog
+			{...props}
+			candidates={{ status: "ready", items: [{ ...product, alreadyMirrored: true }] }}
+		/>,
+	);
+	expect(screen.getByRole<HTMLButtonElement>("button", { name: "Add collections" }).disabled).toBe(
+		true,
+	);
+	expect(props.onRegister).not.toHaveBeenCalled();
 });

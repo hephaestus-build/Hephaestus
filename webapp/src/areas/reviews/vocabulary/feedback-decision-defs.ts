@@ -2,7 +2,7 @@ import { EyeIcon, EyeOffIcon } from "lucide-react";
 
 import type { FeedbackDecision } from "@/api/types.gen";
 
-import type { StatusDefs } from "@/components/common/status-def";
+import type { StatusDefs } from "@/components/patterns/status/status-def";
 
 export type FeedbackDecisionAction = FeedbackDecision["action"];
 export type FeedbackDecisionReason = NonNullable<FeedbackDecision["reasonCode"]>;

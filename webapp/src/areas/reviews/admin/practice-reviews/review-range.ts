@@ -1,4 +1,4 @@
-import type { FilterOption } from "@/components/common/FilterToggle";
+import type { FilterOption } from "@/components/patterns/results/FilterToggle";
 
 /** Every review since the workspace's first: no first day, and no period before to compare with. */
 export const ALL_TIME = "all";

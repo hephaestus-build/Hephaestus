@@ -23,10 +23,6 @@
 @custom-variant no-hover (@media not ((hover: hover) and (pointer: fine)));
 
 @theme {
-	/* No `system-ui`: on Linux it can be a font with one weight, and then no word is bold. */
-	--font-sans:
-		-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans",
-		"Droid Sans", "Helvetica Neue", sans-serif;
 	--font-mono:
 		ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
 }
@@ -54,6 +50,15 @@ code {
 	--color-github-black-foreground: var(--fgColor-black);
 	/* GitLab brand-only token (used by GitLabSignInButton). Source: design.gitlab.com */
 	--color-gitlab-orange: #fc6d26;
+}
+
+/* Distinguish the previous range while new figures load. Keep text at full contrast. */
+@layer components {
+	/* A display: contents element has no box, so its children carry the filter. */
+	[data-stale="true"]:not(.contents),
+	[data-stale="true"].contents > * {
+		@apply grayscale transition-[filter] motion-reduce:transition-none;
+	}
 }
 
 /*

@@ -52,7 +52,9 @@ public class CommentRemoval {
      * provider did not confirm, and changes nothing else.
      */
     public void ask(long workspaceId, UUID feedbackId, long developerId) {
-        var asked = about(workspaceId, feedbackId, developerId);
+        var asked = about(workspaceId, feedbackId, developerId).stream()
+                .filter(copy -> !copy.deletedOnWork())
+                .toList();
         asked.stream()
                 .map(FeedbackCopy::getFeedbackId)
                 .distinct()
@@ -107,11 +109,13 @@ public class CommentRemoval {
                 .toList();
         if (asked.isEmpty()) return null;
         if (asked.stream()
-                .anyMatch(copy -> copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed()))
+                .anyMatch(copy -> !copy.deletedOnWork()
+                        && (copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed())))
             return FeedbackCardCopyState.REMOVAL_ASKED;
         return own.stream()
-                        .anyMatch(
-                                copy -> copy.getRemovalAskedAt() == null && copy.getState() == FeedbackCopyState.POSTED)
+                        .anyMatch(copy -> copy.getRemovalAskedAt() == null
+                                && !copy.deletedOnWork()
+                                && copy.getState() == FeedbackCopyState.POSTED)
                 ? null
                 : FeedbackCardCopyState.REMOVED;
     }
@@ -122,13 +126,7 @@ public class CommentRemoval {
 
     private List<FeedbackCopy> about(long workspaceId, UUID feedbackId, long developerId) {
         var asked = feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow();
-        // A practice-page feedback names no item: its review does.
-        var items = asked.getItemId() != null
-                ? List.of(asked.getItemId())
-                : feedback.findReviewItems(workspaceId, List.of(asked.getReviewId())).stream()
-                        .map(FeedbackRepository.ReviewItem::getItemId)
-                        .toList();
-        if (items.isEmpty()) return List.of();
+        var items = List.of(asked.getReviewedItemId());
         var ids = copies.copyIdsAbout(workspaceId, developerId, List.of(feedbackId), items);
         return ids.isEmpty() ? List.of() : copies.findByWorkspaceIdAndIdIn(workspaceId, ids);
     }

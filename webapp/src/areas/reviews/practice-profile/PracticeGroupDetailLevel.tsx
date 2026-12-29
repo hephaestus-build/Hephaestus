@@ -19,11 +19,11 @@ import { countPracticeStandings } from "@/areas/reviews/vocabulary/standing-coun
 import { StandingBadge, TrendNote } from "@/areas/reviews/vocabulary/StandingBadge";
 import { StandingBasisNote } from "@/areas/reviews/vocabulary/StandingBasisNote";
 import { StandingSummaryBox } from "@/areas/reviews/vocabulary/StandingSummaryBox";
-import { InfoTip } from "@/components/common/InfoTip";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { LevelHeader } from "@/components/layout/detail-drawer/LevelHeader";
-import { Section } from "@/components/layout/Section";
+import { InfoTip } from "@/components/patterns/content/InfoTip";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { count, type FeedbackTextSegment } from "@/components/practice-vocabulary/feedback-text";
 import {
 	getGroupVisual,
@@ -35,9 +35,12 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableCell } from "@/components/ui/table";
+import type { LoadState } from "@/lib/panel-state";
 import { rendersContent } from "@/lib/react-node";
 import { capitalise, hasText } from "@/lib/text";
 
+import { EmptyState } from "@/components/patterns/status/EmptyState";
+import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { FoldedPractices, FoldedStandingCell, NoStandingYetBadge } from "./FoldedPractices";
 import {
 	groupHasNoStandingYet,
@@ -45,7 +48,7 @@ import {
 	practiceNoStandingYetReason,
 	splitFoldedPractices,
 } from "./practice-folds";
-import { GroupWithoutPractices, LevelLead, NoSuchGroup } from "./practice-profile-blocks";
+import { NoSuchGroup } from "./practice-profile-blocks";
 
 export interface PracticeGroupDetailLevelProps {
 	nested?: boolean;
@@ -64,10 +67,7 @@ export interface PracticeGroupDetailLevelProps {
 	onOpenPractice?: (practiceSlug: string) => void;
 	/** The practice whose level is open over this one; its row stays marked. */
 	openPracticeSlug?: string;
-	loading: boolean;
-	error?: unknown;
-	onRetry?: () => void;
-	pending: boolean;
+	state: LoadState;
 	/**
 	 * The label beside a practice's name, on the line of its standing, such as the pattern of its
 	 * open card; nothing for a practice without one. A folded row shows none.
@@ -169,12 +169,10 @@ export function PracticeGroupDetailLevel({
 	practiceSentences = NO_SENTENCES,
 	onOpenPractice,
 	openPracticeSlug,
-	loading,
-	error,
-	onRetry,
-	pending,
+	state,
 	practiceLabel,
 }: PracticeGroupDetailLevelProps) {
+	const loading = state.status === "loading";
 	const practiceCount = practices?.length ?? 0;
 	// A group with no practices has no standing to name and nothing to count.
 	const showsStanding = group !== undefined && (loading || practiceCount > 0);
@@ -276,25 +274,27 @@ export function PracticeGroupDetailLevel({
 
 	let body: ReactNode;
 	if (loading) {
-		body =
-			// The practices table, as it will be laid out.
-			practicesTable;
-	} else if (error != null) {
+		body = practicesTable;
+	} else if (state.status === "error") {
 		body = (
 			<QueryErrorAlert
-				error={error}
+				{...state}
 				title={
 					group
 						? `We could not load your standing for ${group.name}`
 						: "We could not load this practice group"
 				}
-				onRetry={onRetry}
-				pending={pending}
 			/>
 		);
 	} else if (group && practiceCount === 0) {
 		// The page folds such a group; its row or a link to it lands here rather than on an empty table.
-		body = <GroupWithoutPractices />;
+		body = (
+			<EmptyState
+				icon={<ClipboardCheckIcon />}
+				title="No reviewed practices"
+				description="Nothing in it is reviewed in this workspace, so there is nothing to show yet."
+			/>
+		);
 	} else if (group) {
 		body = (
 			<Section
@@ -351,7 +351,9 @@ export function PracticeGroupDetailLevel({
 				{/* The line under the header, with the room on each side that the blocks below keep
 				    between them. */}
 				<Separator />
-				{hasText(standing?.groupDescription) && <LevelLead>{standing.groupDescription}</LevelLead>}
+				{hasText(standing?.groupDescription) && (
+					<PracticeLead>{standing.groupDescription}</PracticeLead>
+				)}
 				{body}
 			</DrawerBody>
 		</>

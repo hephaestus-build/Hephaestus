@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { resultSummary } from "./result-words";
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.architecture.Borders.Use;
@@ -14,6 +15,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Refuses a new use of a higher module, of a closed one outside its contract, and of the tables of one that closed only
@@ -32,6 +35,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             "mentor\tMentor",
             "platform\tplatform",
             "practices\tPractices",
+            "practices.Client\tPractices\tpublished",
             "practices.old\tReviews",
             "practices.old.Told\tMentor"));
 
@@ -66,6 +70,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
             if (TargetModules.belongsToNoModule(name)) continue;
             modules.lineOf(name).ifPresentOrElse(used::add, () -> without.add(name));
         }
+        // A generated client is not among these classes. A use of it proves that the class of its line is there.
+        uses(classes.stream()).forEach(use -> modules.lineOf(use.used()).ifPresent(used::add));
         assertThat(without)
                 .as("Give the package of each class a module in target-modules.tsv")
                 .isEmpty();
@@ -93,8 +99,8 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("accounts.A", "practices.contract.PracticeVersions")))
                 .as("also of its contract and its annotations")
                 .isEqualTo(Map.of(
-                        "Practices", Map.of("Mentor Told", 4, "Mentor Figures", 1, "Mentor Audited", 1),
-                        "Accounts", Map.of("Practices PracticeVersions", 1)));
+                        "Practices", Set.of("Mentor Told", "Mentor Figures", "Mentor Audited"),
+                        "Accounts", Set.of("Practices PracticeVersions")));
     }
 
     @Test
@@ -103,22 +109,29 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                         use("mentor.A", "practices.Practice"),
                         use("mentor.A", "practices.contractual.Terms"),
                         use("mentor.A", "practices.rules.contract.Inner")))
-                .isEqualTo(
-                        Map.of("Mentor", Map.of("Practices Practice", 1, "Practices Terms", 1, "Practices Inner", 1)));
+                .isEqualTo(Map.of("Mentor", Set.of("Practices Practice", "Practices Terms", "Practices Inner")));
         assertThat(refused(
                         use("mentor.A", "practices.contract.PracticeVersions"),
+                        use("mentor.A", "practices.Client"),
                         use("mentor.A", "practices.Audited"),
                         use("mentor.A", "accounts.Account"),
                         use("mentor.A", "platform.Clock"),
                         use("mentor.A", "mentor.B")))
-                .as("a contract, an annotation, an open module, the platform and its own classes are free")
+                .as(
+                        "a contract, a published class, an annotation, an open module, the platform and its own classes are free")
                 .isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"practices", "practices.client", "practices.*", "practices.Client*", "Client"})
+    void shouldPublishOnlyASingleClass(String name) {
+        assertThatThrownBy(() -> TargetModules.parse(List.of("Practices\tclosed", name + "\tPractices\tpublished")))
+                .hasMessageContaining("Publish one class, not a package or a pattern");
+    }
+
     @Test
-    void shouldNameThePlaceOfAFurtherUseAndRefuseALineWithoutAUse() {
-        var listed =
-                Borders.parse(List.of("# debt: shrink-only", "Mentor Gone x1", "Mentor More x1", "Mentor Fewer x9"));
+    void shouldNameThePlaceOfANewUseAndRefuseALineWithoutAUse() {
+        var listed = Borders.parse(List.of("# debt: shrink-only", "Mentor Gone", "Mentor More", "Mentor Fewer"));
         var found = refusedUses(
                 use("practices.A", "mentor.More"),
                 use("practices.B", "mentor.More"),
@@ -126,8 +139,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
                 use("practices.A", "mentor.New"));
         assertThat(Borders.problems("Practices", listed, found.getOrDefault("Practices", Map.of())))
                 .containsExactly(
-                        "Practices uses Mentor More in 2 places, and its list permits 1: practices.A, practices.B",
-                        "Practices uses Mentor New in 1 places, and its list permits 0: practices.A",
+                        "Practices uses Mentor New from practices.A",
                         "Practices uses Mentor Gone no more: remove its line");
     }
 
@@ -149,14 +161,10 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         return Borders.refused(List.of(uses), MODULES, Set.of(name("practices.Audited"), name("mentor.Audited")));
     }
 
-    private static Map<String, Map<String, Integer>> refused(Use... uses) {
+    private static Map<String, Set<String>> refused(Use... uses) {
         return refusedUses(uses).entrySet().stream()
                 .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        module -> module.getValue().entrySet().stream()
-                                .collect(Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        line -> line.getValue().size()))));
+                        Map.Entry::getKey, module -> module.getValue().keySet()));
     }
 
     private static Use use(String user, String used) {
@@ -167,7 +175,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         return BASE_PACKAGE + "." + fixture;
     }
 
-    private static Set<Use> uses(Stream<JavaClass> types) {
+    static Set<Use> uses(Stream<JavaClass> types) {
         return types.flatMap(type -> type.getDirectDependenciesFromSelf().stream()
                         .map(dependency -> new Use(
                                 outer(type).getName(),

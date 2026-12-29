@@ -70,22 +70,12 @@ class SandboxLayoutSyncTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldGuardScriptsInTheFolderTheServerStagesThemIn() throws IOException {
-        String imports = Files.readString(
-                repoFile("docker/agents/practice-scripts/lib/core/script-imports.ts"), StandardCharsets.UTF_8);
-
-        assertThat(SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX)
-                .endsWith("/" + constant(imports, "SCRIPT_FOLDER").replace("\"", "") + "/");
-    }
-
-    @Test
     void shouldKnowALeftOutMessageByTheWordsTheCaptureStages() throws IOException {
         String toolkit = Files.readString(
                 repoFile("docker/agents/practice-scripts/lib/core/left-out.ts"), StandardCharsets.UTF_8);
 
         assertThat(constant(toolkit, "LEFT_OUT_MESSAGE")).isEqualTo("\"" + LeftOutWords.MARKER + "\"");
         assertThat(resource("agent/pi-orchestrator.md")).contains("`" + LeftOutWords.MARKER + "`");
-        assertThat(resource("agent/pi-question-review.js")).contains(LeftOutWords.MARKER);
     }
 
     /** The initializer of a {@code const} declaration, as written. */

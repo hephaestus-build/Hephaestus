@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdtempSync, realpathSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { after, test } from "node:test";
@@ -10,10 +9,9 @@ import {
 	REASONS,
 	type ExecutionEntry,
 } from "../../../../../../docker/agents/practice-scripts/lib/core/contract.ts";
-import { PRACTICES_DIR } from "./golden-review-workspace.ts";
 import {
 	capturedLines,
-	publicProgram,
+	recordProgram,
 	field,
 	readJsonFile,
 	runRunner,
@@ -22,7 +20,8 @@ import {
 	type RunnerExit,
 	type SessionBehaviour,
 	type StagedPractice,
-	INVALID_META_PROGRAM,
+	INVALID_PROGRAM,
+	PACKAGE_DIGEST,
 } from "./program-host-runner.ts";
 
 const roots: string[] = [];
@@ -31,15 +30,6 @@ after(() => {
 		rmSync(root, { recursive: true, force: true });
 	}
 });
-
-const REVIEWING_PROGRAM = `import { definePracticeScript } from "@hephaestus/practice-scripts";
-export default definePracticeScript({
-	meta: {},
-	async run(ctx) {
-		return ctx.review({ directions: ["Check each added authentication call."] });
-	},
-});
-`;
 
 interface Run extends RunnerExit {
 	cwd: string;
@@ -77,17 +67,12 @@ function admittedSlugs(cwd: string): unknown[] {
 }
 
 const noCalls = { review: 0 };
-const digestOf = (cwd: string, slug: string) =>
-	createHash("sha256")
-		.update(readFileSync(nodePath.join(cwd, PRACTICES_DIR, `${slug}.ts`)))
-		.digest("hex");
-
 const main = await run(
 	[
-		{ slug: "a-direct", program: publicProgram() },
+		{ slug: "a-direct", program: recordProgram() },
 		{ slug: "b-builtin" },
-		{ slug: "c-invalid-meta", program: INVALID_META_PROGRAM },
-		{ slug: "d-silent", program: REVIEWING_PROGRAM },
+		{ slug: "c-invalid", program: INVALID_PROGRAM },
+		{ slug: "d-silent" },
 		{ slug: "e-no-inputs", inputs: false },
 	],
 	{ "d-silent": "silent" },
@@ -100,13 +85,13 @@ void test("an interrupted run retains completed results and leaves unavailable w
 void test("a partial run submits completed results and explicit runtime non-results separately", () => {
 	const body: unknown = stagedRequest(main.cwd);
 	assert.deepEqual(field(body, "nonResults"), [
-		{ practiceSlug: "c-invalid-meta", reason: "EXECUTION_FAILED" },
+		{ practiceSlug: "c-invalid", reason: "WORKFLOW_FAILED" },
 		{ practiceSlug: "d-silent", reason: "EXECUTION_FAILED" },
 	]);
 	assert.deepEqual(admittedSlugs(main.cwd), ["a-direct", "b-builtin"]);
 });
 
-void test("a custom program that returns a result directly opens no session, and its result is admitted", () => {
+void test("a package that decides without a review opens no session, and its result is admitted", () => {
 	const prompted = capturedLines(main.cwd, "prompts").map((line) => field(line, "slug"));
 	assert.equal(prompted.includes("a-direct"), false);
 	const body: unknown = stagedRequest(main.cwd);
@@ -116,7 +101,7 @@ void test("a custom program that returns a result directly opens no session, and
 				practiceSlug: "a-direct",
 				candidate: {
 					outcome: "DOES_NOT_APPLY",
-					summary: "No user interface changes; note none",
+					summary: "No user interface changes",
 					citations: [
 						{
 							sourceKind: "scm.pull-request.core",
@@ -135,7 +120,7 @@ void test("a custom program that returns a result directly opens no session, and
 		{ ...entry, startedAgoMs: typeof entry.startedAgoMs, durationMs: typeof entry.durationMs },
 		{
 			practiceSlug: "a-direct",
-			program: { kind: "custom", digest: digestOf(main.cwd, "a-direct") },
+			program: { kind: "custom", digest: PACKAGE_DIGEST },
 			status: "ok",
 			stopReason: null,
 			calls: noCalls,
@@ -147,7 +132,7 @@ void test("a custom program that returns a result directly opens no session, and
 	);
 });
 
-void test("the built-in program opens one review session and reports the reads that session made", () => {
+void test("the built-in review opens one review session and reports the reads that session made", () => {
 	const sessions = capturedLines(main.cwd, "prompts").filter(
 		(line) => field(line, "slug") === "b-builtin",
 	);
@@ -173,28 +158,27 @@ void test("the built-in program opens one review session and reports the reads t
 	);
 });
 
-void test("a program whose meta the contract refuses fails as an invalid program, and only it is left out", () => {
-	const entry = entryOf(executionReport(main.cwd).practices, "c-invalid-meta");
+void test("a package whose module is no workflow fails as an invalid program, and only it is left out", () => {
+	const entry = entryOf(executionReport(main.cwd).practices, "c-invalid");
 	assert.partialDeepStrictEqual(entry, {
-		program: { kind: "custom", digest: digestOf(main.cwd, "c-invalid-meta") },
+		program: { kind: "custom", digest: PACKAGE_DIGEST },
 		status: "failed",
 		stopReason: "invalid-program",
 		calls: noCalls,
 	});
 	assert.equal(
 		field(entry, "error"),
-		"A practice script must declare empty meta. Rewrite the script for this API.",
+		"The default export of the file is not a workflow. Write it with defineWorkflow.",
 	);
 	assert.deepEqual(admittedSlugs(main.cwd), ["a-direct", "b-builtin"]);
 });
 
-void test("a review session that ends without a result fails its program with an unrated reason", () => {
+void test("a review session that ends without a result fails with an unrated reason", () => {
 	const prompts = capturedLines(main.cwd, "prompts").filter(
 		(line) => field(line, "slug") === "d-silent",
 	);
 	assert.equal(prompts.length, 2);
 	assert.equal(new Set(prompts.map((line) => field(line, "session"))).size, 1);
-	assert.ok(prompts.every((line) => field(line, "reviewInput") === true));
 	const entry = entryOf(executionReport(main.cwd).practices, "d-silent");
 	assert.partialDeepStrictEqual(entry, {
 		status: "failed",
@@ -225,7 +209,7 @@ void test("the execution report has one entry for each admitted practice, sorted
 	assert.equal(report.truncated, false);
 	assert.deepEqual(
 		report.practices.map((entry) => entry.practiceSlug),
-		["a-direct", "b-builtin", "c-invalid-meta", "d-silent", "e-no-inputs"],
+		["a-direct", "b-builtin", "c-invalid", "d-silent", "e-no-inputs"],
 	);
 });
 
@@ -237,7 +221,7 @@ void test("a partial run retains diagnostics and staged results without sealing 
 		contractVersion: 3,
 		results: [{ practiceSlug: "a-direct" }, { practiceSlug: "b-builtin" }],
 		nonResults: [
-			{ practiceSlug: "c-invalid-meta" },
+			{ practiceSlug: "c-invalid" },
 			{ practiceSlug: "d-silent" },
 			{ practiceSlug: "e-no-inputs", reason: "EXECUTION_INCOMPLETE" },
 		],

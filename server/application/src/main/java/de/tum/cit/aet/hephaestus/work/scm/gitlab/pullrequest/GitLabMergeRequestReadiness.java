@@ -33,7 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Records what GitLab says about merging a stored merge request: its reviewers and approvals, the review decision,
  * mergeability and merge status that follow them, and the facts of a completed merge. It also maps GitLab's merge
  * request state and detailed merge status to the stored values. An approval is stored as an APPROVED
- * {@link PullRequestReview} under a deterministic id that cannot collide with a GitHub review id.
+ * {@link PullRequestReview} for each merge request and approver.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -57,6 +57,7 @@ public class GitLabMergeRequestReadiness {
     private final PullRequestRepository pullRequestRepository;
     private final PullRequestDiffBase diffBases;
     private final PullRequestReviewRepository reviewRepository;
+    private final GitLabApprovalRepository approvals;
     private final GitLabUserService gitLabUserService;
     private final ApplicationEventPublisher eventPublisher;
     private final Removals removals;
@@ -64,6 +65,7 @@ public class GitLabMergeRequestReadiness {
     public GitLabMergeRequestReadiness(
             PullRequestRepository pullRequestRepository,
             PullRequestReviewRepository reviewRepository,
+            GitLabApprovalRepository approvals,
             GitLabUserService gitLabUserService,
             ApplicationEventPublisher eventPublisher,
             PullRequestDiffBase diffBases,
@@ -71,6 +73,7 @@ public class GitLabMergeRequestReadiness {
         this.pullRequestRepository = pullRequestRepository;
         this.diffBases = diffBases;
         this.reviewRepository = reviewRepository;
+        this.approvals = approvals;
         this.gitLabUserService = gitLabUserService;
         this.eventPublisher = eventPublisher;
         this.removals = removals;
@@ -248,7 +251,6 @@ public class GitLabMergeRequestReadiness {
             if (erased(providerId, authorId)) continue;
             if (author.getProviderId() == null
                     || !providerId.equals(author.getProviderId())
-                    || review.getNativeId() != generateApprovalNativeId(pr.getNativeId(), authorId)
                     || standing.put(authorId, review) != null) return false;
         }
         Set<Long> expected = new HashSet<>();
@@ -528,37 +530,29 @@ public class GitLabMergeRequestReadiness {
         };
     }
 
-    /**
-     * Generates a deterministic native ID for a GitLab approval review.
-     * <p>
-     * Layout: {@code [mrNativeId (31 bits)][userNativeId (32 bits)]}, with bit 63 cleared
-     * to guarantee a positive result.
-     * <p>
-     * Collision-free when MR native IDs fit in 31 bits ({@code <= Integer.MAX_VALUE})
-     * and user native IDs fit in 32 bits. When either exceeds its safe range,
-     * collisions become possible due to bit truncation, and a warning is logged.
-     */
+    /** First choice for storage, compatible with existing rows. It truncates both IDs and cannot identify an approval. */
     public static long generateApprovalNativeId(long mrNativeId, long userNativeId) {
-        if (mrNativeId > Integer.MAX_VALUE || userNativeId > Integer.MAX_VALUE) {
-            log.warn(
-                    "Native IDs exceed safe range, review nativeId may collide: mrNativeId={}, userNativeId={}",
-                    mrNativeId,
-                    userNativeId);
-        }
-        long combined = ((mrNativeId & 0xFFFFFFFFL) << 32) | (userNativeId & 0xFFFFFFFFL);
-        return combined & Long.MAX_VALUE; // ensure positive
+        return ((mrNativeId << 32) | (userNativeId & 0xFFFFFFFFL)) & Long.MAX_VALUE;
     }
 
-    private PullRequestReview createApprovalReview(long approvalNativeId, PullRequest pr, User approver) {
-        PullRequestReview review = new PullRequestReview();
-        review.setNativeId(approvalNativeId);
-        review.setProviderId(pr.getProviderId());
-        review.setState(PullRequestReview.State.APPROVED);
-        review.setHtmlUrl(pr.getHtmlUrl() + "#approvals");
-        // approvedBy names the approver, but proves neither the approved head nor its date.
-        review.setAuthor(approver);
-        review.setPullRequest(pr);
-        return review;
+    private PullRequestReview createApprovalReview(PullRequest pr, User approver, @Nullable Instant submittedAt) {
+        long candidate = generateApprovalNativeId(pr.getNativeId(), approver.getNativeId());
+        // Negative IDs belong to erased reviews. Only an inserted row owns a positive key.
+        for (int attempt = 0; attempt < 8; attempt++) {
+            if (candidate != 0) {
+                var inserted = approvals.insertApproval(
+                        pr.getProviderId(),
+                        candidate,
+                        pr.getId(),
+                        approver.getId(),
+                        pr.getHtmlUrl() + "#approvals",
+                        submittedAt);
+                if (inserted.isPresent()) return inserted.get();
+                log.warn("Assigned another GitLab approval key: reason=foreignKeyHit, prId={}", pr.getId());
+            }
+            candidate = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        }
+        throw new IllegalStateException("Could not allocate a GitLab approval key");
     }
 
     void reconcileApprovals(
@@ -573,12 +567,7 @@ public class GitLabMergeRequestReadiness {
                 ? approvalRows.datesFor(repository.getNativeId(), pr.getNativeId(), pr.getNumber(), syncApprovers)
                 : null;
 
-        // The packed key truncates both IDs. Only the stored author can attribute an approval to an approver.
         Set<Long> expectedApprovers = new HashSet<>();
-        Map<Long, PullRequestReview> existingReviewsByNativeId = pr.getReviews().stream()
-                .filter(r -> r.getProviderId() != null && r.getProviderId().equals(providerId))
-                .collect(Collectors.toMap(PullRequestReview::getNativeId, r -> r, (a, b) -> a));
-
         for (SyncUserData approver : syncApprovers) {
             var globalId = approver.globalId();
             if (globalId == null || approver.username() == null) continue;
@@ -602,15 +591,15 @@ public class GitLabMergeRequestReadiness {
                     providerId);
             if (user == null) continue;
 
-            long approvalNativeId = generateApprovalNativeId(pr.getNativeId(), user.getNativeId());
-            expectedApprovers.add(approverId);
+            if (!expectedApprovers.add(approverId)) continue;
 
-            PullRequestReview existingReview = existingReviewsByNativeId.get(approvalNativeId);
-            if (existingReview != null && !ReviewAttribution.approvedBy(existingReview, user)) {
-                // A different review already holds the packed key.
-                log.warn("Skipped approval review: reason=foreignKeyHit");
-                continue;
-            }
+            PullRequestReview existingReview = pr.getReviews().stream()
+                    .filter(r -> providerId.equals(r.getProviderId()))
+                    .filter(r -> r.getState() == PullRequestReview.State.APPROVED
+                            || r.getState() == PullRequestReview.State.DISMISSED)
+                    .filter(r -> ReviewAttribution.approvedBy(r, user))
+                    .findFirst()
+                    .orElse(null);
             if (existingReview != null) {
                 boolean changed = false;
                 // A renewed standing approval is a new act whose time the approver list does not
@@ -638,10 +627,8 @@ public class GitLabMergeRequestReadiness {
                     }
                 }
             } else {
-                // No review exists - create new
-                PullRequestReview review = createApprovalReview(approvalNativeId, pr, user);
-                if (nativeDates != null) review.setSubmittedAt(nativeDates.get(user.getNativeId()));
-                reviewRepository.save(review);
+                PullRequestReview review =
+                        createApprovalReview(pr, user, nativeDates == null ? null : nativeDates.get(approverId));
                 pr.addReview(review);
                 log.debug("Created approval review from sync: prId={}, reviewerId={}", pr.getId(), user.getId());
 

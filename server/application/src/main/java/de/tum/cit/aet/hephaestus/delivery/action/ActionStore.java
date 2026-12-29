@@ -451,6 +451,7 @@ class ActionStore {
                 Wanted.valueOf(row.getWanted()),
                 row.getUnproven(),
                 row.getEarlierWrite(),
+                row.getAnswerRepeated(),
                 row.getReceipt());
     }
 

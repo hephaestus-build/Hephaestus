@@ -276,7 +276,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     private void turnOn() {
-        jdbc.update("INSERT INTO instance_settings (id, public_usage_allowed)"
+        jdbc.update("INSERT INTO public_usage_policy (id, public_usage_allowed)"
                 + " VALUES (1, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
     }
 
@@ -324,7 +324,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     /** An admin's switch change, committed at once; like every settings change, it raises the row's version. */
     private void switchPublicUsage(boolean on) {
-        jdbc.update("UPDATE instance_settings SET public_usage_allowed = ?, version = version + 1 WHERE id = 1", on);
+        jdbc.update("UPDATE public_usage_policy SET public_usage_allowed = ?, version = version + 1 WHERE id = 1", on);
     }
 
     /**
@@ -442,17 +442,14 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                 var released = run.submit(() -> service.releaseDue(later.releaseAt()));
                 awaitLockWait("INSERT INTO usage_release");
 
-                // While the run waits on its insert, the operator statement and the switch take writes at once: the run
-                // holds
-                // no lock on the settings row before its final check.
-                var writes = run.submit(() -> {
-                    jdbc.update("UPDATE instance_settings SET operator_name = operator_name,"
-                            + " version = version + 1 WHERE id = 1");
+                // While the run waits on its insert, the switch takes a write at once: the run holds no lock on the
+                // settings row before its final check.
+                var write = run.submit(() -> {
                     switchPublicUsage(false);
                     return null;
                 });
-                writes.get(3, TimeUnit.SECONDS);
-                // The same run still waits on its insert: the writes did not wait for its lock timeout to end it.
+                write.get(3, TimeUnit.SECONDS);
+                // The same run still waits on its insert: the write did not wait for its lock timeout to end it.
                 assertThat(waitingOn("INSERT INTO usage_release"))
                         .as("the release still waits on its second insert")
                         .isPositive();

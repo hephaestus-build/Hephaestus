@@ -16,8 +16,9 @@ class WorkspaceTeamScopeResolverTest extends BaseUnitTest {
         workspace.setAccountLogin("course/intro");
         workspace.setOrganizationId(5L);
 
-        WorkspaceTeamScope scope =
-                new WorkspaceTeamScopeResolver().resolve(workspace).orElseThrow();
+        WorkspaceTeamScope scope = new WorkspaceTeamScopeResolver()
+                .resolve(workspace.getOrganizationId())
+                .orElseThrow();
 
         assertThat(scope.contains(team(5L, "course/renamed"))).isTrue();
         assertThat(scope.contains(team(6L, "course/intro"))).isFalse();
@@ -28,7 +29,8 @@ class WorkspaceTeamScopeResolverTest extends BaseUnitTest {
         Workspace workspace = TestEntities.workspace(1L);
         workspace.setAccountLogin("course/intro");
 
-        assertThat(new WorkspaceTeamScopeResolver().resolve(workspace)).isEmpty();
+        assertThat(new WorkspaceTeamScopeResolver().resolve(workspace.getOrganizationId()))
+                .isEmpty();
     }
 
     private static Team team(long organizationId, String login) {

@@ -104,10 +104,8 @@ function loaded(rows: ConfigAuditEntryView[]) {
 const meta = preview.meta({
 	component: ConfigAuditTable,
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
 	args: {
 		state: loaded(entries),
-		hasFilter: false,
 		onFilterActor: fn(),
 	},
 });
@@ -121,7 +119,11 @@ export const Default = meta.story({
 
 export const Impersonation = meta.story({
 	args: { state: loaded([impersonatedUpdate]) },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, args }) => {
+		const actor = canvas.getByRole("button", { name: "Grace Hopper" });
+		await expect(actor).toHaveAccessibleDescription("Filter by actor");
+		await userEvent.click(actor);
+		await expect(args.onFilterActor).toHaveBeenCalledWith(7);
 		canvas.getByText(/acting as Ada Lovelace/u);
 		canvas.getByText(/not set → ••••••/u);
 	},
@@ -147,7 +149,7 @@ export const WithWorkspaceColumn = meta.story({
 export const RowDetail = meta.story({
 	play: async ({ canvas }) => {
 		const opener = canvas.getByRole("button", {
-			name: "View details for Review settings #12, updated",
+			name: "View details for Review settings #12, updated, change #4",
 		});
 		opener.focus();
 		await userEvent.keyboard("{Enter}");
@@ -177,9 +179,11 @@ export const RowDetail = meta.story({
 });
 
 export const EmptyWithFilter = meta.story({
-	args: { state: loaded([]), hasFilter: true },
-	play: async ({ canvas }) => {
+	args: { state: loaded([]), onResetFilters: fn() },
+	play: async ({ args, canvas }) => {
 		canvas.getByText("No changes match your filters");
+		await userEvent.click(canvas.getByRole("button", { name: "Clear filters" }));
+		await expect(args.onResetFilters).toHaveBeenCalledOnce();
 	},
 });
 
@@ -244,7 +248,7 @@ export const RefreshFailed = meta.story({
 export const LoadMore = meta.story({
 	args: { state: { ...loaded(entries), hasMore: true, isLoadingMore: true } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: /Load more/iu })).toHaveAttribute(
+		await expect(canvas.getByRole("button", { name: "Loading…" })).toHaveAttribute(
 			"aria-disabled",
 			"true",
 		);
@@ -252,12 +256,12 @@ export const LoadMore = meta.story({
 	},
 });
 
-/** The next page failed: the first stays readable, and Load more asks again. */
+/** The next page failed: the first stays readable, and Retry asks again. */
 export const LoadMoreFailed = meta.story({
 	args: { state: { ...loaded(entries), hasMore: true, loadMoreError: { status: 503 } } },
 	play: async ({ canvas }) => {
-		canvas.getByText("We could not load more changes.");
-		await expect(canvas.getByRole("button", { name: "Load more" })).toBeEnabled();
+		canvas.getByText("We could not load more changes");
+		await expect(canvas.getByRole("button", { name: "Retry" })).toBeEnabled();
 		canvas.getByText(/cooldownMinutes: 30 → 10/u);
 	},
 });

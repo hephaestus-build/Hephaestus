@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import java.time.Clock;
@@ -166,6 +167,12 @@ public class ItemIndexService {
                 .lockByIdAndWorkspaceId(itemId, workspaceId)
                 .map(ItemIndexService::ref)
                 .orElseThrow(() -> new IllegalArgumentException("Item does not belong to the workspace"));
+    }
+
+    /** Late publications of a purged item have no work to lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ItemKind> lockIfPresent(long workspaceId, long itemId) {
+        return repository.lockByIdAndWorkspaceId(itemId, workspaceId).map(Item::getKind);
     }
 
     public UUID record(ItemEventInput event) {

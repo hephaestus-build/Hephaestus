@@ -71,7 +71,7 @@ export function TraceTable({
 					aria-hidden
 					className={cn(
 						traceRowGrid(kind, times),
-						"hidden border-b bg-muted/50 px-1.5 py-1 text-2xs font-medium text-muted-foreground @lg:grid",
+						"hidden border-b bg-muted/50 px-1.5 py-1 text-xs font-medium text-muted-foreground @lg:grid",
 					)}
 				>
 					{headers.map((header, index) => (

@@ -9,17 +9,14 @@ import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackSu
 import de.tum.cit.aet.hephaestus.delivery.notification.reports.ProductFeedbackUpdatedEvent;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -224,7 +221,7 @@ class FilingService {
                 routing.version());
         filing.setIssueTitle(rendered.title());
         filing.setIssueText(rendered.shown());
-        filing.setPayloadHash(sha256(rendered.title() + "\n" + rendered.body()));
+        filing.setPayloadHash(CanonicalDigest.sha256Hex(rendered.title() + "\n" + rendered.body()));
         if (filing.getFirstAttemptAt() == null) filing.setFirstAttemptAt(now.minusSeconds(60));
         filing.apply(FilingLifecycle.Event.FILING_CLAIMED);
         handOver(
@@ -236,29 +233,42 @@ class FilingService {
         return true;
     }
 
+    private RoutingGate.Decision publicDecision(ProductFeedbackFiling filing, ProductFeedbackDestination destination) {
+        // A private fallback also has text in draft. Only a validated model answer has a draft time.
+        var draft = filing.getDraftedAt() == null ? null : routing.read(filing.getDraft());
+        return RoutingGate.decide(new RoutingGate.Inputs(
+                routing.consentCurrent(filing, destination),
+                destination.getPublicRepository() != null,
+                destination.getPrivateRepository() != null,
+                draft,
+                false,
+                filing.isRiskLatch()));
+    }
+
     private @Nullable String target(
             ProductFeedbackFiling filing, ProductFeedback report, ProductFeedbackDestination destination, Instant now) {
         if (destination.isPaused() || !destination.configured() || filing.getRoute() == FilingRoute.ADMINS) {
             keepForAdmins(filing, report, filing.getRoute() == FilingRoute.ADMINS ? filing.getReason() : null, now);
             return null;
         }
-        if (filing.publicRoute() && !routing.consentCurrent(filing, destination)) {
-            filing.setAllowPublic(false);
-            reroutePrivate(filing, report, destination, now);
-            return null;
-        }
         boolean isPublic = filing.publicRoute();
-        if (isPublic
-                && filings.countPublicFiledByAccountSince(report.getAccountId(), now.truncatedTo(ChronoUnit.DAYS))
-                        >= PUBLIC_PER_ACCOUNT_DAILY) {
-            filing.setAllowPublic(false);
-            reroutePrivate(filing, report, destination, now);
-            return null;
-        }
         String target = isPublic ? destination.getPublicRepository() : destination.getPrivateRepository();
         if (target == null || routedElsewhere(filing, isPublic, destination, target)) {
             keepForAdmins(filing, report, FilingReason.DESTINATION_CHANGED, now);
             return null;
+        }
+        if (isPublic) {
+            var decision = publicDecision(filing, destination);
+            if (decision.route() != FilingRoute.PUBLIC) {
+                if (decision.latch()) filing.setRiskLatch(true);
+                reroutePrivate(filing, report, destination, decision.reason(), now);
+                return null;
+            }
+            if (filings.countPublicFiledByAccountSince(report.getAccountId(), now.truncatedTo(ChronoUnit.DAYS))
+                    >= PUBLIC_PER_ACCOUNT_DAILY) {
+                reroutePrivate(filing, report, destination, FilingReason.OPTED_OUT, now);
+                return null;
+            }
         }
         return target;
     }
@@ -302,9 +312,11 @@ class FilingService {
      */
     boolean mayFile(UUID feedbackId, int generation) {
         return filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING && row.getAttempt() == generation)
+                .filter(row -> row.getState() == FilingState.HANDED_OVER
+                        && row.getIssueOpen() == null
+                        && row.getAttempt() == generation)
                 .filter(row -> !row.publicRoute()
-                        || (row.isAllowPublic()
+                        || (publicDecision(row, destinations.current()).route() == FilingRoute.PUBLIC
                                 && !mentionWithdrawn(
                                         row, feedback.findById(feedbackId).orElseThrow())))
                 .isPresent();
@@ -331,7 +343,7 @@ class FilingService {
      */
     boolean ended(UUID feedbackId, ActionEnded ended, @Nullable IssuePlace issue) {
         ProductFeedbackFiling filing = filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILING)
+                .filter(row -> row.getState() == FilingState.HANDED_OVER && row.getIssueOpen() == null)
                 .orElse(null);
         if (filing == null) return false;
         Instant now = clock.instant();
@@ -365,11 +377,10 @@ class FilingService {
      */
     void madePrivate(UUID feedbackId, IssuePlace moved) {
         ProductFeedbackFiling filing = filings.lock(feedbackId)
-                .filter(row -> row.getState() == FilingState.FILED && row.publicRoute())
+                .filter(row -> row.getState() == FilingState.HANDED_OVER && row.publicRoute())
                 .orElse(null);
         if (filing == null) return;
         Instant now = clock.instant();
-        filing.apply(FilingLifecycle.Event.ROUTE_CHANGED_ON_GITHUB);
         filing.keepPrivateAt(moved);
         filing.endPublishRequest();
         filing.setUpdatedAt(now);
@@ -384,7 +395,6 @@ class FilingService {
     }
 
     private void filed(ProductFeedbackFiling filing, ProductFeedback report, IssuePlace issue, Instant now) {
-        filing.apply(FilingLifecycle.Event.FILED);
         filing.setIssueOpen(true);
         filing.setUpdatedAt(now);
         meters.step("file", "ok");
@@ -401,13 +411,18 @@ class FilingService {
     }
 
     private void reroutePrivate(
-            ProductFeedbackFiling filing, ProductFeedback report, ProductFeedbackDestination destination, Instant now) {
+            ProductFeedbackFiling filing,
+            ProductFeedback report,
+            ProductFeedbackDestination destination,
+            FilingReason reason,
+            Instant now) {
+        if (reason == FilingReason.OPTED_OUT) filing.setAllowPublic(false);
         if (destination.getPrivateRepository() == null) {
-            keepForAdmins(filing, report, FilingReason.OPTED_OUT, now);
+            keepForAdmins(filing, report, reason, now);
             return;
         }
         filing.setRoute(FilingRoute.PRIVATE);
-        filing.setReason(FilingReason.OPTED_OUT);
+        filing.setReason(reason);
         filing.apply(FilingLifecycle.Event.REROUTED_PRIVATE);
         filing.setFiledAfter(null);
         filing.setRepository(null);
@@ -415,7 +430,7 @@ class FilingService {
         filing.setRepositoryNodeId(null);
         filing.setInstallationId(null);
         filing.setUpdatedAt(now);
-        meters.route(FilingRoute.PRIVATE, FilingReason.OPTED_OUT);
+        meters.route(FilingRoute.PRIVATE, reason);
     }
 
     /** The report stays saved for the admins, and the admin email announces it if the instance can send one. */
@@ -555,15 +570,6 @@ class FilingService {
                     "Could not read the private repository before a retry: errorType={}",
                     failed.getClass().getSimpleName());
             return Optional.empty();
-        }
-    }
-
-    static String sha256(String text) {
-        try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
         }
     }
 

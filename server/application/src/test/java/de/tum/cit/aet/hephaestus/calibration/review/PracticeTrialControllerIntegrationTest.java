@@ -2,25 +2,16 @@ package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
-import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialQuestionAnswerDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrialState;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeTrials.Tried;
-import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.practices.version.PracticeQuestion;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileOverviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
@@ -28,20 +19,15 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.admission.QuestionAnswer;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -65,9 +51,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -110,18 +93,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     List<McpTool> tools;
 
-    @Autowired
-    LlmConnectionRepository llmConnections;
-
-    @Autowired
-    LlmModelRepository llmModels;
-
-    @Autowired
-    LlmModelResolver llmModelResolver;
-
-    @Autowired
-    WorkspaceModelAssignmentRepository modelAssignments;
-
     Scenario scenario;
 
     @BeforeEach
@@ -132,8 +103,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void clearTheToolContext() {
-        WorkspaceContextHolder.clearContext();
-        SecurityContextHolder.clearContext();
+        TrialToolCalls.clear();
     }
 
     String root() {
@@ -216,19 +186,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnotherTrialWhileOneIsActive() {
-        AdmittedReviewJobFixtures.snapshot(
-                scenario.workspace(), llmConnections, llmModels, modelAssignments, llmModelResolver, mapper);
-        admissions.pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
-        start(ReviewIntegrationData.memberToken(scenario), trialOfScenario())
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("Another trial is still running in this workspace. Try again when it ends.");
-    }
-
-    @Test
     void shouldNotShowARunningTrialOnTheDevelopersPracticePage() {
         long developer = Objects.requireNonNull(scenario.account().getId());
         var trial = admissions.pending(
@@ -300,7 +257,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Arguments> changesOfTheQuestion() {
-        var reads = "{\"contract\":\"3.2.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
+        var reads = "{\"contract\":\"3.3.0\",\"sources\":[{\"source\":\"scm.repository.tree\",\"need\":\"REQUIRED\"}]}";
         return Stream.of(
                 Arguments.of("{name}", "\"Describe the risk\""),
                 Arguments.of("{guidance,whyItMatters}", "\"Reviewers see the risk.\""),
@@ -372,57 +329,6 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 trial);
         return trial;
-    }
-
-    @Test
-    void shouldReadTheAnswersOfATrialAndNoneFromAReportOfTheFirstVersion() {
-        scenario = data.scenario(DefinitionTestFixtures.withQuestions(
-                DefinitionTestFixtures.definition(),
-                List.of(new PracticeQuestion("names-goal", "Does the description name the goal?"))));
-        var first = endedTrial(Instant.now().minus(Duration.ofDays(1)));
-        assertThat(getTrial(first).questions()).isEmpty();
-
-        var answers = """
-                "questions":[{"practiceId":%d,"itemId":%d,"answers":[
-                 {"key":"names-goal","answer":"YES","summary":"The description names the goal.","nextStep":null,
-                  "citations":[{"path":"work/context/description.md","side":null,"startLine":1,"endLine":2}],
-                  "corrected":false,"refused":null},
-                 {"key":"names-risk","answer":null,"summary":null,"nextStep":null,"citations":[],
-                  "corrected":true,"refused":"EVIDENCE"}]}]
-                """.formatted(scenario.practice().getId(), scenario.item().getId());
-        // The answers go out only with an outcome: without one, they stay out.
-        var withoutOutcome = endedTrial(
-                Instant.now().minus(Duration.ofDays(1)),
-                trial -> "{\"schemaVersion\":2,\"candidates\":[]," + answers + "}");
-        assertThat(getTrial(withoutOutcome).questions()).isEmpty();
-
-        var answered = endedTrial(
-                Instant.now().minus(Duration.ofDays(1)),
-                trial -> "{\"schemaVersion\":2,\"candidates\":["
-                        + mapper.writeValueAsString(admissions.candidate(trial, ResultOutcome.NOT_MET))
-                        + "],"
-                        + answers
-                        + "}");
-
-        var read = getTrial(answered);
-
-        assertThat(read.questions())
-                .extracting(
-                        TrialQuestionAnswerDTO::key,
-                        TrialQuestionAnswerDTO::question,
-                        TrialQuestionAnswerDTO::answer,
-                        TrialQuestionAnswerDTO::corrected,
-                        TrialQuestionAnswerDTO::refused)
-                .containsExactly(
-                        tuple(
-                                "names-goal",
-                                "Does the description name the goal?",
-                                QuestionAnswer.Answer.YES,
-                                false,
-                                null),
-                        tuple("names-risk", null, null, true, QuestionAnswer.Check.EVIDENCE));
-        assertThat(read.questions().getFirst().citations())
-                .containsExactly(new TrialAnswerCitationDTO("work/context/description.md", null, 1, 2));
     }
 
     private UUID endedTrial(Instant endedAt) {
@@ -563,7 +469,7 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/coverage", "/feedback-checks"})
+    @ValueSource(strings = {"", "/trace", "/coverage", "/feedback-checks"})
     void shouldAnswerATrialToAnotherAdminAsAnUnknownReview(String path) {
         UUID trial = admissions
                 .pending(scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL)
@@ -765,33 +671,16 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
                 .get("evidence");
     }
 
-    /** The context that the MCP endpoint sets for a workspace admin before a tool runs. */
     private void asTheToolsCaller(long accountId) {
-        WorkspaceContextHolder.setContext(
-                WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(WorkspaceRole.ADMIN), null));
-        SecurityContextHolder.getContext()
-                .setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("token")
-                        .header("alg", "none")
-                        .subject(Long.toString(accountId))
-                        .build()));
+        TrialToolCalls.asAdmin(scenario, accountId);
     }
 
     private JsonNode call(String name, Map<String, Object> arguments) {
-        var result = tools.stream()
-                .filter(tool -> tool.definition().name().equals(name))
-                .findFirst()
-                .orElseThrow()
-                .call(arguments);
-        assertThat(result.isError()).as("the tool's error").isNotEqualTo(true);
-        return mapper.valueToTree(result.structuredContent());
+        return new TrialToolCalls(tools, mapper).call(name, arguments);
     }
 
     private List<String> listed(Map<String, Object> arguments) {
-        return call("list_reviews", arguments)
-                .get("reviews")
-                .valueStream()
-                .map(review -> review.get("id").asString())
-                .toList();
+        return new TrialToolCalls(tools, mapper).listed(arguments);
     }
 
     private String reviews() {

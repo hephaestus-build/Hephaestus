@@ -5,7 +5,7 @@ import {
 	getWorkspaceSupportResourcesQueryKey,
 	updateWorkspaceSupportResourcesMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { readRetry } from "@/components/common/panel-state";
+import { readRetry } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 

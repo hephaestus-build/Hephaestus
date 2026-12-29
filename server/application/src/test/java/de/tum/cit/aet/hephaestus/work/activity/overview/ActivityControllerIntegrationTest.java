@@ -103,6 +103,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -1129,6 +1130,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldKeepObjectionsReversibleWorkspaceScopedAndUnattributedToTheContributor() {
             var outside = persistUser("objecting-outside");
+            outside.setEmail("outside@example.test");
+            userRepository.saveAndFlush(outside);
             record(outside, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1, DAY);
             publicObjections.hide(workspace.getId(), outside.getId(), true);
             ensureAdminMembership(workspace);
@@ -1183,8 +1186,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody()
                     .jsonPath("$.length()")
                     .isEqualTo(1)
+                    .jsonPath("$[0].id")
+                    .isEqualTo(outside.getId().intValue())
                     .jsonPath("$[0].login")
-                    .isEqualTo(outside.getLogin());
+                    .isEqualTo(outside.getLogin())
+                    .jsonPath("$[0].name")
+                    .isEqualTo(outside.getName())
+                    .jsonPath("$[0].avatarUrl")
+                    .isEqualTo(outside.getAvatarUrl())
+                    .jsonPath("$[0].htmlUrl")
+                    .isEqualTo(outside.getHtmlUrl())
+                    .jsonPath("$[0].email")
+                    .doesNotHaveJsonPath();
             webTestClient
                     .get()
                     .uri("/workspaces/{slug}/activity/hidden-contributors", workspace.getWorkspaceSlug())
@@ -2395,16 +2408,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         /**
-         * Open work follows the signed-in reader's own access: not every member's, and not the access of the member
-         * whose login the request names. One member without a linked account hides nothing from the others.
+         * Open work follows the signed-in member's own access. One member without a linked account changes nothing
+         * for the members who have links.
          */
         @Test
         void shouldShowOpenWorkToEachReaderWhoMayReadTheRepositoryWhileAnotherMemberHasNoLink() {
             Repository privateRepository = repository("activity-org/private", true);
             restricted.add(privateRepository.getId());
             listed(privateRepository, "READ", List.of(caller, zoe));
-            long withAccess = accountId(caller);
-            long withoutAccess = accountId(ada);
             long withoutLink = accountId(zoe);
             jdbc.update("UPDATE identity SET disabled_at = now() WHERE account_id = ?", withoutLink);
             monitored.setVisibility(Repository.Visibility.PUBLIC);
@@ -2418,57 +2429,46 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Long shown =
                     pullRequest(owner, privateRepository, requesting(caller)).getId();
             Long published = pullRequest(owner, monitored, requesting(caller)).getId();
+            pullRequest(owner, privateRepository, requesting(ada));
+            Long adasPublished = pullRequest(owner, monitored, requesting(ada)).getId();
 
             assertSoftly(softly -> {
                 softly.assertThat(repositoryKeys())
                         .as("the repositories that every member may read")
                         .doesNotContain(privateRepository.getNameWithOwner());
-                softly.assertThat(reviewRequests(caller, withAccess))
-                        .as("the reader's own requests")
-                        .containsExactlyInAnyOrder(shown, published);
-                softly.assertThat(reviewRequests(caller, withoutAccess))
-                        .as("a reader without access who opens the login of a member with access")
-                        .containsExactly(published);
-                softly.assertThat(reviewRequests(caller, withoutLink))
-                        .as("a reader without a linked account")
-                        .containsExactly(published);
+                softly.assertThat(reviewRequests(caller)).containsExactlyInAnyOrder(shown, published);
+                softly.assertThat(reviewRequests(ada)).containsExactly(adasPublished);
             });
+            openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + withoutLink))
+                    .isNotFound()
+                    .expectBody(Void.class);
         }
 
         @Test
         void shouldHideOpenWorkWhileTheAccessOfTheReaderIsNotConfirmed() {
             Repository privateRepository = repository("activity-org/private", true);
             restricted.add(privateRepository.getId());
-            long reader = accountId(caller);
             Long request =
                     pullRequest(owner, privateRepository, requesting(caller)).getId();
 
             listed(privateRepository, "READ", List.of(caller));
-            assertThat(reviewRequests(caller, reader))
-                    .as("a recent complete listing")
-                    .containsExactly(request);
+            assertThat(reviewRequests(caller)).as("a recent complete listing").containsExactly(request);
 
             listed(privateRepository, "UNKNOWN", List.of(caller));
-            assertThat(reviewRequests(caller, reader))
-                    .as("a role without a mapping")
-                    .isEmpty();
+            assertThat(reviewRequests(caller)).as("a role without a mapping").isEmpty();
 
             listed(privateRepository, "READ", List.of(caller));
             WorkspaceTestFixtures.stoppedListing(jdbc, privateRepository.getId());
-            assertThat(reviewRequests(caller, reader))
+            assertThat(reviewRequests(caller))
                     .as("a listing that did not complete")
                     .isEmpty();
 
             WorkspaceTestFixtures.listReaders(jdbc, List.of(privateRepository.getId()), Duration.ofHours(49));
-            assertThat(reviewRequests(caller, reader)).as("an expired listing").isEmpty();
+            assertThat(reviewRequests(caller)).as("an expired listing").isEmpty();
         }
 
-        /** The review requests that the member's open work shows to the signed-in account {@code reader}. */
-        private List<Long> reviewRequests(User member, long reader) {
-            return openWork(member, headers -> headers.setBearerAuth("mock-jwt-member-" + reader))
-                    .reviewRequests()
-                    .content()
-                    .stream()
+        private List<Long> reviewRequests(User member) {
+            return openWork(member).reviewRequests().content().stream()
                     .map(WorkItemDTO::id)
                     .toList();
         }
@@ -2535,13 +2535,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 softly.assertThat(openWork(reviewer).reviewRequests().content())
                         .as("review requests")
                         .extracting(WorkItemDTO::id)
-                        .contains(shown.getId())
-                        .doesNotContain(hidden.getId());
+                        .contains(shown.getId(), hidden.getId());
                 softly.assertThat(openWork(author).pullRequests().content())
                         .as("open pull requests")
                         .extracting(WorkItemDTO::id)
-                        .contains(shown.getId())
-                        .doesNotContain(hidden.getId());
+                        .contains(shown.getId(), hidden.getId());
             });
 
             listed(restrictedRepository, role, List.of(notReader));
@@ -2549,9 +2547,6 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(entries(work(uri -> uri))).contains(shownEntry, hiddenEntry);
             assertThat(repositoryKeys()).contains(readable.getNameWithOwner(), restrictedRepository.getNameWithOwner());
             assertThat(filterStatus(restrictedRepository)).isEqualTo(200);
-            assertThat(openWork(reviewer).reviewRequests().content())
-                    .extracting(WorkItemDTO::id)
-                    .contains(shown.getId(), hidden.getId());
         }
 
         private List<String> entries(CursorPageDTO<ActivityWorkDTO> page) {
@@ -3063,7 +3058,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 "/people/" + ada.getId(),
                 "/people/" + ada.getId() + "/work",
                 "/work",
-                "/members/" + ada.getLogin() + "/open-work")) {
+                "/me/open-work")) {
             webTestClient
                     .get()
                     .uri("/workspaces/" + workspace.getWorkspaceSlug() + "/activity" + path)
@@ -3861,6 +3856,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
+            String address = "zoe@example.test";
+            zoe.setEmail(address);
+            userRepository.saveAndFlush(zoe);
             PullRequest zoesWork = pullRequest(zoe, monitored, work -> work);
             PullRequestReview approval = review(zoesWork, ada, PullRequestReview.State.APPROVED);
             record(zoe, ActivityEventType.PULL_REQUEST_OPENED, ActivityTargetType.PULL_REQUEST, zoesWork.getId(), DAY);
@@ -3899,6 +3897,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .as("by name: Ada before Zoe, though a-zoe logs in before z-ada")
                     .extracting(person -> person.id())
                     .containsExactly(ada.getId(), zoe.getId());
+            assertPeopleResponse(
+                    get("/work", uri -> uri)
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.content[0].work.author.login")
+                            .isEqualTo(zoe.getLogin()),
+                    address);
         }
 
         @Test
@@ -4265,7 +4270,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     onUnlabeled.getId(),
                     DAY.plusSeconds(60),
                     monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace, platform.getId(), platformLabel.getId()))
+            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
                     .isPresent();
 
             assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
@@ -4294,7 +4299,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     inGadgets.getId(),
                     DAY.plusSeconds(60),
                     gadgets);
-            assertThat(teamSettingsService.updateRepositoryVisibility(workspace, web.getId(), monitored.getId(), true))
+            assertThat(teamSettingsService.updateRepositoryVisibility(
+                            workspace.getId(), web.getId(), monitored.getId(), true))
                     .isPresent();
 
             assertThat(summary(uri -> uri.queryParam("team", platform.getSlug()))
@@ -4331,7 +4337,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     zoesWork.getId(),
                     DAY,
                     monitored);
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
 
             assertThat(members(uri -> uri.queryParam("team", platform.getSlug())))
                     .as("Zoe is only in the hidden sub-team, Ada only in the team below it")
@@ -4358,7 +4364,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldAddUpToTheSummaryWhenEveryPageOfATeamsWorkIsWalked() {
             Label platformLabel = label("platform", monitored);
-            assertThat(teamSettingsService.addLabelFilter(workspace, platform.getId(), platformLabel.getId()))
+            assertThat(teamSettingsService.addLabelFilter(workspace.getId(), platform.getId(), platformLabel.getId()))
                     .isPresent();
             seedMixedActivity(monitored);
             record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -150L, DAY, unmonitored);
@@ -4370,7 +4376,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldNotFindATeamWhenItIsHiddenFromWorkspaceActivity() {
-            teamSettingsService.updateTeamVisibility(workspace, platform.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             summaryStatus(uri -> uri.queryParam("team", platform.getSlug()))
                     .isNotFound()
@@ -4378,9 +4384,78 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldOfferASecretTeamToTheMembersWhoAreInItUntilHidden() {
+            Team shut = secretTeam("shut", null);
+            Team inner = team("shut-inner", shut.getId());
+            Team vault = secretTeam("vault", null);
+            teamMembershipRepository.save(new TeamMembership(inner, caller, TeamMembership.Role.MEMBER));
+            teamMembershipRepository.save(new TeamMembership(vault, caller, TeamMembership.Role.MEMBER));
+            User admin = persistUser("activity-admin");
+            ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+            Consumer<HttpHeaders> asInsider = TestAuthUtils.withCurrentUser();
+            String outsiderToken = "mock-jwt-member-" + accountId(ada);
+            String adminToken = "mock-jwt-member-" + accountId(admin);
+            Consumer<HttpHeaders> asOutsider = headers -> headers.setBearerAuth(outsiderToken);
+            Consumer<HttpHeaders> asAdmin = headers -> headers.setBearerAuth(adminToken);
+
+            assertThat(offeredTeams(asInsider))
+                    .containsExactlyInAnyOrder("platform", "platform-web", "shut-inner", "vault");
+            assertThat(offeredTeams(asOutsider)).containsExactlyInAnyOrder("platform", "platform-web");
+            assertThat(offeredTeams(asAdmin))
+                    .containsExactlyInAnyOrder("platform", "platform-web", "shut", "shut-inner", "vault");
+            peopleOfTeam(asInsider, vault).isOk().expectBody(Void.class);
+            peopleOfTeam(asOutsider, vault).isNotFound().expectBody(Void.class);
+            peopleOfTeam(asOutsider, inner).isNotFound().expectBody(Void.class);
+
+            teamSettingsService.updateTeamVisibility(workspace.getId(), shut.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), vault.getId(), true);
+
+            assertThat(offeredTeams(asInsider)).containsExactlyInAnyOrder("platform", "platform-web");
+            peopleOfTeam(asInsider, vault).isNotFound().expectBody(Void.class);
+        }
+
+        private Team secretTeam(String name, @Nullable Long parentId) {
+            Team secret = team(name, parentId);
+            secret.setPrivacy(Team.Privacy.SECRET);
+            return teamRepository.saveAndFlush(secret);
+        }
+
+        private List<String> offeredTeams(Consumer<HttpHeaders> reader) {
+            return Objects.requireNonNull(webTestClient
+                            .get()
+                            .uri("/workspaces/{slug}/activity/facets", workspace.getWorkspaceSlug())
+                            .headers(reader)
+                            .exchange()
+                            .expectStatus()
+                            .isOk()
+                            .expectBody(ActivityFacetsDTO.class)
+                            .returnResult()
+                            .getResponseBody())
+                    .teams()
+                    .stream()
+                    .map(offered -> offered.key())
+                    .toList();
+        }
+
+        private StatusAssertions peopleOfTeam(Consumer<HttpHeaders> reader, Team team) {
+            return webTestClient
+                    .get()
+                    .uri("/workspaces/{slug}/activity/people?team={team}", workspace.getWorkspaceSlug(), team.getSlug())
+                    .headers(reader)
+                    .exchange()
+                    .expectStatus();
+        }
+
+        @Test
         void shouldListTheSameRepositoriesAndTeamsAsThePeopleReadWhateverItsScope() {
             team("platform-web-ui", web.getId());
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
+            Team secret = team("secret", null);
+            secret.setPrivacy(Team.Privacy.SECRET);
+            teamRepository.saveAndFlush(secret);
+            summaryStatus(uri -> uri.queryParam("team", secret.getSlug()))
+                    .isNotFound()
+                    .expectBody(Void.class);
             Repository onGitLab = repository("activity-org/on-gitlab", true);
             onGitLab.setProviderId(Objects.requireNonNull(ensureGitLabProvider().getId()));
             repositoryRepository.save(onGitLab);
@@ -4550,8 +4625,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldKeepATeamRequestWhenTheTeamIsHiddenFromWorkspaceActivity() {
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(web));
-            teamSettingsService.updateTeamVisibility(workspace, web.getId(), true);
-            teamSettingsService.updateTeamVisibility(workspace, platform.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), web.getId(), true);
+            teamSettingsService.updateTeamVisibility(workspace.getId(), platform.getId(), true);
 
             assertThat(openWork(zoe).teamReviewRequests().content())
                     .as("hiding a team shapes workspace activity, not what Zoe is asked to do")
@@ -4600,11 +4675,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class OpenWork {
         @Test
         void shouldKeepTheQueryCountWhenReviewRequestsSpanSeveralRepositories() {
-            long reader = accountId(caller);
+            long reader = accountId(ada);
             var first = pullRequest(ada, monitored, requesting(zoe));
             review(first, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
             assertThat(before.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactly(first.getId());
@@ -4614,7 +4689,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             review(second, zoe, PullRequestReview.State.APPROVED);
             review(third, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getLogin(), reader));
+            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
             assertThat(after.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());
@@ -4714,6 +4789,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldListReviewersByWhereTheyStandThenByNameWhenAPullRequestIsOpen() {
+            String address = "zoe@example.test";
+            zoe.setEmail(address);
+            userRepository.saveAndFlush(zoe);
             User bob = member("bob", "Bob");
             User cleo = member("cleo", "Cleo");
             User dan = member("dan", "Dan");
@@ -4730,6 +4808,13 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             tuple(bob.getId(), ReviewerState.APPROVED),
                             tuple(cleo.getId(), ReviewerState.COMMENTED),
                             tuple(dan.getId(), ReviewerState.REQUESTED));
+            assertPeopleResponse(
+                    openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(ada)))
+                            .isOk()
+                            .expectBody()
+                            .jsonPath("$.pullRequests.content[0].reviewers[0].user.login")
+                            .isEqualTo(zoe.getLogin()),
+                    address);
             assertThat(reviewersOf(openWork(dan).reviewRequests().content(), open))
                     .as("the review request lists the same reviewers")
                     .hasSize(4);
@@ -4806,18 +4891,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldReturnNotFoundWhenTheMemberIsUnknown() {
-            webTestClient
-                    .get()
-                    .uri(
-                            "/workspaces/{slug}/activity/members/{login}/open-work",
-                            workspace.getWorkspaceSlug(),
-                            "nobody-here")
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
+        void shouldListOpenWorkOnlyForTheSignedInPerson() {
+            ensureAdminMembership(workspace);
+            var open = pullRequest(ada, monitored, work -> work);
+            assertThat(openWork(ada).pullRequests().content())
+                    .extracting(WorkItemDTO::id)
+                    .containsExactly(open.getId());
+            openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
+                    .isOk()
+                    .expectBody(OpenWorkDTO.class)
+                    .value(response ->
+                            assertThat(response.pullRequests().content()).isEmpty());
+
+            for (String token : List.of("mock-jwt-member-" + accountId(zoe), "mock-jwt-token-for-admin-user")) {
+                webTestClient
+                        .get()
+                        .uri(
+                                "/workspaces/{slug}/activity/members/{login}/open-work",
+                                workspace.getWorkspaceSlug(),
+                                ada.getLogin())
+                        .headers(headers -> headers.setBearerAuth(token))
+                        .exchange()
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class);
+            }
         }
 
         private static List<ReviewerDTO> reviewersOf(List<WorkItemDTO> work, PullRequest pullRequest) {
@@ -4882,23 +4980,27 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private OpenWorkDTO openWork(User member) {
-        return openWork(member, TestAuthUtils.withCurrentUser());
+        return Objects.requireNonNull(
+                openWorkStatus(headers -> headers.setBearerAuth("mock-jwt-member-" + accountId(member)))
+                        .isOk()
+                        .expectBody(OpenWorkDTO.class)
+                        .returnResult()
+                        .getResponseBody());
     }
 
-    private OpenWorkDTO openWork(User member, Consumer<HttpHeaders> reader) {
-        return Objects.requireNonNull(webTestClient
+    private StatusAssertions openWorkStatus(Consumer<HttpHeaders> reader) {
+        return webTestClient
                 .get()
-                .uri(
-                        "/workspaces/{slug}/activity/members/{login}/open-work",
-                        workspace.getWorkspaceSlug(),
-                        member.getLogin())
+                .uri("/workspaces/{slug}/activity/me/open-work", workspace.getWorkspaceSlug())
                 .headers(reader)
                 .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(OpenWorkDTO.class)
-                .returnResult()
-                .getResponseBody());
+                .expectStatus();
+    }
+
+    private static void assertPeopleResponse(WebTestClient.BodyContentSpec response, String address) {
+        response.consumeWith(result -> assertThat(
+                        new String(Objects.requireNonNull(result.getResponseBody()), StandardCharsets.UTF_8))
+                .doesNotContain(address, "\"email\""));
     }
 
     private Function<PullRequest, PullRequest> requesting(User reviewer) {

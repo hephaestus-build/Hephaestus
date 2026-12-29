@@ -3,15 +3,15 @@ import type { ReactNode } from "react";
 
 import { cn } from "cn";
 import type { ReasonCount, ReviewOverviewFeedbackCounts } from "@/api/types.gen";
-import { DotSeparator } from "@/components/common/DotSeparator";
-import { InfoLines, InfoTip } from "@/components/common/InfoTip";
-import { InlineLink } from "@/components/common/InlineLink";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { statusToneClass } from "@/components/common/status-def";
+import { InfoLines, InfoTip } from "@/components/patterns/content/InfoTip";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { statusToneClass } from "@/components/patterns/status/status-def";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { InlineLink } from "@/components/ui/inline-link";
+import { DotSeparator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@/components/ui/table";
+import type { PanelState } from "@/lib/panel-state";
 import {
 	exactCount,
 	REVIEW_FIGURE_WITHHELD,
@@ -276,7 +276,9 @@ function BreakdownTableRow({ row, workspaceSlug }: { row: BreakdownRow; workspac
 						<span className="truncate">{row.def.label}</span>
 					) : (
 						<InlineLink
-							className="truncate text-current after:absolute after:inset-0"
+							tone="inherit"
+							lines={1}
+							className="after:absolute after:inset-0"
 							aria-label={`${sumText(row.count === null ? null : shownFigure(row.count))}, ${row.def.label}`}
 							render={<ReviewListLink workspaceSlug={workspaceSlug} destination={row.target} />}
 						>
@@ -349,7 +351,8 @@ function RateLine({
 		<div
 			data-tone={tone}
 			aria-busy={state.stale || undefined}
-			className={cn("contents", state.stale && "[&>*]:grayscale")}
+			className="contents"
+			data-stale={state.stale}
 		>
 			<p data-rate className={cn("min-w-0", OVERVIEW_TYPE.label)}>
 				{rate.term}

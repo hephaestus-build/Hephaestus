@@ -1,8 +1,8 @@
-import { DateInput as DateInputPrimitive } from "@ui-sdk/react/date-input";
+import { DateInput as DateInputPrimitive, DateInputSegment } from "@ui-sdk/react/date-input";
 import type * as React from "react";
 
 import { partClass } from "@/components/ui/part-class";
-import { segmentedEntry } from "@/components/ui/segmented-entry";
+import { linkedSegments, segmentedEntry } from "@/components/ui/segmented-entry";
 
 /**
  * A calendar day that a person types one part at a time, kept as an ISO string such as `2026-11-02`, in the order of the person's locale.
@@ -19,9 +19,19 @@ import { segmentedEntry } from "@/components/ui/segmented-entry";
  *
  * [APG spin button](https://www.w3.org/WAI/ARIA/apg/patterns/spinbutton/) · [UI SDK](https://ui-sdk.dev/docs/react/components/date-input)
  */
-function DateInput({ className, ...props }: React.ComponentProps<typeof DateInputPrimitive>) {
+function DateInput({
+	className,
+	firstSegmentId,
+	children,
+	...props
+}: React.ComponentProps<typeof DateInputPrimitive> & {
+	/** Target of a link from a form error. */
+	firstSegmentId?: string;
+}) {
 	return (
-		<DateInputPrimitive dir="ltr" className={partClass(segmentedEntry, className)} {...props} />
+		<DateInputPrimitive dir="ltr" className={partClass(segmentedEntry, className)} {...props}>
+			{firstSegmentId === undefined ? children : linkedSegments(DateInputSegment, firstSegmentId)}
+		</DateInputPrimitive>
 	);
 }
 

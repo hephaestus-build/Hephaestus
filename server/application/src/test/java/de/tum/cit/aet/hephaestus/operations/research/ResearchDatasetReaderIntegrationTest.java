@@ -18,23 +18,27 @@ import de.tum.cit.aet.hephaestus.operations.research.ResearchPseudonyms.Kind;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchPractice;
 import de.tum.cit.aet.hephaestus.practices.contract.BundleMatch.ResearchVersion;
-import de.tum.cit.aet.hephaestus.practices.contract.Practices;
+import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPractices;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.version.FolderWorkflow;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowPin;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowVersionService;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResearchResults.ResultRow;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews;
 import de.tum.cit.aet.hephaestus.reviews.contract.Reviews.ReviewRow;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -96,7 +100,10 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private ResearchDatasetRepository datasetRows;
 
     @Autowired
-    private Practices practices;
+    private MembershipPageQuery members;
+
+    @Autowired
+    private FeedbackPractices practices;
 
     @Autowired
     private WorkItems workItems;
@@ -106,6 +113,9 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeVersionService versions;
+
+    @Autowired
+    private WorkflowVersionService packages;
 
     @Autowired
     private PlatformTransactionManager transactions;
@@ -132,29 +142,20 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldNothingOfATeamReview() {
+    void shouldHoldNothingOfABoardReview() {
         var scm = course;
-        long ws = workspace;
-        long developer = Objects.requireNonNull(scm.account().getId());
-        var teamRows = new TeamReviewRows(jdbc);
+        var boardRows = new BoardReviewRows(jdbc);
         var at = Instant.now().minusSeconds(3600);
         var shown = data.result(scm, ResultOutcome.NOT_MET, at);
-        var ofTeam = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
-        teamRows.readBy(ofTeam.getReviewId(), teamRows.team(ws, developer));
-        var shownFeedback = teamRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
-        var teamFeedback = teamRows.feedback(ofTeam.getReviewId(), ofTeam, "ON_WORK", "DELIVERED", null, true);
-        // The dataset's own team filter, behind the basis trigger: feedback of a shown review resting on a team result.
-        var restsOnTeam = teamRows.feedbackAcrossTheBoundary(
-                shown.getReviewId(), ofTeam, "CONVERSATION", "DELIVERED", null, true);
+        var ofBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, at);
+        boardRows.asBoardReview(ofBoard.getReviewId());
+        var shownFeedback = boardRows.feedback(shown.getReviewId(), shown, "ON_WORK", "DELIVERED", null, true);
 
         participates(scm.account());
         var rows = recentRows();
 
         assertThat(rows.results()).extracting(ResultRow::id).containsExactly(shown.getId());
-        assertThat(rows.feedback())
-                .extracting(FeedbackRow::id)
-                .containsExactly(shownFeedback)
-                .doesNotContain(teamFeedback, restsOnTeam);
+        assertThat(rows.feedback()).extracting(FeedbackRow::id).containsExactly(shownFeedback);
         assertThat(rows.reviews()).extracting(ReviewRow::id).containsExactly(shown.getReviewId());
     }
 
@@ -163,7 +164,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         long developer = Objects.requireNonNull(course.account().getId());
         var recently = Instant.now().minusSeconds(3600);
         var own = data.result(course, ResultOutcome.NOT_MET, recently);
-        var rows = new TeamReviewRows(jdbc);
+        var rows = new BoardReviewRows(jdbc);
         var ownFeedback = rows.feedback(own.getReviewId(), own, "ON_WORK", "DELIVERED", null, true);
         var ofAnother = data.result(
                 new Scenario(
@@ -195,7 +196,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         participates(course.account());
         var result = data.result(course, ResultOutcome.NOT_MET, Instant.now().minusSeconds(3600));
         var before =
-                new TeamReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
+                new BoardReviewRows(jdbc).feedback(result.getReviewId(), result, "ON_WORK", "DELIVERED", null, true);
         var another = new TransactionTemplate(transactions);
         another.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         // Between the answer of Reviews and the answer of the Mentor, somebody else commits a change.
@@ -245,7 +246,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         Result own = data.result(course, ResultOutcome.MET, at);
         expected.other(course.practice());
         for (var entry : shipped.subList(0, 3)) {
-            var unchanged = practice(entry.slug(), entry.definition());
+            var unchanged = practice(entry.slug(), entry.definition(), entry.workflow());
             data.result(with(unchanged), ResultOutcome.MET, at);
             expected.unchanged(unchanged, entry);
         }
@@ -256,7 +257,10 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         data.result(with(retired), ResultOutcome.MET, at);
         expected.other(retired);
         // The review names this practice, but it gave no result for it.
-        var withoutResult = practice(shipped.get(4).slug(), shipped.get(4).definition());
+        var withoutResult = practice(
+                shipped.get(4).slug(),
+                shipped.get(4).definition(),
+                shipped.get(4).workflow());
         assign(own, withoutResult);
         expected.unchanged(withoutResult, shipped.get(4));
         // Nobody who takes part has a result or a review of these two.
@@ -329,6 +333,7 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
     private ResearchDatasetReader reader(ResearchResults results, MentorFigures mentor, WorkItems items) {
         var proxy = new ProxyFactory(new ResearchDatasetReader(
                 datasetRows,
+                members,
                 ResearchConsentTestSupport.forOrganization(context, "AET"),
                 results,
                 mentor,
@@ -349,16 +354,27 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
         return new String(mapper.writeValueAsBytes(assembled.dataset()), StandardCharsets.UTF_8);
     }
 
-    private record Shipped(String slug, PracticeDefinition definition) {}
+    private record Shipped(
+            String slug,
+            PracticeDefinition definition,
+            @Nullable FolderWorkflow workflow) {}
 
     private List<Shipped> shippedForThisWork() {
         return catalog.catalog().practices().stream()
                 .filter(entry -> entry.definition().kind().equals(course.item().getKind()))
-                .map(entry -> new Shipped(entry.slug(), entry.definition().definition()))
+                .map(entry -> new Shipped(
+                        entry.slug(),
+                        entry.definition().definition(),
+                        entry.definition().workflow()))
                 .toList();
     }
 
     private Practice practice(@Nullable String catalogSlug, PracticeDefinition definition) {
+        return practice(catalogSlug, definition, null);
+    }
+
+    private Practice practice(
+            @Nullable String catalogSlug, PracticeDefinition definition, @Nullable FolderWorkflow workflow) {
         Practice practice = versions.create(new PracticeVersionService.NewPractice(
                 workspace,
                 "research-" + UUID.randomUUID(),
@@ -368,7 +384,12 @@ class ResearchDatasetReaderIntegrationTest extends BaseIntegrationTest {
                 0,
                 course.account().getId(),
                 PracticeState.ACTIVE,
-                catalogSlug));
+                catalogSlug,
+                workflow == null
+                        ? null
+                        : new WorkflowPin(
+                                packages.save(workspace, workflow.key(), workflow.files(), null),
+                                workflow.practice())));
         // create() does not store the catalog slug. PracticeService writes both catalog columns after it.
         if (catalogSlug != null)
             jdbc.sql("UPDATE practice SET catalog_slug=?, catalog_base=CAST(? AS jsonb) WHERE id=?")

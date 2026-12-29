@@ -33,10 +33,6 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         ERASURE_RUNNING,
         /** The workspace already has as many trials queued or running as it may have. */
         TRIAL_ACTIVE,
-        /** The review setup is missing, of another workspace, removed or turned off: one answer for each. */
-        SETUP_UNAVAILABLE,
-        /** The review setup cannot start this review, such as a review of a repository without a budget. */
-        SETUP_UNSUPPORTED,
         /** The requester asked for as many reviews in the last hour as one person may. */
         REQUESTER_QUOTA_EXHAUSTED,
         /**
@@ -52,7 +48,6 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                     || this == SCAN_ACTIVE
                     || this == PRACTICES_CHANGED
                     || this == ERASURE_RUNNING
-                    || this == TRIAL_ACTIVE
                     || this == REQUESTER_QUOTA_EXHAUSTED;
         }
     }
@@ -107,11 +102,25 @@ public final class ReviewRequestRejected extends ErrorResponseException {
         return new ReviewRequestRejected(
                 Reason.BUDGET_UNAVAILABLE,
                 "This workspace’s monthly AI budget does not allow another review now. A workspace admin can see why,"
-                        + " and how to resume, under AI usage.");
+                        + " and how to resume, under AI models → Usage and budget.");
+    }
+
+    static ReviewRequestRejected held(ReviewRequestReason reason) {
+        return new ReviewRequestRejected(
+                Reason.ITEM_INELIGIBLE,
+                reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                        ? ReviewRefusal.COMMIT_AUTHOR_UNKNOWN
+                        : ReviewRefusal.COMMITS_UNREADABLE,
+                reason);
     }
 
     static ReviewRequestRejected modelUnavailable() {
-        return new ReviewRequestRejected(Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
+        return modelUnavailable(null);
+    }
+
+    /** @param cause the failure this rejection settles; it stays out of the problem detail */
+    static ReviewRequestRejected modelUnavailable(@Nullable Throwable cause) {
+        return new ReviewRequestRejected(Reason.MODEL_UNAVAILABLE, "The review model is unavailable.", null, cause);
     }
 
     /**
@@ -154,12 +163,9 @@ public final class ReviewRequestRejected extends ErrorResponseException {
                     WORKSPACE_INACTIVE,
                     SCAN_ACTIVE,
                     PRACTICES_CHANGED,
-                    ERASURE_RUNNING,
-                    TRIAL_ACTIVE -> HttpStatus.CONFLICT;
-            case BUDGET_UNAVAILABLE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
-            case ITEM_INELIGIBLE, REF_UNSUPPORTED, SETUP_UNSUPPORTED, MEMBER_AI_DECLINED ->
-                HttpStatus.UNPROCESSABLE_CONTENT;
-            case SETUP_UNAVAILABLE -> HttpStatus.NOT_FOUND;
+                    ERASURE_RUNNING -> HttpStatus.CONFLICT;
+            case BUDGET_UNAVAILABLE, TRIAL_ACTIVE, REQUESTER_QUOTA_EXHAUSTED -> HttpStatus.TOO_MANY_REQUESTS;
+            case ITEM_INELIGIBLE, REF_UNSUPPORTED, MEMBER_AI_DECLINED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case MODEL_UNAVAILABLE, SOURCE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
     }

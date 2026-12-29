@@ -13,8 +13,6 @@ public enum ServingUse {
     STARTED_REVIEW,
     /** A question that a person asks for themselves. */
     PERSONAL_QUESTION,
-    /** A question that a member of a project team asks about the team's work. */
-    TEAM_QUESTION,
     /** A model reads work that holds words of the person. Asked for each writer alone, who need not be a member. */
     WROTE_IN;
 
@@ -25,7 +23,7 @@ public enum ServingUse {
     public AiModelScope scope(WorkspaceKind kind) {
         return switch (this) {
             case REVIEW, STARTED_REVIEW -> kind == WorkspaceKind.TEAM ? AiModelScope.TEAM_REVIEW : AiModelScope.PERSON;
-            case PERSONAL_QUESTION, TEAM_QUESTION -> AiModelScope.PERSON;
+            case PERSONAL_QUESTION -> AiModelScope.PERSON;
             case WROTE_IN -> AiModelScope.WORKSPACE;
         };
     }

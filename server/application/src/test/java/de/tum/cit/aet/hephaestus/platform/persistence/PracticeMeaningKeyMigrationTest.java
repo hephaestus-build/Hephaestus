@@ -19,6 +19,10 @@ import org.springframework.dao.DataAccessException;
 class PracticeMeaningKeyMigrationTest {
     private static final String CHANGELOG = "-feat-practice-meaning-key.xml";
 
+    /** Each stored definition has these keys, and an upgrade refuses one without them. */
+    private static final String EVERY_KEY =
+            "'{\"script\":null,\"reviewOn\":{},\"reads\":{},\"reviewedBy\":{},\"guidance\":{}}'::jsonb";
+
     /**
      * Two workspaces with one practice of the same slug and definition. In the first, version 987102 differs from 987101
      * only in its line notes, 987103 has other criteria and 987104 is the first definition again. 987121 has that
@@ -38,7 +42,7 @@ class PracticeMeaningKeyMigrationTest {
             INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, identity_key,
                 comparability_class)
             SELECT v.id, v.workspace_id, v.practice_id, v.number,
-                jsonb_build_object('name', 'Explain why', 'criteria', v.criteria, 'lineNotes', v.line_notes),
+                jsonb_build_object('name', 'Explain why', 'criteria', v.criteria, 'lineNotes', v.line_notes) || %s,
                 'local/' || v.workspace_id || '/' || v.practice_id, 'v7:' || repeat(v.number::text, 64)
             FROM (VALUES (987101, 987001, 987011, 1, 'Explain the purpose.', false),
                          (987102, 987001, 987011, 2, 'Explain the purpose.', true),
@@ -55,8 +59,8 @@ class PracticeMeaningKeyMigrationTest {
                 CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
                     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE AS 'SELECT NULL::varchar(96)';
                 INSERT INTO practice_version(id, workspace_id, practice_id, number, definition)
-                VALUES (987111, 987001, 987012, 1, '{"name":"No digest","criteria":"Explain the purpose."}'),
-                       (987112, 987001, 987012, 2, '{"name":"No digest","criteria":"Explain the purpose."}');
+                VALUES (987111, 987001, 987012, 1, '{"name":"No digest","criteria":"Explain the purpose."}'::jsonb || %s),
+                       (987112, 987001, 987012, 2, '{"name":"No digest","criteria":"Explain the purpose."}'::jsonb || %s);
                 EXECUTE original;
             END $seed$;
             INSERT INTO result(id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, outcome,
@@ -65,7 +69,7 @@ class PracticeMeaningKeyMigrationTest {
                 0, now()
             FROM practice_version WHERE workspace_id IN (987001, 987002);
             SET session_replication_role = DEFAULT;
-            """;
+            """.formatted(EVERY_KEY, EVERY_KEY, EVERY_KEY);
 
     private static final String CURRENTNESS = """
             SELECT r.practice_version_id || CASE WHEN %s THEN ' current' ELSE ' old' END
@@ -141,7 +145,7 @@ class PracticeMeaningKeyMigrationTest {
                     DELETE FROM practice_version WHERE id = 987101;
                     INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, meaning_key)
                     SELECT v.id, v.workspace_id, v.practice_id, 5,
-                        jsonb_build_object('name', 'Explain why', 'criteria', v.criteria), 987103
+                        jsonb_build_object('name', 'Explain why', 'criteria', v.criteria) || %s, 987103
                     FROM (VALUES (987105, 987001, 987011, 'Explain the purpose, again.'),
                                  (987125, 987001, 987013, 'Explain the purpose.'),
                                  (987205, 987002, 987021, 'Explain the purpose.'))
@@ -149,7 +153,7 @@ class PracticeMeaningKeyMigrationTest {
                     INSERT INTO practice_version(id, workspace_id, practice_id, number, definition)
                     SELECT 987106, workspace_id, practice_id, 6, definition || '{"lineNotes":true}'
                     FROM practice_version WHERE id = 987104;
-                    """);
+                    """.formatted(EVERY_KEY));
             assertThat(PracticeMigrationFixture.column(database, KEYS))
                     .contains(
                             "987102 987101",

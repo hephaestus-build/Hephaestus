@@ -1,4 +1,4 @@
-import type { DetailStackEntry } from "@/components/layout/detail-drawer/detail-stack";
+import type { DetailStackEntry } from "@/components/patterns/details/drawer/detail-stack";
 
 /**
  * The levels the practice profile can open over the page, outermost first: a practice group, a

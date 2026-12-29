@@ -31,7 +31,7 @@ interface ResultFeedbackRepository extends Repository<Feedback, UUID> {
         FROM feedback_copy c
         LEFT JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id
         WHERE c.workspace_id=:ws AND c.feedback_id IN (:ids)
-          AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
+          AND cp.seen IS DISTINCT FROM 'GONE' AND coalesce(cp.state,c.chat_state)='POSTED' AND coalesce(cp.posted_at,c.chat_posted_at) IS NOT NULL
         ORDER BY c.feedback_id,c.position,c.id
         """, nativeQuery = true)
     List<OwnCopy> ownCopies(long ws, Collection<UUID> ids);

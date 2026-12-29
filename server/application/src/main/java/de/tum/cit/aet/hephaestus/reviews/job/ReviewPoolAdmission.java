@@ -144,7 +144,7 @@ public class ReviewPoolAdmission implements RunAdmission {
             if (!poolOfRun.containsKey(due.run().id())) read(List.of(due));
             if (onlySeals.contains(due.run().id())) return !heldForSource(due);
             Long pool = poolOfRun.get(due.run().id());
-            // The claim refuses an unreadable snapshot or an unavailable model with its own reason.
+            // Programs need no pool. The claim itself refuses an unreadable snapshot.
             if (pool == null) return !heldForSource(due);
             // One admission for each pool in a pass: the next one waits until the first shows its load.
             var refusal =

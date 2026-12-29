@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.domain;
 
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentAccess;
 import java.time.Instant;
 import java.util.Collection;

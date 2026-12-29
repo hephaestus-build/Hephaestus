@@ -14,9 +14,13 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 const meta = preview.meta({
 	component: Meter,
 	subcomponents: { MeterLabel, MeterValue, MeterTrack, MeterIndicator, MeterSegments },
-	tags: ["autodocs"],
 	globals: { viewport: { value: "reflow" } },
-	args: { value: 40, locale: "en-US" },
+	parameters: { controls: { include: ["value", "size"] } },
+	args: { value: 40, size: "default", locale: "en-US" },
+	argTypes: {
+		size: { control: "inline-radio", options: ["default", "sm"] },
+		value: { control: { type: "range", min: 0, max: 100, step: 1 } },
+	},
 	render: (args) => (
 		<Meter {...args}>
 			<MeterLabel>Storage used</MeterLabel>
@@ -55,6 +59,7 @@ export const Empty = meta.story({
 
 /** A full quota reads in gigabytes and announces the limit. */
 export const FullQuota = meta.story({
+	argTypes: { value: { control: { type: "range", min: 0, max: 20, step: 1 } } },
 	args: {
 		value: 20,
 		max: 20,
@@ -71,6 +76,7 @@ export const FullQuota = meta.story({
 
 /** A custom track replaces the default fill and keeps one accessible reading. */
 export const Segmented = meta.story({
+	argTypes: { value: { control: { type: "range", min: 0, max: 3, step: 1 } } },
 	args: {
 		tone: "success",
 		value: 2,
@@ -106,20 +112,19 @@ export const Segmented = meta.story({
 /** The reading and its fill stay visible in the dark theme. */
 export const DarkMode = meta.story({
 	...Default.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The success segments keep the same reading in the dark theme. */
 export const SegmentedDark = meta.story({
 	...Segmented.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark" },
 });
 
 /** The track stays bounded even when the supplied range is invalid or very large. */
 export const SegmentRanges = meta.story({
-	render: () => (
+	parameters: { controls: { include: ["size"] } },
+	render: ({ size }) => (
 		<div className="flex flex-col gap-3">
 			{[
 				{ label: "Unknown limit", max: Infinity, value: 25 },
@@ -127,7 +132,7 @@ export const SegmentRanges = meta.story({
 				{ label: "Fractional limit", max: 2.5, value: 1.25 },
 				{ label: "Reversed limits", min: 5, max: 2, value: 3 },
 			].map(({ label, ...range }) => (
-				<Meter key={label} {...range}>
+				<Meter key={label} {...range} size={size}>
 					<MeterLabel>{label}</MeterLabel>
 					<MeterValue />
 					<MeterTrack>
@@ -157,6 +162,7 @@ export const SegmentRanges = meta.story({
 
 /** The small meter stacks the reading above a track. The first segment starts at the minimum. */
 export const Small = meta.story({
+	argTypes: { value: { control: { type: "range", min: 1, max: 5, step: 1 } } },
 	args: { size: "sm", min: 1, max: 5, value: 3, format: { style: "decimal" } },
 	render: (args) => (
 		<Meter {...args}>

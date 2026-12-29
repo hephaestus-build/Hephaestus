@@ -1,7 +1,7 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { LevelLead } from "@/areas/reviews/practice-profile/practice-profile-blocks";
+import { PracticeLead } from "@/components/practice-vocabulary/PracticeLead";
 import { hasText } from "@/lib/text";
 import {
 	bundledPracticeGroupNames,
@@ -52,13 +52,15 @@ function BundledPractices({ group, guides }: BundledPracticesArgs) {
 				const unguided = practices.filter(({ guidance }) => !(guidance.visual ?? guidance.guide));
 				return (
 					<section key={slug} aria-label={name} className="flex flex-col gap-10">
-						<h2 className="type-display text-xl">{name}</h2>
+						<h2 className="text-xl type-display">{name}</h2>
 						{guided.map(({ slug: practiceSlug, name: practiceName, practice, guidance }) => (
 							<article key={practiceSlug} className="flex flex-col gap-4">
 								<h3 className="text-lg font-semibold">{practiceName}</h3>
 								{/* The introduction's lead and figure without its region, which a page may hold once. */}
 								<div className="flex max-w-2xl flex-col gap-4">
-									{hasText(practice.whyItMatters) && <LevelLead>{practice.whyItMatters}</LevelLead>}
+									{hasText(practice.whyItMatters) && (
+										<PracticeLead>{practice.whyItMatters}</PracticeLead>
+									)}
 									{guidance.visual && (
 										<PracticeFigure visual={guidance.visual} caption={practice.whatGoodLooksLike} />
 									)}
@@ -92,13 +94,6 @@ function BundledPractices({ group, guides }: BundledPracticesArgs) {
 	);
 }
 
-/**
- * Every practice the bundled catalog ships, with its lead and picture as a developer sees them and
- * its guide under it. The words, pictures and guides are read from the server's own files, so a new
- * practice appears here without a change. Pick a group to step through one at a time, and turn the
- * guides off to compare only the pictures. A practice with no picture and no guide is listed by
- * name under its group, so the gaps stay visible.
- */
 const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 	loaders: [
 		async () => {
@@ -107,7 +102,15 @@ const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 		},
 	],
 	render: (args) => <BundledPractices {...args} />,
-	parameters: { layout: "padded" },
+	parameters: {
+		docs: {
+			description: {
+				component:
+					"Choose a group in the controls to compare its practices. Turn off the guides to see the illustrations with their captions. The examples use the files from the bundled catalog.",
+			},
+		},
+		layout: "padded",
+	},
 	args: { group: ALL_GROUPS, guides: true },
 	argTypes: {
 		group: {
@@ -123,7 +126,6 @@ const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 	},
 });
 
-/** Every picture is named by its alt text: a picture that renders unnamed is a gap in the content. */
 export const Default = meta.story({
 	play: async ({ canvas, args }) => {
 		// One query for the whole page: it holds every bundled practice.

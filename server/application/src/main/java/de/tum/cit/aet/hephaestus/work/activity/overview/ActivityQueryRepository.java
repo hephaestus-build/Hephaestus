@@ -44,7 +44,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             AND (e.repositoryId IS NULL OR NOT EXISTS (
                 SELECT 1 FROM WorkspaceTeamRepositorySettings wtrs
                 WHERE wtrs.repository.id = e.repositoryId
-                AND wtrs.workspace.id = :#{#scope.workspaceId()}
+                AND wtrs.id.workspaceId = :#{#scope.workspaceId()}
                 AND wtrs.team.id IN :#{#scope.teamIds()}
                 AND wtrs.hiddenFromContributions = true
             ))
@@ -54,14 +54,14 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
                 AND (
                     NOT EXISTS (
                         SELECT 1 FROM WorkspaceTeamLabelFilter wtlf
-                        WHERE wtlf.workspace.id = :#{#scope.workspaceId()}
+                        WHERE wtlf.id.workspaceId = :#{#scope.workspaceId()}
                         AND wtlf.team.id IN :#{#scope.teamIds()}
                         AND wtlf.label.repository = prr.pullRequest.repository
                     )
                     OR EXISTS (
                         SELECT 1 FROM WorkspaceTeamLabelFilter wtlf
                         JOIN wtlf.label lbl
-                        WHERE wtlf.workspace.id = :#{#scope.workspaceId()}
+                        WHERE wtlf.id.workspaceId = :#{#scope.workspaceId()}
                         AND wtlf.team.id IN :#{#scope.teamIds()}
                         AND wtlf.label.repository = prr.pullRequest.repository
                         AND lbl MEMBER OF prr.pullRequest.labels

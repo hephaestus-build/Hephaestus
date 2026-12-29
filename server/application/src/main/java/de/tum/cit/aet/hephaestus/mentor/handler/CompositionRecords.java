@@ -65,7 +65,7 @@ public class CompositionRecords {
         recordOf(workspaceId, reviewId, jobId).setPublicReviewDigest(digest);
     }
 
-    /** Records when this job prepared its private piece for the destination. */
+    /** The latest preparation time for this job and destination. Each person’s prepared rows decide their progress. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void privatePrepared(
             long workspaceId, UUID reviewId, UUID jobId, FeedbackDestination destination, Instant preparedAt) {

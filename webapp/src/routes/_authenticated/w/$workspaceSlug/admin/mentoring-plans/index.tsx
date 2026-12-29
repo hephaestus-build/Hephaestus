@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import {
 	createMentoringPlanMutation,
@@ -8,14 +9,14 @@ import {
 	listMentoringPlansQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import { MentoringPlansPage } from "@/areas/mentor/admin/plans/MentoringPlansPage";
-import { panelState } from "@/components/common/panel-state";
 import { browserTimeZone, TIME_ZONES } from "@/lib/dates";
 import { workspaceAdminHead } from "@/lib/page-title";
+import { panelState } from "@/lib/panel-state";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/mentoring-plans/")({
-	head: workspaceAdminHead("Mentoring Plans"),
+	head: workspaceAdminHead(PAGE_LABELS["mentoring-plans"]),
 	component: MentoringPlansRoute,
 });
 

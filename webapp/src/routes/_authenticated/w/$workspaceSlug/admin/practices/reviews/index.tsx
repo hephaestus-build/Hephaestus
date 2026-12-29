@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { listReviewsInfiniteOptions } from "@/api/@tanstack/react-query.gen";
 import { REVIEWABLE_ON_DEMAND } from "@/areas/reviews/admin/practice-reviews/job-utils";
@@ -22,18 +23,19 @@ import { useReviewRepository } from "@/areas/reviews/hooks/use-review-repository
 import { useReviewScopeSources } from "@/areas/reviews/hooks/use-review-scope-sources";
 import { useScopeRecordFilter } from "@/areas/reviews/hooks/use-scope-record-filter";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { isActiveReview } from "@/components/practice-vocabulary/review-status-defs";
 import { useSearchState } from "@/lib/search-params";
 import { pagedListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { loadedPages, offsetPageParams } from "@/runtime/tanstack-query/list-pages";
+import { BACKGROUND_POLL_MS } from "@/runtime/tanstack-query/query-defaults";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { RequestOutcome } from "./-PracticeReviewDrawer";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/practices/reviews/")({
 	validateSearch: reviewsSearchSchema,
-	head: practiceReviewsHead("Reviews"),
+	head: practiceReviewsHead(PAGE_LABELS["all-reviews"]),
 	component: ReviewsRoute,
 });
 
@@ -52,12 +54,13 @@ function ReviewsRoute() {
 	const reviewsResult = useInfiniteQuery({
 		...listOptions,
 		...offsetPageParams,
+		// A review can start while the list is open, also when none of its reviews is active.
 		refetchInterval: (query) =>
 			loadedPages(query.state.data).some((page) =>
 				page.content.some((review) => isActiveReview(review.status)),
 			)
 				? ACTIVE_REVIEW_POLL_MS
-				: false,
+				: BACKGROUND_POLL_MS,
 	});
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsResult.fetchStatus);
 	useQueryReadRefusal(listOptions.queryKey, reviewsResult.isError, reviewsResult.error);

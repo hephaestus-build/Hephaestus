@@ -1,25 +1,17 @@
-import type { Contributor } from "@/components/common/ContributorGrid";
-import { InlineLink } from "@/components/common/InlineLink";
+import { InlineLink } from "@/components/ui/inline-link";
 
-import { ContributorSection } from "./ContributorSection";
+import { ContributorSection, type ContributorSectionProps } from "./ContributorSection";
 import { type ProjectManager, ProjectManagerCard } from "./ProjectManagerCard";
 
 interface AboutTeamSectionProps {
 	projectManager: ProjectManager;
-	contributors: Contributor[];
-	isContributorsLoading: boolean;
-	isContributorsError: boolean;
+	contributors: ContributorSectionProps;
 }
 
-export function AboutTeamSection({
-	projectManager,
-	contributors,
-	isContributorsLoading,
-	isContributorsError,
-}: AboutTeamSectionProps) {
+export function AboutTeamSection({ projectManager, contributors }: AboutTeamSectionProps) {
 	return (
 		<section id="team" aria-labelledby="about-team-heading" className="space-y-5">
-			<h2 id="about-team-heading" className="type-display text-2xl sm:text-3xl">
+			<h2 id="about-team-heading" className="text-2xl type-display sm:text-3xl">
 				People
 			</h2>
 			<ProjectManagerCard projectManager={projectManager} />
@@ -69,11 +61,7 @@ export function AboutTeamSection({
 				</ul>
 				<p>These name who built what. They are not results about learning.</p>
 			</div>
-			<ContributorSection
-				contributors={contributors}
-				loading={isContributorsLoading}
-				isError={isContributorsError}
-			/>
+			<ContributorSection {...contributors} />
 		</section>
 	);
 }

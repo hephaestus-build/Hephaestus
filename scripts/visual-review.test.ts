@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createContext, runInContext } from "node:vm";
 
-import type { LifecycleEvent, OpenContext } from "./check-story-plays.ts";
+import type { LifecycleEvent, OpenContext } from "./story-frames.ts";
 import {
 	checkRenders,
 	comparedCommits,
@@ -12,12 +12,13 @@ import {
 	pngCodec,
 	reviewRow,
 	selectStories,
+	storyShots,
 } from "./visual-review.ts";
 
-function story(id: string, file: string, componentPath?: string) {
+function story(id: string, file: string, componentPath?: string, exportName?: string) {
 	return [
 		id,
-		{ type: "story", title: "Components", name: id, importPath: file, componentPath },
+		{ type: "story", title: "Components", name: id, importPath: file, componentPath, exportName },
 	] as const;
 }
 
@@ -143,6 +144,104 @@ void test("includes stories added to or removed from the index", () => {
 			["shared", "paired"],
 		],
 	);
+});
+
+function exported(id: string, file: string, exportName: string) {
+	return story(id, `./src/${file}.stories.tsx`, undefined, exportName);
+}
+
+function rows(base: ReturnType<typeof story>[], head: ReturnType<typeof story>[]) {
+	const { stories } = selectStories(build(base), build(head), ["webapp/.storybook/main.ts"]);
+	return stories
+		.map((selected) => [
+			selected.presence,
+			selected.id,
+			...storyShots(selected, "desktop-light").map(({ build: side, storyId }) => [side, storyId]),
+		])
+		.toSorted((a, b) => String(a[1]).localeCompare(String(b[1]), "en"));
+}
+
+void test("a story that keeps its file and export is one pair under a new title, with each build's own ID", () => {
+	assert.deepEqual(
+		rows(
+			[exported("ui-button--default", "button", "Default")],
+			[exported("actions-button--default", "button", "Default")],
+		),
+		[
+			[
+				"paired",
+				"actions-button--default",
+				["base", "ui-button--default"],
+				["head", "actions-button--default"],
+			],
+		],
+	);
+	const base = build([exported("ui-button--default", "button", "Default")]);
+	const head = build([exported("actions-button--default", "button", "Default")]);
+	assert.deepEqual(ids(selectStories(base, head, ["webapp/src/other.ts"])), []);
+});
+
+void test("another export, another file or a shared export is never the same story under a new ID", () => {
+	assert.deepEqual(
+		rows(
+			[exported("old--a", "button", "A"), exported("old--b", "card", "B")],
+			[exported("new--a", "button", "Other"), exported("new--b", "panel", "B")],
+		).map(([presence, id]) => [presence, id]),
+		[
+			["added", "new--a"],
+			["added", "new--b"],
+			["removed", "old--a"],
+			["removed", "old--b"],
+		],
+	);
+	assert.deepEqual(
+		rows(
+			[exported("old--a", "button", "A")],
+			[exported("one--a", "button", "A"), exported("two--a", "button", "A")],
+		).map(([presence, id]) => [presence, id]),
+		[
+			["removed", "old--a"],
+			["added", "one--a"],
+			["added", "two--a"],
+		],
+	);
+});
+
+void test("a story that takes another story's old ID is compared with its own past", () => {
+	assert.deepEqual(
+		rows(
+			[exported("x", "button", "A"), exported("y", "card", "A")],
+			[exported("y", "button", "A"), exported("x", "card", "A")],
+		),
+		[
+			["paired", "x", ["base", "y"], ["head", "x"]],
+			["paired", "y", ["base", "x"], ["head", "y"]],
+		],
+	);
+	assert.deepEqual(
+		rows(
+			[exported("x", "button", "A")],
+			[exported("y", "button", "A"), exported("x", "panel", "A")],
+		),
+		[
+			["added", "x", ["head", "x"]],
+			["paired", "y", ["base", "x"], ["head", "y"]],
+		],
+	);
+	// The button is gone, and the card has its ID. Both rows need their own place in the report.
+	assert.deepEqual(
+		rows([exported("x", "button", "A"), exported("y", "card", "A")], [exported("x", "card", "A")]),
+		[
+			["removed", "removed:x", ["base", "x"]],
+			["paired", "x", ["base", "y"], ["head", "x"]],
+		],
+	);
+});
+
+void test("a story whose file moved still pairs by its ID", () => {
+	assert.deepEqual(rows([exported("x", "old/button", "A")], [exported("x", "new/button", "A")]), [
+		["paired", "x", ["base", "x"], ["head", "x"]],
+	]);
 });
 
 void test("names each global input and selects the entire catalog up to the cap", () => {

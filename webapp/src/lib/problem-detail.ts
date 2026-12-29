@@ -105,6 +105,15 @@ export function problemIsRetryable(err: unknown): boolean {
 }
 
 /**
+ * Whether a page may keep what it read before this failure. Only a request without an HTTP answer and
+ * a server failure say nothing about the reader's access or about whether the record still stands.
+ */
+export function problemKeepsLastRead(err: unknown): boolean {
+	const kind = problemKindOf(problemStatusOf(err));
+	return kind === "no-answer" || kind === "server";
+}
+
+/**
  * `undefined` is meaningful here and must not be collapsed to a number: it means the request never
  * got an HTTP answer (offline, DNS failure, CORS, an aborted fetch), which is a different situation
  * from any status the server could have returned.
@@ -182,7 +191,7 @@ export const PROBLEM_COPY = {
 		retitle: (what: string) => `We could not find ${what}`,
 	},
 	conflict: {
-		next: "Something else changed this first. Reload the page to see the current state.",
+		next: "Reload the page to see the latest changes.",
 	},
 	"rate-limited": { cause: "Too many requests.", next: "Wait a moment, then try again." },
 	server: { cause: "The server had a problem.", next: "Try again in a moment." },

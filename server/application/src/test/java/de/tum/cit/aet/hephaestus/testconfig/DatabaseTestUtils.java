@@ -54,6 +54,11 @@ public class DatabaseTestUtils {
         jdbcUrl = environment.getRequiredProperty("spring.datasource.url");
     }
 
+    /** The context migrated its database before this call. */
+    void deployRolesAgain() {
+        PostgreSQLTestContainer.deployRolesAgain(jdbcUrl);
+    }
+
     /**
      * Records an erasure restriction as an admitted erasure does: on the named provider row and on every equivalent
      * one, because the erasure checks match a provider row exactly (#6185). Returns the named row's restriction.

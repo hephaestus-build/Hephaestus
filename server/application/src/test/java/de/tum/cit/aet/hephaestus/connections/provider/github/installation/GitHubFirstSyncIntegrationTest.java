@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -58,7 +57,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
@@ -356,6 +354,12 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertJobs(workspace.getId(), INITIAL);
         verify(dataSync).syncAllRepositories(eq(workspace.getId()), any());
+        assertThat(jdbc.queryForList(
+                        "SELECT actor_ref FROM connection_audit WHERE workspace_id = ?"
+                                + " AND event_type = 'PAT_PROVISIONED' AND actor_kind = 'SYSTEM' AND actor_account_id IS NULL",
+                        String.class,
+                        workspace.getId()))
+                .containsExactly("connection-provisioner");
     }
 
     /** The first read records the job of GitLab. The start of the server adds none. */
@@ -486,12 +490,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private void startServer(WorkspaceProvisioningHook... hooks) {
-        new WorkspaceStartupListener(
-                        activation,
-                        workspaces,
-                        mock(ApplicationEventPublisher.class),
-                        new TaskExecutorAdapter(new SyncTaskExecutor()),
-                        List.of(hooks))
+        new WorkspaceStartupListener(activation, new TaskExecutorAdapter(new SyncTaskExecutor()), List.of(hooks))
                 .onApplicationReady();
     }
 

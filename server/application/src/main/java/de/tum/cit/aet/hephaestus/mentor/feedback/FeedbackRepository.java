@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
@@ -26,20 +25,6 @@ import tools.jackson.databind.JsonNode;
 
 @Transactional
 public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSpecificationExecutor<Feedback> {
-
-    @WorkspaceAgnostic("Counts deferred mark restorations across the instance without names or content")
-    @Query(value = """
-        SELECT COUNT(*) FROM feedback
-        WHERE destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
-        """, nativeQuery = true)
-    long countAwaitingMarkRestoration(String flag);
-
-    @Query(value = """
-        SELECT id FROM feedback WHERE workspace_id = :workspaceId
-        AND destination = 'ON_WORK' AND jsonb_extract_path_text(composition, :flag) = 'true'
-        ORDER BY id
-        """, nativeQuery = true)
-    List<UUID> awaitingMarkRestoration(long workspaceId, String flag);
 
     /** Workspaces with feedback past the retention: delivered by {@code cutoff}, or undelivered and created by it. */
     @WorkspaceAgnostic("Retention enumerates the workspaces first; each workspace erases in its own transaction")
@@ -115,14 +100,14 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
 
     Optional<Feedback> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
-    /** Feedback by id, as today's routes show it: a team review's feedback reads as unknown. */
+    /** Feedback by id, unless no shared page may show it. */
     default Optional<Feedback> findShown(UUID id, long workspaceId) {
         return findShownByIds(List.of(id), workspaceId).stream().findFirst();
     }
 
     /** {@link #findShown} of many ids in one read. */
     @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id IN (:ids) AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+        SELECT f.* FROM feedback f WHERE f.id IN (:ids) AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
     List<Feedback> findShownByIds(@Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
 
     /** Whether the quiet-edit lineage of {@code id} began at or before {@code cutoff}; null when the row is gone. */
@@ -134,56 +119,21 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     Boolean lineageStartedBy(
             @Param("workspaceId") long workspaceId, @Param("id") UUID id, @Param("cutoff") Instant cutoff);
 
-    /** Which of {@code ids} today's readers show: none of a team review, or resting on a team result. */
+    /** Feedback by id, as a shared page reads it. */
     @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
-    List<UUID> findShownIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
+    Optional<Feedback> findReadable(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * Feedback by id, as a reader of {@code readableTeams} ({@code TeamReaders.parameter}) reads it.
-     * Feedback of a team review of another team reads as unknown. Feedback of an ended submitted version reads as
-     * gone (410) through {@code TeamContent.require}.
-     */
+    /** Which of {@code ids} a shared page may show. */
     @Query(value = """
-        SELECT f.* FROM feedback f WHERE f.id=:id AND f.workspace_id=:workspaceId AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
-    Optional<Feedback> findReadable(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
-
-    /** Which of {@code ids} a reader of {@code readableTeams} reads. */
-    @Query(value = """
-        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + TeamAudience.FEEDBACK_READABLE, nativeQuery = true)
-    List<UUID> findReadableIds(
-            @Param("workspaceId") long workspaceId,
-            @Param("ids") Collection<UUID> ids,
-            @Param("readableTeams") String readableTeams,
-            @Param("endedReviews") String endedReviews);
+        SELECT f.id FROM feedback f WHERE f.workspace_id=:workspaceId AND f.id IN (:ids) AND\s""" + FeedbackAudience.READABLE, nativeQuery = true)
+    List<UUID> findReadableIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /** The developer, read without loading the row: a later lock then reads the row as the lock found it. */
     @Query("SELECT f.developerId FROM Feedback f WHERE f.id = :id AND f.workspaceId = :workspaceId")
     Optional<Long> developerOf(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     List<Feedback> findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(long workspaceId, UUID reviewId);
-
-    /**
-     * Every developer's delivered pieces on one work item from reviews other than {@code reviewId}, newest first: the
-     * work is one destination.
-     */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository$OnWorkPiece(f.id, f.reviewId)
-        FROM Feedback f
-        WHERE f.workspaceId = :workspaceId
-          AND f.destination = de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination.ON_WORK
-          AND f.itemId = :itemId AND f.reviewId <> :reviewId AND f.deliveredAt IS NOT NULL
-          AND\s""" + TeamAudience.JPQL_FEEDBACK + """
-        ORDER BY f.createdAt DESC, f.id DESC
-        """)
-    List<OnWorkPiece> findDeliveredOnWorkOfOtherReviews(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
-    record OnWorkPiece(UUID id, UUID reviewId) {}
 
     /** Accounts whose feedback shares a provider target. Only restore uses this list. */
     @Query("""
@@ -210,20 +160,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         """, nativeQuery = true)
     List<Feedback> lockAllByIdInAndWorkspaceId(
             @Param("ids") Collection<UUID> ids, @Param("workspaceId") long workspaceId);
-
-    /** The work that a review reviewed; a practice-page feedback names none. */
-    @Query(
-            value = "SELECT r.id AS \"reviewId\", r.item_id AS \"itemId\" FROM review r"
-                    + " WHERE r.workspace_id = :workspaceId AND r.id IN (:reviewIds) AND r.item_id IS NOT NULL",
-            nativeQuery = true)
-    List<ReviewItem> findReviewItems(
-            @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
-
-    interface ReviewItem {
-        UUID getReviewId();
-
-        long getItemId();
-    }
 
     List<Feedback> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
@@ -265,7 +201,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId AND f.destination = 'ON_WORK'
           AND f.id <> replaced.replaced_id AND substring(cp.write_marker from 'lane=([^ ]+) ') = replaced.lane
           AND CAST(substring(cp.write_marker from ' gen=([0-9]+) ') AS integer) > replaced.generation
-          AND\s""" + TeamAudience.FEEDBACK + """
+          AND\s""" + FeedbackAudience.SHOWN + """
         ORDER BY replaced.replaced_id, CAST(substring(cp.write_marker from ' gen=([0-9]+) ') AS integer) DESC, f.id DESC
         """, nativeQuery = true)
     List<Superseded> findSuperseded(
@@ -277,13 +213,6 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         UUID getReplacedId();
 
         UUID getSupersedingId();
-    }
-
-    /** The on-work feedback whose send superseded the copies of {@code replacedId} ({@link #findSuperseded}). */
-    default Optional<Feedback> findSuperseding(long workspaceId, UUID replacedId, long developerId) {
-        return findSuperseded(workspaceId, List.of(replacedId), developerId).stream()
-                .findFirst()
-                .flatMap(found -> findByIdAndWorkspaceId(found.getSupersedingId(), workspaceId));
     }
 
     /**
@@ -350,7 +279,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
         SELECT f.* FROM feedback f WHERE f.workspace_id = :workspaceId AND f.person_account_id IN (:developerIds)
           AND f.destination = 'PRACTICE_PAGE'
           AND (f.state IN ('READY','DELIVERED') OR (\s""" + KEPT_FOR_ITS_ANSWER + """
-          )) AND\s""" + TeamAudience.FEEDBACK + """
+          )) AND\s""" + FeedbackAudience.SHOWN + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<Feedback> findReadablePracticePage(
@@ -373,35 +302,32 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
     @Query(value = """
         SELECT f.id FROM feedback f WHERE f.workspace_id = :workspaceId AND f.id IN (:ids)
           AND f.destination = 'PRACTICE_PAGE' AND\s""" + KEPT_FOR_ITS_ANSWER + """
-          AND\s""" + TeamAudience.FEEDBACK, nativeQuery = true)
+          AND\s""" + FeedbackAudience.SHOWN, nativeQuery = true)
     List<UUID> findKeptForItsAnswer(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     /**
-     * The practice-page feedback of the person, current or replaced, about the work of these reviews. With {@code
+     * The practice-page feedback of the person, current or replaced, whose review is about one of these items. With {@code
      * withLiveCopies}, also about each work where the person has a copy in any state: a copy keeps its card while a send
      * of it runs, while it offers a command, and while the page shows why its newest command was refused, and the card
      * service decides that from its rows. The read locks nothing, so it holds no replaced feedback.
      */
     @Query(value = """
-        SELECT f.* FROM feedback f JOIN review r ON r.workspace_id = f.workspace_id AND r.id = f.review_id
+        SELECT f.* FROM feedback f
         WHERE f.workspace_id = :workspaceId AND f.person_account_id = :developerId
           AND f.destination = 'PRACTICE_PAGE' AND f.state IN ('READY','DELIVERED','REPLACED')
-          AND (r.item_id IN (
-                SELECT own.item_id FROM review own
-                WHERE own.workspace_id = :workspaceId AND own.id = ANY(CAST(:reviewIds AS uuid[])))
-            OR (CAST(:withLiveCopies AS boolean) AND r.item_id IN (
-                SELECT work.item_id FROM feedback w
-                JOIN review work ON work.workspace_id = w.workspace_id AND work.id = w.review_id
+          AND (f.reviewed_item_id = ANY(CAST(:itemIds AS bigint[]))
+            OR (CAST(:withLiveCopies AS boolean) AND f.reviewed_item_id IN (
+                SELECT w.reviewed_item_id FROM feedback w
                 JOIN feedback_copy c ON c.workspace_id = w.workspace_id AND c.feedback_id = w.id
                 WHERE w.workspace_id = :workspaceId AND w.person_account_id = :developerId
                   AND w.destination = 'ON_WORK')))
-          AND\s""" + TeamAudience.FEEDBACK + """
+          AND\s""" + FeedbackAudience.SHOWN + """
         ORDER BY f.created_at DESC, f.id DESC
         """, nativeQuery = true)
     List<Feedback> findPracticePageOnTheSameWork(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
-            @Param("reviewIds") UUID[] reviewIds,
+            @Param("itemIds") Long[] itemIds,
             @Param("withLiveCopies") boolean withLiveCopies);
 
     /**
@@ -414,7 +340,7 @@ public interface FeedbackRepository extends JpaRepository<Feedback, UUID>, JpaSp
           AND EXISTS(SELECT 1 FROM text_source b JOIN result r ON r.id = b.result_id AND r.workspace_id = b.workspace_id
             WHERE b.feedback_id = f.id AND b.workspace_id = f.workspace_id AND r.practice_id = :practiceId
               AND (f.delivered_at IS NOT NULL OR CAST(:stoppedAt AS timestamptz) IS NULL OR f.created_at > :stoppedAt))
-          AND\s""" + TeamAudience.FEEDBACK + """
+          AND\s""" + FeedbackAudience.SHOWN + """
         ORDER BY f.created_at DESC, f.id DESC LIMIT 1
         """, nativeQuery = true)
     List<Feedback> findLatestPracticePage(

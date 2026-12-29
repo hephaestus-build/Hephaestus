@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 import type { Citation } from "../../lib/core/contract.ts";
 import { domainAccess } from "../../lib/core/domain-access.ts";
-import { captureFailure, type ScriptContext } from "../../lib/core/practice-script.ts";
+import { captureFailure, type ReadingContext } from "../../lib/core/practice-script.ts";
 import { readCapturedCommits } from "./change.ts";
 import type { GrepMatch, GrepOptions } from "./grep.ts";
 import {
@@ -131,16 +131,16 @@ function recordOf<K extends ScmKind>(kind: K, item: unknown): ScmRecords[K] {
 }
 
 /**
- * The SCM view of the review, for the kinds of work that the script reads. Another kind stops the
+ * The SCM view of the review, for the kinds of work that the workflow reads. Another kind stops the
  * script with an error: a script states what it can review.
  */
 export function scm<K extends ScmKind>(
-	ctx: Pick<ScriptContext, "kind" | "item" | "scope" | "evidence">,
+	ctx: ReadingContext,
 	...kinds: readonly [K, ...K[]]
 ): ScmWork<K> {
 	const kind = kinds.find((candidate) => candidate === ctx.kind);
 	if (kind === undefined) {
-		throw new Error(`the script reads ${kinds.join(" or ")}, but the item is ${ctx.kind}`);
+		throw new Error(`the workflow reads ${kinds.join(" or ")}, but the item is ${ctx.kind}`);
 	}
 	const { files, port } = domainAccess(ctx);
 	const treeOf = (commit: string): FileTree => ({

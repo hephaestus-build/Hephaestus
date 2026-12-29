@@ -15,6 +15,7 @@ import {
 	TableHead,
 	TableHeader,
 	TableRow,
+	TableSkeleton,
 } from "./table";
 
 const meta = preview.meta({
@@ -27,9 +28,11 @@ const meta = preview.meta({
 		TableHead,
 		TableHeader,
 		TableRow,
+		TableSkeleton,
 	},
 	parameters: { layout: "padded" },
-	tags: ["autodocs"],
+
+	args: { bordered: false },
 	decorators: [
 		(Story) => (
 			<div className="mx-auto max-w-2xl">
@@ -59,6 +62,71 @@ export const Sortable = meta.story({
 	},
 });
 
+const loadingColumns = ["w-32", { width: "w-12", numeric: true }];
+const loadingHeader = (
+	<TableHeader>
+		<TableRow variant="static">
+			<TableHead scope="col">Project</TableHead>
+			<TableHead scope="col" numeric>
+				Reviews
+			</TableHead>
+		</TableRow>
+	</TableHeader>
+);
+
+/** Keep the header accessible while the first rows load. */
+export const Loading = meta.story({
+	args: {
+		"aria-label": "Review counts",
+		"aria-busy": true,
+		bordered: true,
+		children: (
+			<>
+				{loadingHeader}
+				<TableSkeleton columns={loadingColumns} rows={3} />
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("row")).toHaveLength(1);
+		await expect(canvas.getAllByRole("columnheader")).toHaveLength(2);
+		await expect(canvas.getByRole("table").querySelectorAll("[data-slot=skeleton]")).toHaveLength(
+			6,
+		);
+	},
+});
+
+/** Show the next page below the existing rows. Use two lines when each cell has secondary text. */
+export const LoadingMore = meta.story({
+	args: {
+		"aria-label": "Review counts",
+		"aria-busy": true,
+		bordered: true,
+		children: (
+			<>
+				{loadingHeader}
+				<TableBody>
+					<TableRow variant="static">
+						<TableHead scope="row" variant="body">
+							Atlas<div className="text-xs text-muted-foreground">Web client</div>
+						</TableHead>
+						<TableCell numeric>
+							12<div className="text-xs text-muted-foreground">This week</div>
+						</TableCell>
+					</TableRow>
+				</TableBody>
+				<TableSkeleton columns={loadingColumns} rows={2} lines={2} continues />
+			</>
+		),
+	},
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table");
+		await expect(canvas.getAllByRole("row")).toHaveLength(2);
+		await expect(table.querySelectorAll("[data-slot=skeleton]")).toHaveLength(8);
+		await expect(table.querySelectorAll("tbody tr")).toHaveLength(3);
+	},
+});
+
 /** A short comparison needs only scoped headers and a caption. */
 export const Compact = meta.story({
 	args: {
@@ -68,7 +136,7 @@ export const Compact = meta.story({
 				<TableHeader>
 					<TableRow variant="static">
 						<TableHead scope="col">Work</TableHead>
-						<TableHead scope="col" numeric className="text-end">
+						<TableHead scope="col" numeric>
 							Reviews
 						</TableHead>
 					</TableRow>
@@ -78,17 +146,13 @@ export const Compact = meta.story({
 						<TableHead scope="row" variant="body">
 							Pull requests
 						</TableHead>
-						<TableCell numeric className="text-end">
-							12
-						</TableCell>
+						<TableCell numeric>12</TableCell>
 					</TableRow>
 					<TableRow variant="static">
 						<TableHead scope="row" variant="body">
 							Issues
 						</TableHead>
-						<TableCell numeric className="text-end">
-							4
-						</TableCell>
+						<TableCell numeric>4</TableCell>
 					</TableRow>
 				</TableBody>
 			</>
@@ -143,6 +207,12 @@ export const ButtonsInCells = meta.story({
 			await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
 		}
 		await expectTablesScrollInPlace(canvasElement, { expectOverflow: true });
+		const scroller = canvas.getByRole("table").parentElement;
+		if (scroller && CSS.supports("animation-timeline: scroll()")) {
+			await waitFor(async () => expect(getComputedStyle(scroller).maskImage).not.toBe("none"));
+			canvas.getByRole("button", { name: "Appoint owner" }).focus();
+			await expect(getComputedStyle(scroller).maskImage).toBe("none");
+		}
 		await expectNoPageOverflow();
 	},
 });
@@ -185,7 +255,6 @@ function TabStops(props: ComponentProps<typeof Table>) {
 
 export const FitsWithoutATabStop = meta.story({
 	args: Compact.input.args,
-	tags: ["!dev", "!autodocs"],
 	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent }) => {
@@ -200,7 +269,6 @@ export const FitsWithoutATabStop = meta.story({
 });
 
 export const UnnamedOverflowIsAPlainTabStop = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -229,7 +297,6 @@ export const UnnamedOverflowIsAPlainTabStop = meta.story({
 });
 
 export const ControlsInsideKeepTheirOwnTabStops = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: {
@@ -263,7 +330,6 @@ export const ControlsInsideKeepTheirOwnTabStops = meta.story({
 });
 
 export const FocusStaysWhenOverflowEnds = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: { ...Compact.input.args, className: "min-w-lg" },
@@ -287,7 +353,6 @@ export const FocusStaysWhenOverflowEnds = meta.story({
 });
 
 export const OverflowAddsANamedTabStop = meta.story({
-	tags: ["!dev", "!autodocs"],
 	render: TabStops,
 	globals: { viewport: { value: "reflow" } },
 	args: { ...Compact.input.args, className: "min-w-lg" },
@@ -318,6 +383,5 @@ export const OverflowAddsANamedTabStop = meta.story({
 
 export const DarkMode = meta.story({
 	...Sortable.input,
-	tags: ["!dev", "!autodocs"],
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 });

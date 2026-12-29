@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -137,6 +138,10 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .exchange()
                 .expectStatus()
                 .isOk()
+                .expectHeader()
+                .contentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM)
+                .expectHeader()
+                .valueEquals("X-Content-Type-Options", "nosniff")
                 .returnResult(new ParameterizedTypeReference<ServerSentEvent<String>>() {})
                 .getResponseBody()
                 .filter(event -> event.event() != null || event.comment() != null)
@@ -144,11 +149,14 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return new Stream(events, ended, subscription);
     }
 
+    private ExecutorService readerExecutor() {
+        return (ExecutorService) Objects.requireNonNull(ReflectionTestUtils.getField(hub, "reader"));
+    }
+
     /** The hub's one reader thread, which reads every snapshot and change for the streams. */
     private Thread reader() {
-        var reader = (ExecutorService) Objects.requireNonNull(ReflectionTestUtils.getField(hub, "reader"));
         try {
-            return reader.submit(Thread::currentThread).get(WAIT.toSeconds(), TimeUnit.SECONDS);
+            return readerExecutor().submit(Thread::currentThread).get(WAIT.toSeconds(), TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(e);
@@ -198,7 +206,15 @@ class ConversationLiveIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldSendTheSnapshotFirstThenTurnsEntriesAndPingsInTheShapeTheApiDocuments() {
-        Stream stream = open();
+        // The single reader cannot queue the snapshot until the client has received the response headers.
+        var release = new CompletableFuture<Void>();
+        readerExecutor().execute(release::join);
+        Stream stream;
+        try {
+            stream = open();
+        } finally {
+            release.complete(null);
+        }
         try {
             await().atMost(WAIT).until(() -> !stream.events().isEmpty());
             awaitListening();

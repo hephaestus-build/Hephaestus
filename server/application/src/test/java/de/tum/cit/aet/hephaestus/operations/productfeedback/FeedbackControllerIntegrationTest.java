@@ -323,6 +323,8 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo("HELD")
                 .jsonPath(row + ".route")
                 .isEqualTo("PUBLIC")
+                .jsonPath(row + ".visibility")
+                .isEqualTo("CAN_BECOME_PUBLIC")
                 .jsonPath(row + ".allowPublic")
                 .isEqualTo(true)
                 .jsonPath(row + ".filedAfter")
@@ -620,7 +622,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         send(member, "Filed on GitHub").expectStatus().isOk().expectBody(Void.class);
         ProductFeedback report = feedback.findAllByAccountId(member.accountId()).getFirst();
         ProductFeedbackFiling filing = filings.findById(report.getId()).orElseThrow();
-        ReflectionTestUtils.setField(filing, "state", FilingState.FILED);
+        ReflectionTestUtils.setField(filing, "state", FilingState.HANDED_OVER);
         filings.save(filing);
 
         webTestClient

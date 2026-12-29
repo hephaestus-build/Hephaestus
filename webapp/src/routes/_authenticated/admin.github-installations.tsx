@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
 	adoptGitHubInstallationMutation,
@@ -9,12 +11,10 @@ import {
 	listGitHubInstallationsOptions,
 } from "@/api/@tanstack/react-query.gen";
 import type { GitHubInstallation, WorkspacePropertiesCreationPolicy } from "@/api/types.gen";
-import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { AdminGitHubInstallationsTable } from "@/areas/connections/admin/github-installations/AdminGitHubInstallationsTable";
-import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
-import { GitHubIcon } from "@/components/icons/brand";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
+import { ConfirmAccessDialog } from "@/components/patterns/access/ConfirmAccessDialog";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
@@ -23,7 +23,7 @@ import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/github-installations")({
-	head: instanceAdminHead("GitHub installations"),
+	head: instanceAdminHead(PAGE_LABELS["github-installations"]),
 	component: AdminGitHubInstallationsPage,
 });
 
@@ -31,9 +31,9 @@ const DECISION_MUTATION_KEY = ["adminDecideGitHubInstallation"];
 
 const DESCRIPTIONS: Record<WorkspacePropertiesCreationPolicy, string> = {
 	ADMIN_ONLY:
-		"A new installation of the GitHub App waits here until an instance admin adopts it. Adopting it creates its workspace, with you as its owner. If an installation shows “Already has a workspace”, Hephaestus creates no second one, and the owners of that workspace stay the same.",
+		"Adopt a GitHub App installation to create a workspace with yourself as owner. If it already has a workspace, the workspace and its owners stay the same.",
 	SELF_SERVICE:
-		"A new installation of the GitHub App gets its own workspace, unless it belongs to the one that its GitHub account already has. While someone connects GitHub to a workspace, it waits here for about 20 minutes. If an admin disconnected GitHub from its workspace, it waits until an admin connects GitHub there again.",
+		"Hephaestus creates a workspace for each new installation unless the GitHub account already has one. A connection in progress can appear here for about 20 minutes. Disconnected installations stay here until an admin reconnects them.",
 };
 
 const path = (installation: GitHubInstallation) => ({
@@ -47,17 +47,7 @@ function AdminGitHubInstallationsPage() {
 	const providers = useQuery(getProvidersOptions());
 	const creationPolicy = providers.data?.creationPolicy;
 	useQueryReadRefusal(listOptions.queryKey, listQuery.isError, listQuery.error);
-	// A retryable failed refresh keeps the installations this key last read, with the failure beside
-	// them. A refusal, or a read that never succeeded, shows none.
-	const retained = listQuery.isRefetchError && queryErrorIsRetryable(listQuery.error);
-	const failed = listQuery.isError && !retained;
-	const failure = {
-		error: listQuery.error,
-		pending: listQuery.isFetching,
-		onRetry: () => {
-			void listQuery.refetch();
-		},
-	};
+	const list = retainedRead(listQuery);
 
 	const [challenge, setChallenge] = useState<StepUpChallenge | undefined>(undefined);
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
@@ -104,20 +94,17 @@ function AdminGitHubInstallationsPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<GitHubIcon />}
-				title="GitHub installations"
+				title={PAGE_LABELS["github-installations"]}
 				description={
 					creationPolicy === undefined
-						? "Installations of the GitHub App that wait, and the decisions on them."
+						? "Review pending GitHub App installations and previous decisions."
 						: DESCRIPTIONS[creationPolicy]
 				}
 			/>
 
 			<AdminGitHubInstallationsTable
-				installations={failed ? [] : (listQuery.data ?? [])}
-				loading={listQuery.isLoading}
-				loadFailure={failed ? failure : undefined}
-				refreshFailure={retained ? failure : undefined}
+				installations={list.data ?? []}
+				state={list.state}
 				deciding={deciding}
 				onAdopt={(installation) => adoptMutation.mutate(path(installation))}
 				onDecline={(installation) => declineMutation.mutate(path(installation))}
@@ -131,12 +118,7 @@ function AdminGitHubInstallationsPage() {
 					}
 				}}
 				maxAgeSeconds={challenge?.maxAgeSeconds}
-				providers={confirmAccess.providers}
-				loading={confirmAccess.loading}
-				error={confirmAccess.error}
-				onRetry={confirmAccess.retry}
-				retrying={confirmAccess.retrying}
-				onSignIn={confirmAccess.signIn}
+				{...confirmAccess}
 			/>
 		</PageLayout>
 	);

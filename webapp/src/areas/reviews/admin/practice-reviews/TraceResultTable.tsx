@@ -1,5 +1,5 @@
 import { ChevronRightIcon } from "lucide-react";
-import { definitionFor, type BadgeVariant } from "@/components/common/status-def";
+import { definitionFor, type BadgeVariant } from "@/components/patterns/status/status-def";
 
 import { cn } from "cn";
 import type { ProblemSummary, ReviewLineage } from "@/api/types.gen";
@@ -92,13 +92,37 @@ export function ResultsStep({
 	if (listed) {
 		toggleText = folded ? "Show only the observations on this path" : "Fold the table";
 	}
-	const toggle = numbered.length > 0 && (listed || dotted.length > 0) && (
+	const table = shownRows.length > 0 && (
+		<TraceTable
+			kind="results"
+			times={display.times}
+			label={listed ? "Observations of this review" : "Observations on this path"}
+		>
+			{shownRows.map((entry) => (
+				<ResultRow
+					key={entry.result.id}
+					entry={entry}
+					records={records}
+					review={review?.id}
+					letters={letters}
+					muted={offPath(traced, { kind: "result", id: entry.result.id })}
+				/>
+			))}
+		</TraceTable>
+	);
+	const more = hiddenRows > 0 && (
 		<Button
 			variant="link"
 			size="inline"
-			className="text-muted-foreground"
-			aria-expanded={listed}
-			onClick={() => onListedChange(!listed)}
+			className="mt-1 ml-1.5 text-muted-foreground"
+			onClick={() => onOthersOpenChange(true)}
+		>
+			{`Show ${countOf(hiddenRows, "more observation", "more observations")}`}
+		</Button>
+	);
+	const toggle = numbered.length > 0 && (listed || dotted.length > 0) && (
+		<CollapsibleTrigger
+			render={<Button variant="link" size="inline" className="text-muted-foreground" />}
 		>
 			<ChevronRightIcon
 				aria-hidden
@@ -108,7 +132,7 @@ export function ResultsStep({
 				)}
 			/>
 			{toggleText}
-		</Button>
+		</CollapsibleTrigger>
 	);
 	return (
 		<Step
@@ -125,35 +149,12 @@ export function ResultsStep({
 				node={{ kind: "results" }}
 				className="px-1.5 py-1"
 				after={
-					<>
-						{shownRows.length > 0 && (
-							<TraceTable
-								kind="results"
-								times={display.times}
-								label={listed ? "Observations of this review" : "Observations on this path"}
-							>
-								{shownRows.map((entry) => (
-									<ResultRow
-										key={entry.result.id}
-										entry={entry}
-										records={records}
-										review={review?.id}
-										letters={letters}
-										muted={offPath(traced, { kind: "result", id: entry.result.id })}
-									/>
-								))}
-							</TraceTable>
-						)}
-						{hiddenRows > 0 && (
-							<Button
-								variant="link"
-								size="inline"
-								className="mt-1 ml-1.5 text-muted-foreground"
-								onClick={() => onOthersOpenChange(true)}
-							>
-								{`Show ${countOf(hiddenRows, "more observation", "more observations")}`}
-							</Button>
-						)}
+					<Collapsible open={listed} onOpenChange={onListedChange}>
+						{!listed && table}
+						<CollapsibleContent>
+							{listed && table}
+							{more}
+						</CollapsibleContent>
 						{(dotted.length > 0 || toggle !== false) && (
 							<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 px-1">
 								{dotted.length > 0 && (
@@ -180,7 +181,7 @@ export function ResultsStep({
 								{toggle}
 							</div>
 						)}
-					</>
+					</Collapsible>
 				}
 			>
 				<ResultsHead full={full} filter={filter} total={total} nothing={nothing} extras={extras} />

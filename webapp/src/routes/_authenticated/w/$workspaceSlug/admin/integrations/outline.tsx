@@ -1,20 +1,27 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { z } from "zod";
+import {
+	credentialConfirmation,
+	useCredentialDraft,
+} from "@/routes/_authenticated/-credential-confirmation";
 import { WorkspaceProviderResourceCleanups } from "@/routes/_authenticated/-provider-resource-cleanup";
 
 import { OutlineCollectionsSection } from "@/areas/connections/admin/integrations/outline/OutlineCollectionsSection";
-import { OutlineConnectCard } from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
+import {
+	OutlineConnectCard,
+	OUTLINE_HEADING_ID,
+} from "@/areas/connections/admin/integrations/outline/OutlineConnectCard";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceSyncResourcesTable } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
 import { WorkspaceSyncStatusHeader } from "@/areas/connections/admin/integrations/WorkspaceSyncStatusHeader";
 import { useOutlineIntegration } from "@/areas/connections/hooks/use-outline-integration";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { OutlineIcon } from "@/components/icons/brand";
-import { PageHeader } from "@/components/layout/PageHeader";
-import { PageLayout } from "@/components/layout/PageLayout";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { PageBack, workspaceIntegrationsBackParent } from "@/components/patterns/details/PageBack";
+import { PageHeader } from "@/components/patterns/page/PageHeader";
+import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { workspaceAdminHead } from "@/lib/page-title";
 
@@ -25,6 +32,13 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 		}),
 		head: workspaceAdminHead("Outline"),
 		remountDeps: ({ params }) => params.workspaceSlug,
+		// A route's loader is in the entry, so the code that reads the draft loads with the form.
+		loader: async (options) => {
+			const { credentialLoader } = await import("@/routes/_authenticated/-credential-loader");
+			return credentialLoader(options);
+		},
+		// The page consumes the draft. A cached answer would bring it back on a later visit.
+		gcTime: 0,
 		component: OutlineIntegrationPage,
 	},
 );
@@ -32,6 +46,20 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 function OutlineIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
 	const outline = useOutlineIntegration(slug);
+	const draft = useCredentialDraft(Route.useLoaderData());
+	const [address, setAddress] = useState(draft && "address" in draft ? draft.address : undefined);
+	const { error, reset, serverUrl } = outline.credentialWrite;
+	const confirmation = credentialConfirmation(
+		{
+			error,
+			reset: () => {
+				setAddress(serverUrl);
+				reset();
+			},
+		},
+		OUTLINE_HEADING_ID,
+		serverUrl === undefined ? undefined : { address: serverUrl },
+	);
 	const cleanupId = Route.useSearch().cleanupConnection ?? outline.cleanupConnectionId;
 	const { connectionId, hasConnection } = outline;
 	const notEnabled = outline.connectCardProps.noActionReason === "NOT_ENABLED";
@@ -39,7 +67,7 @@ function OutlineIntegrationPage() {
 	return (
 		<PageLayout>
 			<PageHeader
-				icon={<OutlineIcon className="size-6" />}
+				back={<PageBack parent={workspaceIntegrationsBackParent(slug)} />}
 				title="Outline"
 				description="Mirror Outline collections so that Hephaestus can use their documents in its answers."
 			/>
@@ -85,9 +113,7 @@ function OutlineIntegrationPage() {
 					{hasConnection && (
 						<Card>
 							<CardHeader>
-								<WorkspaceIntegrationCardHeading>
-									Collection sync state
-								</WorkspaceIntegrationCardHeading>
+								<CardTitle render={<h2>Collection sync state</h2>} />
 							</CardHeader>
 							<CardContent>
 								<WorkspaceSyncResourcesTable {...outline.syncResourcesProps} />
@@ -95,7 +121,18 @@ function OutlineIntegrationPage() {
 						</Card>
 					)}
 
-					<OutlineConnectCard key={connectionId ?? "new"} {...outline.connectCardProps} />
+					{confirmation}
+					{!confirmation && (
+						<OutlineConnectCard
+							key={connectionId ?? "new"}
+							initialServerUrl={address}
+							{...outline.connectCardProps}
+							onConnect={(input) => {
+								setAddress(undefined);
+								outline.connectCardProps.onConnect(input);
+							}}
+						/>
+					)}
 
 					{outline.collectionsProps && <OutlineCollectionsSection {...outline.collectionsProps} />}
 				</>

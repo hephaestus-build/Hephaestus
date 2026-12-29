@@ -4,7 +4,7 @@ import type {
 	DisconnectEffectsProviderStepSchema,
 } from "@/api/schemas.gen";
 import type { DisconnectEffects } from "@/api/types.gen";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 import { andList, capitalise } from "@/lib/text";
 
 /** GitHub is two of them: a disconnect removes the app, but only a person can revoke a token. */

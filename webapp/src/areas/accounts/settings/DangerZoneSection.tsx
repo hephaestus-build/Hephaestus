@@ -5,11 +5,17 @@ import { useState } from "react";
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
-} from "@/areas/accounts/auth/ConfirmAccessDialog";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { RelativeTime } from "@/components/common/RelativeTime";
-import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+} from "@/components/patterns/access/ConfirmAccessDialog";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	Alert,
+	AlertAction,
+	AlertDescription,
+	AlertRegion,
+	AlertTitle,
+} from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -23,7 +29,16 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+	Item,
+	ItemGroup,
+	ItemDescription,
+	ItemContent,
+	ItemTitle,
+	ItemActions,
+} from "@/components/ui/item";
 import { Label } from "@/components/ui/label";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
 const DELETE_CONFIRM_PHRASE = "delete my account";
@@ -80,20 +95,15 @@ export interface DangerZoneSectionProps {
  */
 export function DangerZoneSection({ dataExport, deletion }: DangerZoneSectionProps) {
 	return (
-		<section className="space-y-6" aria-labelledby="danger-zone-heading">
-			<div className="space-y-1">
-				<h2 id="danger-zone-heading" className="type-display text-xl">
-					Danger zone
-				</h2>
-				<p className="text-sm text-muted-foreground">
-					Export your data or permanently delete your account.
-				</p>
-			</div>
-
+		<Section
+			title="Danger zone"
+			size="lg"
+			description="Export your data or permanently delete your account."
+		>
 			<DataExportRow {...dataExport} />
 			<DeliveredRecordsRow {...dataExport} />
 			<DeleteAccountRow {...deletion} />
-		</section>
+		</Section>
 	);
 }
 
@@ -122,18 +132,20 @@ function DataExportRow({
 	}
 
 	return (
-		<div className="flex items-start justify-between gap-6 py-2">
-			<div className="flex-1 space-y-1">
-				<h3 className="text-base font-medium">Export your data</h3>
-				<p className="text-sm leading-relaxed text-muted-foreground">
+		<Item variant="outline">
+			<ItemContent>
+				<ItemTitle>
+					<h3>Export your data</h3>
+				</ItemTitle>
+				<ItemDescription>
 					Download a copy of your personal data (GDPR Art. 20) as a JSON file.
-				</p>
+				</ItemDescription>
 				{/* In the page before the request, so a screen reader announces each step of the export. */}
 				<AlertRegion>
 					{hasText(statusText) && <p className="text-sm text-muted-foreground">{statusText}</p>}
 				</AlertRegion>
-			</div>
-			<div className="mt-1 flex shrink-0 gap-2">
+			</ItemContent>
+			<ItemActions>
 				{state === "ready" ? (
 					<Button pending={downloading} variant="outline" onClick={onDownload}>
 						{downloading ? "Downloading…" : "Download"}
@@ -148,8 +160,8 @@ function DataExportRow({
 						{requestLabel}
 					</Button>
 				)}
-			</div>
-		</div>
+			</ItemActions>
+		</Item>
 	);
 }
 
@@ -169,38 +181,46 @@ function DeliveredRecordsRow({
 		return null;
 	}
 	return (
-		<div className="space-y-2 py-2">
-			<h3 className="text-base font-medium">Records for your access request</h3>
-			{delivered.status === "error" ? (
-				<div className="flex flex-wrap items-center justify-between gap-2">
-					<p className="text-sm text-muted-foreground" role="alert">
-						We could not check for records from your access request.
-					</p>
-					<Button variant="outline" size="sm" onClick={delivered.onRetry}>
-						Try again
-					</Button>
-				</div>
-			) : (
-				<ul aria-label="Records for your access request" className="space-y-2">
-					{delivered.items.map((records) => (
-						<li key={records.id} className="flex flex-wrap items-center justify-between gap-2">
-							<p className="text-sm leading-relaxed text-muted-foreground">
-								Your instance admin prepared these records for your request. Only you can download
-								them. They expire <RelativeTime value={records.expiresAt} upcoming />.
-							</p>
-							<Button
-								pending={downloadingDelivered === records.id}
-								variant="outline"
-								size="sm"
-								onClick={() => onDownloadDelivered(records.id)}
-							>
-								Download records
+		<Item variant="outline">
+			<ItemContent>
+				<ItemTitle>
+					<h3>Records for your access request</h3>
+				</ItemTitle>
+				{delivered.status === "error" ? (
+					<Alert variant="destructive">
+						<AlertTitle>We could not check for records from your access request.</AlertTitle>
+						<AlertAction>
+							<Button variant="outline" size="sm" onClick={delivered.onRetry}>
+								Try again
 							</Button>
-						</li>
-					))}
-				</ul>
-			)}
-		</div>
+						</AlertAction>
+					</Alert>
+				) : (
+					<ItemGroup aria-label="Records for your access request">
+						{delivered.items.map((records) => (
+							<Item key={records.id} role="listitem" variant="row" size="sm">
+								<ItemContent>
+									<ItemDescription>
+										Your instance admin prepared these records for your request. Only you can
+										download them. They expire <RelativeTime value={records.expiresAt} upcoming />.
+									</ItemDescription>
+								</ItemContent>
+								<ItemActions>
+									<Button
+										pending={downloadingDelivered === records.id}
+										variant="outline"
+										size="sm"
+										onClick={() => onDownloadDelivered(records.id)}
+									>
+										Download records
+									</Button>
+								</ItemActions>
+							</Item>
+						))}
+					</ItemGroup>
+				)}
+			</ItemContent>
+		</Item>
 	);
 }
 
@@ -291,77 +311,76 @@ function DeleteAccountRow({
 	};
 
 	return (
-		<div className="flex items-start justify-between gap-6 py-2">
-			<div className="flex-1 space-y-1">
-				<h3 className="text-base font-medium">Delete account</h3>
-				<p className="text-sm leading-relaxed text-muted-foreground">
+		<Item variant="outline">
+			<ItemContent>
+				<ItemTitle>
+					<h3>Delete account</h3>
+				</ItemTitle>
+				<ItemDescription>
 					Permanently delete your account and erase your personal data (GDPR Art. 17). Hephaestus
 					signs you out on all devices and deletes the account at once. Nobody can recover it. If
 					Hephaestus posted feedback for you on GitHub or GitLab, erasure finishes after your
 					instance operator removes those comments.
-				</p>
-			</div>
-			<AlertDialog
-				// The sign-in request replaces the confirmation while it is open.
-				open={open && !confirmation.open}
-				onOpenChange={(next) => {
-					setOpen(next);
-					if (!next) {
-						setConfirmText("");
-					}
-				}}
-			>
-				<AlertDialogTrigger
-					render={
-						<Button
-							variant="destructive"
-							pending={deleting}
-							className="mt-1 shrink-0"
-							data-agent-hidden
-						>
-							{deleting ? "Deleting…" : "Delete account"}
-						</Button>
-					}
-				/>
-				<AlertDialogContent>
-					<AlertDialogHeader>
-						<AlertDialogTitle>Delete your account?</AlertDialogTitle>
-						<AlertDialogDescription>
-							This signs you out on all devices and permanently deletes your account at once. Nobody
-							can undo this. To confirm, enter{" "}
-							<span className="font-medium text-foreground">{DELETE_CONFIRM_PHRASE}</span> below.
-						</AlertDialogDescription>
-					</AlertDialogHeader>
-					<SolelyOwnedCheck solelyOwned={solelyOwned} />
-					<div className="space-y-2">
-						<Label htmlFor="delete-confirm">Confirmation phrase</Label>
-						<Input
-							id="delete-confirm"
-							value={confirmText}
-							onChange={(event) => setConfirmText(event.target.value)}
-							placeholder={DELETE_CONFIRM_PHRASE}
-							autoComplete="off"
-							aria-describedby="delete-confirm-help"
-						/>
-						<p id="delete-confirm-help" className="text-xs text-muted-foreground">
-							Enter the phrase exactly to enable deletion.
-						</p>
-					</div>
-					<AlertDialogFooter>
-						<AlertDialogCancel>Cancel</AlertDialogCancel>
-						{/* Pending, not disabled, while the deletion runs: it keeps the reader's focus. */}
-						<AlertDialogAction
-							onClick={handleConfirm}
-							disabled={!confirmed || !available}
-							pending={deleting}
-							variant="destructive"
-						>
-							{deleting ? "Deleting…" : "Delete account"}
-						</AlertDialogAction>
-					</AlertDialogFooter>
-				</AlertDialogContent>
-			</AlertDialog>
-			<ConfirmAccessDialog {...confirmation} />
-		</div>
+				</ItemDescription>
+			</ItemContent>
+			<ItemActions>
+				<AlertDialog
+					// The sign-in request replaces the confirmation while it is open.
+					open={open && !confirmation.open}
+					onOpenChange={(next) => {
+						setOpen(next);
+						if (!next) {
+							setConfirmText("");
+						}
+					}}
+				>
+					<AlertDialogTrigger
+						render={
+							<Button variant="destructive" pending={deleting} data-agent-hidden>
+								{deleting ? "Deleting…" : "Delete account"}
+							</Button>
+						}
+					/>
+					<AlertDialogContent>
+						<AlertDialogHeader>
+							<AlertDialogTitle>Delete your account?</AlertDialogTitle>
+							<AlertDialogDescription>
+								This signs you out on all devices and permanently deletes your account at once.
+								Nobody can undo this. To confirm, enter{" "}
+								<span className="font-medium text-foreground">{DELETE_CONFIRM_PHRASE}</span> below.
+							</AlertDialogDescription>
+						</AlertDialogHeader>
+						<SolelyOwnedCheck solelyOwned={solelyOwned} />
+						<div className="space-y-2">
+							<Label htmlFor="delete-confirm">Confirmation phrase</Label>
+							<Input
+								id="delete-confirm"
+								value={confirmText}
+								onChange={(event) => setConfirmText(event.target.value)}
+								placeholder={DELETE_CONFIRM_PHRASE}
+								autoComplete="off"
+								aria-describedby="delete-confirm-help"
+							/>
+							<p id="delete-confirm-help" className="text-xs text-muted-foreground">
+								Enter the phrase exactly to enable deletion.
+							</p>
+						</div>
+						<AlertDialogFooter>
+							<AlertDialogCancel>Cancel</AlertDialogCancel>
+							{/* Pending, not disabled, while the deletion runs: it keeps the reader's focus. */}
+							<AlertDialogAction
+								onClick={handleConfirm}
+								disabled={!confirmed || !available}
+								pending={deleting}
+								variant="destructive"
+							>
+								{deleting ? "Deleting…" : "Delete account"}
+							</AlertDialogAction>
+						</AlertDialogFooter>
+					</AlertDialogContent>
+				</AlertDialog>
+				<ConfirmAccessDialog {...confirmation} />
+			</ItemActions>
+		</Item>
 	);
 }

@@ -1,16 +1,13 @@
 import type { ReactElement } from "react";
 
-import { cn } from "cn";
-
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { Section } from "@/components/layout/Section";
+import { Section } from "@/components/patterns/page/Section";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { PanelState } from "@/lib/panel-state";
 import type { ProviderType } from "@/lib/provider/provider-terms";
 
 import type { ActivityOverviewState } from "./activity-buckets";
 import { type ActivityPeriod, periodLabel } from "./activity-period";
-import { STALE } from "./activity-tones";
 import { ActivityRepositoryTable, type ActivityRepositoryRow } from "./ActivityRepositoryTable";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
 import { CopyWorkAction } from "./CopyWorkAction";
@@ -79,7 +76,7 @@ export function PersonActivitySections({
 						title="Repositories"
 						description={stale ? "Updating repository counts…" : undefined}
 						aria-busy={stale || undefined}
-						className={cn(stale && STALE)}
+						data-stale={stale}
 					>
 						{repositories.status === "ready" && (
 							<ActivityRepositoryTable

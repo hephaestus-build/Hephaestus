@@ -79,7 +79,7 @@ public class SealedAdmissions {
 
     /** The model that the job froze at admission, which the composer runs on ({@code ConfigSnapshot#model()}). */
     public static @Nullable String composerModel(ReviewJob job) {
-        var snapshot = job.getConfigSnapshot();
+        var snapshot = ReviewJob.feedbackConfig(job.getConfigSnapshot());
         if (snapshot == null) return null;
         var model = snapshot.path("model").path("upstreamModelId");
         return model.isString() && !model.asString().isBlank() ? model.asString() : null;

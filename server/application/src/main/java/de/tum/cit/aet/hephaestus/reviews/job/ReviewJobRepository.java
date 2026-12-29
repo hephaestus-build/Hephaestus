@@ -7,8 +7,9 @@ import static de.tum.cit.aet.hephaestus.agentruns.run.AgentRunOrder.REVIEW_SOURC
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedJob;
-import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
-import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
+import de.tum.cit.aet.hephaestus.reviews.review.BoardReviews;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackModels;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.LockModeType;
@@ -29,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 @Repository
-public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
+public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID>, ReviewFeedbackModels {
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory$RetainedJob(
             j.id, j.runId, j.reviewId, j.status, j.processingStatus, j.startedAt, j.completedAt, j.input)
@@ -37,11 +38,21 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         """)
     List<RetainedJob> findRetainedJobs(long workspaceId, Collection<UUID> runIds);
 
-    /** The runs of the jobs that did not end before {@code endedSince}, team reviews aside. */
+    /** Only the producer that writes from the job's frozen model depends on that model for feedback. */
+    @Override
+    @NativeQuery("""
+        SELECT j.review_id FROM review_job j WHERE j.workspace_id = :workspaceId AND j.review_id IN (:reviews)
+         AND j.feedback_producer = 'LEGACY'
+         AND j.config_snapshot -> 'programsOnly' = 'true'::jsonb
+         AND j.config_snapshot -> 'feedback' IS NULL
+        """)
+    List<UUID> reviewsWithoutFeedbackModel(long workspaceId, Collection<UUID> reviews);
+
+    /** The runs of the jobs that did not end before {@code endedSince}, board reviews aside. */
     @Query("""
         SELECT j.runId FROM ReviewJob j
         WHERE j.workspaceId = :workspaceId AND (j.completedAt IS NULL OR j.completedAt >= :endedSince)
-          AND\s""" + TeamAudience.JPQL_JOB)
+          AND\s""" + BoardAudience.JPQL_JOB)
     List<UUID> findRunsNotEndedBefore(long workspaceId, Instant endedSince);
 
     Optional<ReviewJob> findByReviewIdAndWorkspaceIdAndStatusIn(
@@ -56,7 +67,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @Query(value = """
         SELECT outcome FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
-          AND outcome IN ('AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED')
+          AND outcome IN ('AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'BOARD_REVIEWS_OFF')
           AND completed_at IS NOT NULL
         ORDER BY completed_at DESC LIMIT 1
         """, nativeQuery = true)
@@ -132,7 +143,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     /**
      * For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. The
-     * assignments of a private review ({@link PrivateReviews}) name nobody, so its one row holds the member who asked
+     * assignments of a board review ({@link BoardReviews}) name nobody, so its one row holds the member who asked
      * for it. It has no row once an erasure removed that member.
      */
     interface ReviewedPerson {
@@ -141,7 +152,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         ReviewAudience getAudience();
 
         /**
-         * Null for a scan, and where the job's assignment names no developer. Never null for a private review: it is the
+         * Null for a scan, and where the job's assignment names no developer. Never null for a board review: it is the
          * member who asked.
          */
         @Nullable
@@ -150,19 +161,19 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
         /** Whether an attempt of the review started already. */
         boolean getStarted();
 
-        /** Whether it is a private review. */
-        boolean getPrivateReview();
+        /** Whether it is a board review. */
+        boolean getBoardReview();
     }
 
     @NativeQuery("""
         SELECT DISTINCT v.created_at AS "requestedAt", v.audience AS "audience",
             CASE WHEN
-        """ + PrivateReviews.REVIEW_V + """
+        """ + BoardReviews.REVIEW_V + """
                  THEN v.requested_by_id
                  WHEN v.kind IN ('ITEM','TRIAL') THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId",
             (v.checks ->> 'startedAt') IS NOT NULL AS "started",
-            COALESCE(""" + PrivateReviews.REVIEW_V + """
-                , FALSE) AS "privateReview"
+            COALESCE(""" + BoardReviews.REVIEW_V + """
+                , FALSE) AS "boardReview"
         FROM review_job j
         JOIN review v ON v.id = j.review_id AND v.workspace_id = j.workspace_id
         LEFT JOIN review_item m ON m.review_id = v.id AND m.workspace_id = v.workspace_id
@@ -170,7 +181,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                         WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
                           AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
-            AND NOT (""" + PrivateReviews.REVIEW_V + """
+            AND NOT (""" + BoardReviews.REVIEW_V + """
                      AND v.requested_by_id IS NULL)
         """)
     List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
@@ -565,12 +576,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Query("SELECT j.id FROM ReviewJob j WHERE j.runId = :runId AND j.workspaceId = :workspaceId")
     Optional<UUID> findIdByRun(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
-    /** The review locked before finding a completed job whose composition can resume. */
-    @Query(value = """
-            SELECT r.id FROM review r WHERE r.workspace_id=:workspaceId AND r.id=:reviewId FOR UPDATE
-            """, nativeQuery = true)
-    Optional<UUID> lockParentByReview(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
     /**
      * The parent of a run's job, locked before the job, as every writer of the review and its job takes them. A new row
      * below the review does not wait for it: the row of a model call comes after the lock of its run, which the caller
@@ -756,39 +761,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     Instant databaseNow();
 
     /**
-     * The ended composition that delivery proof can resume, while its original, unerased capsule is retained: the
-     * completed job, locked, with the run it ended on. The caller asks the run whether a retry is left.
-     */
-    interface Resumable {
-        UUID getId();
-
-        UUID getRunId();
-    }
-
-    @Query(value = """
-        SELECT j.id, j.run_id AS "runId" FROM review_job j
-        WHERE j.workspace_id=:workspaceId AND j.review_id=:reviewId AND j.status='COMPLETED' AND j.admission_digest IS NOT NULL
-          AND COALESCE(j.feedback_producer,'LEGACY')='LEGACY'
-          AND EXISTS(SELECT 1 FROM review_composition_basis b WHERE b.workspace_id=j.workspace_id AND b.job_id=j.id
-            AND b.expires_at>clock_timestamp())
-          AND EXISTS(SELECT 1 FROM feedback f WHERE f.workspace_id=j.workspace_id AND f.review_id=j.review_id
-            AND f.destination='ON_WORK' AND jsonb_exists(f.composition,'readback') AND NOT jsonb_exists(f.composition,'stop')
-            AND NOT EXISTS(SELECT 1 FROM feedback newer WHERE newer.workspace_id=f.workspace_id AND newer.replaces_id=f.id))
-        FOR UPDATE OF j
-        """, nativeQuery = true)
-    Optional<Resumable> lockResumableComposition(
-            @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    /** Queues the resumed composition on the run that continues the ended one. */
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query(value = """
-        UPDATE review_job SET status='QUEUED', run_id=:runId, started_at=NULL, completed_at=NULL,
-          execution_started_at=NULL
-        WHERE id=:id AND workspace_id=:workspaceId AND status='COMPLETED'
-        """, nativeQuery = true)
-    int queueOnRun(@Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("runId") UUID runId);
-
-    /**
      * Hands the running attempt back to the queue, keeping what it admitted and staged; its run is requeued in the same
      * transaction. The next attempt gets its own number when its claim takes the next epoch.
      *
@@ -837,11 +809,15 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("attempt") int attempt,
             @Param("nextRunId") UUID nextRunId);
 
+    /** The caller bound the workspace: the steps show no row without it. */
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
             + " OR j.outcome IS NOT NULL OR j.measuredStatus IS NOT NULL"
+            + " OR function('jsonb_exists',j.capture,'unreadIssues') = true"
             + " OR EXISTS (SELECT 1 FROM ReviewCompositionBasis b"
-            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id))")
+            + " WHERE b.workspaceId = j.workspaceId AND b.jobId = j.id)"
+            + " OR EXISTS (SELECT 1 FROM ReviewStep s"
+            + " WHERE s.workspaceId = j.workspaceId AND s.jobId = j.id AND s.content IS NOT NULL))")
     List<UUID> findReviewsHoldingOutput(
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
@@ -852,13 +828,50 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
      */
     @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE review_job SET output = NULL, outcome = NULL, measured_status = NULL, measured_error = NULL"
+            value = "UPDATE review_job SET capture = capture - 'unreadIssues',"
+                    + " output = NULL, outcome = NULL, measured_status = NULL, measured_error = NULL"
                     + " WHERE workspace_id = :workspaceId"
                     + " AND review_id = ANY(CAST(:reviewIds AS uuid[]))"
-                    + " AND (output IS NOT NULL OR outcome IS NOT NULL OR measured_status IS NOT NULL)"
+                    + " AND (output IS NOT NULL OR outcome IS NOT NULL OR measured_status IS NOT NULL"
+                    + " OR capture->'unreadIssues' IS NOT NULL)"
                     + " AND processing_status IN ('DONE','FAILED')",
             nativeQuery = true)
     int clearSettledOutputs(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of these reviews, and leaves the steps. A job that can still go on keeps them.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
+            AND (j.admission_digest IS NOT NULL OR j.status NOT IN ('QUEUED','RUNNING'))), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearSteps(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
+
+    /**
+     * Deletes the contents of the steps of this job, also while it can still go on, unless its results are final. A later
+     * attempt needs none of them: with the recorded files gone, it captures the work again, and a cancelled job has no
+     * later attempt.
+     *
+     * @return the steps cleared
+     */
+    @Query(value = """
+        SELECT public.clear_review_steps(:workspaceId, ARRAY(SELECT j.id FROM review_job j
+          WHERE j.workspace_id=:workspaceId AND j.id=:id AND j.admission_digest IS NULL), CAST(NULL AS uuid))
+        """, nativeQuery = true)
+    long clearStepsWithoutResult(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
+
+    /**
+     * Deletes the contents of the steps of jobs that ended before {@code cutoff}, of ended jobs whose copy of the work
+     * has no complete receipt, and of steps of open jobs that began before {@code cutoff} on a copy that expired.
+     *
+     * @return the steps cleared
+     */
+    @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
+    @Query(value = "SELECT public.expire_review_steps(:cutoff, :batchSize)", nativeQuery = true)
+    long expireSteps(@Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
     @Query("SELECT COUNT(r) > 0 FROM Review r"
             + " WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.cancelRequested = true")
@@ -975,24 +988,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("runId") UUID runId,
             @Param("key") String key,
             @Param("diagnosis") String diagnosis);
-
-    /**
-     * Appends {@code correction}, a JSON array of one entry, to the list of corrections in a running attempt's capture.
-     * Unrelated capture fields remain unchanged.
-     */
-    @Modifying(flushAutomatically = true)
-    @Query(
-            value = "UPDATE review_job SET capture = jsonb_set(COALESCE(capture, '{}'::jsonb), '{corrections}',"
-                    + " COALESCE(capture -> 'corrections', '[]'::jsonb) || CAST(:correction AS jsonb))"
-                    + " WHERE id = :id AND workspace_id = :workspaceId AND status = 'RUNNING' AND run_id = :runId"
-                    + " AND attempt = :attempt",
-            nativeQuery = true)
-    int recordCorrection(
-            @Param("id") UUID id,
-            @Param("workspaceId") long workspaceId,
-            @Param("attempt") int attempt,
-            @Param("runId") UUID runId,
-            @Param("correction") String correction);
 
     /**
      * Drops the list of captured files from an admitted capture that no attempt reads any more. A running job keeps it.

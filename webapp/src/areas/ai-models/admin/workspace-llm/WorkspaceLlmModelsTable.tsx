@@ -1,14 +1,13 @@
-import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import type { LlmApiProtocol, WorkspaceLlmModel } from "@/api/types.gen";
 import { LlmModelToolChoiceStatus } from "@/areas/ai-models/admin/llm/LlmModelToolChoiceStatus";
 import { priceLabel } from "@/areas/ai-models/lib/llm-pricing";
 import { ModelReadinessStatus } from "@/areas/ai-models/vocabulary/ModelReadinessStatus";
-import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { AiMark } from "@/components/icons/AiMark";
+import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
+import { EditDeleteActions } from "@/components/patterns/forms/EditDeleteActions";
 import { DataHandlingBadge } from "@/components/practice-vocabulary/DataHandlingBadge";
-import { Button } from "@/components/ui/button";
 import {
 	Table,
 	TableBody,
@@ -32,6 +31,7 @@ export interface WorkspaceLlmModelsTableProps {
 
 const COLUMNS = 5;
 
+/** Compare models on one workspace provider. Check data handling and price before you edit a model. Deleting a model affects every assignment that uses it. */
 export function WorkspaceLlmModelsTable({
 	providerName,
 	apiProtocol,
@@ -58,7 +58,7 @@ export function WorkspaceLlmModelsTable({
 						<TableHead scope="col" className="w-36">
 							Status
 						</TableHead>
-						<TableHead scope="col" className="w-24 text-right">
+						<TableHead scope="col" className="w-24 text-end">
 							Actions
 						</TableHead>
 					</TableRow>
@@ -67,8 +67,8 @@ export function WorkspaceLlmModelsTable({
 					{models.length === 0 && (
 						<TableRow variant="static">
 							{/* Start-aligned: centred in a table wider than a phone, it would sit partly out of view. */}
-							<TableCell colSpan={COLUMNS} className="h-16 text-muted-foreground">
-								No models yet. Add a model to use this provider.
+							<TableCell colSpan={COLUMNS} className="h-16 whitespace-normal text-muted-foreground">
+								This provider has no models yet.
 							</TableCell>
 						</TableRow>
 					)}
@@ -76,20 +76,22 @@ export function WorkspaceLlmModelsTable({
 						const busy = mutatingIds.has(model.id);
 						return (
 							<TableRow key={model.id}>
-								<TableCell>
-									<span className="flex min-w-0 items-center gap-2 font-medium">
+								<TableHead
+									scope="row"
+									variant="body"
+									className="max-w-64 min-w-36 align-middle wrap-anywhere"
+								>
+									<span className="flex min-w-0 items-center gap-2">
 										<AiMark brand={model.brand} size="sm" />
-										<span className="min-w-0 truncate" title={model.displayName}>
-											{model.displayName}
-										</span>
+										<span className="min-w-0 wrap-anywhere">{model.displayName}</span>
 									</span>
-								</TableCell>
+								</TableHead>
 								<TableCell>
 									<DataHandlingBadge tier={model.dataHandlingTier} />
 								</TableCell>
 								{/* Left-aligned: `priceLabel` is a sentence, not a figure; `tabular-nums` only
 								    aligns the digits inside it. It wraps inside its fixed column. */}
-								<TableCell numeric className="whitespace-normal">
+								<TableCell className="whitespace-normal tabular-nums">
 									{priceLabel(model, "workspace")}
 								</TableCell>
 								<TableCell>
@@ -101,29 +103,13 @@ export function WorkspaceLlmModelsTable({
 										/>
 									</div>
 								</TableCell>
-								<TableCell className="text-right">
-									<div className="flex justify-end gap-1">
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Edit ${model.displayName}`}
-											disabled={busy}
-											onClick={() => onEdit(model)}
-										>
-											<Pencil className="size-4" aria-hidden />
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											aria-label={`Delete ${model.displayName}`}
-											disabled={busy}
-											onClick={() => setDeleting(model)}
-										>
-											<Trash2 className="size-4 text-destructive" aria-hidden />
-										</Button>
-									</div>
+								<TableCell className="text-end">
+									<EditDeleteActions
+										name={model.displayName}
+										disabled={busy}
+										onEdit={() => onEdit(model)}
+										onDelete={() => setDeleting(model)}
+									/>
 								</TableCell>
 							</TableRow>
 						);

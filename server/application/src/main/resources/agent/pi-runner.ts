@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
 	existsSync,
 	mkdirSync,
+	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	renameSync,
@@ -10,12 +11,14 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import { getHeapStatistics } from "node:v8";
 import {
 	admit,
+	isAdmissionRefusal,
 	AdmissionUnreachableError,
 	checkPractice,
 	isAdmissionServerError,
@@ -32,7 +35,6 @@ import {
 	createBashToolDefinition,
 	createGrepToolDefinition,
 	defineTool,
-	type ToolDefinition,
 	ModelRuntime,
 	SessionManager,
 	SettingsManager,
@@ -97,24 +99,10 @@ import {
 	submissionExtension,
 } from "./pi-provider.ts";
 import {
-	ANSWER_TOOL,
-	QUESTION_PROMPT,
-	answerOf,
-	answerToolSchema,
-	checkRefusal,
-	dutyQuoted,
-	type KeepRefusal,
-	type PracticeQuestion,
-	type QuestionAnswer,
-	type StoredAnswer,
-} from "./pi-question-review.ts";
-import {
 	CONVERSATION_THREAD,
-	CITE_THE_BRIEF,
 	citationCorrectionExample,
 	citesReviewedTurn,
 	normalizeSubmission,
-	normalizeCitation,
 	normalizeProblem,
 	validateCitationSources,
 	type CitationSources,
@@ -127,7 +115,6 @@ import {
 	validateSearchScope,
 	RefusalError,
 } from "./pi-result-normalize.ts";
-import { resultToolSchemas } from "./pi-result-schema.ts";
 import {
 	buildResultTools,
 	asRefusal,
@@ -135,11 +122,11 @@ import {
 	verificationFailure,
 } from "./pi-result-tools.ts";
 import { type BriefSource, buildBrief } from "./pi-review-brief.ts";
-import { isTeamWork, type ReviewPassesTrace } from "./pi-review-passes.ts";
 import {
 	type Work,
 	callBudgetText,
 	callsLeftText,
+	NO_ACCESS,
 	NO_RESULT,
 	RECORD_WHAT_WAS_READ,
 	refusedWhileRecording,
@@ -169,19 +156,13 @@ import {
 	stopSession,
 	scheduleDeadline,
 } from "./pi-session-lifecycle.ts";
-import {
-	REPAIR_LIMIT,
-	type SessionReads,
-	insideRoot,
-	scanAbsenceQuestion,
-	uncheckedPart,
-	unreadCheckoutClaim,
-} from "./pi-session-reads.ts";
+import { REPAIR_LIMIT, type SessionReads, insideRoot } from "./pi-session-reads.ts";
 import { openRunSession } from "./pi-session.ts";
 import { SUPPORTED_SCHEMA_VERSION, taskPaths, resolveTaskPaths } from "./pi-task-paths.ts";
 import { hasText, isBlank } from "./pi-text.ts";
-import { toolArgumentValidator, unwrapToolArguments } from "./pi-tool-validation.ts";
 import { proveSearches } from "./pi-verified-search.ts";
+import { readWorkflowRuns, runWorkflowRun } from "./pi-workflow.ts";
+import { reviewSteps } from "./review-steps.ts";
 import { parseDiff } from "./work/practice-scripts/kits/scm/diff-parser.ts";
 import { spawnedLines } from "./work/practice-scripts/kits/scm/grep.ts";
 import {
@@ -216,20 +197,15 @@ import {
 import {
 	notReached as notReachedOutcome,
 	requiredSources,
-	type PracticeProgram,
 	type ProgramOutcome,
-	type RequiredSource,
+	type ProgramSources,
 } from "./work/practice-scripts/lib/core/program-host.ts";
 import {
 	practiceIndexSchema,
 	runtimeIdSchema,
 } from "./work/practice-scripts/lib/core/runtime-inputs.ts";
 import { InputReader } from "./work/practice-scripts/lib/core/script-inputs.ts";
-import {
-	RETURN_MS,
-	SCRIPT_HEAP_BYTES,
-	type ProgramStep,
-} from "./work/practice-scripts/lib/core/script-run.ts";
+import { RETURN_MS, SCRIPT_HEAP_BYTES } from "./work/practice-scripts/lib/core/script-run.ts";
 
 /** SDK event arrays may be absent before completion or after abort. */
 function listOrEmpty<T>(items: T[] | undefined): T[] {
@@ -303,16 +279,12 @@ export interface TurnTrace {
 		| "input_read"
 		| "lead_resolution"
 		| "model_dispatch"
-		| "practice_program"
 		| "prompt"
 		| "prompt_prepare"
 		| "scan_read"
 		| "session_close"
 		| "session_open"
 		| "stage_result";
-	programStep?: ProgramStep;
-	stalledProgramStep?: ProgramStep;
-	abortProgram?: () => void;
 	phase: SessionPhase;
 	modelError: boolean;
 	/** Failed or aborted model calls of this turn, by the adapter's own closed kind; no provider text is kept. */
@@ -333,8 +305,6 @@ export interface TurnTrace {
 	durationMs: number;
 	calls: number;
 	toolCalls: Record<string, number>;
-	/** Calls of the turn's recording tool, counted whether or not the SDK let them reach it. */
-	recordingCalls: number;
 	stored: number;
 	refused: number;
 	refusalReasons: string[];
@@ -400,77 +370,21 @@ class UnreadEvidenceError extends RefusalError {
 	}
 }
 
-/** Refuses a problem that states a part of the work that the review did not read, not a defect that it confirmed. */
-function validateConfirmedProblems(problems: readonly Problem[], briefOnly: boolean): void {
-	for (const problem of problems) {
-		const clause = uncheckedPart(problem);
-		if (clause !== undefined) {
-			throw new Error(
-				`the problem "${problem.summary}" says "${clause}": that is a part of the work this review did not read, not a defect it confirmed. ${briefOnly ? ANSWER_ONLY_A_SHOWN_DEFECT : CONFIRM_THE_PROBLEM}`,
-			);
-		}
-	}
-}
-
-/** What a session does with a problem that states a part it did not read. */
-const CONFIRM_THE_PROBLEM = `Read that part and confirm a defect, then send the problem again with what you read; or retract the problem. What the review did not read goes in the result's evidence.openQuestions, never in a problem. If the words describe what the code does, say so, for example "the handler never verifies the signature". When this review must record its result and confirmed no other problem, submit ${NO_RESULT}.`;
-
-/** The same for a question session, which can neither read nor end without an answer. */
-const ANSWER_ONLY_A_SHOWN_DEFECT =
-	"Answer no only for a defect that the brief shows; otherwise answer open and name the part in nextStep.";
-
-/**
- * How a correction leaves out a claim about the whole checkout that no search backs. Naming another source would keep the
- * claim where no marker finds it, and nothing compares the corrected outcome with the first one.
- */
-const WITHOUT_THE_SEARCH =
-	"Without that search, also remove what only it could show, whatever source you name. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE.";
-
 /** What each admission refusal that a correction can answer asks of the corrected result. */
 const CORRECTION_ASKS: Readonly<Record<string, string>> = {
-	met_on_incomplete_capture:
-		"The capture left part of the work out or is partial, so no result can speak for all of it or say that something is absent from it. Either keep the outcome, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
 		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
 	quote_unverified:
 		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
-	duty_quote_unverified:
-		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
-	consulted_source_unread: `This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched. ${WITHOUT_THE_SEARCH}`,
-	absence_not_searched: `Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. For a claim that names a whole category, do not search again: reword it to say that no file in the repository contains the words that you searched for and did not find, as in "no file in the repository contains the words persisted, contract or auth". Then submit the result again; or submit it without the absence claim. ${WITHOUT_THE_SEARCH}`,
-	absence_hits_unexplained: "Say in the result what the matches of the search are.",
-	problem_unconfirmed: CONFIRM_THE_PROBLEM,
-	absence_unbounded:
-		'The capture did not read the content that the refusal names. Keep the claim only for the text that was read: name that content as the limit in evidence.search.boundary of a search that consulted the source and in the summary or the problem\'s explanation, for example "among the text on the board, without its images". Or submit COULD_NOT_DETERMINE, with an open question that names that content as a limit of this review.',
 };
 
-/** The asks that differ for a question session, which cannot search and gives an answer, not a result. */
-const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
-	...CORRECTION_ASKS,
-	met_on_incomplete_capture:
-		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
-	consulted_source_unread:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_not_searched:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	absence_hits_unexplained:
-		"You cannot search the repository. Claim only what the brief shows, or answer open.",
-	problem_unconfirmed: ANSWER_ONLY_A_SHOWN_DEFECT,
-	absence_unbounded:
-		"The capture did not read the content that the refusal names, so do not say that the work lacks something which that content could hold. Claim only what the cited lines show; or answer open, and name that content in nextStep.",
-};
-
-function correctionText(refusals: ResultCheck["refusals"], briefOnly: boolean): string {
-	const askOf = briefOnly ? QUESTION_CORRECTION_ASKS : CORRECTION_ASKS;
+function correctionText(refusals: ResultCheck["refusals"]): string {
 	const named = refusals.map((refusal) => `\`${refusal.reason}\`: ${refusal.message}`).join("; ");
-	const asks = [...new Set(refusals.map((refusal) => askOf[refusal.reason]))]
+	const asks = [...new Set(refusals.map((refusal) => CORRECTION_ASKS[refusal.reason]))]
 		.filter((ask) => ask !== undefined)
 		.join(" ");
-	if (briefOnly) {
-		return `admission would withhold the result of this answer — ${named}. ${asks}`;
-	}
-	return `admission would withhold this result — ${named}. ${asks} This is the one correction: submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
+	return `admission would withhold this result — ${named}. ${asks} Submit the corrected result now. If admission refuses the result that this practice keeps, the practice is withheld.`;
 }
 
 function incompleteCoverageText(coverage: Coverage, reads: SessionReads, scan: boolean): string {
@@ -531,13 +445,13 @@ function validateDomainBasis(
 		}
 		if (!scan && change && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with an exact criterionQuote and event index. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: an ITEM change needs introduced, worsened or duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "introduced", head: 0, explanation: "<how the cited NEW line introduces this problem>" } })}. This is a shape example; choose introduced only if the changed line proves introduction, worsened only with OLD and NEW witnesses, or duty with a criterionQuote and event index. Otherwise remove the problem.`,
 			);
 		}
 		// The server accepts a state basis only in a scan.
 		if (!scan && assignment !== undefined && problem.basis.type === "state") {
 			throw new Error(
-				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: problem.basis.explanation } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`state_basis_not_allowed: problems.${index}.basis.type: this item needs duty basis. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: problem.basis.explanation } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
 		if (
@@ -547,31 +461,9 @@ function validateDomainBasis(
 			(problem.basis.type === "introduced" || problem.basis.type === "worsened")
 		) {
 			throw new Error(
-				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the criteria's exact words>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with an exact criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
+				`basis_revision_unsupported: problems.${index}.basis.type: ${assignment.kind} work is not a change, so nothing in it is introduced or worsened. Name what the criteria require that the work lacks, with basis type duty. Corrected field example: ${JSON.stringify({ basis: { type: "duty", criterionQuote: "<the part of the criteria that the problem rests on>", event: 0, explanation: "<what the criteria require that the work lacks>" } })}. Use duty with a criterionQuote and the index of the citation that shows the event. Otherwise remove the problem.`,
 			);
 		}
-	}
-}
-
-/**
- * Refuses each duty whose quote admission would not find in the practice. One refusal names them all, so that a session
- * corrects them in one submission.
- */
-function validateDutyQuotes(
-	problems: readonly Problem[],
-	criteria: string,
-	questions: readonly PracticeQuestion[],
-): void {
-	const inexact = problems.flatMap(({ basis }, index) =>
-		basis.type === "duty" && !dutyQuoted(basis.criterionQuote, criteria, questions)
-			? [{ field: `problems.${index}.basis.criterionQuote`, basis }]
-			: [],
-	);
-	const [first] = inexact;
-	if (first !== undefined) {
-		throw new Error(
-			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
-		);
 	}
 }
 
@@ -649,9 +541,26 @@ export interface ActiveReview {
 	reads: SessionReads;
 	reader?: EvidenceReader;
 	domainReads: Receipts;
-	/** The tool that every call of this review's session must use; a question session answers only with its tool. */
+	/** The tool that the open call of a review session must use. */
 	forcedTool?: string;
 	scopeRefused?: boolean;
+	/** The row of the open step that asked for this review; a practice without a package has none. */
+	stepId?: string;
+	/** Why this review has no result when the proxy refused a call for good: the provider did not fail. */
+	refusedCall?: UnratedReason;
+}
+
+/**
+ * The rules of the model proxy that end one review and leave the others alone. A practice that used its own limit is at
+ * its end. A practice whose step the proxy does not accept ends after its one retry.
+ */
+const REVIEW_REFUSALS: ReadonlyMap<string, UnratedReason> = new Map([
+	["PRACTICE_BUDGET", "budget"],
+	["STEP_REFUSED", "error"],
+]);
+
+function providerFailed(stopReason: string, review: ActiveReview | null): boolean {
+	return stopReason === "error" && review?.refusedCall === undefined;
 }
 
 interface SubmitResultDetails {
@@ -732,7 +641,7 @@ async function settleSession(
 function preparedSectionOf(slug: string, section: string): string {
 	const shown = section.trim();
 	return shown
-		? `\n\n#### Leads from the practice script for \`${slug}\` — starting points to check against the criteria, not verdicts\nThe full input is generated preparation, not citable evidence. Cite the captured source paths and exact text in the review brief.\n${shown}`
+		? `\n\n#### Leads from the workflow for \`${slug}\` — starting points to check against the criteria, not verdicts\nThe full input is generated preparation, not citable evidence. Cite the captured source paths and exact text in the review brief.\n${shown}`
 		: "";
 }
 
@@ -763,9 +672,8 @@ export interface ReviewSessionState {
 	/** The practice that this session was opened for, before its turn names it. */
 	plannedPractice: string | null;
 	openingInContext: boolean;
-	sessionGuards: { cutOff: number; recordingCalls: number; stored: number };
 	answeredRefusals: Set<string>;
-	refusedItems: Map<string, { reason: string; resent: number }>;
+	refusedItems: Map<string, string>;
 	repeatedCalls: Map<string, number>;
 }
 
@@ -787,7 +695,6 @@ function newSessionState(): ReviewSessionState {
 		activePractice: null,
 		plannedPractice: null,
 		openingInContext: false,
-		sessionGuards: { cutOff: 0, recordingCalls: 0, stored: 0 },
 		answeredRefusals: new Set(),
 		refusedItems: new Map(),
 		repeatedCalls: new Map(),
@@ -830,11 +737,6 @@ function assignmentText(inputs: PracticeInputs | undefined): string {
 ${subject} Each captured record keeps the attribution it was captured with: its author, \`bot\` where the provider classified the account, or no author where none was captured. That attribution, not where a record appears, says who wrote it; the practice's criteria decide what it shows.
 
 `;
-}
-
-/** How a question session starts. It gets no task prompt: that one asks for a result through the governed tools. */
-function questionOpening(brief: string): string {
-	return `${brief}\n\n`;
 }
 
 // An error that the runner has no class for.
@@ -925,13 +827,13 @@ async function runReview(): Promise<void> {
 	};
 	// The server sets how many practice sessions may run at once: the calls that the model pool lets this review hold.
 	// A wider review measures its practices in waves of that size.
-	const SESSION_LIMIT = positiveIntegerEnv("PI_SESSION_LIMIT");
+	const SESSION_LIMIT =
+		process.env.PI_SESSION_LIMIT === "0" ? 0 : positiveIntegerEnv("PI_SESSION_LIMIT");
 	// Abort a stalled stream independently of the turn's work budget. A call that waits for its first
 	// byte is not stalled: the proxy answers it when the pool grants it, or refuses it at the deadline.
 	const STALL_MS = 300_000;
 	// Reaching the model's output limit can leave its tool arguments incomplete.
 	let outputLimit = Number.POSITIVE_INFINITY;
-	const CUT_OFF_ABORT = 2;
 
 	const STALL_CHECK_MS = 1000;
 
@@ -1013,20 +915,20 @@ async function runReview(): Promise<void> {
 	const {
 		availableSourceKinds,
 		completeSourceKinds,
-		partialSourceKinds,
-		unreadOnlySourceKinds,
 		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
 		citationCapabilities,
 	} = folderCitationIndex(folderIndex);
-	/** A search can bound its claim to the text of a source whose capture left out only unread content. */
-	const unboundedSourceKinds = new Set(
-		[...partialSourceKinds].filter((kind) => !unreadOnlySourceKinds.has(kind)),
-	);
 	const capturedTexts = citableTextIndex(folderIndex);
+	const recordPaths = new Map(
+		capturedTexts
+			.filter((text) => sourceFileSources.get(text.stagedPath) === text.source)
+			.map((text) => [text.stagedPath, text.path]),
+	);
 	const availableSourceKindValues = [...availableSourceKinds].toSorted();
 	const practiceIndex = readPracticeIndex();
+	const workflowRuns = readWorkflowRuns(`${CWD}/inputs/workflows`);
 	/** A practice's position in the practice index: what a diagnostic names it by. */
 	function practiceAt(slug: string): number | undefined {
 		const position = practiceIndex.findIndex((practice) => practice.slug === slug);
@@ -1040,12 +942,31 @@ async function runReview(): Promise<void> {
 		return new Set([...(practice?.readsSources ?? []), ...(practice?.exhaustiveSources ?? [])]);
 	}
 
-	/** A scan has no questions: the server refuses them, and this keeps a scan's review its own. */
-	function questionsOf(slug: string): readonly PracticeQuestion[] | undefined {
-		return assignedInputs.get(slug)?.scope.kind === "SCAN"
-			? undefined
-			: practiceIndex.find((practice) => practice.slug === slug)?.questions;
+	function canReportUnreadIssue(slug: string): boolean {
+		if (!declaredOf(slug).has("scm.linked-work-items")) {
+			return false;
+		}
+		try {
+			const linked: unknown = JSON.parse(
+				readFileSync(nodePath.join(INPUT_PATHS.contextRoot, "linked_work_items.json"), "utf8"),
+			);
+			return (
+				isRecord(linked) &&
+				Array.isArray(linked.otherRepositories) &&
+				linked.otherRepositories.some(
+					(link) =>
+						isRecord(link) &&
+						typeof link.reference === "string" &&
+						hasText(link.reference) &&
+						typeof link.closing === "boolean",
+				)
+			);
+		} catch {
+			return false;
+		}
 	}
+	const noUnreadIssue =
+		"This practice has no captured link to an issue of another repository. Check the work again.";
 
 	function declaredSourcesOf(slug: string | null): DeclaredSources {
 		return {
@@ -1086,13 +1007,10 @@ async function runReview(): Promise<void> {
 		 * runner that the watchdog stops still names its stuck calls.
 		 */
 		open?: OpenSession[];
-		/** Each correction that a practice's sessions had, in order, as the admission refusal codes that it answered. */
+		/** Each correction that a practice's reviews had, in order, as the admission refusal codes that it answered. */
 		corrections?: Record<string, string[][]>;
-		/** Each practice of a team's work: the outcome of each pass, and which one was kept. */
-		reviewPasses: ReviewPassesTrace[];
 	} = {
 		practiceSources: {},
-		reviewPasses: [],
 		attempts: [],
 		turns: [],
 		usageTotals,
@@ -1110,13 +1028,13 @@ async function runReview(): Promise<void> {
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
-	/** The transcript of each closed session of a team review, by its path, until the run ends. */
-	const heldTranscripts = new Map<string, Buffer>();
-	/** Why a closed session's transcript is still on the disk, by its practice. */
-	const exposedTranscripts = new Map<string, Error>();
+	const sessionFiles = new Map<string, Set<string>>();
 	const runtimeNonResults: { practiceSlug: string; reason: string }[] = [];
-	/** The answers to each practice's questions; a trial keeps them beside its result. */
-	const questionAnswers = new Map<string, StoredAnswer[]>();
+	const resultSteps: ScopeContext["records"]["resultSteps"] = new Map();
+	const workflowStops: ScopeContext["records"]["workflowStops"] = new Map();
+	/** The practices whose last answer was refused because the evidence that it needs was not read. */
+	const unreadEvidence = new Set<string>();
+	const failedAgain: ScopeContext["records"]["failedAgain"] = new Set();
 	function admissionRequest() {
 		return {
 			contractVersion: 3,
@@ -1133,12 +1051,14 @@ async function runReview(): Promise<void> {
 					if (assigned === undefined) {
 						throw new Error(`no frozen assignment for ${practiceSlug}`);
 					}
+					const stepPath = resultSteps.get(practiceSlug);
 					return {
 						practiceSlug,
 						itemId: assigned.scope.item.id,
 						itemVersion: assigned.scope.version,
 						candidate,
 						readReceipts: assignmentReceipts.get(practiceSlug) ?? [],
+						...(stepPath === undefined ? {} : { stepPath }),
 					};
 				}),
 		};
@@ -1146,31 +1066,62 @@ async function runReview(): Promise<void> {
 
 	const stagedPractices = new Set<string>();
 	const skippedPractices = new Set<string>();
+	/** The practices whose own limit the gateway found used. */
+	const refusedForBudget = new Set<string>();
+	/** Whether the gateway refused a step, so that another attempt has to try its practice again. */
+	let stepRefused = false;
+	/** Whether the attempt asked the model, and whether it got any answer. */
+	const measurementReply = { asked: false, received: false };
 	let stagingFailure: { error: unknown } | undefined;
 	let gatewayFailure: GatewayUnavailableError | undefined;
 	/** The failure that ended the first parallel session; a lost gateway exits retryable on both paths. */
 	let sessionFailure: { error: unknown } | undefined;
-	const runtimeReasons: Partial<Record<NonNullable<ProgramOutcome["stopReason"]>, string>> = {
+	type ProgramStop = NonNullable<ProgramOutcome["stopReason"]>;
+	const runtimeReasons: Partial<Record<ProgramStop, string>> = {
 		budget: "BUDGET",
 		"too-large": "EVIDENCE_TOO_LARGE",
+		"no-access": "LINKED_WORK_NOT_ACCESSIBLE",
 		deadline: "DEADLINE",
 		cancelled: "CANCELLED",
 		unavailable: "EXECUTION_INCOMPLETE",
 	};
-	async function stageEnded(practiceSlug: string) {
+	function nonResultReason(practiceSlug: string, stop: ProgramStop): string {
+		const stopped = workflowStops.get(practiceSlug);
+		// A package could not read the captured copy. That copy is the same in each attempt.
+		if (stop === "unavailable" && stopped === "WORKFLOW_FAILED") {
+			return "EVIDENCE_NOT_READ";
+		}
+		const exact = runtimeReasons[stop];
+		if (exact !== undefined) {
+			return exact;
+		}
+		if (stop !== "error" && stopped !== "CALL_UNKNOWN" && unreadEvidence.has(practiceSlug)) {
+			return "EVIDENCE_NOT_READ";
+		}
+		return stopped ?? "EXECUTION_FAILED";
+	}
+	async function stageEnded(practiceSlug: string): Promise<boolean> {
 		if (stagedPractices.has(practiceSlug) || skippedPractices.has(practiceSlug)) {
-			return;
+			return true;
 		}
 		const request = admissionRequest();
 		const results = request.results.filter((result) => result.practiceSlug === practiceSlug);
 		const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
 		// An interrupted measurement stays open for another attempt. Only a completed result or a
-		// terminal runtime refusal can end its membership.
-		if (
-			results.length === 0 &&
-			(stop === "unavailable" || stop === "error" || stop === "deadline")
-		) {
-			return;
+		// terminal runtime refusal can end its membership. A package that could not read the captured
+		// copy finds the same copy in each attempt, so it does not interrupt. A package has its retry in this
+		// attempt. A provider that answered no call at all is an outage of the review, not a failure of a practice,
+		// also not of one that the program did not reach. A step that our gateway refused is no outage.
+		const outage =
+			measurementReply.asked &&
+			!measurementReply.received &&
+			(stop === "unavailable" || !stepRefused);
+		const passing =
+			stop === "error" || (stop === "unavailable" && !workflowStops.has(practiceSlug));
+		const interrupted =
+			stop === "deadline" || (passing && (outage || !failedAgain.has(practiceSlug)));
+		if (results.length === 0 && interrupted) {
+			return false;
 		}
 		try {
 			await stagePractice(
@@ -1181,10 +1132,7 @@ async function runReview(): Promise<void> {
 					nonResults:
 						results.length > 0
 							? []
-							: [{ practiceSlug, reason: runtimeReasons[stop] ?? "EXECUTION_FAILED" }],
-					...(questionAnswers.has(practiceSlug)
-						? { questions: [{ practiceSlug, answers: questionAnswers.get(practiceSlug) }] }
-						: {}),
+							: [{ practiceSlug, reason: nonResultReason(practiceSlug, stop) }],
 				},
 				async (body, signal) =>
 					fetch(`${LLM_PROXY_URL}/stage-result`, {
@@ -1201,7 +1149,21 @@ async function runReview(): Promise<void> {
 				gatewayPatience(),
 			);
 			stagedPractices.add(practiceSlug);
+			return true;
 		} catch (error) {
+			if (stop === "no-access" && isAdmissionRefusal(error)) {
+				const execution = executions.get(practiceSlug);
+				if (execution) {
+					executions.set(practiceSlug, {
+						...execution,
+						status: "failed",
+						stopReason: "error",
+						error: noUnreadIssue,
+					});
+				}
+				diagnose("practice.staging_failed", { practice: practiceAt(practiceSlug) });
+				return false;
+			}
 			// A server error for one practice leaves the others to stage; an unreachable server reaches none.
 			// Any other error replaces an earlier server error, so an unreachable server still exits retryable.
 			if (!isAdmissionServerError(error)) {
@@ -1210,6 +1172,7 @@ async function runReview(): Promise<void> {
 			}
 			stagingFailure ??= { error };
 			diagnose("practice.staging_failed", { practice: practiceAt(practiceSlug) });
+			return false;
 		}
 	}
 
@@ -1242,36 +1205,17 @@ async function runReview(): Promise<void> {
 			};
 		});
 	}
-	function reviewedInPasses(slug: string | null | undefined): boolean {
-		const inputs = slug == null ? undefined : assignedInputs.get(slug);
-		return inputs !== undefined && isTeamWork(inputs.kind);
-	}
-	/**
-	 * Until the practice or the run ends, the file leaves out what a team review's refusals and corrections say: they
-	 * quote the result of a pass or tell its outcome, and a later pass has a shell in the same workspace.
-	 */
-	function persistRunnerDebug(runEnded = false) {
-		const withheld = (slug: string | undefined) =>
-			!runEnded && slug !== undefined && !executions.has(slug) && reviewedInPasses(slug);
-		const turns = runnerDebug.turns
-			.toSorted((a, b) =>
-				a.practiceSlug !== undefined && b.practiceSlug !== undefined
-					? compareSlugs(a.practiceSlug, b.practiceSlug)
-					: 0,
-			)
-			.map((turn) =>
-				withheld(turn.practiceSlug) ? { ...turn, refusalReasons: [], toolErrorReasons: [] } : turn,
-			);
-		const corrections =
-			runnerDebug.corrections &&
-			Object.fromEntries(
-				Object.entries(runnerDebug.corrections).filter(([slug]) => !withheld(slug)),
-			);
+	function persistRunnerDebug() {
+		const turns = runnerDebug.turns.toSorted((a, b) =>
+			a.practiceSlug !== undefined && b.practiceSlug !== undefined
+				? compareSlugs(a.practiceSlug, b.practiceSlug)
+				: 0,
+		);
 		// Rewritten while sessions run, and a stopped sandbox uploads what is there: a whole file or the last one.
 		const temporaryPath = `${RUNNER_DEBUG_PATH}.tmp`;
 		writeFileSync(
 			temporaryPath,
-			JSON.stringify({ ...runnerDebug, turns, corrections, open: openSessions() }, null, 2),
+			JSON.stringify({ ...runnerDebug, turns, open: openSessions() }, null, 2),
 		);
 		renameSync(temporaryPath, RUNNER_DEBUG_PATH);
 	}
@@ -1279,14 +1223,26 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
+	// The server can seal a run with only deliberate withholdings, even when no practice returned a result. A
+	// practice that used its own limit is at its end too, when a package checks it or the gateway ended it.
 	function everyPracticeWithheld(): boolean {
 		return (
 			practiceIndex.length > 0 &&
-			practiceIndex.every(
-				({ slug }) =>
-					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
-			)
+			practiceIndex.every(({ slug }) => {
+				const stop = executions.get(slug)?.stopReason;
+				return (
+					skippedPractices.has(slug) ||
+					(stagedPractices.has(slug) && workflowStops.get(slug) === "CALL_UNKNOWN") ||
+					stop === "too-large" ||
+					stop === "no-access" ||
+					(stop === "budget" &&
+						stagedPractices.has(slug) &&
+						(refusedForBudget.has(slug) ||
+							workflowRuns.some((workflow) =>
+								workflow.assignments.some((assignment) => assignment.slug === slug),
+							)))
+				);
+			})
 		);
 	}
 
@@ -1298,92 +1254,52 @@ async function runReview(): Promise<void> {
 		return true;
 	}
 
-	function programOf(slug: string): PracticeProgram {
-		const file = nodePath.join(INPUT_PATHS.practiceScripts, `${slug}.ts`);
-		return existsSync(file)
-			? { script: { path: file, source: readFileSync(file) } }
-			: { script: null };
-	}
-
 	function persistExecutionReport(): void {
 		// A practice cut off before its outcome was kept is reported not reached, which opened no session.
 		const entries = practiceIndex.map((practice) => {
 			const done = executions.get(practice.slug);
+			const workflow = workflowRuns.find(({ assignments }) =>
+				assignments.some(({ slug }) => slug === practice.slug),
+			);
+			const outcome =
+				done === undefined
+					? notReachedOutcome(unreachedReason)
+					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) };
 			return [
 				practice.slug,
-				done === undefined
-					? notReachedOutcome(programOf(practice.slug), unreachedReason)
-					: { ...done, reviewSessions: reviewSessionsOf(practice.slug) },
+				workflow === undefined
+					? outcome
+					: { ...outcome, program: { kind: "custom" as const, digest: workflow.packageDigest } },
 			] as const;
 		});
-		writeFileSync(PRACTICE_SCRIPT_REPORT_PATH, executionReport(entries));
+		writeFileSync(
+			PRACTICE_SCRIPT_REPORT_PATH,
+			executionReport(entries.filter(([, entry]) => entry.stopReason !== "no-access")),
+		);
 	}
 
 	// out/ is the sandbox's own claim, so the runner writes every file in it last, from memory, and
 	// removes whatever else a session left there.
 	function finalizeOutput(): void {
-		try {
-			const written = new Set<string>();
-			const persist = (path: string, write: () => unknown) => {
-				if (write() !== false) {
-					written.add(path);
-				}
-			};
-			persist(REVIEW_STATE_PATH, persistReviewState);
-			persist(RESULT_PATH, maybeWriteResultFile);
-			persist(USAGE_PATH, persistUsage);
-			persist(RUNNER_DEBUG_PATH, () => persistRunnerDebug(true));
-			if (practiceCoverageLedger !== null) {
-				persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
+		const written = new Set<string>();
+		const persist = (path: string, write: () => unknown) => {
+			if (write() !== false) {
+				written.add(path);
 			}
-			persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
-			for (const entry of readdirSync(OUTPUT)) {
-				const path = `${OUTPUT}/${entry}`;
-				if (!written.has(path)) {
-					rmSync(path, { recursive: true, force: true });
-				}
-			}
-		} finally {
-			// A run whose output fails needs its traces most.
-			returnTranscripts();
+		};
+		persist(REVIEW_STATE_PATH, persistReviewState);
+		persist(RESULT_PATH, maybeWriteResultFile);
+		persist(USAGE_PATH, persistUsage);
+		persist(RUNNER_DEBUG_PATH, persistRunnerDebug);
+		if (practiceCoverageLedger !== null) {
+			persist(PRACTICE_COVERAGE_PATH, persistPracticeCoverage);
 		}
-	}
-
-	/** The run's traces are taken from these files. The run's own end does not depend on them. */
-	function returnTranscripts(): void {
-		for (const [file, transcript] of heldTranscripts) {
-			try {
-				mkdirSync(nodePath.dirname(file), { recursive: true });
-				// A session's shell can leave a link at this path, which the write must not follow.
-				writeFileSync(file, transcript, { flag: "wx" });
-			} catch (error) {
-				diagnose("output.failed", { error: errorKind(error) });
+		persist(PRACTICE_SCRIPT_REPORT_PATH, persistExecutionReport);
+		for (const entry of readdirSync(OUTPUT)) {
+			const path = `${OUTPUT}/${entry}`;
+			if (!written.has(path)) {
+				rmSync(path, { recursive: true, force: true });
 			}
-		}
-		heldTranscripts.clear();
-	}
-
-	/**
-	 * Takes a closed session's transcript off the disk when its practice is reviewed in passes: a later pass has a shell
-	 * in the same workspace, and must not find what an earlier one decided. `finalizeOutput` writes it back. If it cannot
-	 * be taken, no later pass starts.
-	 */
-	function holdTranscript(session: AgentSession): void {
-		const slug = sessionState().activePractice;
-		const file = session.sessionManager.getSessionFile();
-		if (slug === null || !reviewedInPasses(slug) || file === undefined) {
-			return;
-		}
-		try {
-			const transcript = readFileSync(file);
-			rmSync(file);
-			heldTranscripts.set(file, transcript);
-		} catch (error) {
-			// The SDK creates the file with the first message, so a session that never got one has none.
-			if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-				return;
-			}
-			exposedTranscripts.set(slug, error instanceof Error ? error : new Error(String(error)));
 		}
 	}
 
@@ -1449,7 +1365,6 @@ async function runReview(): Promise<void> {
 			headRevision:
 				scan?.headRevision ?? checkoutCommit ?? readChange(INPUT_PATHS.contextRoot)?.head ?? null,
 			...(scan === null ? {} : { treeSourceFile: scan.treeSourceFile }),
-			...(questionsOf(slug) === undefined ? {} : { briefOnly: true }),
 		};
 	}
 
@@ -1494,18 +1409,8 @@ async function runReview(): Promise<void> {
 	}
 
 	function validateProblemClaims(problems: readonly Problem[], slug: string): void {
-		validateConfirmedProblems(problems, questionsOf(slug) !== undefined);
 		const submission = { problems };
 		validateDomainBasis(submission, assignedInputs.get(slug));
-		const criteria = criteriaFileOf(slug);
-		// A session that was shown no criteria cannot quote them: admission decides.
-		if (criteria !== null) {
-			validateDutyQuotes(
-				problems,
-				criteria,
-				practiceIndex.find((practice) => practice.slug === slug)?.questions ?? [],
-			);
-		}
 		validateChangeBasis(
 			submission,
 			existsSync(`${CWD}/${CHANGE_ROOT}/diff.patch`)
@@ -1557,8 +1462,6 @@ async function runReview(): Promise<void> {
 		signal: AbortSignal,
 	): Promise<Validated> {
 		const notes: string[] = [];
-		// A question session cannot read more, so no refusal of its result tells it to.
-		const briefOnly = questionsOf(slug) !== undefined;
 		const submission = normalizeSubmission(
 			raw,
 			notes,
@@ -1572,7 +1475,7 @@ async function runReview(): Promise<void> {
 			validateEvidenceSources(submission, availableSourceKinds, sourceFileSources);
 		} catch (error) {
 			throw new Error(
-				`${errorText(error)}. ${briefOnly ? CITE_THE_BRIEF : `Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`}`,
+				`${errorText(error)}. Correction example: read(${JSON.stringify({ path: taskEnvelope.paths.manifest })}), then cite a captured source listed there.`,
 				{ cause: error },
 			);
 		}
@@ -1580,9 +1483,8 @@ async function runReview(): Promise<void> {
 			submission,
 			practiceExhaustiveSources.get(slug) ?? new Set(),
 			availableSourceKinds,
-			unboundedSourceKinds,
 		);
-		validateInapplicabilityScope(submission, availableSourceKinds, partialSourceKinds);
+		validateInapplicabilityScope(submission, availableSourceKinds);
 		const assignment = assignedInputs.get(slug);
 		const scan = assignment?.scope.kind === "SCAN";
 
@@ -1608,41 +1510,19 @@ async function runReview(): Promise<void> {
 			);
 		}
 		validateProblemClaims(submission.problems ?? [], slug);
-		await verifyStep(slug, "prove_searches", signal, async () =>
-			reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
-		);
-		const coverage = measureCoverage(citations);
-		// A scan's search covers its assigned file, which it must read whole.
-		const unread = scan
-			? undefined
-			: unreadCheckoutClaim(submission, coverage, {
-					checkout: citationCapabilities.has(TREE_SOURCE)
-						? {
-								root: existsSync(`${INPUT_PATHS.repositoryRoot}/.git`)
-									? INPUT_PATHS.repositoryRoot
-									: undefined,
-								complete: completeSourceKinds.has(TREE_SOURCE),
-							}
-						: undefined,
-					ask: !askedAboutCheckout.has(slug),
-					askUntied: !askedAboutCheckout.has(`${slug}:untied`),
-					askHits: !askedAboutCheckout.has(`${slug}:hits`),
-				});
-		if (unread !== undefined) {
-			askedAboutCheckout.add(unread.kind === undefined ? slug : `${slug}:${unread.kind}`);
-			throw new UnreadEvidenceError(
-				briefOnly
-					? "the answer says that the repository lacks something beyond the cited lines, and you cannot search it. Claim only what the brief shows, or answer open."
-					: unread.text,
+		try {
+			await verifyStep(slug, "prove_searches", signal, async () =>
+				reads.proveSearches(async (root, claims) => proveSearches(root, claims, { signal })),
 			);
+		} catch {
+			// No admission rests on a search receipt, so a search without its proof only leaves the receipt out.
 		}
+		const coverage = measureCoverage(citations);
 		const parsed = parseCandidate({ ...submission, coverage });
 		if (!parsed.ok) {
 			if (parsed.reasonCode === "met_coverage_incomplete") {
 				throw new UnreadEvidenceError(
-					briefOnly
-						? `the answer cites a file that the brief does not show whole. ${CITE_THE_BRIEF}`
-						: incompleteCoverageText(coverage, reads, scan),
+					incompleteCoverageText(coverage, reads, scan),
 					coverage.scope ? rangeLines(reads.remaining(DIFF_PATCH) ?? []) : 0,
 				);
 			}
@@ -1658,15 +1538,18 @@ async function runReview(): Promise<void> {
 		operation: () => Promise<void>,
 	): Promise<void> {
 		const started = performance.now();
+		let failed = false;
 		try {
 			await awaitAbortable(signal, operation);
 		} catch (error) {
+			failed = true;
 			throw verificationFailure(step, error, signal.aborted);
 		} finally {
 			diagnose("practice.verification_step", {
 				practice: practiceAt(slug),
 				verification_step: step,
 				duration_ms: ms(performance.now() - started),
+				failed,
 			});
 		}
 	}
@@ -1677,7 +1560,6 @@ async function runReview(): Promise<void> {
 		signal?: AbortSignal,
 	): Promise<void> {
 		const slug = sessionState().activeReview?.slug;
-		const briefOnly = slug !== undefined && questionsOf(slug) !== undefined;
 		const preparedInput = slug === undefined ? null : `${REVIEW_INPUT_ROOT}/${slug}.json`;
 		if (
 			preparedInput !== null &&
@@ -1703,9 +1585,7 @@ async function runReview(): Promise<void> {
 				commit === undefined
 					? -1
 					: (text?.split("\n").findIndex((textLine) => textLine.includes(commit)) ?? -1);
-			const readCommits = briefOnly
-				? CITE_THE_BRIEF
-				: `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
+			const readCommits = `Read the captured commit record, for example read(${JSON.stringify({ path: recordPath ?? `${taskEnvelope.paths.contextRoot}/commits.json` })}), then quote its exact text.`;
 			const example =
 				recordPath !== undefined && commit !== undefined && line >= 0
 					? `Corrected citation example: ${JSON.stringify({ path: recordPath, startLine: line + 1, quote: commit })}. ` +
@@ -1725,7 +1605,7 @@ async function runReview(): Promise<void> {
 		if ("mismatch" in resolved) {
 			throw new RefusalError(
 				`citation does not match ${citation.path}:${citation.startLine}-${citation.endLine} ` +
-					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null, briefOnly)}`,
+					`(${citation.side ?? "text"}) in '${citation.sourcePath}': ${resolved.mismatch}. ${citationCorrectionExample(citation, typeof content === "string" ? content : null)}`,
 			);
 		}
 		const cited = `${citation.path}:${citation.startLine}-${citation.endLine}`;
@@ -1915,14 +1795,11 @@ async function runReview(): Promise<void> {
 
 	let measurementClosed = false;
 
-	const MAX_RECORDING_ATTEMPTS_PER_TURN = 24;
-
 	const REPEATED_CALL_NUDGE = 3;
 	const REPEATED_CALL_ABORT = 6;
 	// Recording answers depend on their arguments and on what the session read and drafted. With nothing new since,
 	// repeating an identical call cannot resolve a refusal.
 	const REPEATED_RECORDING_NUDGE = 2;
-	const REPEATED_RECORDING_ABORT = 3;
 
 	// SDK error events can repeat a refusal already logged by the tool.
 
@@ -2039,11 +1916,6 @@ async function runReview(): Promise<void> {
 			return;
 		}
 		turn.cutOff += 1;
-		state.sessionGuards.cutOff += 1;
-		if (state.sessionGuards.cutOff >= CUT_OFF_ABORT) {
-			stopTurn("loop");
-			return;
-		}
 		diagnose("turn.output_limit", placeOf(turn.label));
 		if (state.activeSession) {
 			void steer(
@@ -2059,18 +1931,13 @@ async function runReview(): Promise<void> {
 	function stopTurn(reason: StopReason): void {
 		const state = sessionState();
 		const turn = state.currentTurn;
-		const programStall = reason === "stall" && turn?.step === "practice_program";
 		diagnose("turn.stopped", {
 			...placeOf(turn?.label ?? "review"),
 			stopped_by: reason,
 			step: reason === "stall" ? turn?.step : undefined,
-			program_step: programStall ? turn.programStep : undefined,
 		});
 		if (turn && turn.stoppedBy === null) {
 			turn.stoppedBy = reason;
-			if (programStall) {
-				turn.abortProgram?.();
-			}
 		}
 		if (state.activeSession) {
 			void abortSession(state.activeSession);
@@ -2078,9 +1945,6 @@ async function runReview(): Promise<void> {
 	}
 
 	const refusals = new Map<string, number>();
-	// Practices already asked about a claim that the checkout lacks something, once for each reason. Admission withholds
-	// a repeat in an item review, and decides nothing on it in a scan.
-	const askedAboutCheckout = new Set<string>();
 	// Per practice, across its review sessions: the execution report carries these.
 	const reviewSessions = new Map<
 		string,
@@ -2118,6 +1982,7 @@ async function runReview(): Promise<void> {
 	}
 
 	function countRefusal(slug: string): void {
+		unreadEvidence.delete(slug);
 		// A refusal of the model's own result, also one refused before execute, follows the host's failed check.
 		hostCheckFailures.delete(slug);
 		const count = (refusals.get(slug) ?? 0) + 1;
@@ -2128,18 +1993,14 @@ async function runReview(): Promise<void> {
 	}
 
 	function forgetRefusals(slug: string): void {
+		unreadEvidence.delete(slug);
 		refusals.delete(slug);
 		blockedPractices.delete(slug);
 		hostCheckFailures.delete(slug);
 		checkedPractices.delete(slug);
-		for (const asked of [slug, `${slug}:untied`, `${slug}:hits`]) {
-			askedAboutCheckout.delete(asked);
-		}
 	}
 
 	// Identical refused submissions retain their answer within a turn.
-
-	const IDENTICAL_REFUSAL_ABORT = 2;
 
 	/** Validates a result for the open review as submit_result does, with no refusal counted. */
 	async function validateFor(
@@ -2223,7 +2084,7 @@ async function runReview(): Promise<void> {
 		const undeclared = undeclaredCitedKinds(candidate, readable);
 		return undeclared.length === 0
 			? null
-			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. ${questionsOf(slug) === undefined ? `Cite only: ${[...readable].toSorted().join(", ")}.` : CITE_THE_BRIEF}`;
+			: `the result cites or consulted ${undeclared.map((kind) => `\`${kind}\``).join(", ")}, which ${slug} does not declare. Cite only: ${[...readable].toSorted().join(", ")}.`;
 	}
 
 	async function record(raw: unknown): Promise<Recorded> {
@@ -2249,16 +2110,12 @@ async function runReview(): Promise<void> {
 		const sent = JSON.stringify(raw);
 		const earlier = sessionState().refusedItems.get(sent);
 		if (earlier !== undefined) {
-			earlier.resent += 1;
 			countRefusal(slug);
-			if (earlier.resent >= IDENTICAL_REFUSAL_ABORT) {
-				stopTurn("loop");
-			}
 			return {
 				kind: "refused",
 				slug,
 				reason:
-					`identical to a result this turn already refused, so the answer is the same: ${earlier.reason}. ` +
+					`identical to a result this turn already refused, so the answer is the same: ${earlier}. ` +
 					"Change what that names",
 			};
 		}
@@ -2290,27 +2147,29 @@ async function runReview(): Promise<void> {
 			const reason = errorText(error);
 			// A later source read can settle coverage without changing the submitted result.
 			if (error instanceof UnreadEvidenceError) {
+				unreadEvidence.add(slug);
 				sessionFacts(slug).evidenceRefusals += 1;
 			} else {
-				sessionState().refusedItems.set(sent, { reason, resent: 0 });
+				sessionState().refusedItems.set(sent, reason);
 			}
 			return { kind: "refused", slug, reason };
 		} finally {
 			clearTimeout(timer);
 		}
+		unreadEvidence.delete(slug);
 		const { candidate, notes } = validated;
 		const undeclared = undeclaredReason(slug, candidate);
 		if (undeclared !== null) {
 			countRefusal(slug);
 			const reason = undeclared;
-			sessionState().refusedItems.set(sent, { reason, resent: 0 });
+			sessionState().refusedItems.set(sent, reason);
 			return { kind: "refused", slug, reason };
 		}
 		const previous = review.draft;
 		if (previous !== null && isDeepStrictEqual(previous, candidate)) {
 			return { kind: "duplicate", slug };
 		}
-		const correction = (await correctionFor(slug, candidate)) ?? scanCorrection(slug, candidate);
+		const correction = await correctionFor(slug, candidate);
 		review.draft = candidate;
 		if (correction !== null) {
 			// The checked result stays the draft, so a session that sends nothing more is staged with it and admission
@@ -2326,36 +2185,19 @@ async function runReview(): Promise<void> {
 		};
 	}
 
-	/** Asks a scan once about a claim that its reads cannot show. The result is kept, whatever the session answers. */
-	function scanCorrection(slug: string, candidate: Candidate): string | null {
-		if (assignedInputs.get(slug)?.scope.kind !== "SCAN" || askedAboutCheckout.has(slug)) {
-			return null;
-		}
-		const question = scanAbsenceQuestion(candidate);
-		if (question === undefined) {
-			return null;
-		}
-		askedAboutCheckout.add(slug);
-		return question;
-	}
-
-	/** The practices whose kept result admission answered a check for: each pass gets at most one correction. */
+	/** The practices whose open review has its one check under way or answered. A failed check leaves the next submission one. */
 	const checkedPractices = new Set<string>();
-	/** The practices whose check is in flight, so a second submission does not check again meanwhile. */
-	const checkingPractices = new Set<string>();
 
 	/**
-	 * Before a practice keeps its first result, admission checks it read-only. When it would refuse the result for a
-	 * reason that a correction can answer, the session gets that one correction, with the codes and the facts the
-	 * refusal names. A practice counts as checked only once admission answered. The corrected result is not checked
-	 * again: staging admits or withholds it. A check that fails leaves the result to staging, as before.
+	 * What the session hears once per review, so it has one correction. A workflow that reviews the practice again opens
+	 * a session that heard nothing. A failed check leaves the submitted result to staging.
 	 */
 	async function correctionFor(slug: string, candidate: Candidate): Promise<string | null> {
 		const assigned = assignedInputs.get(slug);
-		if (checkedPractices.has(slug) || checkingPractices.has(slug) || assigned === undefined) {
+		if (checkedPractices.has(slug) || assigned === undefined) {
 			return null;
 		}
-		checkingPractices.add(slug);
+		checkedPractices.add(slug);
 		let check: ResultCheck;
 		try {
 			check = await checkPractice(
@@ -2391,13 +2233,11 @@ async function runReview(): Promise<void> {
 				SUBMIT_VERIFICATION_MS,
 			);
 		} catch (error) {
+			checkedPractices.delete(slug);
 			diagnose("practice.check_failed", { practice: practiceAt(slug), error: errorKind(error) });
 			return null;
-		} finally {
-			checkingPractices.delete(slug);
 		}
-		checkedPractices.add(slug);
-		if (!check.correctable || check.refusals.length === 0) {
+		if (check.refusals.length === 0) {
 			return null;
 		}
 		const codes = [...new Set(check.refusals.map((refused) => refused.reason))];
@@ -2406,7 +2246,7 @@ async function runReview(): Promise<void> {
 			[slug]: [...(runnerDebug.corrections?.[slug] ?? []), codes],
 		};
 		diagnose("practice.corrected_once", { practice: practiceAt(slug), refused: codes.length });
-		return correctionText(check.refusals, questionsOf(slug) !== undefined);
+		return correctionText(check.refusals);
 	}
 
 	function persistRecordedNotes(): void {
@@ -2485,7 +2325,7 @@ async function runReview(): Promise<void> {
 	async function endWithoutResult(
 		review: ActiveReview,
 		toolCallId: string,
-		ending: "budget" | "too-large" = "budget",
+		ending: "budget" | "too-large" | "no-access" = "budget",
 	): Promise<AgentToolResult<SubmitResultDetails>> {
 		const { slug } = review;
 		if (ending === "budget" && sessionState().currentTurn?.askedToRecord !== true) {
@@ -2523,6 +2363,14 @@ async function runReview(): Promise<void> {
 				logRefusal("(not an object)", reason);
 				return refusal(toolCallId, `result refused — ${reason}. Nothing changed.`);
 			}
+			if (params.outcome === NO_ACCESS) {
+				if (!canReportUnreadIssue(review.slug)) {
+					countRefusal(review.slug);
+					logRefusal(review.slug, noUnreadIssue);
+					return refusal(toolCallId, noUnreadIssue);
+				}
+				return endWithoutResult(review, toolCallId, "no-access");
+			}
 			if (params.outcome === NO_RESULT) {
 				return endWithoutResult(review, toolCallId);
 			}
@@ -2536,7 +2384,6 @@ async function runReview(): Promise<void> {
 			}
 			if (state.currentTurn) {
 				state.currentTurn.stored += stored;
-				state.sessionGuards.stored += stored;
 			}
 			if (stored > 0) {
 				persistRecordedNotes();
@@ -2576,158 +2423,6 @@ async function runReview(): Promise<void> {
 		});
 	}
 
-	/** The only tool of a question session. It keeps the answer; the host checks it after the call. */
-	function buildAnswerTools(onAnswer: (answer: QuestionAnswer | null) => void) {
-		const parameters: ToolDefinition["parameters"] = answerToolSchema(
-			resultToolSchemas(availableSourceKindValues).citation,
-		);
-		const validate = toolArgumentValidator(parameters);
-		return [
-			defineTool({
-				name: ANSWER_TOOL,
-				exposure: "model-only",
-				executionMode: "sequential",
-				label: "Answer Question",
-				description:
-					"Answer the one question of this session: yes, no, open or inapplicable, the summary that decides it, and the lines of the brief that show it. " +
-					'Citation example: {"path":"src/Auth.java","startLine":10,"quote":"insecure();"}. The example shows the shape, not evidence for this review.',
-				parameters,
-				prepareArguments: (raw) => validate(unwrapToolArguments(raw)),
-				execute: async (_id, params) => {
-					onAnswer(answerOf(params));
-					return {
-						content: [{ type: "text" as const, text: "Answer received. The host checks it." }],
-						details: {},
-						terminate: true,
-					};
-				},
-			}),
-		];
-	}
-
-	/** Checks a result that the host derived from a practice's answers, as submit_result would; nothing is kept. */
-	async function checkDerived(
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	): Promise<string | null> {
-		const submit = submitTool(review);
-		const deadline = new AbortController();
-		const timer = setTimeout(() => deadline.abort(), SUBMIT_VERIFICATION_MS);
-		try {
-			let prepared: unknown;
-			try {
-				prepared = submit.prepareArguments?.(raw) ?? raw;
-			} catch (error) {
-				// The arguments are the derived result alone, so whatever their check throws is about the result.
-				throw asRefusal(error);
-			}
-			const { candidate } = await validateFor(review, prepared, deadline.signal);
-			return undeclaredReason(review.slug, candidate);
-		} catch (error) {
-			return checkRefusal(error);
-		} finally {
-			clearTimeout(timer);
-		}
-	}
-
-	/**
-	 * Keeps the result that a practice's last answer decided, through the path that keeps a submit_result. Null: the
-	 * review's draft holds it. Otherwise the refusal that the review's one correction answers, which admission's
-	 * correction is too. A check that did not finish ends the review as unavailable. Only the model reads a reason.
-	 */
-	async function submitDerived(
-		review: ActiveReview,
-		raw: Record<string, unknown>,
-	): Promise<KeepRefusal | null> {
-		requireOpenReview(review);
-		let prepared: unknown;
-		try {
-			prepared = submitTool(review).prepareArguments?.(raw) ?? raw;
-		} catch (error) {
-			// The arguments are the derived result alone, so whatever their check throws is about the result.
-			const reason = checkRefusal(asRefusal(error));
-			logRefusal(review.slug, reason);
-			return { reason, admission: false };
-		}
-		let outcome: Recorded;
-		try {
-			outcome = await record(prepared);
-		} catch (error) {
-			const kind = error instanceof Error ? error.name : typeof error;
-			throw new UnratedError("unavailable", `the result of ${review.slug} was not kept (${kind})`);
-		}
-		if (outcome.kind === "refused") {
-			logRefusal(outcome.slug, outcome.reason, outcome.unfinished);
-			if (outcome.unfinished !== undefined) {
-				throw new UnratedError(
-					"unavailable",
-					`the check of the result of ${review.slug} did not finish (${outcome.unfinished.reason})`,
-				);
-			}
-			return { reason: outcome.reason, admission: outcome.admission === true };
-		}
-		const state = sessionState();
-		const stored = outcome.kind === "duplicate" ? 0 : 1;
-		if (state.currentTurn) {
-			state.currentTurn.stored += stored;
-			state.sessionGuards.stored += stored;
-		}
-		if (stored > 0) {
-			persistRecordedNotes();
-		}
-		return null;
-	}
-
-	function submitTool(review: ActiveReview) {
-		const tool = buildReviewResultTools(review).find((entry) => entry.name === "submit_result");
-		if (tool === undefined) {
-			throw new Error("submit_result is not built");
-		}
-		return tool;
-	}
-
-	/** The source kinds that the runner resolves for an answer's citations; an unresolved one names none. */
-	function citedSourceKinds(slug: string, citations: readonly Record<string, unknown>[]): string[] {
-		return citations.flatMap((citation) => {
-			try {
-				return [normalizeCitation(citation, "", { sources: citationSources(slug) }).sourceKind];
-			} catch {
-				return [];
-			}
-		});
-	}
-
-	/** One question of a practice, in a fresh session that may only answer it. */
-	function questionTurnText(
-		heading: string,
-		slug: string,
-		brief: string,
-		questions: readonly PracticeQuestion[],
-		index: number,
-		earlier: readonly QuestionAnswer[],
-		correction: string | null,
-	): string {
-		const question = questions[index];
-		if (question === undefined) {
-			throw new Error(`question ${index + 1} of ${slug} does not exist`);
-		}
-		const answered = earlier.map((answer, at) => {
-			const cited = answer.citations
-				.map((citation) => `${String(citation.path)}:${String(citation.startLine)}`)
-				.join(", ");
-			return `- ${questions[at]?.text ?? ""}\n  yes: ${answer.summary} (cites ${cited})`;
-		});
-		// Each question has a fresh session, so every turn carries the opening.
-		return `${questionOpening(brief)}${heading}
-
-${assignmentText(assignedInputs.get(slug))}${criteriaOf([slug])}
-
-## Question ${index + 1} of ${questions.length}
-${question.text}
-${answered.length === 0 ? "" : `\n### Answered before, and checked\n${answered.join("\n")}\n`}${correction === null ? "" : `\n### Correction\nThe host refused your last answer to this question: ${correction}\nAnswer it again from the brief alone. This is the only correction of this practice.\n`}
-Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quote each line you cite exactly as the brief shows it, without its [L<n>] prefix. Answer yes only when the cited lines show it. Answer no when they show the opposite, and name the one change that would make it yes. Answer open when they do not settle it, and name the evidence that would. Answer inapplicable only for the first question, when the work lacks the subject that the criteria require, and quote those words of the criteria as the prerequisite. The host derives the result from your answers.`;
-	}
-
 	function accumulateUsage(report: UsageReport): void {
 		usageTotals.model = report.model ?? usageTotals.model;
 		usageTotals.inputTokens += report.inputTokens;
@@ -2764,6 +2459,7 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			treeSourceFile: `${taskEnvelope.paths.repositoryRoot}/.git/HEAD`,
 			contextDir: existsSync(INPUT_PATHS.contextRoot) ? INPUT_PATHS.contextRoot : null,
 			contextReference: taskEnvelope.paths.contextRoot,
+			records: { root: CWD, paths: recordPaths },
 			change,
 			sourceKindOf: (sourcePath) => sourceFileSources.get(sourcePath),
 			derivedKindOf: (sourcePath) => derivedFileSources.get(sourcePath),
@@ -2840,13 +2536,14 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 	}
 
 	/** The captured sources, other than the tree, that the practice declares in its reads; as a review session requires them. */
-	function requiredSourcesOf(slug: string): RequiredSource[] {
+	function requiredSourcesOf(slug: string): ProgramSources {
 		if (assignedInputs.get(slug)?.scope.kind === "SCAN") {
-			return [];
+			return { requiredSources: [] };
 		}
 		return requiredSources(
 			practiceIndex.find((practice) => practice.slug === slug)?.readsSources ?? [],
 			sourceFileSources,
+			capturedTexts,
 		);
 	}
 
@@ -2997,19 +2694,8 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 				`You have run the same ${toolName} call ${repeats} times; its result will not change. ${next}, in one submit_result call. ${PERSIST_DISCIPLINE}`,
 			);
 		}
-		if (repeats >= (recording ? REPEATED_RECORDING_ABORT : REPEATED_CALL_ABORT)) {
+		if (repeats >= REPEATED_CALL_ABORT) {
 			stopTurn("loop");
-		}
-		// SDK schema refusals bypass tool execution and its per-practice cap; count attempts here too.
-		if (recording) {
-			turn.recordingCalls += 1;
-			state.sessionGuards.recordingCalls += 1;
-			if (
-				state.sessionGuards.recordingCalls >= MAX_RECORDING_ATTEMPTS_PER_TURN &&
-				state.sessionGuards.stored === 0
-			) {
-				stopTurn("loop");
-			}
 		}
 	}
 
@@ -3035,7 +2721,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 		sessionState().repeatedCalls.clear();
 		sessionState().refusedItems.clear();
 		sessionState().recordingMessageTokens = 0;
-		sessionState().sessionGuards = { cutOff: 0, recordingCalls: 0, stored: 0 };
 	}
 
 	function openTurnTrace(label: string, budget: Work, demand: TurnDemand): TurnTrace {
@@ -3055,7 +2740,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			durationMs: Date.now(),
 			calls: 0,
 			toolCalls: {},
-			recordingCalls: 0,
 			stored: 0,
 			refused: 0,
 			refusalReasons: [],
@@ -3093,7 +2777,6 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			input_tokens: trace.inputTokens,
 			input_token_budget: trace.budget.inputTokens,
 			stopped_by: trace.stoppedBy ?? undefined,
-			program_step: trace.stalledProgramStep ?? trace.programStep,
 			tool_calls: Object.values(trace.toolCalls).reduce((sum, count) => sum + count, 0),
 			stored: trace.stored,
 			refused: trace.refused,
@@ -3126,13 +2809,9 @@ Answer only this question, with ${ANSWER_TOOL}, from the lines of the brief. Quo
 			.map((slug) => {
 				const criteria = criteriaFileOf(slug) ?? "(criteria file missing)";
 				const exhaustive = [...(practiceExhaustiveSources.get(slug) ?? [])];
-				const rule =
-					questionsOf(slug) === undefined
-						? "an absence claim must have searched all of them"
-						: "say that something is absent only when none of them shows it";
 				const scope =
 					exhaustive.length > 0
-						? `Exhaustive sources (${rule}): ${exhaustive.join(", ")}.\n\n`
+						? `Exhaustive sources (an absence claim must have searched all of them): ${exhaustive.join(", ")}.\n\n`
 						: "";
 				return `### Practice \`${slug}\`\n${scope}${criteria}`;
 			})
@@ -3278,7 +2957,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		// Disable instruction discovery; load only the server-staged orchestrator (see pi-agent-sandbox.ts).
 		const orchestratorPath = `${AGENT_DIR}/AGENTS.md`;
 		const orchestrator = promptWithPaths(readFileSync(orchestratorPath, "utf8"));
-		const questionPrompt = promptWithPaths(QUESTION_PROMPT);
 		const modelRuntime = await ModelRuntime.create({
 			authPath: `${AGENT_DIR}/auth.json`,
 			modelsPath: `${AGENT_DIR}/models.json`,
@@ -3286,34 +2964,47 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		});
 
 		const providerConfig = loadProviderConfig(CWD);
-		if (
-			!registerHephaestusProvider(
-				modelRuntime,
-				providerConfig,
-				{ ...process.env, LLM_PROXY_TOKEN },
-				LLM_PROXY_TOKEN,
-				LLM_PROXY_CLAIM,
-			)
-		) {
-			throw new Error(
-				"Hephaestus provider is not configured — pi-provider.json and proxy credentials are required",
-			);
+		function registerModel() {
+			if (SESSION_LIMIT === 0) {
+				if (providerConfig?.apiProtocol !== undefined || providerConfig?.modelId !== undefined) {
+					throw new Error("a run with no sessions cannot name a model");
+				}
+				return null;
+			}
+			if (
+				!registerHephaestusProvider(
+					modelRuntime,
+					providerConfig,
+					{ ...process.env, LLM_PROXY_TOKEN },
+					LLM_PROXY_TOKEN,
+					LLM_PROXY_CLAIM,
+				)
+			) {
+				throw new Error(
+					"Hephaestus provider is not configured — pi-provider.json and proxy credentials are required",
+				);
+			}
+			const registeredModel = modelRuntime.getModel("hephaestus", providerConfig.modelId);
+			if (!registeredModel) {
+				throw new Error(`Hephaestus model was not registered: ${providerConfig.modelId}`);
+			}
+			const model = registeredModel;
+			outputLimit = model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY;
+			diagnose("provider.registered", {
+				api_protocol: providerConfig.apiProtocol,
+				context_window: model.contextWindow,
+				reasoning_effort: providerConfig.reasoningEffort?.toLowerCase() ?? "default",
+			});
+			return model;
 		}
-		const registeredModel = modelRuntime.getModel("hephaestus", providerConfig.modelId);
-		if (!registeredModel) {
-			throw new Error(`Hephaestus model was not registered: ${providerConfig.modelId}`);
-		}
-		const model = registeredModel;
-		outputLimit = model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY;
-		diagnose("provider.registered", {
-			api_protocol: providerConfig.apiProtocol,
-			context_window: model.contextWindow,
-			reasoning_effort: providerConfig.reasoningEffort?.toLowerCase() ?? "default",
-		});
-		const { thinkingLevel } = reasoningSetting(providerConfig.reasoningEffort);
+		const model = registerModel();
+		const { thinkingLevel } = reasoningSetting(providerConfig?.reasoningEffort);
 
 		// SDK custom entries bind debug transcripts without entering the model context.
 		function nativeSessionManager(practiceSlug: string | null) {
+			if (!model) {
+				throw new Error("this run has no review model");
+			}
 			const manager = SessionManager.create(CWD, `${CWD}/.sessions`);
 			const binding: ReviewSessionBinding = {
 				phase: "practice",
@@ -3331,8 +3022,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 
 		const streamUsage = newUsageLedger();
 		let providerFailures = 0;
-		let programStalls = 0;
-		const measurementReply = { asked: false, received: false };
 		const subscribeSession = (trackedSession: AgentSession) => {
 			const scope = sessionState();
 			return trackedSession.subscribe((event: AgentSessionEvent) =>
@@ -3474,9 +3163,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						const types = listOrEmpty(event.message.content).map((c) => c.type);
 						const toolCalls = types.filter((t) => t === "toolCall").length;
 						// An error can leave a review unanswered even when the SDK does not retry it.
-						if (stopReason === "error") {
-							providerFailures += 1;
-						}
+						providerFailures += providerFailed(stopReason, scope.activeReview) ? 1 : 0;
 						diagnose("assistant.message", {
 							...placeOf(label),
 							stop_reason: stopReason,
@@ -3497,12 +3184,11 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			availableSourceKinds.has(DIFF_SOURCE) && existsSync(patch)
 				? indexDiff(readFileSync(patch, "utf8"))
 				: undefined;
-		// One brief for each declared set and kind of session: practices that share both share its bytes.
+		// One brief for each declared set of sources.
 		const briefs = new Map<string, ReturnType<typeof buildBrief>>();
 		function briefOf(slug: string): ReturnType<typeof buildBrief> {
 			const declared = declaredOf(slug);
-			const asksQuestions = questionsOf(slug) !== undefined;
-			const key = JSON.stringify([asksQuestions, ...[...declared].toSorted()]);
+			const key = JSON.stringify([...declared].toSorted());
 			const known = briefs.get(key);
 			if (known !== undefined) {
 				return known;
@@ -3515,14 +3201,10 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				},
 				{
 					declared,
-					scopeDiff:
-						!asksQuestions &&
-						diff !== undefined &&
-						callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
+					scopeDiff: diff !== undefined && callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
 					fileKinds: sourceFileSources,
 					available: availableSourceKinds,
 					extents: sourceExtents,
-					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
 				},
 			);
 			briefs.set(key, built);
@@ -3552,15 +3234,16 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				return { system: orchestrator, text: "", cacheBoundaries: [] };
 			}
 			const { text: brief, cacheBoundaries } = briefOf(practice);
-			const [system, text] =
-				questionsOf(practice) === undefined
-					? [orchestrator, assessmentOpening(brief)]
-					: [questionPrompt, questionOpening(brief)];
+			const text = assessmentOpening(brief);
 			const briefStart = text.indexOf(brief);
-			return { system, text, cacheBoundaries: cacheBoundaries.map((end) => briefStart + end) };
+			return {
+				system: orchestrator,
+				text,
+				cacheBoundaries: cacheBoundaries.map((end) => briefStart + end),
+			};
 		}
 
-		const cacheConfig = providerConfig;
+		const cacheConfig = providerConfig ?? {};
 		function assessmentExtensions() {
 			const scope = sessionState();
 			const practice = scope.activePractice;
@@ -3608,7 +3291,9 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					}
 					return review?.requireSubmission === true ? "submit_result" : null;
 				}),
-				...(practiceId === undefined ? [] : [practiceHeaderExtension(practiceId)]),
+				...(practiceId === undefined
+					? []
+					: [practiceHeaderExtension(practiceId, scope.activeReview?.stepId)]),
 			];
 		}
 
@@ -3617,9 +3302,17 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const registeredTools = new Set<string>();
 		const toolOf = (name: string) => (registeredTools.has(name) ? name : "other");
 		async function openSession(tools: string[], customTools: SessionOptions["customTools"]) {
+			if (!model) {
+				throw new Error("this run has no review model");
+			}
+			// Two sessions that name a temporary file alike do not write into one.
+			const scratch = mkdtempSync(nodePath.join(tmpdir(), "session-"));
 			const bash = createBashToolDefinition(CWD, {
 				exposeSessionEnvironment: false,
-				spawnHook: TOOL_SPAWN_HOOK,
+				spawnHook: (context) => {
+					const spawned = TOOL_SPAWN_HOOK(context);
+					return { ...spawned, env: { ...spawned.env, TMPDIR: scratch } };
+				},
 			});
 			// All tools run in this sandbox. Admission verifies the coverage against the server-held capture.
 			const evidenceTools = [
@@ -3667,6 +3360,20 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					scope.servedTurn ??= scope.modelWait.call();
 				},
 				unavailable: gatewayUnavailable,
+				refused: (rule) => {
+					diagnose("gateway.call_refused", { refusal: rule });
+					const reason = REVIEW_REFUSALS.get(rule);
+					if (reason === undefined || scope.activeReview === null) {
+						return false;
+					}
+					scope.activeReview.refusedCall = reason;
+					if (reason === "budget") {
+						refusedForBudget.add(scope.activeReview.slug);
+					} else {
+						stepRefused = true;
+					}
+					return true;
+				},
 			});
 			if (scope.currentTurn?.practiceSlug !== undefined) {
 				const stream = fresh.agent.streamFunction;
@@ -3737,7 +3444,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			opened.session.abortCompaction();
 			try {
 				await stopBeforeSwitching(opened.session);
-				holdTranscript(opened.session);
 			} finally {
 				opened.unsubscribe();
 				if (sessionState().activeSession === opened.session) {
@@ -3755,11 +3461,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 					!scope.modelWait.waitsForModel() &&
 					Date.now() - scope.lastEventAt >= STALL_MS
 				) {
-					if (turn.step === "practice_program" && turn.abortProgram !== undefined) {
-						programStalls += 1;
-					} else {
-						providerFailures += 1;
-					}
+					providerFailures += 1;
 					stopTurn("stall");
 				}
 			});
@@ -3799,39 +3501,34 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			},
 			limits: {
 				perPracticeWork: PER_PRACTICE_WORK,
-				processStartMs: PROCESS_START_MS,
 				measureEnd,
 				measuringEnded: measuringEnded.signal,
 				gatewayPatience,
 			},
 			practices: {
 				practiceAt,
-				programOf,
 				briefOf,
-				questionsOf,
 				sourcesForPractice,
 				requiredSourcesOf,
+				canReportUnreadIssue,
 				jobFiles,
 				practiceTurnText,
 				buildReviewResultTools,
-				questionTurnText,
-				buildAnswerTools,
-				checkDerived,
-				submitDerived,
-				citedSourceKinds,
-				criteriaTextOf: (slug) => criteriaFileOf(slug) ?? "",
 			},
 			records: {
 				reviewState,
 				executions,
 				assignedInputs,
 				assignmentReceipts,
+				sessionFiles,
 				blockedPractices,
 				hostCheckFailures,
 				skippedPractices,
 				practiceSources: runnerDebug.practiceSources,
-				questionAnswers,
-				reviewPasses: runnerDebug.reviewPasses,
+				resultSteps,
+				workflowStops,
+				unreadEvidence,
+				failedAgain,
 			},
 			persistence: {
 				persistReviewState,
@@ -3855,7 +3552,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				openSession,
 				closeSession,
 				settleSession,
-				exposedTranscripts,
 				stopFailure: { error: null },
 			},
 		};
@@ -3896,21 +3592,62 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			return outcomes;
 		}
 
+		function turnOf(slug: string) {
+			const turn = allSlugs.indexOf(slug) + 1;
+			return {
+				label: `turn ${turn}/${allSlugs.length} (${slug})`,
+				heading: `## Turn ${turn} of ${allSlugs.length}: ${slug}`,
+			};
+		}
+
+		/** What the runner measures, in the order of the practices: a practice alone, or one run of a workflow package. */
+		function plannedWork() {
+			const steps =
+				workflowRuns.length === 0
+					? null
+					: reviewSteps({
+							url: requiredEnv("SANDBOX_STEPS_URL"),
+							headers: { authorization: `Bearer ${LLM_PROXY_TOKEN}`, ...LLM_PROXY_CLAIM },
+							signal: gatewayPatience(),
+							redact: redactCredentials,
+						});
+			const checked = new Set<string>();
+			return allSlugs.flatMap((slug) => {
+				if (checked.has(slug)) {
+					return [];
+				}
+				const workflow = workflowRuns.find(({ assignments }) =>
+					assignments.some((assignment) => assignment.slug === slug),
+				);
+				if (workflow === undefined || steps === null) {
+					const { label, heading } = turnOf(slug);
+					return [{ slug, measure: async () => runScope(scopeContext, label, heading, [slug]) }];
+				}
+				for (const assignment of workflow.assignments) {
+					checked.add(assignment.slug);
+				}
+				return [
+					{
+						slug,
+						measure: async () =>
+							runWorkflowRun(scopeContext, workflow, steps, turnOf, model !== null),
+					},
+				];
+			});
+		}
+
 		async function measurePractices(): Promise<void> {
+			const planned = plannedWork();
 			const stalled = newStallRule();
-			const serial = practiceIndex.some((practice) => practice.contextPaths !== undefined);
+			const serial =
+				SESSION_LIMIT === 0 ||
+				practiceIndex.some((practice) => practice.contextPaths !== undefined);
 			if (serial) {
 				for (const [index, slug] of allSlugs.entries()) {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1 });
-					const [outcome] = await settledBy(
-						[
-							runScope(scopeContext, label, `## Turn ${index + 1} of ${allSlugs.length}: ${slug}`, [
-								slug,
-							]),
-						],
-						CLOSE_BY,
-					);
+					PLACES.set(turnOf(slug).label, { phase: "review", turn: index + 1 });
+				}
+				for (const { measure } of planned) {
+					const [outcome] = await settledBy([measure()], CLOSE_BY);
 					if (outcome === undefined) {
 						break;
 					}
@@ -3932,11 +3669,13 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				}
 			} else {
 				// The server's index owns the start order.
-				const planned = allSlugs.map((slug, index) => {
-					const label = `turn ${index + 1}/${allSlugs.length} (${slug})`;
-					PLACES.set(label, { phase: "review", turn: index + 1, practice: practiceAt(slug) });
-					return { slug, label, heading: `## Turn ${index + 1} of ${allSlugs.length}: ${slug}` };
-				});
+				for (const [index, slug] of allSlugs.entries()) {
+					PLACES.set(turnOf(slug).label, {
+						phase: "review",
+						turn: index + 1,
+						practice: practiceAt(slug),
+					});
+				}
 				const baseHeapBytes = getHeapStatistics().used_heap_size;
 				const pace = new SessionPace(
 					(running) =>
@@ -3954,9 +3693,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 				]);
 				const runSession = async (work: (typeof planned)[number], scope: ReviewSessionState) => {
 					try {
-						const stop = await sessionScopes.run(scope, async () =>
-							runScope(scopeContext, work.label, work.heading, [work.slug]),
-						);
+						const stop = await sessionScopes.run(scope, work.measure);
 						if (stalled(stop) && !stalledStarts.signal.aborted) {
 							unreachedReason = "unavailable";
 							diagnose("measurement.ended", { reason: "stalled" });
@@ -4037,8 +3774,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		const notReached = missingSlugs(allSlugs, [...reviewState.keys(), ...skippedPractices]);
 		for (const practiceSlug of notReached) {
 			const stop = executions.get(practiceSlug)?.stopReason ?? unreachedReason;
-			const reason = runtimeReasons[stop] ?? "EXECUTION_FAILED";
-			runtimeNonResults.push({ practiceSlug, reason });
+			runtimeNonResults.push({ practiceSlug, reason: nonResultReason(practiceSlug, stop) });
 		}
 		logPracticeCoverage();
 		if (notReached.length > 0) {
@@ -4061,12 +3797,12 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		}
 		if (!maybeWriteResultFile()) {
 			if (
-				(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
-				!measurementReply.received
+				notReached.some((slug) => !stagedPractices.has(slug)) &&
+				(stepRefused ||
+					((providerFailures > 0 || measurementReply.asked) && !measurementReply.received))
 			) {
 				ended("review.unreachable", {
 					unanswered_calls: providerFailures,
-					reason: programStalls > 0 ? "stalled" : undefined,
 				});
 				finalizeOutput();
 				process.exit(PROVIDER_UNREACHABLE_EXIT);

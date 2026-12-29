@@ -1,26 +1,29 @@
 import { cn } from "cn";
-import { definitionFor } from "@/components/common/status-def";
+import { definitionFor } from "@/components/patterns/status/status-def";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
-import type { PanelState } from "@/components/common/panel-state";
-import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
-import { StatusBadge } from "@/components/common/StatusBadge";
-import { UNTRUSTED_MARKDOWN_PROSE, UntrustedMarkdown } from "@/components/common/UntrustedMarkdown";
-import { WrittenByHephaestusNote } from "@/components/common/WrittenByHephaestusNote";
-import type { LevelPath } from "@/components/layout/detail-drawer/DetailPath";
-import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
-import { Section } from "@/components/layout/Section";
-import { SectionStack } from "@/components/layout/SectionStack";
+import {
+	UNTRUSTED_MARKDOWN_PROSE,
+	UntrustedMarkdown,
+} from "@/components/patterns/content/UntrustedMarkdown";
+import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { Section } from "@/components/patterns/page/Section";
+import { SectionStack } from "@/components/patterns/page/SectionStack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
+import { WrittenByHephaestusNote } from "@/components/practice-vocabulary/WrittenByHephaestusNote";
 import { DrawerBody } from "@/components/ui/drawer";
+import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
+import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import { levelFoldKey } from "./level-folds";
 import { LevelBodySkeleton } from "./LevelBodySkeleton";
 import { SheetSection } from "./RecordSheet";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
 import { resultLevel } from "./review-levels";
-import { ReviewFact, ReviewFactGrid } from "./ReviewFactGrid";
 import { ReviewItemLink } from "./ReviewItem";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 
@@ -77,16 +80,16 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 			<DrawerBody className="flex flex-col gap-8 pt-2">
 				<SectionStack>
 					<SheetSection part="what" foldKey={levelFoldKey("problem", "what")}>
-						<ReviewFactGrid>
-							<ReviewFact label="Practice">
+						<DescriptionList variant="grid">
+							<DescriptionListRow label="Practice">
 								<span className="break-words">{state.problem.practiceName}</span>
-							</ReviewFact>
+							</DescriptionListRow>
 							{location !== undefined && (
-								<ReviewFact label="Location">
+								<DescriptionListRow label="Location">
 									<span className="font-mono text-xs break-all">{location}</span>
-								</ReviewFact>
+								</DescriptionListRow>
 							)}
-							<ReviewFact label="Observation">
+							<DescriptionListRow label="Observation">
 								{/* One record sheet stands at a time (`single`): its parent takes its place, and Back returns here. */}
 								<DetailStackLink
 									entry={resultLevel(state.problem.resultId)}
@@ -95,8 +98,8 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 								>
 									{state.problem.result.summary ?? state.problem.result.practiceName}
 								</DetailStackLink>
-							</ReviewFact>
-						</ReviewFactGrid>
+							</DescriptionListRow>
+						</DescriptionList>
 					</SheetSection>
 					{!state.problem.evidenceHidden && hasText(problem.explanation) && (
 						<Section
