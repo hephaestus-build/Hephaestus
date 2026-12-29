@@ -154,8 +154,8 @@ public class ReviewLiveQueryService {
         if (review.getWorkspaceId() != workspaceId
                 || review.getItemId() != itemId
                 || review.getKind() != ReviewKind.ITEM
+                || review.getOrigin() == ReviewOrigin.TRIAL
                 || !BoardAudience.shown(review)
-                || review.hiddenFromReviewHistory(account)
                 || !review.getStatus().isTerminal()) return List.of();
         var enabled = enabled(
                 workspaceId,
