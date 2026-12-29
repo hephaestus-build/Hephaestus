@@ -123,6 +123,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultAdmissionServiceTest extends BaseUnitTest {
@@ -255,10 +256,9 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         attempt, assignment.practiceSlug(), body.put("result", "other"), () -> {}, (owned, pinned) -> {
                             throw new AssertionError();
                         }))
-                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
-                .satisfies(e -> assertThat(((org.springframework.web.server.ResponseStatusException) e)
-                                .getStatusCode()
-                                .value())
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(
+                                ((ResponseStatusException) e).getStatusCode().value())
                         .isEqualTo(409));
     }
 

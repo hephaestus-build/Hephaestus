@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -37,8 +38,7 @@ public final class ReviewAnswerFixtures {
         return result(practice, fixture, null);
     }
 
-    public static PracticeAnswer result(
-            String practice, JsonNode fixture, @org.jspecify.annotations.Nullable Long person) {
+    public static PracticeAnswer result(String practice, JsonNode fixture, @Nullable Long person) {
         var outcome = fixture.path("outcome").asString();
         var result = JSON.createObjectNode()
                 .put("practice", practice)

@@ -928,7 +928,10 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.getStatus())
                 .as("another attempt would meet the same cause, so none runs")
                 .isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(failed.getCapture().path("preparationFailure").path("stage").asString())
+        assertThat(Objects.requireNonNull(failed.getCapture())
+                        .path("preparationFailure")
+                        .path("stage")
+                        .asString())
                 .isEqualTo("WORKSPACE");
         assertThat(RuntimeJobTestData.spent(jdbc, failed))
                 .as("it spends no retry")

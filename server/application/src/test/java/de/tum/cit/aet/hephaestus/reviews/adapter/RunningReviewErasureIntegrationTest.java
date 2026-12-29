@@ -100,7 +100,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
-import tools.jackson.databind.json.JsonMapper;
 
 /** An erasure of reviewed work against the reviews of that work that still run, or that start beside it. */
 class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegrationTest {
@@ -168,9 +167,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private JsonMapper json;
 
     @Autowired
     private IdentityProviderRepository providers;

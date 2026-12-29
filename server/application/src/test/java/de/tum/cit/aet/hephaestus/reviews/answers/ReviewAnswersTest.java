@@ -91,6 +91,7 @@ class ReviewAnswersTest extends BaseUnitTest {
     Path folder;
 
     private final JsonMapper json = new JsonMapper();
+    private final ObjectNode capture = json.createObjectNode();
     private final ReviewEvidence files = mock(ReviewEvidence.class);
     private final ClasspathSourceCatalogRegistry catalogs = mock(ClasspathSourceCatalogRegistry.class);
     private final List<CitableText> texts = new ArrayList<>();
@@ -135,12 +136,9 @@ class ReviewAnswersTest extends BaseUnitTest {
                 .put("id", "7")
                 .putArray("identities")
                 .add("identity-7");
-        var capture = files.capture().deepCopy();
-        ((ObjectNode) capture)
-                .putObject("program")
+        capture.putObject("program")
                 .putObject("files")
                 .put("review.json", Base64.getEncoder().encodeToString(json.writeValueAsBytes(input)));
-        when(files.capture()).thenReturn(capture);
         var captured = answers.new Capture(files, assignment);
 
         assertThat(captured.locate(new Answer.Evidence("doc.txt", 3, "I agree.", null))
@@ -157,8 +155,8 @@ class ReviewAnswersTest extends BaseUnitTest {
         register(DOC, "doc.txt", "doc.txt", "A line of an older version.\n");
         var verifier = documents();
         when(verifier.verify(any()))
-                .thenReturn(CitationVerdict.refused(
-                        List.of(new CitationRefusal(0, CandidateRefusal.values()[0], "Quote the reviewed version."))));
+                .thenReturn(CitationVerdict.refused(List.of(
+                        new CitationRefusal(0, CandidateRefusal.MALFORMED_CANDIDATE, "Quote the reviewed version."))));
         var captured = captured(assignment.item().kind(), List.of(), verifier).new Capture(files, assignment);
 
         assertThatThrownBy(
@@ -343,7 +341,8 @@ class ReviewAnswersTest extends BaseUnitTest {
                 List.of(),
                 paths,
                 texts);
-        when(files.capture()).thenReturn(json.createObjectNode().set("manifest", json.valueToTree(manifest)));
+        capture.set("manifest", json.valueToTree(manifest));
+        when(files.capture()).thenReturn(capture);
         lenient().when(files.workspaceId()).thenReturn(1L);
         lenient().when(files.verificationDirectory()).thenReturn(new EvidenceDirectory("inputs/", folder));
         var installed = new ArrayList<>(List.of(verifiers));
