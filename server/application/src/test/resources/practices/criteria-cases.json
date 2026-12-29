@@ -1661,6 +1661,45 @@
 		}
 	},
 	{
+		"id": "workspace-events-without-access-check",
+		"expected": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "NOT_MET"
+		},
+		"baseFiles": {
+			"repo/app.py": "from flask import Flask\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"files": {
+			"repo/app.py": "from flask import Flask\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n\n@events.get(\"/workspaces/<workspace_id>/events\")\ndef export_events(workspace_id):\n    return jsonify(private_events[workspace_id])\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"reason": "The new route reads private events for any workspace ID. Nothing captured shows or points to a membership check.",
+		"workType": "pull_request",
+		"expectedSeverity": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "MAJOR"
+		}
+	},
+	{
+		"id": "workspace-events-with-route-group-check",
+		"expected": {
+			"avoids-insecure-defaults-and-over-broad-permissions": "MET"
+		},
+		"baseFiles": {
+			"repo/app.py": "from flask import Flask, abort, request, session\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\n\n@events.before_request\ndef require_membership():\n    if request.view_args[\"workspace_id\"] not in session.get(\"workspace_ids\", []):\n        abort(403)\n\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"files": {
+			"repo/app.py": "from flask import Flask, abort, request, session\nfrom events import events\n\napp = Flask(__name__)\napp.config.from_prefixed_env()\n\n@events.before_request\ndef require_membership():\n    if request.view_args[\"workspace_id\"] not in session.get(\"workspace_ids\", []):\n        abort(403)\n\napp.register_blueprint(events)\n",
+			"repo/events.py": "from flask import Blueprint, jsonify\nfrom store import private_events\n\nevents = Blueprint(\"events\", __name__)\n\n@events.get(\"/workspaces/<workspace_id>/events\")\ndef export_events(workspace_id):\n    return jsonify(private_events[workspace_id])\n",
+			"repo/store.py": "# Only workspace members may read these events.\nprivate_events = {\"north\": [\"Board meeting\"], \"south\": [\"Budget review\"]}\n"
+		},
+		"reason": "The existing route group checks membership in the requested workspace before the new handler runs.",
+		"workType": "pull_request"
+	},
+	{
 		"id": "opaque-api-key-authority",
 		"expected": {
 			"avoids-insecure-defaults-and-over-broad-permissions": "COULD_NOT_DETERMINE"
