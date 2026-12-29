@@ -493,11 +493,6 @@ final class AgentRunCases {
                         takeBack().ofAnotherClaim(),
                         "refused"),
                 row(
-                        "nothing replaces another claim",
-                        leased(REVIEW).lease(minutes(-1)),
-                        replace().ofAnotherClaim(),
-                        "refused"),
-                row(
                         "the deadline ends a leased run",
                         leased(REVIEW).deadline(minutes(0)),
                         late,

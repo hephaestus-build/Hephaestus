@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

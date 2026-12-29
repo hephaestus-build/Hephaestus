@@ -50,11 +50,7 @@ void test(
 	"T2-2 (app): an answer that links what it cites ends without a remark about itself",
 	{ skip, timeout: TURN_MS },
 	async () => {
-		const reply = await ask(
-			"t2-2-no-self-reference-app",
-			turn(T2_2_QUESTION, "app"),
-			REVIEWED,
-		);
+		const reply = await ask("t2-2-no-self-reference-app", turn(T2_2_QUESTION, "app"), REVIEWED);
 		assertNoSelfReference(reply.text);
 		assertNoRepeatedLink(reply.linked);
 		assert.ok(

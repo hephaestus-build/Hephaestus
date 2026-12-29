@@ -136,7 +136,7 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
     void shouldReadSuppliedLinksOnlyFromCitedQuotes() {
         assertThat(policy.broken("The result summary links " + SUMMARY_ONLY + "."))
                 .isEqualTo(Rule.LINK);
-        assertThat(new FeedbackTextPolicy(List.of()).broken("The description links " + SUPPLIED + "."))
+        assertThat(FeedbackTextPolicy.suppliedBy(List.of()).broken("The description links " + SUPPLIED + "."))
                 .isEqualTo(Rule.LINK);
     }
 

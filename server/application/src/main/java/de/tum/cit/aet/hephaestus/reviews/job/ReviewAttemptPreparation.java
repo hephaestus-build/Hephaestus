@@ -41,8 +41,6 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -56,8 +54,6 @@ import tools.jackson.databind.JsonNode;
 @ConditionalOnAgentRuntime
 @ConditionalOnBooleanProperty(RuntimeRole.AGENT_ENABLED_PROPERTY)
 public class ReviewAttemptPreparation {
-
-    private static final Logger log = LoggerFactory.getLogger(ReviewAttemptPreparation.class);
 
     private final ReviewJobRepository jobRepository;
     private final DefaultReviewExecutionHandler handler;

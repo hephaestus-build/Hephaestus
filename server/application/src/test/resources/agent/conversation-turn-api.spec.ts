@@ -211,7 +211,6 @@ void test("the host sends its partial answer, searches, loads and end in the sha
 			entries: end.entries,
 			reason: null,
 			detail: null,
-
 		});
 		assert.equal(deadline.detail, "deadline");
 		await worker.api.end({
@@ -219,7 +218,6 @@ void test("the host sends its partial answer, searches, loads and end in the sha
 			entries: [],
 			reason: "DEADLINE",
 			detail: "deadline",
-
 		});
 
 		assert.deepEqual(
@@ -279,7 +277,6 @@ void test("a 409 without a stop means the attempt lost its lease, on every call"
 				entries: [],
 				reason: null,
 				detail: null,
-
 			}),
 			isLeaseLost,
 		);
@@ -330,7 +327,6 @@ void test("a 401 is sent once more after a wait, and a second 401 fails the call
 				entries: [],
 				reason: null,
 				detail: null,
-
 			}),
 			(error) => error instanceof WorkerStatusError && error.status === 401,
 		);
@@ -380,7 +376,6 @@ void test("an end over the worker's size bound is refused at once, not repeated"
 				entries: [],
 				reason: null,
 				detail: null,
-
 			}),
 			isTooLarge,
 		);
@@ -484,7 +479,6 @@ void test("a context read and an end the worker did not answer are sent again", 
 			entries: [],
 			reason: null,
 			detail: null,
-
 		});
 
 		assert.deepEqual(
@@ -517,7 +511,6 @@ void test("a gateway limit does not end a turn: a refused context read and end a
 			entries: [],
 			reason: null,
 			detail: null,
-
 		});
 
 		assert.deepEqual(

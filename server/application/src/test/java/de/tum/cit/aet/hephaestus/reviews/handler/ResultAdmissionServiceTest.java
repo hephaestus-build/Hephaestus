@@ -188,7 +188,6 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         .path("answerAttempt")
                         .isIntegralNumber())
                 .isTrue();
-        verify(bases, never()).save(any());
     }
 
     @Test

@@ -135,7 +135,13 @@ async function setup(
 		],
 		workflows: { test: pack(code) },
 		review: pack(review),
-		feedback: { enabled: true, code: feedback, style: "Style", work: "Public comment", page: "Private card" },
+		feedback: {
+			enabled: true,
+			code: feedback,
+			style: "Style",
+			work: "Public comment",
+			page: "Private card",
+		},
 		deadline: Date.now() + 30_000,
 		models: { strong: { id: "test", contextTokens: 128_000, efforts: ["medium"] }, quick: null },
 		limits: {
@@ -1027,24 +1033,25 @@ void test("feedback readers can each call the model after practices use their ag
 	};
 	await scenario.run((task) => {
 		const reader = scenario.calls.get(task.call)?.reader;
-		return accept(task, reader === "work" ? publicAnswer : reader === "page" ? privateAnswer : "Measured");
+		return accept(
+			task,
+			reader === "work" ? publicAnswer : reader === "page" ? privateAnswer : "Measured",
+		);
 	});
 
-	assert.deepEqual(writes, [{
-		pieces: [
-			{ reader: "work", answer: publicAnswer },
-			{ reader: "page", answer: privateAnswer },
-		],
-	}]);
+	assert.deepEqual(writes, [
+		{
+			pieces: [
+				{ reader: "work", answer: publicAnswer },
+				{ reader: "page", answer: privateAnswer },
+			],
+		},
+	]);
 	assert.equal(scenario.local.finished, true);
 });
 
 void test("a review above the feedback reader limit records a failure before any feedback call", async (t) => {
-	const scenario = await setup(
-		t,
-		workflowCode(`return ${JSON.stringify(reviewed)};`),
-		captured,
-	);
+	const scenario = await setup(t, workflowCode(`return ${JSON.stringify(reviewed)};`), captured);
 	const writes: Parameters<Server["feedback"]>[0][] = [];
 	scenario.local.server.readers = async () =>
 		Array.from({ length: 101 }, (_, index) => ({ ...privateReader, id: `page-${index}` }));
@@ -1053,9 +1060,11 @@ void test("a review above the feedback reader limit records a failure before any
 	};
 	await scenario.run(never);
 
-	assert.deepEqual(writes, [{
-		failure: { reason: "LIMIT", message: "The review has too many feedback readers." },
-	}]);
+	assert.deepEqual(writes, [
+		{
+			failure: { reason: "LIMIT", message: "The review has too many feedback readers." },
+		},
+	]);
 	assert.equal(scenario.local.finished, true);
 });
 

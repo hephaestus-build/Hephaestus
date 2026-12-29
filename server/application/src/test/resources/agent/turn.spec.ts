@@ -350,7 +350,6 @@ void test("a turn whose model fails ends failed, sends none of its entries, and 
 		entries: [],
 		reason: "ERROR",
 		detail: "model_error",
-
 	});
 });
 
@@ -381,7 +380,6 @@ void test("a failed turn names its kind of failure to the worker and in its log,
 		entries: [],
 		reason: "ERROR",
 		detail: "model_error",
-
 	});
 	assert.ok(!JSON.stringify(end).includes(canary) && !JSON.stringify(end).includes(quoted));
 	const log = written.join("");
@@ -1305,7 +1303,6 @@ void test("a tool whose id the worker refuses fails, and nothing is shown", asyn
 			text: "link_problem: nothing was shown, the server did not admit problem 6f2a9d14-3c7b-4e85-a1d0-9b8e2c4f7a16",
 			isError: true,
 		},
-
 	]);
 });
 
@@ -1602,10 +1599,9 @@ void test("a turn that passes the working budget with its answer and link is not
 	const worker = fakeWorker(
 		contextOf(earlier, "what feedback did I get recently?"),
 		Object.fromEntries(
-			[
-				"inputs/context/delivered_feedback.json",
-				"inputs/context/results_history.json",
-			].map((path) => [path, `${path} ${"r".repeat(20_000)}`]),
+			["inputs/context/delivered_feedback.json", "inputs/context/results_history.json"].map(
+				(path) => [path, `${path} ${"r".repeat(20_000)}`],
+			),
 		),
 	);
 
@@ -2686,7 +2682,6 @@ void test("a stop at the deadline ends the turn failed and sends none of its ent
 		entries: [],
 		reason: "DEADLINE",
 		detail: "deadline",
-
 	});
 });
 

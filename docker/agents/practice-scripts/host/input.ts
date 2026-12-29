@@ -44,7 +44,13 @@ const input = z.strictObject({
 	budget: z.int().nonnegative().nullable(),
 	workflows: z.record(name, workflowPackage),
 	review: workflowPackage,
-	feedback: z.strictObject({ enabled: z.boolean(), code: text, style: text, work: text, page: text }),
+	feedback: z.strictObject({
+		enabled: z.boolean(),
+		code: text,
+		style: text,
+		work: text,
+		page: text,
+	}),
 	deadline: z.int().positive(),
 	models: z.strictObject({ strong: model, quick: model.nullable() }),
 	limits: z.strictObject({

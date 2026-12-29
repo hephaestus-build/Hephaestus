@@ -203,7 +203,6 @@ export interface TurnEnd {
 	/** For the operator: the kind of failure of a failed attempt. */
 	detail: FailureDetail | null;
 	/** The writer's last published snapshot, which may have reached readers on another replica. */
-
 }
 
 /** What the worker says of a load's archive, in its `Hephaestus-Load` header: the answer and the summary command. */

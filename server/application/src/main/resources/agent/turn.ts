@@ -1751,7 +1751,6 @@ export async function runTurn(
 			entries,
 			reason,
 			detail: detail ?? null,
-
 		};
 		try {
 			await api.end(ending);
