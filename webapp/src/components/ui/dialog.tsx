@@ -13,7 +13,9 @@ import type * as React from "react";
 
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { DIALOG_ACTIONS, DIALOG_MOTION } from "@/components/ui/popup-motion";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -28,9 +30,8 @@ type Styled<P> = Omit<P, "className"> & { className?: string };
  *    `DrawerBody`: a submitting form disables everything inside it.
  * 3. `DialogForm`, the `display: contents` form wrapper.
  * 4. Docked panels float at the bottom end of the viewport. Inline panels share the page layout.
- *    Both omit the backdrop. Pair either placement with
- *    `modal={false}` on `Dialog`, so the page behind stays usable, Tab can leave and a press on the page
- *    does not close it. A non-modal dialog hears Escape only while focus is inside it.
+ *    Both omit the backdrop. A docked panel covers the page below the sm breakpoint, so it
+ *    must also keep keyboard focus inside at that width.
  * 5. `DialogContent` opens on the first field inside the body. The body is keyboard-focusable (2), so
  *    it is the first tab stop, and the default would land focus on an unnamed box instead of the
  *    field the reader came to fill in (WCAG 2.2 SC 2.4.3). UI SDK's default focus prefers an element
@@ -75,13 +76,18 @@ function markFirstField(content: HTMLDivElement | null) {
 	}
 }
 
+/** Matches the full-screen layout of a docked panel below the sm breakpoint. */
+function useDockedDialogModal() {
+	return useMediaQuery("(width < 40rem)");
+}
+
 /** The docked panel slides up 8 px as it fades; reduced motion keeps the fade alone. */
 const DOCKED_MOTION =
 	"transition-[opacity,translate] duration-280 ease-enter data-ending-style:translate-y-2 data-ending-style:opacity-0 data-ending-style:duration-200 data-ending-style:ease-exit data-starting-style:translate-y-2 data-starting-style:opacity-0 motion-reduce:data-ending-style:translate-y-0 motion-reduce:data-starting-style:translate-y-0";
 
 /**
  * Displays the dialog over a backdrop by default.
- * Pair `modal={false}` with `docked` for a floating panel or `inline` for a panel in the page layout.
+ * Use `useDockedDialogModal()` for a docked panel and `modal={false}` for an inline panel.
  */
 function DialogContent({
 	className,
@@ -89,12 +95,15 @@ function DialogContent({
 	showCloseButton = true,
 	motion = "default",
 	placement = "center",
+	size = "default",
 	...props
 }: Omit<Styled<React.ComponentProps<typeof DialogContentPrimitive>>, "children" | "inline"> & {
 	children?: React.ReactNode;
 	showCloseButton?: boolean;
 	motion?: keyof typeof DIALOG_MOTION;
 	placement?: "center" | "docked" | "inline";
+	/** `panes` for a centered dialog with its own navigation: a fixed size, and the whole screen of a phone. */
+	size?: "default" | "panes";
 }) {
 	return (
 		<>
@@ -114,24 +123,39 @@ function DialogContent({
 					placement === "inline" &&
 						"relative flex min-h-0 flex-1 flex-col focus-visible:outline-hidden",
 					placement === "docked" && [
-						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden",
+						"fixed end-4 bottom-4 z-50 flex max-h-[calc(100svh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl bg-popover text-sm text-popover-foreground shadow-lg ring-1 ring-foreground/10 focus-visible:outline-hidden max-sm:inset-0 max-sm:max-h-none max-sm:w-full max-sm:rounded-none max-sm:pt-(--safe-top) max-sm:pb-(--safe-bottom)",
 						motion === "default" && DOCKED_MOTION,
 					],
-					placement === "center" && [
-						"fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-background p-4 text-sm ring-1 ring-foreground/10 outline-none sm:max-w-sm",
-						DIALOG_MOTION[motion].content,
-						// `svh`, not `dvh`: mobile browser chrome collapses while scrolling, and `dvh` would
-						// resize the dialog under the user's finger.
-						"max-h-[calc(100svh-2rem)] overflow-y-auto overscroll-contain",
-						"has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
-					],
+					placement === "center" &&
+						size === "panes" && [
+							"fixed inset-0 z-50 flex flex-col overflow-clip bg-background text-sm text-foreground outline-none before:h-(--safe-top) before:shrink-0 md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(50rem,calc(100svh-4rem))] md:w-[min(64rem,calc(100vw-4rem))] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-xl md:ring-1 md:ring-foreground/10 md:before:hidden",
+							DIALOG_MOTION[motion].panel,
+						],
+					placement === "center" &&
+						size === "default" && [
+							"dialog-frame grid has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col has-data-[slot=dialog-body]:overflow-hidden",
+							DIALOG_MOTION[motion].panel,
+						],
 					className,
 				)}
 			>
 				{children}
 				{showCloseButton && (
 					<DialogClosePrimitive
-						render={<Button variant="ghost" className="absolute end-2 top-2" size="icon-sm" />}
+						render={
+							<Button
+								variant="ghost"
+								className={cn(
+									"absolute end-2",
+									size === "panes" && "top-[calc(var(--safe-top)+0.5rem)] md:top-1.5",
+									size === "default" &&
+										(placement === "center"
+											? "end-[calc(var(--dialog-inset)-0.5rem)] top-[calc(var(--dialog-top)-0.25rem)]"
+											: "top-2"),
+								)}
+								size="icon-sm"
+							/>
+						}
 					>
 						<XIcon />
 						<span className="sr-only">Close</span>
@@ -169,8 +193,9 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
 			data-slot="dialog-body"
 			// A scrollport clips the ring on the first and last field. Borrow 4 px from each gap.
 			className={cn(
-				"-mx-4 -my-1 min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-4 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:py-4",
+				SCROLL_EDGES,
+				"-mx-(--dialog-inset) -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--dialog-inset) py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:px-4 group-data-[placement=docked]/dialog:py-4",
 				className,
 			)}
 			// oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scroll region must stay keyboard-reachable when nothing inside it is.
@@ -187,7 +212,9 @@ function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
  */
 /** Connects fields and submit actions without adding a box to the dialog layout. */
 function DialogForm({ className, ...props }: React.ComponentProps<"form">) {
-	return <form className={cn("contents", className)} noValidate {...props} />;
+	return (
+		<form data-slot="dialog-form" className={cn("contents", className)} noValidate {...props} />
+	);
 }
 
 /** Groups the actions below the dialog body. */
@@ -203,7 +230,10 @@ function DialogFooter({
 		<div
 			data-slot="dialog-footer"
 			className={cn(
-				"-mx-4 -mb-4 flex shrink-0 flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 group-data-[placement=docked]/dialog:m-0 sm:flex-row sm:justify-end",
+				DIALOG_ACTIONS,
+				// The body scrolls under the actions, so a line marks where it ends.
+				"group-has-data-[slot=dialog-body]/dialog:-mx-(--dialog-inset) group-has-data-[slot=dialog-body]/dialog:border-t group-has-data-[slot=dialog-body]/dialog:px-(--dialog-inset) group-has-data-[slot=dialog-body]/dialog:pt-4",
+				"group-data-[placement=docked]/dialog:m-0 group-data-[placement=docked]/dialog:p-4",
 				className,
 			)}
 			{...props}
@@ -223,7 +253,7 @@ function DialogTitle({
 }: Styled<React.ComponentProps<typeof DialogTitlePrimitive>>) {
 	return (
 		<DialogTitlePrimitive
-			className={cn("text-base leading-snug font-semibold wrap-anywhere", className)}
+			className={cn("text-base font-semibold wrap-anywhere", className)}
 			{...props}
 		/>
 	);
@@ -237,7 +267,7 @@ function DialogDescription({
 	return (
 		<DialogDescriptionPrimitive
 			className={cn(
-				"text-sm leading-relaxed wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+				"text-sm wrap-anywhere text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
 				className,
 			)}
 			{...props}
@@ -256,4 +286,5 @@ export {
 	DialogHeader,
 	DialogTitle,
 	DialogTrigger,
+	useDockedDialogModal,
 };

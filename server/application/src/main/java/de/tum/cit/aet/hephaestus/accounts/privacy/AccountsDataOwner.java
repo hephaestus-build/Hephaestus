@@ -2,11 +2,15 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.adapter.CoreAccountPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportBundleAssembler;
+import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyErasureAdapter;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -14,6 +18,8 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 final class AccountsDataOwner implements DataOwner {
     private final OwnedStores local;
+    private final PasskeyErasureAdapter passkeys;
+    private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ExportBundleAssembler accounts;
 
@@ -21,15 +27,38 @@ final class AccountsDataOwner implements DataOwner {
             ObjectMapper mapper,
             CoreAccountPersonDataCatalog coreAccount,
             CorePrivacyPersonDataCatalog corePrivacy,
-            ExportBundleAssembler accounts) {
+            ExportBundleAssembler accounts,
+            PasskeyErasureAdapter passkeys,
+            JdbcTemplate jdbc) {
         local = OwnedStores.of(coreAccount, corePrivacy);
         this.mapper = mapper;
         this.accounts = accounts;
+        this.passkeys = passkeys;
+        this.jdbc = jdbc;
     }
 
     @Override
-    public Set<String> stores() {
-        return local.names();
+    public Map<String, Policy> stores() {
+        return local.policies();
+    }
+
+    @Override
+    public Found find(Search search) {
+        return local.find(search);
+    }
+
+    @Override
+    public Result erase(Removal removal) {
+        if (!(removal instanceof EraseReferences account)) return local.erase(removal);
+        passkeys.eraseAccount(account.accountId());
+        var actor = new PersonScope(account.accountId(), List.of(), List.of());
+        var steps = Objects.requireNonNull(local.stores().get(PersonDataStoreAdministrationContributor.STORE));
+        steps.erase(steps.select(actor), actor);
+        jdbc.update(
+                "UPDATE person_data_request SET administrator_account_id=NULL,version=version+1 WHERE"
+                        + " administrator_account_id=?",
+                account.accountId());
+        return new Done(0);
     }
 
     @Override

@@ -45,8 +45,9 @@ export const Ready = meta.story({
 export const Loading = meta.story({
 	args: { view: { status: "loading" } },
 	play: async ({ canvas }) => {
-		const table = await canvas.findByRole("table", { name: "AI spend by use" });
-		await expect(table.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true");
+		await expect(await canvas.findByText("Loading model usage…")).toBe(canvas.getByRole("status"));
+		await expect(canvas.getByRole("table", { hidden: true, busy: true })).toBeVisible();
+		await expect(canvas.queryByRole("table")).toBeNull();
 		// The skeleton must not claim the landmarks the report will own.
 		await expect(canvas.queryByRole("region", { name: /spend/u })).toBeNull();
 	},

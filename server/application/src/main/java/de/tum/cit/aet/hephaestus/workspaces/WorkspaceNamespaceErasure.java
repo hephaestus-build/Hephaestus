@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -30,16 +31,26 @@ public class WorkspaceNamespaceErasure {
         return workspaces.findPersonalIdsByAccountLogin(login);
     }
 
+    /** Whether the workspace exists, in any status, and its namespace is a person's. Without a lock. */
+    @Transactional(readOnly = true)
+    public boolean isPersonal(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .filter(workspace -> workspace.getAccountType() == AccountType.USER)
+                .isPresent();
+    }
+
     /** Locks the workspace row for the caller's transaction. Empty when the workspace is gone. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<State> lock(long workspaceId) {
         return workspaces
                 .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.getAccountLogin() != null)
                 .map(workspace -> new State(
                         workspaceId,
                         workspace.getStatus() == Workspace.WorkspaceStatus.PURGED,
                         workspace.getAccountType() == AccountType.USER,
-                        workspace.getAccountLogin(),
+                        Objects.requireNonNull(workspace.getAccountLogin()),
                         workspace.getWorkspaceSlug(),
                         workspace.getNamespaceErasedAt() != null));
     }

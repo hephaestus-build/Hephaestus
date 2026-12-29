@@ -72,7 +72,6 @@ public class ProviderEventConsumer {
     private final ProviderEventErrorHandler failures;
     private final EventTraceContext traceContext;
     private final ProviderEventMetrics metrics;
-    private final ProcessedEventListener processedEventListener;
     private final ProviderEventNotifications notifications;
     private final ProviderEventConsumerProperties properties;
     private final ApplicationEventPublisher events;
@@ -95,7 +94,6 @@ public class ProviderEventConsumer {
             ProviderEventErrorHandler failures,
             EventTraceContext traceContext,
             ProviderEventMetrics metrics,
-            ProcessedEventListener processedEventListener,
             ProviderEventNotifications notifications,
             ProviderEventConsumerProperties properties,
             ApplicationEventPublisher events,
@@ -108,7 +106,6 @@ public class ProviderEventConsumer {
         this.failures = failures;
         this.traceContext = traceContext;
         this.metrics = metrics;
-        this.processedEventListener = processedEventListener;
         this.notifications = notifications;
         this.properties = properties;
         this.events = events;
@@ -284,10 +281,15 @@ public class ProviderEventConsumer {
         Long workspaceId = claimed.workspaceId();
         if (workspaceId != null) {
             // Liveness watermark: the event arrived and was dispatched, also when its handler did nothing with it.
-            processedEventListener.recordEventProcessed(
-                    workspaceId,
-                    ProviderEventHandlerRegistry.keyOf(result.handler()).kind(),
-                    result.handler().eventName());
+            try {
+                events.publishEvent(new Event.Processed(
+                        workspaceId, result.handler().tool(), result.handler().eventName()));
+            } catch (RuntimeException readerFailure) {
+                log.warn(
+                        "Could not report completed event: eventId={}, error.type={}",
+                        claimed.id(),
+                        readerFailure.getClass().getName());
+            }
         }
     }
 

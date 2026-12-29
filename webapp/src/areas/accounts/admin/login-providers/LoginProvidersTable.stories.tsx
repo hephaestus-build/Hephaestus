@@ -10,6 +10,7 @@ import {
 	standInRequest,
 } from "@/stories/confirm-by-keyboard";
 import { expectDismissed } from "@/stories/overlay";
+import { expectTableFitsItsScroller } from "@/stories/reflow";
 
 import { LoginProvidersTable, type ProviderConfirm } from "./LoginProvidersTable";
 
@@ -125,6 +126,14 @@ export const Default = meta.story({
 		} finally {
 			write.mockRestore();
 		}
+	},
+});
+
+/** The redirect field shrinks so the copy button stays in reach at 320 px. */
+export const Narrow = meta.story({
+	globals: { viewport: { value: "reflow" } },
+	play: async ({ canvas }) => {
+		await expectTableFitsItsScroller(canvas.getByRole("table", { name: "Sign-in providers" }));
 	},
 });
 

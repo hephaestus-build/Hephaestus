@@ -196,7 +196,7 @@ export const WithConnectedMcpClients = meta.story({
 						approvedAt: daysBefore(3),
 						passkeyBacked: false,
 						lastUsedAt: daysBefore(1),
-						expiresAt: daysAfter(4),
+						expiresAt: daysAfter(89),
 					},
 				]}
 				onRevoke={fn()}

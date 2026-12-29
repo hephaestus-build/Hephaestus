@@ -251,7 +251,8 @@ export function firstReviewContent(
 					)}
 					<p>
 						Reviews also depend on repository and practice settings. Your Practices page shows a
-						feedback card when reviews find the same problem in two pieces of your work.
+						feedback card when reviews find problems with the same practice in at least two pieces
+						of your work.
 					</p>
 				</>
 			),

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { UserInfo } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -67,18 +68,20 @@ export function WorkspaceHiddenPeopleSettings({
 			}
 		>
 			{state.status === "loading" && (
-				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
-					<Item render={<li />} variant="row">
-						<Skeleton className="size-8 rounded-full" />
-						<ItemContent>
-							<Skeleton className="h-4 w-32" />
-							<Skeleton className="h-3 w-20" />
-						</ItemContent>
-						<ItemActions>
-							<Skeleton className="h-8 w-24" />
-						</ItemActions>
-					</Item>
-				</ItemGroup>
+				<LoadingRegion label="Loading hidden people…">
+					<ItemGroup variant="outline" render={<ul />}>
+						<Item render={<li />} variant="row">
+							<Skeleton className="size-8 rounded-full" />
+							<ItemContent>
+								<Skeleton className="h-4 w-32" />
+								<Skeleton className="h-3 w-20" />
+							</ItemContent>
+							<ItemActions>
+								<Skeleton className="h-8 w-24" />
+							</ItemActions>
+						</Item>
+					</ItemGroup>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

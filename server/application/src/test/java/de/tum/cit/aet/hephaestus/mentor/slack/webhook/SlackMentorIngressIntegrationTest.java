@@ -49,9 +49,12 @@ import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentService;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
 import de.tum.cit.aet.hephaestus.mentor.spi.Binding;
 import de.tum.cit.aet.hephaestus.mentor.spi.IngressEnvelope;
@@ -91,6 +94,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -103,6 +108,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -183,6 +189,15 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     private SlackChannelConsentGate consent;
 
     @Autowired
+    private SlackParticipantConsentGate participants;
+
+    @Autowired
+    private SlackParticipantConsentRepository decisions;
+
+    @Autowired
+    private SlackParticipantConsentService participantConsent;
+
+    @Autowired
     private SlackChannelErasure channelErasure;
 
     @Autowired
@@ -248,12 +263,14 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private SlackMentorHandoff handoff(boolean conversationIngestEnabled) {
         return new SlackMentorHandoff(
+                mapper,
                 context.getBean(SlackAnswerDeletions.class),
                 slack,
                 identityResolver,
                 mentor,
                 channels,
                 consent,
+                participants,
                 conversationIngestEnabled);
     }
 
@@ -385,6 +402,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(events.get(0).eventKey()).isEqualTo(new ProviderEventKey(connectionId, "EvQuestion"));
         assertThat(events.get(0).binding()).isEqualTo(new Binding(workspaceId, connectionId, TEAM));
         assertThat(events.get(0).sourceRef()).isEqualTo("provider-event:" + rowId("EvQuestion"));
+        var receivedAt = jdbc.queryForObject(
+                "SELECT received_at FROM provider_event WHERE workspace_id = ? AND id = ?",
+                (row, index) -> row.getTimestamp(1).toInstant(),
+                workspaceId,
+                rowId("EvQuestion"));
+        assertThat(events.get(0).receivedAt()).isEqualTo(receivedAt);
         assertThat(events.get(3).sourceRef()).isEqualTo("provider-event:" + rowId("EvDelete"));
         // The mentor's questions never reach the queue. Each change does, so the stored conversation is erased too.
         assertThat(state("EvQuestion")).isEqualTo("DONE");
@@ -415,7 +438,11 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldQueueAQuestionUnchangedAndStillTellTheMentorOfItsDeletionOnALegacyRoute() throws Exception {
         when(mentor.route(any(), any())).thenReturn(Producer.LEGACY);
         String source = SlackTs.ofInstant(Instant.now());
-        byte[] question = delivery("EvLegacy", message(source));
+        byte[] question = ("\uFEFF  "
+                        + new String(
+                                delivery("EvLegacy", message(source).put("text", "Grüße 👋")), StandardCharsets.UTF_8)
+                        + "\n")
+                .getBytes(StandardCharsets.UTF_8);
         accept(question);
         verify(mentor, never()).admit(any());
         assertThat(state("EvLegacy")).isEqualTo("QUEUED");
@@ -425,6 +452,17 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(delivery("EvLegacyDelete", deletion(source)));
         assertThat(state("EvLegacyDelete")).isEqualTo("QUEUED");
         verify(mentor).admit(any());
+    }
+
+    @Test
+    void shouldRollBackTheReceiptWhenTheMessageCannotBeRead() {
+        var signed = delivery("EvMalformed", message(SlackTs.ofInstant(Instant.now())));
+        var event = new SlackSubjectKeyDeriver().read(mapper.readTree(signed));
+        byte[] malformed = "{".getBytes(StandardCharsets.UTF_8);
+        assertThatThrownBy(() -> receiver.receive(IntegrationKind.SLACK, event, "slack-EvMalformed", malformed))
+                .isInstanceOf(JacksonException.class);
+        assertThat(deliveries("EvMalformed")).isZero();
+        verify(mentor, never()).admit(any());
     }
 
     @Test
@@ -533,6 +571,162 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldStoreNoChannelMessageAndNoEditWhenItsAuthorOptedOut() throws Exception {
+        seedChannel("CSHARED", ConsentState.ACTIVE);
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE slack_channel_id = 'CSHARED'");
+        String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
+        decisions.decide(workspaceId, ACTOR, true, Instant.now().minusSeconds(30));
+        String after = SlackTs.ofInstant(Instant.now());
+
+        accept(channelDelivery("EvRefused", "CSHARED", message(after)));
+        accept(channelDelivery("EvRefusedEdit", "CSHARED", edit(before, ACTOR)));
+        // Another app can post in the name of the person.
+        accept(channelDelivery("EvRefusedThroughApp", "CSHARED", message(after).put("bot_id", "BOTHER")));
+        accept(channelDelivery("EvOther", "CSHARED", message(after).put("user", "UOTHER")));
+        accept(channelDelivery("EvOtherEdit", "CSHARED", edit(before, "UOTHER")));
+        accept(channelDelivery("EvDeleted", "CSHARED", deletion(before)));
+        accept(delivery("EvOwnDm", message(after)));
+
+        for (String refused : List.of("EvRefused", "EvRefusedEdit", "EvRefusedThroughApp"))
+            assertThat(deliveries(refused)).as(refused).isZero();
+        for (String kept : List.of("EvOther", "EvOtherEdit", "EvDeleted", "EvOwnDm"))
+            assertThat(deliveries(kept)).as(kept).isOne();
+    }
+
+    @Test
+    void shouldStoreAnEditOfAnEarlierMessageWhenItsAuthorAllowsTheirMessagesAgain() throws Exception {
+        seedChannel("CAGAIN", ConsentState.ACTIVE);
+        String before = SlackTs.ofInstant(Instant.now().minusSeconds(60));
+        decisions.decide(workspaceId, ACTOR, false, Instant.now().minusSeconds(30));
+
+        accept(channelDelivery("EvBeforeTheChoice", "CAGAIN", message(before)));
+        accept(channelDelivery("EvEditAfterTheChoice", "CAGAIN", edit(before, ACTOR)));
+
+        assertThat(deliveries("EvBeforeTheChoice")).isZero();
+        assertThat(deliveries("EvEditAfterTheChoice")).isOne();
+    }
+
+    @Test
+    void shouldStoreNoChannelMessageWhenItNamesNoAuthorAndNoApp() throws Exception {
+        seedChannel("CNOBODY", ConsentState.ACTIVE);
+        String ts = SlackTs.ofInstant(Instant.now());
+        var unnamed = message(ts);
+        unnamed.remove("user");
+        var unnamedEdit = edit(ts, ACTOR);
+        ((ObjectNode) unnamedEdit.path("message")).remove("user");
+        var app = message(ts).put("bot_id", "BOTHER");
+        app.remove("user");
+
+        accept(channelDelivery("EvUnnamed", "CNOBODY", unnamed));
+        accept(channelDelivery("EvUnnamedEdit", "CNOBODY", unnamedEdit));
+        accept(channelDelivery("EvApp", "CNOBODY", app));
+
+        assertThat(deliveries("EvUnnamed")).isZero();
+        assertThat(deliveries("EvUnnamedEdit")).isZero();
+        assertThat(mapper.readTree(Objects.requireNonNull(payload("EvApp"))))
+                .isEqualTo(mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","channel":"CNOBODY","channel_type":"channel",
+                 "ts":"%s","bot_id":"BOTHER"}}
+                """.formatted(ts)));
+    }
+
+    @Test
+    void shouldKeepOnlyTheFieldsOfAChannelMessageThatItsHandlerReads() throws Exception {
+        seedChannel("CFIELDS", ConsentState.ACTIVE);
+        String root = SlackTs.ofInstant(Instant.now().minusSeconds(60));
+        String ts = SlackTs.ofInstant(Instant.now());
+        var reply = message(ts).put("subtype", "thread_broadcast").put("thread_ts", root);
+        reply.set("root", message(root).put("user", "UOTHER"));
+        reply.putArray("attachments").add(message(root).put("author_id", "UOTHER"));
+        var edited = edit(ts, ACTOR);
+        ((ObjectNode) edited.path("message")).put("text", "new words").set("root", message(root));
+        edited.set("previous_message", message(ts));
+
+        accept(channelDelivery("EvReply", "CFIELDS", reply));
+        accept(channelDelivery("EvEdit", "CFIELDS", edited));
+
+        assertThat(mapper.readTree(Objects.requireNonNull(payload("EvReply")))).isEqualTo(mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","subtype":"thread_broadcast","channel":"CFIELDS",
+                 "channel_type":"channel","ts":"%s","thread_ts":"%s","user":"UASKER","text":"%s"}}
+                """.formatted(
+                        ts, root, message(ts).path("text").asString())));
+        String editedAt = edited.path("message").path("edited").path("ts").asString();
+        assertThat(mapper.readTree(Objects.requireNonNull(payload("EvEdit"))))
+                .isEqualTo(mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_changed","channel":"CFIELDS",
+                 "channel_type":"channel","message":{"edited":{"ts":"%s"},"ts":"%s","user":"UASKER","text":"new words"}}}
+                """.formatted(editedAt, ts)));
+    }
+
+    @Test
+    void shouldStoreNoChannelMessageWhenTheChoiceOfItsAuthorCannotBeRead() throws Exception {
+        seedChannel("CCHOOSING", ConsentState.ACTIVE);
+        var event = channelDelivery("EvChoosing", "CCHOOSING", message(SlackTs.ofInstant(Instant.now())));
+        var choosing = HeldTransaction.holdIn(
+                transactions, jdbc, () -> optOut(ACTOR, Instant.now().minusSeconds(30)));
+
+        // The webhook answers 503 for a database failure, and Slack sends the delivery again.
+        var refused = CompletableFuture.runAsync(() -> accept(event));
+        choosing.commitAfter(refused, () -> {
+            assertThatThrownBy(refused::join).hasCauseInstanceOf(DataAccessException.class);
+            assertThat(deliveries("EvChoosing")).isZero();
+        });
+        accept(event);
+
+        assertThat(deliveries("EvChoosing")).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepNoWordsWhenAnAuthorOptsOutWhileTheirMessageIsStored(boolean edited) throws Exception {
+        seedChannel("CSTORING", ConsentState.ACTIVE);
+        String ts = SlackTs.ofInstant(Instant.now());
+        var event = channelDelivery("EvStoring", "CSTORING", edited ? edit(ts, ACTOR) : message(ts));
+        var storing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> assertThat(arrive("EvStoring", "CSTORING", event)).isTrue());
+
+        var withdrawn = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> optOut(ACTOR, Instant.now())));
+        storing.commitAfter(withdrawn, () -> assertThat(withdrawn).isNotDone());
+        withdrawn.get(20, TimeUnit.SECONDS);
+
+        assertThat(state("EvStoring")).isEqualTo("DONE");
+        assertThat(payload("EvStoring")).isEmpty();
+        // The row stays, so the delivery that Slack repeats adds none.
+        accept(event);
+        assertThat(payload("EvStoring")).isEmpty();
+    }
+
+    private void optOut(String slackUserId, Instant decidedAt) {
+        participantConsent.requestChannelMessageOptOut(workspaceId, TEAM, slackUserId, null, decidedAt, fact -> {});
+    }
+
+    private boolean arrive(String eventId, String channelId, byte[] event) {
+        return inboxArrivals.receive(
+                connectionId,
+                new Arrival(
+                        workspaceId,
+                        IntegrationKind.SLACK,
+                        "slack." + TEAM + "." + channelId + ".message",
+                        "slack-" + eventId,
+                        false,
+                        ProviderEvents.from("https://slack.com"),
+                        event),
+                handoff(true));
+    }
+
+    private ObjectNode edit(String ts, String author) {
+        var edit = mapper.createObjectNode().put("subtype", "message_changed");
+        var edited = message(ts).put("user", author);
+        edited.putObject("edited").put("ts", SlackTs.ofInstant(Instant.now())).put("user", author);
+        edit.set("message", edited);
+        return edit;
+    }
+
+    @Test
     void shouldStoreNoChannelMessageWhenTheInstanceReadsNoConversations() throws Exception {
         seedChannel("COFF", ConsentState.ACTIVE);
         var off = receiver(false);
@@ -574,18 +768,7 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         var storing = HeldTransaction.holdIn(
                 transactions,
                 jdbc,
-                () -> assertThat(inboxArrivals.receive(
-                                connectionId,
-                                new Arrival(
-                                        workspaceId,
-                                        IntegrationKind.SLACK,
-                                        "slack." + TEAM + ".CREVOKING.message",
-                                        "slack-EvRevoking",
-                                        false,
-                                        ProviderEvents.from("https://slack.com"),
-                                        event),
-                                handoff(true)))
-                        .isTrue());
+                () -> assertThat(arrive("EvRevoking", "CREVOKING", event)).isTrue());
 
         var revoked = CompletableFuture.runAsync(() -> channelErasure.erase(workspaceId, "CREVOKING", Instant.now()));
         storing.commitAfter(revoked, () -> assertThat(revoked).isNotDone());
@@ -604,11 +787,18 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         accept(channelDelivery("EvOnceDelete", "CONCE", deletion(ts)));
         accept(channelDelivery("EvNeverDelete", "CNEVER", deletion(ts)));
 
+        var expected = mapper.readTree("""
+                {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
+                 "channel":"CONCE","deleted_ts":"%s"}}
+                """.formatted(ts));
         assertThat(mapper.readTree(Objects.requireNonNull(payload("EvOnceDelete"))))
-                .isEqualTo(mapper.readTree("""
-                        {"team_id":"TMENTOR","event":{"type":"message","subtype":"message_deleted",
-                         "channel":"CONCE","deleted_ts":"%s"}}
-                        """.formatted(ts)));
+                .isEqualTo(expected);
+        assertThat(jdbc.queryForObject(
+                        "SELECT payload FROM provider_event WHERE workspace_id = ? AND id = ?",
+                        byte[].class,
+                        workspaceId,
+                        rowId("EvOnceDelete")))
+                .isEqualTo(mapper.writeValueAsBytes(expected));
         assertThat(deliveries("EvNeverDelete")).isZero();
     }
 
@@ -868,6 +1058,11 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         // Neither a row of another producer nor one that the queue still holds is the mentor's receipt.
         insertReceipt(workspaceId, "EvOtherProducer", "DONE", source, false);
         insertReceipt(workspaceId, "EvStillQueued", "QUEUED", source, true);
+        insertReceipt(workspaceId, "EvOtherTool", "DONE", source, true);
+        jdbc.update(
+                "UPDATE provider_event SET provider = 'github' WHERE workspace_id = ? AND id = ?",
+                workspaceId,
+                rowId("EvOtherTool"));
 
         accept(withoutAuthor(delivery("EvNotAReceipt", deletion(source))));
 

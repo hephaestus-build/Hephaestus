@@ -63,9 +63,6 @@ import tools.jackson.databind.ObjectMapper;
  */
 final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStore
         implements PersonConversationRedactionSeeds {
-    /** After every other step, including the steps that erase the sources the context folder reads. */
-    static final int ORDER = Integer.MAX_VALUE;
-
     private static final String PERSON_WORKSPACES = """
             SELECT workspace_id FROM slack_thread WHERE id = ANY(:conversations)
             UNION SELECT workspace_id FROM review_job WHERE id = ANY(:derivedJobs)
@@ -138,8 +135,7 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                 "FALSE",
                 "workspace_id",
                 "workspace_id",
-                "",
-                ORDER);
+                "");
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.redaction = redaction;
@@ -200,6 +196,15 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
                                 .sorted()
                                 .toList()))))
                 .toList());
+    }
+
+    /**
+     * The selection names workspaces and their sandboxes, which stay, and any new turn there changes it. When another
+     * store has rows left, this step runs again after it.
+     */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(List.of());
     }
 
     @Override
@@ -340,6 +345,12 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
         return found;
     }
 
+    /** Another round can erase a source that a turn read after this step ran. */
+    @Override
+    public boolean reapplyOnRetry() {
+        return true;
+    }
+
     /**
      * Counts workspaces, matching the preview. It holds the context fence of every selected workspace before it selects a
      * row, so a turn's write in flight there commits first and is found, and its revocation commits with the redaction, so
@@ -373,7 +384,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
-        return workspaces.size();
+        // A new sandbox can add a second row for a workspace that the step already counted.
+        return workspaces.size() - selection.erasedBefore();
     }
 
     /**

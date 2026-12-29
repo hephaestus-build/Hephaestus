@@ -27,7 +27,7 @@ export function TipPopover({ trigger, children, content, align = "center" }: Tip
 				align={align}
 				motion="fade"
 				// A panel taller than a phone screen scrolls inside itself.
-				className="max-h-(--available-height) w-[38ch] overflow-y-auto"
+				className="max-h-(--available-height) w-[38ch] overflow-y-auto overscroll-contain"
 			>
 				{content}
 			</PopoverContent>

@@ -265,7 +265,7 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
     void shouldKeepUnsentFeedbackWithheldWhenBothMarksEnd() {
         var other = negativeResult();
         var draft = draft(false);
-        store.prepareAll(
+        workflowStore.write(
                 workspace.getId(),
                 reviewId,
                 List.of(new FeedbackDraft(

@@ -13,6 +13,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { type ComponentProps, createContext, type ReactNode, useContext, useState } from "react";
 
 import { cn } from "cn";
+import { SCROLL_EDGES } from "@/components/ui/scroll-edges";
 
 /** Only a string: UI SDK also takes a function of the part's state, which no caller needs. */
 type Styled<P> = Omit<P, "className"> & { className?: string };
@@ -95,6 +96,9 @@ const drawerContentVariants = cva("", {
 				// A URL change can remove a level without an exit. Cap the last sample at the mounted depth.
 				"[--offset:calc(var(--peek)*min(var(--drawer-stack,0),var(--levels-above,var(--drawer-stack,0))))] data-[side=left]:[transform:translateX(var(--offset))] data-[side=right]:[transform:translateX(calc(-1*var(--offset)))]",
 			],
+			// The app's navigation on a phone: flush with the edge, and the page beside it stays in sight.
+			navigation:
+				"data-[side=left]:w-[min(18rem,calc(100vw-3.5rem))] data-[side=right]:w-[min(18rem,calc(100vw-3.5rem))] sm:my-0 sm:rounded-none sm:border-0 data-[side=left]:sm:ml-0 data-[side=left]:sm:h-dvh data-[side=right]:sm:mr-0 data-[side=right]:sm:h-dvh",
 			panel:
 				"data-[side=left]:w-full data-[side=right]:w-full data-[side=left]:sm:w-[28rem] data-[side=right]:sm:w-[28rem]",
 		},
@@ -146,7 +150,7 @@ function DrawerContent({
 					showSwipeHandle &&
 						"data-[side=bottom]:pt-3 data-[side=left]:pr-3 data-[side=right]:pl-3 data-[side=top]:pb-3",
 					"data-[side=bottom]:mx-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:w-full data-[side=bottom]:max-w-2xl data-[side=bottom]:rounded-t-xl data-[side=bottom]:border-t data-[side=top]:mx-auto data-[side=top]:max-h-[calc(100dvh-2rem)] data-[side=top]:w-full data-[side=top]:max-w-2xl data-[side=top]:rounded-b-xl data-[side=top]:border-b data-[side=bottom]:sm:w-[calc(100%-1rem)] data-[side=top]:sm:w-[calc(100%-1rem)]",
-					"data-[side=left]:h-dvh data-[side=right]:h-dvh sm:my-2 sm:rounded-2xl sm:border data-[side=left]:sm:ml-2 data-[side=left]:sm:h-[calc(100dvh-1rem)] data-[side=right]:sm:mr-2 data-[side=right]:sm:h-[calc(100dvh-1rem)]",
+					"data-[side=bottom]:pb-(--safe-bottom) data-[side=left]:h-dvh data-[side=left]:pt-(--safe-top) data-[side=left]:pb-(--safe-bottom) data-[side=left]:pl-(--safe-left) data-[side=right]:h-dvh data-[side=right]:pt-(--safe-top) data-[side=right]:pr-(--safe-right) data-[side=right]:pb-(--safe-bottom) data-[side=top]:pt-(--safe-top) sm:my-2 sm:rounded-2xl sm:border data-[side=left]:sm:ml-2 data-[side=left]:sm:h-[calc(100dvh-1rem)] data-[side=right]:sm:mr-2 data-[side=right]:sm:h-[calc(100dvh-1rem)]",
 					// The regions read their padding from here, so one class on a region replaces it at every width.
 					"[--drawer-inset:--spacing(4)] [--drawer-top:--spacing(4)] sm:[--drawer-inset:--spacing(6)] sm:[--drawer-top:--spacing(5)]",
 					drawerContentVariants({ size }),
@@ -203,7 +207,8 @@ function DrawerBody({ className, tabIndex = 0, ...props }: ComponentProps<"div">
 			role={named ? "region" : undefined}
 			aria-labelledby={named ? titleId : undefined}
 			className={cn(
-				"min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				SCROLL_EDGES,
+				"min-h-0 flex-1 overflow-y-auto overscroll-contain px-(--drawer-inset) pt-1 pb-(--drawer-inset) group-data-[driver=scroll-snap]/drawer:overscroll-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
 				className,
 			)}
 			// A form disables every control while it submits, and then nothing in here is focusable —
@@ -262,8 +267,8 @@ function DrawerTitle({
 			className={cn(
 				"text-foreground",
 				size === "lg"
-					? "text-lg leading-snug type-display wrap-anywhere @md/drawer-heading:text-xl"
-					: "text-base leading-snug font-semibold wrap-anywhere",
+					? "text-lg type-display wrap-anywhere @md/drawer-heading:text-xl"
+					: "text-base font-semibold wrap-anywhere",
 				className,
 			)}
 		/>
@@ -277,7 +282,7 @@ function DrawerDescription({
 }: Styled<ComponentProps<typeof DrawerDescriptionPrimitive>>) {
 	return (
 		<DrawerDescriptionPrimitive
-			className={cn("text-sm leading-relaxed wrap-anywhere text-muted-foreground", className)}
+			className={cn("text-sm wrap-anywhere text-muted-foreground", className)}
 			{...props}
 		/>
 	);

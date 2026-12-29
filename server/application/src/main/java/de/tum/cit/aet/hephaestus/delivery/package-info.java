@@ -5,7 +5,6 @@
             "accounts::access",
             "accounts::audited",
             "accounts::auditlog",
-            "accounts::auth-ratelimit",
             "accounts::auth-spi",
             "accounts::people",
             "accounts::current-account",
@@ -26,6 +25,7 @@
             "platform::metric-names",
             "platform::persistence",
             "platform::provider",
+            "platform::ratelimit",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",
@@ -35,8 +35,6 @@
             "workspaces::authorization",
             "workspaces::context",
             "workspaces::contract",
-            "workspaces::events",
-            "workspaces::spi",
         })
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.delivery;

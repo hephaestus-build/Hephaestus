@@ -153,6 +153,7 @@ public final class SyncTargetTestBuilder {
                 lastPullRequestsSyncedAt,
                 lastCollaboratorsSyncedAt,
                 lastFullSyncAt,
+                null,
                 issueBackfillHighWaterMark,
                 issueBackfillCheckpoint,
                 pullRequestBackfillHighWaterMark,

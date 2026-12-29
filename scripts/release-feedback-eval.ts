@@ -72,7 +72,7 @@ const panelSchema = {
 			type: "array",
 			minItems: 1,
 			uniqueItems: true,
-			items: { enum: ["PRACTICE_PAGE", "CONVERSATION"] },
+			items: { const: "PRACTICE_PAGE" },
 		},
 		expectedActions: { type: "object", additionalProperties: { enum: ["NEW", "WITHHOLD"] } },
 		supportCounts: {
@@ -202,19 +202,18 @@ if (!values["score-only"]) {
 	const saveExecution = () =>
 		writeFileSync(executionFile, `${JSON.stringify(execution, null, 2)}\n`);
 	saveExecution();
-	for (const caseId of [...set.cases.map((item) => item.id), ...privateExpected]) {
-		const result = spawnSync(
-			"./gradlew",
-			[":application:liveTest", "--tests", "CompositionEvalLiveTest", "--console=plain"],
-			{
-				cwd: "server",
-				stdio: "inherit",
-				env: { ...process.env, COMPOSITION_EVAL_CHECKED: checked, COMPOSITION_EVAL_CASES: caseId },
-			},
-		);
-		execution.compositions.push({ id: caseId, status: result.status });
-		saveExecution();
-	}
+	const composition = spawnSync(
+		process.execPath,
+		["scripts/run-feedback-eval.ts", "--set", "release", "--output", output],
+		{
+			stdio: "inherit",
+		},
+	);
+	execution.compositions = [...publicIds, ...privateExpected].map((id) => ({
+		id,
+		status: composition.status,
+	}));
+	saveExecution();
 
 	writeFileSync(occasionFile, JSON.stringify({ version: 1, commit, model: requested, cases: [] }));
 	for (const caseId of occasionPanel.cases) {
@@ -594,7 +593,11 @@ const problems = [
 			.filter(([id]) => !(item.unsettled ?? []).includes(id))
 			.flatMap(([id, expected]) => {
 				const got = composedDecisions(outputs.get(item.id)?.review).get(id);
-				return got === expected
+				return (
+					run.runner === "feedback-workflow"
+						? got !== undefined && (got === "RAISE") === (expected === "RAISE")
+						: got === expected
+				)
 					? []
 					: [`${item.id}/${id}: expected ${expected}, got ${got ?? "no decision"}`];
 			}),

@@ -310,7 +310,7 @@ export const ManyItems = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading the queue…");
+		await canvas.findByText("Loading the queue…");
 	},
 });
 

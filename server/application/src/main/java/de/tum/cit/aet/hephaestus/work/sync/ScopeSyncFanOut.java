@@ -17,8 +17,8 @@ import org.slf4j.LoggerFactory;
  * process, and returns only after every workspace sync it started has returned.
  *
  * <p>A workspace sync can hold two database connections: a provider read inside a transaction, and a
- * {@code REQUIRES_NEW} write of users or labels. One limit for all scheduled syncs, GitHub and GitLab together, keeps
- * them to at most eight connections of the server's pool, 20 by default.
+ * {@code REQUIRES_NEW} write of users or labels. This limit keeps scheduled GitLab workspace syncs to at most eight
+ * connections of the server's pool, 20 by default.
  *
  * <p>When the scheduled sync returns, its {@code @SchedulerLock} advice releases the lock and the task
  * scheduler counts the job as ended. Neither may happen while a started workspace sync still writes:

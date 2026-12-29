@@ -19,9 +19,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 
-type AlertOptions = Pick<ComponentProps<typeof AlertDialogContent>, "size">;
-
-function DiscardDraft({ size, ...props }: ComponentProps<typeof AlertDialog> & AlertOptions) {
+function DiscardDraft(props: ComponentProps<typeof AlertDialog>) {
 	const [discarded, setDiscarded] = useState(false);
 	if (discarded) {
 		return (
@@ -38,7 +36,7 @@ function DiscardDraft({ size, ...props }: ComponentProps<typeof AlertDialog> & A
 			<AlertDialogTrigger render={<Button variant="destructive-outline" />}>
 				Discard draft
 			</AlertDialogTrigger>
-			<AlertDialogContent size={size}>
+			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogMedia>
 						<Trash2Icon aria-hidden="true" />
@@ -65,7 +63,7 @@ function DiscardDraft({ size, ...props }: ComponentProps<typeof AlertDialog> & A
 	);
 }
 
-const meta = preview.type<{ args: AlertOptions }>().meta({
+const meta = preview.meta({
 	component: AlertDialog,
 	subcomponents: {
 		AlertDialogAction,
@@ -80,14 +78,13 @@ const meta = preview.type<{ args: AlertOptions }>().meta({
 		AlertDialogTrigger,
 	},
 	argTypes: {
-		size: { control: "inline-radio", options: ["default", "sm"] },
 		dismissible: {
 			control: "boolean",
 			description: "Allow Escape to cancel. Keep editing and Discard remain available either way.",
 		},
 	},
 	parameters: { layout: "centered" },
-	args: { size: "default", dismissible: true, onOpenChange: fn() },
+	args: { dismissible: true, onOpenChange: fn() },
 	render: (args) => <DiscardDraft {...args} />,
 });
 
@@ -98,7 +95,6 @@ export const Default = meta.story({
 		const dialog = await screen.findByRole("alertdialog");
 		await waitFor(async () => expect(dialog.contains(document.activeElement)).toBe(true));
 		await checkPattern(dialog, "alertdialog");
-		await expect(dialog).toHaveAttribute("data-size", "default");
 	},
 });
 
@@ -125,15 +121,6 @@ export const Keyboard = meta.story({
 			expect.objectContaining({ reason: "escape-key" }),
 		);
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
-	},
-});
-
-/** The small layout keeps the two choices side by side. */
-export const Compact = meta.story({
-	args: { size: "sm" },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Discard draft" }));
-		await expect(await screen.findByRole("alertdialog")).toHaveAttribute("data-size", "sm");
 	},
 });
 

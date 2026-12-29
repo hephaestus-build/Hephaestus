@@ -29,7 +29,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"agent_action",
 		"board_feedback",
 		"board_feedback_source",
-		"composer_transcript_part",
 		"feedback_copied_identity",
 		"feedback_copy_location",
 		"feedback_thread_resolution",
@@ -50,7 +49,6 @@ export const WITHOUT_A_ROW: Reasons = {
 		"problem_lineage",
 		"reply_coverage",
 		"review_attempt_input",
-		"review_composition_basis",
 		"review_item_copied_identity",
 		"review_job",
 		"review_step",
@@ -125,10 +123,7 @@ export const SHORT_LIVED = ["event_publication", "host_pairing"];
 /** The columns of bytes in which the search finds nothing of the two people, below the reason. */
 export const UNREADABLE: Reasons = {
 	"It is a count, not a text.": ["auth_rate_limit_bucket.state"],
-	"An agent fills it, and none runs on this server.": [
-		"composer_transcript_part.answer",
-		"review_attempt_input.content",
-	],
+	"An agent fills it, and none runs on this server.": ["review_attempt_input.content"],
 	"The server empties it when it has handled the event.": ["provider_event.payload"],
 };
 

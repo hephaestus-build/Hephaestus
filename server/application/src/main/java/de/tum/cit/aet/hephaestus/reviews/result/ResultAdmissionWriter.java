@@ -108,9 +108,9 @@ public class ResultAdmissionWriter {
                         first.practiceId(), first.itemId(), Objects.requireNonNull(member.getReason())));
                 continue;
             }
-            for (int i = 0; i < group.size(); i++) {
-                var c = group.get(i);
-                if (i > 0) assignments.lock(ws, review, jobId, c);
+            for (int index = 0; index < group.size(); index++) {
+                var c = group.get(index);
+                if (index > 0) assignments.lock(ws, review, jobId, c);
                 var reason = assessment.reason(c.developerId());
                 var refusal = refusal(c);
                 if (reason == null && refusal != null) reason = refusal.wireValue();

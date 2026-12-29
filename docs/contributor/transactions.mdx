@@ -288,7 +288,9 @@ A transaction that holds a later lock and needs an earlier one asks without wait
   It skips a locked row and rolls back for a retry, so it never waits there (`LocalMentorAuthorization`).
   The commit of a review can wait for the membership row (`ReviewAuthority`). It holds the workspace row shared by then.
 - **The context fence, by a Slack opt-out.** It does not wait, because the person waits for it.
-  It deletes the person's messages and thread participation, then tries the fence (`ConversationContextFence.tryExclude`).
+  It holds the person's decision and ends the stored events of the person's channel messages in ID order.
+  The handler of an edit also takes its event before the message.
+  It then deletes the person's messages and thread participation, and tries the fence (`ConversationContextFence.tryExclude`).
   If another transaction holds the fence, the opt-out commits without the conversation results.
   It deletes the person's outbox actions last.
   A turn that prepares an answer shares the fence, so this also occurs during an answer.
@@ -334,7 +336,8 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 Each of these takes a pair of locks against the table. Do not add one without its reason here.
 
 - **The write fence after a later lock.** A feedback provider write locks the item first, when it creates a copy, then takes the fence, then locks the feedback rows, in the short transaction that starts its write.
-  Feedback composition, a feedback send (`FeedbackSendTransactions.admit`) and the end of a review take the fence after their review, item or feedback rows.
+  Storing feedback and ending a review lock the review before taking the fence.
+  A feedback send (`FeedbackSendTransactions.admit`) also takes the fence after its row locks.
   A conversation turn and a developer's deletion take the fence before the history scope, and the retention sweeper takes the account `FOR SHARE` before that scope.
   An erasure holds the write fence exclusively, and the write fence does not wait for its `DELETING` account.
   The absorption of an unclaimed account (`PeopleRegistryService.absorbUnclaimed`) locks both accounts, and then their reviews.
@@ -376,7 +379,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   Every other holder holds the fence of one workspace and locks only the rows of that workspace.
 - **Under the exclusive context fence.** Its holder may take the rows of places 10, 12 and 13 in its own order, because no turn writes beside it.
   So it may also call `lockTreesOf` more than once: a second holder in the workspace waits at the fence.
-  It takes the rows of place 11 in their order, because feedback composition and review admission take them without the fence.
+  It locks the rows of place 11 in order.
+  The feedback writer and review admission lock those rows without the context fence.
   A transaction without the fence that locks a tree and then a copy in another tree can still meet such a holder in the opposite order.
   PostgreSQL then aborts one of them with `40P01`, and that transaction rolls back whole, so no redaction stays half done.
   Spring translates it to a `PessimisticLockingFailureException`, as it does a lock timeout (below).
@@ -412,6 +416,10 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It share-locks the account row of the person who connects, and reads that person's role again.
   A role change locks the workspace row first, and a block or an erasure changes the account row, so each waits.
   It locks only an active account, because the steps of an erasure hold the account row while they wait for others.
+- A stored sync shares the workspace and connection before it records the readers of a repository.
+  It takes the person fence before the monitor lock, as erasure does.
+- A GitHub sync that records the token account shares the workspace and changes the connection settings before it checks the connection grant and the job.
+  The change takes the provider locks before the connection lock, and keeps the server address so it takes no copy fence.
 - A removal deletes a mirrored repository when no workspace uses it.
 - The Outline sync shares the collection row after the write fence and before it writes a document, so a collection removal, which locks the row first, never leaves a document behind.
 - The installation step of an erasure locks each selected workspace row `FOR UPDATE` before its account rows.
@@ -479,22 +487,21 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - `DerivedResultEraser` refuses to erase without the fence, except for a retention.
   It locks every review of the erased work and cancels the open ones before it selects the results.
   So a result that commits first is selected, and an attempt that comes later finds its review cancelled.
-  It also stops the resumed composition of a review that has ended.
+  It also stops an unsettled attempt of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
 - The commit of board feedback holds the captured versions before the results (`Results.holdForBoard`).
   Each hold takes shared locks in ID order.
   `holdForBoard` also locks the results of the problems that the feedback names.
   A second statement checks the locked results for incorrect marks and loss of text.
-- The transaction that publishes feedback takes the shared copy fence before it locks the job and the review.
-  Feedback composition holds every result that a text rests on before it locks any feedback (`Results.hold`).
-  Composition also holds the results of the queued conversation feedback that a text replaces.
-  With recorded sources, composition holds each result it read and each result that the earlier texts it read cite.
-  Composition then locks those texts in ID order.
-  Without recorded sources, composition does not hold a result that only a replaced practice-page card rests on.
+- `ReviewSteps.begin` locks the reader's earlier feedback rows `FOR SHARE` in ID order.
+  It then takes the advisory lock for the journal key before it locks the step row.
+  A deletion of feedback holds the feedback row when it clears the contents of the calls that read it.
+- The transaction that stores workflow feedback takes the shared copy fence before it locks the job and the review.
+  It holds every result that a text rests on before it writes the feedback (`Results.hold`).
   The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
   A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
-  Composition selects the support of a practice-page card before the hold, so one statement locks all the results.
+  It selects the support of a practice-page card before the hold, so one statement locks all the results.
 - The transaction that publishes a captured copy, and the one that gives the copy to the next attempt, run under the shared copy fence (`EvidenceCaptures`).
   Each locks the job, then its run, and then the receipt of the copy.
   The first one writes the files before these locks, because a capture can have many files.
@@ -544,7 +551,9 @@ Each of these takes a pair of locks against the table. Do not add one without it
 - The storage of a new channel message shares its channel row after the person and the workspace, and then checks the consent again.
   A deletion that Slack reports shares the workspace and the channel row too.
   Both claim their inbox step after that, because a channel erasure deletes the channel's stored events under the channel row.
-  The webhook receiver shares the channel row after the connection, and before it stores the event of a new channel message.
+  The webhook receiver holds the connection, then the decision of the author, and then shares the channel row. After that, it stores the event of a channel message or its edit.
+  An opt-out in Slack comes through the same receiver, so it also holds the connection before the decision.
+  No opt-out takes a channel row.
 - After a disconnect, `ConnectionErasures` calls each owner of derived rows before the owner of the source rows.
   A module can need the source IDs to find its derived rows.
   Each call to `ConnectionErasureStep#eraseDue` has its own transaction.

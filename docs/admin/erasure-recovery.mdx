@@ -29,6 +29,8 @@ Then come membership ends.
 Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers, research consent withdrawals and narrower AI choices.
 Last come research facts: owed and recorded removals, then erased mappings.
 
+Recovery revokes all restored workspace invitation links, even when no one left. Workspace admins must create new links.
+
 Within a kind, facts replay in the order that the journal recorded them.
 Each step is idempotent, so a restart with the same manifest is safe.
 After the last step, the journal holds each replayed fact, so a later restart replays nothing.
@@ -402,7 +404,7 @@ What each fact does:
   A history read covers only recent threads, so the thread of an older edited message stays unread.
 - A membership end ends the membership again when the fact names who ended it.
   It keeps the role source that the live end left.
-- A Slack opt-out stores the participant's choice again and deletes their stored messages.
+- A Slack opt-out stores the participant's choice again and deletes their stored messages. It also empties the stored events of their channel messages that wait or failed.
 - A repository removal removes the repository again, as the admin's removal did.
   The restored sync then does not read it, and the work that the workspace kept of it is deleted.
   A repository that another workspace still monitors keeps its index items there.

@@ -19,7 +19,7 @@ import type * as React from "react";
 
 import { cn } from "cn";
 
-import { highlightedItem } from "@/components/ui/part-class";
+import { listCheck, listFrame, listLabel, listRow } from "@/components/ui/part-class";
 import {
 	InstantProvider,
 	POPUP_MOTION,
@@ -81,7 +81,8 @@ function DropdownMenuContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
+				listFrame,
+				"min-w-32 origin-(--transform-origin) wrap-anywhere",
 				POPUP_MOTION,
 				className,
 			)}
@@ -106,10 +107,7 @@ function DropdownMenuLabel({
 	return (
 		<MenuGroupLabel
 			data-inset={inset}
-			className={cn(
-				"px-1.5 py-1 text-xs font-medium text-muted-foreground data-[inset]:ps-8",
-				className,
-			)}
+			className={cn(listLabel, "data-[inset]:ps-8", className)}
 			{...props}
 		/>
 	);
@@ -134,8 +132,8 @@ function DropdownMenuItem({
 			data-inset={inset}
 			data-variant={variant}
 			className={cn(
-				"group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
-				highlightedItem,
+				listRow,
+				"group/dropdown-menu-item not-data-[variant=destructive]:data-highlighted:**:text-accent-foreground data-[inset]:ps-8 data-[variant=destructive]:text-destructive data-[variant=destructive]:data-highlighted:bg-destructive/10 dark:data-[variant=destructive]:data-highlighted:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive",
 				className,
 			)}
 			{...props}
@@ -162,14 +160,14 @@ function DropdownMenuSubTrigger({
 		<MenuSubTrigger
 			data-inset={inset}
 			className={cn(
-				"flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[inset]:ps-8 data-open:bg-accent data-open:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
+				listRow,
+				"data-highlighted:**:text-accent-foreground data-[inset]:ps-8 data-open:bg-accent data-open:text-accent-foreground",
 				className,
 			)}
 			{...props}
 		>
 			{children}
-			<ChevronRightIcon aria-hidden className="ms-auto rtl:rotate-180" />
+			<ChevronRightIcon aria-hidden className="ms-auto text-muted-foreground rtl:rotate-180" />
 		</MenuSubTrigger>
 	);
 }
@@ -185,10 +183,7 @@ function DropdownMenuSubContent({
 }: Styled<React.ComponentProps<typeof MenuSubContent>>) {
 	return (
 		<MenuSubContent
-			className={cn(
-				"z-50 max-h-(--available-height) w-auto max-w-(--available-width) min-w-24 overflow-y-auto overscroll-contain rounded-lg bg-popover p-1 wrap-anywhere text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
-				className,
-			)}
+			className={cn(listFrame, "w-auto min-w-24 wrap-anywhere", className)}
 			align={align}
 			alignOffset={alignOffset}
 			side={side}
@@ -206,14 +201,10 @@ function DropdownMenuCheckboxItem({
 }: Styled<React.ComponentProps<typeof MenuCheckboxItem>> & { children?: React.ReactNode }) {
 	return (
 		<MenuCheckboxItem
-			className={cn(
-				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
-				className,
-			)}
+			className={cn(listRow, "pe-8 data-highlighted:**:text-accent-foreground", className)}
 			{...props}
 		>
-			<span className="pointer-events-none absolute end-2 flex items-center justify-center">
+			<span className={listCheck}>
 				<MenuItemIndicator>
 					<CheckIcon />
 				</MenuItemIndicator>
@@ -238,14 +229,10 @@ function DropdownMenuRadioItem({
 }: Styled<React.ComponentProps<typeof MenuRadioItem>> & { children?: React.ReactNode }) {
 	return (
 		<MenuRadioItem
-			className={cn(
-				"relative flex cursor-default items-center gap-1.5 rounded-md py-1 ps-1.5 pe-8 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground focus:**:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-				highlightedItem,
-				className,
-			)}
+			className={cn(listRow, "pe-8 data-highlighted:**:text-accent-foreground", className)}
 			{...props}
 		>
-			<span className="pointer-events-none absolute end-2 flex items-center justify-center">
+			<span className={listCheck}>
 				<MenuItemIndicator>
 					<CheckIcon />
 				</MenuItemIndicator>
@@ -260,7 +247,7 @@ function DropdownMenuSeparator({
 	className,
 	...props
 }: Styled<React.ComponentProps<typeof MenuSeparator>>) {
-	return <MenuSeparator className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />;
+	return <MenuSeparator className={cn("mx-2 my-1.5 h-px bg-border", className)} {...props} />;
 }
 
 /** Show a shortcut hint. Register the actual shortcut in the owning view. */
@@ -268,10 +255,7 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"spa
 	return (
 		<span
 			data-slot="dropdown-menu-shortcut"
-			className={cn(
-				"ms-auto text-xs tracking-widest text-muted-foreground group-focus/dropdown-menu-item:text-accent-foreground",
-				className,
-			)}
+			className={cn("ms-auto text-xs text-muted-foreground", className)}
 			{...props}
 		/>
 	);

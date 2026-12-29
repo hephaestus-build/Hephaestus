@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { MessageSquareIcon, MessageSquareOffIcon, TriangleAlertIcon } from "lucide-react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { MentoringPlanPreview } from "@/api/types.gen";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -53,10 +54,12 @@ export function PlanPreview({ saved, state, outdated }: PlanPreviewProps) {
 				</p>
 			)}
 			{state.status === "loading" && (
-				<div role="region" aria-label="Loading the preview" aria-busy="true" className="space-y-3">
-					<Skeleton className="h-24 w-full" />
-					<Skeleton className="h-24 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading the preview">
+					<div className="space-y-3">
+						<Skeleton className="h-24 w-full" />
+						<Skeleton className="h-24 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert

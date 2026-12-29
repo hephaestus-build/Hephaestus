@@ -46,9 +46,10 @@ export const Empty = meta.story({
 export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByText("Loading recent activity…").closest("[aria-busy='true']"),
-		).not.toBeNull();
+		await expect(await canvas.findByText("Loading recent activity…")).toHaveAttribute(
+			"role",
+			"status",
+		);
 	},
 });
 

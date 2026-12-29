@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.RateLimitResponse;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.RateLimitResponse;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
@@ -40,8 +40,7 @@ final class SandboxGatewaySourceLimitFilter extends OncePerRequestFilter {
             .expireAfterAccess(Duration.ofHours(1))
             .build();
 
-    SandboxGatewaySourceLimitFilter(
-            AuthRateLimitProperties.Limit limit, ObjectMapper objectMapper, ProxyAccounting accounting) {
+    SandboxGatewaySourceLimitFilter(BucketLimit limit, ObjectMapper objectMapper, ProxyAccounting accounting) {
         this.bandwidth = limit.bucketConfiguration().getBandwidths()[0];
         this.objectMapper = objectMapper;
         this.accounting = accounting;

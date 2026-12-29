@@ -124,7 +124,7 @@ export function LoginProvidersTable({
 
 	return (
 		<>
-			<Table aria-label="Sign-in providers" aria-busy={loading || undefined}>
+			<Table stacked aria-label="Sign-in providers" aria-busy={loading || undefined}>
 				<TableHeader>
 					<TableRow>
 						<TableHead scope="col">Provider</TableHead>
@@ -161,7 +161,7 @@ export function LoginProvidersTable({
 										</div>
 										<div className="text-xs text-muted-foreground">{provider.baseUrl}</div>
 									</TableHead>
-									<TableCell>
+									<TableCell label="Type">
 										<Badge variant="secondary">
 											{getProviderLabel(provider.type, "Another provider")}
 										</Badge>
@@ -169,8 +169,8 @@ export function LoginProvidersTable({
 											<div className="mt-1 text-xs text-muted-foreground">Connect only</div>
 										)}
 									</TableCell>
-									<TableCell>
-										<InputGroup className="max-w-96 min-w-52">
+									<TableCell label="Redirect URI">
+										<InputGroup className="max-w-96 @2xl/table:min-w-52">
 											<InputGroupInput
 												readOnly
 												value={provider.redirectUri}
@@ -185,7 +185,7 @@ export function LoginProvidersTable({
 											</InputGroupAddon>
 										</InputGroup>
 									</TableCell>
-									<TableCell>
+									<TableCell label="Enabled">
 										<div className="flex items-center gap-2">
 											<Switch
 												checked={provider.enabled}
@@ -213,7 +213,7 @@ export function LoginProvidersTable({
 											/>
 										</div>
 									</TableCell>
-									<TableCell className="text-end">
+									<TableCell actions>
 										<EditDeleteActions
 											name={provider.displayName}
 											disabled={busy}

@@ -301,7 +301,7 @@ export const instanceHandlers = [
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research,
- * so every section of User settings shows its controls. A workspace can start with
+ * so every section of the settings shows its controls. A workspace can start with
  * GitHub, or with the GitLab server where the reader has a linked account.
  */
 export const accountHandlers = [
@@ -394,6 +394,7 @@ export const accountHandlers = [
 			workspaceSlug: WORKSPACE,
 			workspaceName: "Acme",
 			scopes: ["practices:read"],
+			currentScopes: [],
 			passkeyRequired: false,
 		}),
 	),
@@ -760,6 +761,9 @@ export function workspaceHandlers() {
 					availability: "AVAILABLE",
 				},
 			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/members/join-link", () =>
+			HttpResponse.json({ available: false }),
 		),
 		http.get("*/workspaces/:workspaceSlug/members", () => HttpResponse.json(page(mockMemberships))),
 		http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(teams)),

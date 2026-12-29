@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * Read the totals of Hephaestus in numbers
+ * Read the totals of the Statistics page
  */
 export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	options?: Options<GetPublicUsageData, ThrowOnError>,

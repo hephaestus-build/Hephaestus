@@ -39,13 +39,13 @@ function copyOf(props: PageErrorProps) {
 				icon: <RefreshCwIcon />,
 				title: "This page needs a reload",
 				description:
-					"Hephaestus may have been updated since you opened it. Reload to load the current version.",
+					"Hephaestus may have been updated since you opened this page. Reload it for the latest version.",
 			};
 		}
 		case "failed": {
 			return {
 				icon: <AlertCircleIcon />,
-				title: "We could not load this page",
+				title: "Couldn’t load this page",
 				// A failure that a retry cannot fix, such as a refused request, sends the reader on instead.
 				description:
 					props.onRetry === undefined
@@ -74,7 +74,7 @@ export function PageError(props: PageErrorProps) {
 				<div className="flex flex-col items-center gap-3">
 					<div className="flex flex-wrap justify-center gap-2">
 						{onRetry && <Button onClick={onRetry}>Retry</Button>}
-						{onReload && <Button onClick={onReload}>Reload</Button>}
+						{onReload && <Button onClick={onReload}>Reload page</Button>}
 						<Link
 							to="/"
 							className={buttonVariants({ variant: onRetry || onReload ? "outline" : "default" })}

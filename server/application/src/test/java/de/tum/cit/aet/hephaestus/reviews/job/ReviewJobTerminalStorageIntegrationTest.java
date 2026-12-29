@@ -241,18 +241,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         null);
             }
         },
-        END_UNCONFIRMED {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.failCompositionUnconfirmed(
-                        held.getId(),
-                        held.getRunId(),
-                        held.getAttempt(),
-                        ReviewJobStatus.RUNNING,
-                        AT,
-                        RefusalOutcome.PROVIDER_UNAVAILABLE);
-            }
-        },
         START_EXECUTION {
             @Override
             int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
@@ -265,18 +253,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                 return jobs.requeueRunning(held.getId(), held.getRunId(), held.getAttempt());
             }
         },
-        CONTINUE {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.queueOnNextRun(held.getId(), held.getRunId(), held.getAttempt(), next);
-            }
-        },
-        HAND_OFF {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.handOffToRun(held.getId(), held.getRunId(), held.getAttempt(), next);
-            }
-        },
         CAPTURE {
             @Override
             int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
@@ -286,13 +262,6 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
                         held.getRunId(),
                         held.getAttempt(),
                         new JsonMapper().createObjectNode().put("image", "late"));
-            }
-        },
-        COMPOSITION_CLAIM {
-            @Override
-            int write(ReviewJobRepository jobs, ReviewJob held, UUID next) {
-                return jobs.saveCompositionClaim(
-                        held.getId(), held.getWorkspaceId(), held.getRunId(), held.getAttempt(), "{}");
             }
         },
         DIAGNOSIS {

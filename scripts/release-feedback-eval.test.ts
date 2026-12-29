@@ -103,49 +103,31 @@ function measurement() {
 			].includes(item.id),
 		)
 		.flatMap((item) =>
-			["PRACTICE_PAGE", "CONVERSATION"].flatMap((destination) =>
-				[1, 2].map((count) => {
-					const id = `${item.id}/${destination}/${count}`;
-					const withhold =
-						item.id.includes("contradicted") || (destination === "PRACTICE_PAGE" && count === 1);
-					return {
-						id,
-						accepted: true,
-						failure: null,
-						errors: [],
-						servedModels: ["fixture-served"],
-						review: {
-							feedback: [
-								{
-									destination,
-									practiceSlug: item.results[0]?.practice ?? "",
-									action: withhold ? "WITHHOLD" : "NEW",
-									basedOn: ["fixture-result"],
-									withholdReason: withhold ? "BELOW_BAR" : undefined,
-									title: withhold ? undefined : "A supported concern",
-									body:
-										!withhold && destination === "PRACTICE_PAGE"
-											? "A supported concern."
-											: undefined,
-									nextStep:
-										!withhold && destination === "PRACTICE_PAGE"
-											? "Try the evidence-backed remedy."
-											: undefined,
-									notes:
-										!withhold && destination === "CONVERSATION"
-											? {
-													situation: "A supported concern.",
-													capability: "A useful skill.",
-													evidenceSummary: "Two synthetic examples.",
-													inConversationLearning: "Discuss the reason.",
-												}
-											: undefined,
-								},
-							],
-						},
-					};
-				}),
-			),
+			[1, 2].map((count) => {
+				const id = `${item.id}/PRACTICE_PAGE/${count}`;
+				const withhold = item.id.includes("contradicted") || count === 1;
+				return {
+					id,
+					accepted: true,
+					failure: null,
+					errors: [],
+					servedModels: ["fixture-served"],
+					review: {
+						feedback: [
+							{
+								destination: "PRACTICE_PAGE",
+								practiceSlug: item.results[0]?.practice ?? "",
+								action: withhold ? "WITHHOLD" : "NEW",
+								basedOn: ["fixture-result"],
+								withholdReason: withhold ? "BELOW_BAR" : undefined,
+								title: withhold ? undefined : "A supported concern",
+								body: withhold ? undefined : "A supported concern.",
+								nextStep: withhold ? undefined : "Try the evidence-backed remedy.",
+							},
+						],
+					},
+				};
+			}),
 		);
 	const run = {
 		version: 1,

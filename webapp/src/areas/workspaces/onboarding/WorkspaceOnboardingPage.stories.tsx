@@ -492,7 +492,7 @@ export const OptionalLinksOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Save AI choice" })).toBeEnabled();
 		await expect(
-			canvas.getByText("Optional. You can do this later from Your settings."),
+			canvas.getByText("Optional. You can do this later in your settings."),
 		).toBeVisible();
 	},
 });
@@ -844,7 +844,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Your AI choice" })).toBeVisible();
-		await expect(canvas.getByText("Loading your setup…")).toBeVisible();
+		await expect(await canvas.findByText("Loading your setup…")).toBeVisible();
 	},
 });
 

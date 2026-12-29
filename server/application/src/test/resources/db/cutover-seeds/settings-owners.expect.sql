@@ -50,7 +50,7 @@ $$;
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT FROM public_usage_policy WHERE id = 1 AND NOT public_usage_allowed) THEN
-        RAISE EXCEPTION 'The stored switch of Hephaestus in numbers did not survive the upgrade';
+        RAISE EXCEPTION 'The stored switch of the Statistics page did not survive the upgrade';
     END IF;
 END
 $$;

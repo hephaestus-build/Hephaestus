@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -30,17 +31,21 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
     }
 
     @Override
-    public int getOrder() {
-        return -50;
-    }
-
-    @Override
     public PersonDataSelection select(PersonScope person) {
         // The key is the thread alone. The participation to remove is the scope's account, so a thread that an earlier
         // pass already left selects with the same key when a resumed erasure selects again (#5258).
         return new PersonDataSelection(jdbc.query(
                 "SELECT t.id FROM slack_thread t WHERE t.id = ANY(:conversations) OR EXISTS(SELECT 1 FROM unnest(t.participant_account_ids) account_id WHERE account_id = :account) ORDER BY t.id",
                 JdbcPersonDataStore.parameters(person, mapper),
+                (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
+    }
+
+    /** The thread stays for its other participants. The person's part is only their place among the participants. */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(jdbc.query(
+                "SELECT t.id FROM slack_thread t WHERE :account = ANY(t.participant_account_ids) ORDER BY t.id",
+                Map.of("account", account(person)),
                 (rs, row) -> new PersonDataSelection.RowKey(Map.of("id", Long.toString(rs.getLong(1))))));
     }
 
@@ -54,15 +59,21 @@ final class SlackThreadPersonDataContributor implements PersonDataCatalog.Store 
                     (rs, row) -> mapper.readTree(Objects.requireNonNull(rs.getString(1)))));
         return List.copyOf(rows);
     }
+    /** A late message changes the counts and timestamps even for a person without an account. */
+    @Override
+    public boolean reapplyOnRetry() {
+        return true;
+    }
 
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+        var added = Set.copyOf(selection.unerased());
         long rows = 0;
         for (var key : selection.rows()) {
             int affected = jdbc.update(
                     "UPDATE slack_thread t SET message_count=(SELECT count(*) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),first_ts=(SELECT min(m.slack_ts) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),last_ts=(SELECT max(m.slack_ts) FROM slack_message m WHERE m.workspace_id=t.workspace_id AND m.slack_channel_id=t.slack_channel_id AND COALESCE(m.slack_thread_ts,m.slack_ts)=t.slack_thread_ts AND m.deleted_at IS NULL),last_reviewed_ts=NULL,participant_account_ids=array_remove(participant_account_ids, :account) WHERE id=:id",
                     Map.of("id", Long.valueOf(key.columns().get("id")), "account", account(frozenScope)));
-            rows += affected;
+            if (added.isEmpty() || added.contains(key)) rows += affected;
         }
         return rows;
     }

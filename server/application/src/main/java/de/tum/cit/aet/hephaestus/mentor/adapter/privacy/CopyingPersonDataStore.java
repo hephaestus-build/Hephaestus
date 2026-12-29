@@ -24,9 +24,8 @@ class CopyingPersonDataStore extends JdbcPersonDataStore {
             String predicate,
             String columns,
             String keys,
-            String redaction,
-            int order) {
-        super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            String redaction) {
+        super(jdbc, mapper, store, table, predicate, columns, keys, redaction);
         this.mapper = mapper;
         this.bindings = bindings;
     }

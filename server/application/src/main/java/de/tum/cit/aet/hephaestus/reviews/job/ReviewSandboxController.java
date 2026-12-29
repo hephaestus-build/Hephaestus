@@ -40,11 +40,14 @@ public class ReviewSandboxController {
     private final ReviewSandboxRuns reviews;
     private final AgentRuns runs;
     private final AgentRunAuthority authority;
+    private final ReviewSandboxBinding binding;
 
-    public ReviewSandboxController(ReviewSandboxRuns reviews, AgentRuns runs, AgentRunAuthority authority) {
+    public ReviewSandboxController(
+            ReviewSandboxRuns reviews, AgentRuns runs, AgentRunAuthority authority, ReviewSandboxBinding binding) {
         this.reviews = reviews;
         this.runs = runs;
         this.authority = authority;
+        this.binding = binding;
     }
 
     /**
@@ -82,5 +85,6 @@ public class ReviewSandboxController {
         // The gateway's answer to a claim that no longer holds its run, as its other routes give it.
         if (!runs.isCurrent(run.fence().run(), run.fence().epoch()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, ProxyAttempt.ATTEMPT_ENDED);
+        binding.require(run);
     }
 }

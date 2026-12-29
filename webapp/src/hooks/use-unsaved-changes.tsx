@@ -47,7 +47,13 @@ export function useUnsavedChanges({
 	const guarded = isDirty && !saving;
 	const blocker = useBlocker({
 		shouldBlockFn: ({ current, next }) =>
-			guarded && (current.pathname !== next.pathname || !deepEqual(current.search, next.search)),
+			guarded &&
+			(current.pathname !== next.pathname ||
+				// The settings open over a page and leave it as it is.
+				!deepEqual(
+					{ ...current.search, settings: undefined },
+					{ ...next.search, settings: undefined },
+				)),
 		enableBeforeUnload: guarded,
 		disabled: !guarded || disabled,
 		withResolver: true,

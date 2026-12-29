@@ -49,8 +49,7 @@ public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.Co
                         ownInstallations("t.status <> 'ADOPTED'"),
                         "installation_id,account_id,account_login,account_type,status,received_at,decided_at",
                         "installation_id",
-                        "",
-                        196),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -59,8 +58,7 @@ public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.Co
                         ownInstallations("t.status = 'ADOPTED'"),
                         "installation_id,account_id,account_login,account_type,status,received_at,decided_at",
                         "installation_id",
-                        "account_login=NULL,account_id=NULL",
-                        196),
+                        "account_login=NULL,account_id=NULL"),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -69,7 +67,6 @@ public class GitHubInstallationPersonDataCatalog implements PersonDataCatalog.Co
                         "t.decided_by_account_id = :account",
                         "installation_id,status,decided_at,decided_by_account_id",
                         "installation_id",
-                        "decided_by_account_id=NULL",
-                        400));
+                        "decided_by_account_id=NULL"));
     }
 }

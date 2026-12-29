@@ -38,10 +38,9 @@ A **workspace admin** has powers only within one workspace.
 The [operator guide](/admin/instance-admin) owns console tasks.
 This page owns authorization, routing, and persistence implementation.
 
-The admin area is a **dedicated sidebar context** (`AppSidebar` `context === "admin"`).
-It has its own "Back to app" header, with no workspace switcher, as in the GitLab/Grafana "admin area" pattern.
-It does **not** reuse the conversation context.
-The account menu in the header, which is always present, has an `app_admin`-gated **"Instance administration"** entry.
+The admin area has a **sidebar of its own** (the `area` prop of `AppSidebar`).
+Its header names the area and leads back to the app. It has no workspace switcher.
+The account menu at the foot of the sidebar, which each signed-in page has, holds an `app_admin`-gated **"Instance administration"** entry.
 Thus, a newly bootstrapped admin with **zero workspaces** can reach it.
 
 `beforeLoad` (`isAppAdmin`) guards the `/admin` route tree.
@@ -121,9 +120,9 @@ The rule also covers `WORKSPACE_LLM_CONNECTION`, `WORKSPACE_TOKEN` and mutations
 
 | Action | Refusal on the auth trail |
 | --- | --- |
-| Create a workspace with a token | `WORKSPACE_CREATION_WITH_TOKEN` |
+| Create a workspace with a token or without Git | `WORKSPACE_CREATION_WITH_TOKEN` |
 | Connect or reconnect with a token or an Outline API key | `WORKSPACE_TOKEN_CONNECTION` |
-| Replace a token or an Outline API key | `WORKSPACE_TOKEN_REPLACEMENT` |
+| Replace a token or an Outline API key, or create or replace an invitation link | `WORKSPACE_TOKEN_REPLACEMENT` |
 
 The connection handler declares `INLINE_CREDENTIAL`.
 The interceptor asks for a recent sign-in when the request supplies a token or key.

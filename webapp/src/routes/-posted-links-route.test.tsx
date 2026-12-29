@@ -14,6 +14,8 @@ interface PostedLink {
 	url: string;
 	/** The heading of the page that the link opens. */
 	heading: string;
+	/** Its level, where the link opens a dialog. */
+	level?: number;
 	/** What the page keeps of the link's parameters. */
 	search: Record<string, unknown>;
 }
@@ -45,8 +47,8 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	},
 	{ url: "/admin/feedback", heading: "Product feedback", search: {} },
 	{ url: "/admin/audit", heading: "Settings", search: {} },
-	{ url: "/product-feedback", heading: "Product feedback you sent", search: {} },
-	{ url: "/settings", heading: "Your settings", search: {} },
+	{ url: "/product-feedback", heading: "Feedback you sent", search: {} },
+	{ url: "/settings", heading: "Settings", level: 2, search: {} },
 	{
 		url: "/unsubscribe?token=t0",
 		heading: "Unsubscribe from these emails?",
@@ -59,7 +61,7 @@ beforeAll(
 	ROUTE_RENDER_WAIT.timeout,
 );
 
-it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search }) => {
+it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, level = 1, search }) => {
 	server.use(
 		// The drawer over the reviews opens before its data, which the fixtures do not hold.
 		http.get("*/workspaces/acme/practices/items/:itemId/:part", () =>
@@ -70,18 +72,14 @@ it.each(POSTED_LINKS)("$url still opens its page", async ({ url, heading, search
 		...workspaceHandlers(),
 	);
 	const { router } = renderRouteAtWithRouter(url);
-	await screen.findByRole("heading", { level: 1, name: heading }, ROUTE_RENDER_WAIT);
+	await screen.findByRole("heading", { level, name: heading }, ROUTE_RENDER_WAIT);
 	await waitFor(() => expect(router.state.status).toBe("idle"), ROUTE_RENDER_WAIT);
 	expect(router.state.location.search).toMatchObject(search);
 });
 
 it("opens the setting that the footer of a comment names", async () => {
 	server.use(...accountHandlers, ...workspaceHandlers());
-	renderRouteAtWithRouter("/settings#practice-feedback");
-	const section = await screen.findByRole(
-		"region",
-		{ name: "Practice feedback" },
-		ROUTE_RENDER_WAIT,
-	);
-	expect(section.id).toBe("practice-feedback");
+	const { router } = renderRouteAtWithRouter("/settings#practice-feedback");
+	await screen.findByRole("switch", { name: "Comments on your work" }, ROUTE_RENDER_WAIT);
+	expect(router.state.location.href).toBe("/settings/ai#practice-feedback");
 });

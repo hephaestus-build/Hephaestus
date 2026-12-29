@@ -19,6 +19,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestDataOwner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -27,7 +28,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.mentor.handler.CompositionRecords;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
@@ -39,6 +39,8 @@ import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventOffered;
+import de.tum.cit.aet.hephaestus.reviews.review.ItemEventState;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -67,7 +69,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemBaselineState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
@@ -101,7 +102,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.OccasionHistory;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.work.api.ItemEventOffered;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventRecorded;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -111,7 +111,6 @@ import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
-import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -122,7 +121,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -248,12 +246,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     ReviewPracticeRepository pinnedPractices;
 
     @Autowired
-    CompositionRecords compositionRecords;
-
-    @Autowired
-    PublicReviewTimes publicReviewTimes;
-
-    @Autowired
     ReviewAssignmentQuery executable;
 
     @Autowired
@@ -346,28 +338,15 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(bobsResult.getFacts()).isNotNull();
         var copy = UUID.randomUUID();
         ReviewStepFixtures.store(ws, job, copy);
-        jdbc.sql("""
-            INSERT INTO review_composition_basis(job_id,workspace_id,admission_attempt,basis_version,basis_digest,
-              copy_id,expires_at,copies,tools,payload) VALUES(:job,:ws,1,2,:digest,:copy,
-              now()+interval '1 day','[]'::jsonb,'[]'::jsonb,'{"files":{"work":"shared words"}}'::jsonb)
-            """)
-                .param("job", job)
-                .param("ws", ws)
-                .param("digest", "b".repeat(64))
-                .param("copy", copy)
-                .update();
         assertThat(ReviewStepFixtures.withContents(job)).containsExactly(job);
         var scope = new PersonScope(bob, List.of(), List.of());
-        var stores = catalogs.stream()
-                .flatMap(c -> c.contributors().stream())
-                .filter(s -> Set.of("review_person", "result", "review_item", "review_composition_basis", "review_job")
+        var stores = TestDataOwner.contributors(catalogs).stream()
+                .filter(s -> Set.of("review_person", "result", "review_item", "review_step", "review_job")
                         .contains(s.store()))
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
                 .toList();
         assertThat(stores)
                 .extracting(PersonDataContributor::store)
-                .containsExactlyInAnyOrder(
-                        "review_person", "result", "review_item", "review_composition_basis", "review_job");
+                .containsExactlyInAnyOrder("review_person", "result", "review_item", "review_step", "review_job");
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             owners.ofJob(bob);
             var frozen = stores.stream().map(s -> s.select(scope)).toList();
@@ -388,19 +367,13 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                                             row.path("person_account_id").asLong())
                                     .isEqualTo(bob));
                 }
-                assertThat(rows.toString()).doesNotContain("shared words");
+                assertThat(rows.toString()).doesNotContain("a quote");
                 contributor.erase(selection, scope);
             }
         });
         assertThat(ReviewStepFixtures.withContents(job)).isEmpty();
         assertThat(results.findByIdAndWorkspaceId(bobsResult.getId(), ws)).isEmpty();
         assertThat(memberRows.people(ws, review)).containsExactlyInAnyOrder(scenarioAccountId, clara);
-        assertThat(jdbc.sql("SELECT count(*) FROM review_composition_basis WHERE workspace_id=:ws AND job_id=:job")
-                        .param("ws", ws)
-                        .param("job", job)
-                        .query(Long.class)
-                        .single())
-                .isZero();
         assertThat(results.ofAssignment(
                         ws, review, scenario.practice().getId(), scenario.item().getId()))
                 .extracting(Result::getDeveloperId)
@@ -1733,30 +1706,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEmpty();
         assertThat(reviews.findById(pending.review().getId()).orElseThrow().getAdmittedAt())
                 .isNull();
-    }
-
-    @Test
-    void shouldKeepTheFirstPublicAcceptanceOnTheProductReview() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        admit(pending, ResultOutcome.MET);
-        var workspaceId = scenario.workspace().getId();
-        var reviewId = pending.review().getId();
-        var acceptedAt = Instant.now();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
-                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt, "a".repeat(64)));
-        var recorded =
-                publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId)).get(reviewId);
-        assertThat(recorded).isNotNull();
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> compositionRecords.publicReviewAccepted(
-                        workspaceId, reviewId, pending.jobId(), 1, acceptedAt.plusSeconds(60), "b".repeat(64)));
-        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
-        admissions.removeRuntime(pending);
-        assertThat(publicReviewTimes.acceptedAt(workspaceId, List.of(reviewId))).containsEntry(reviewId, recorded);
-        assertThat(publicReviewTimes.acceptedAt(workspaceId + 1, List.of(reviewId)))
-                .isEmpty();
-        assertThat(reviews.findById(reviewId).orElseThrow().getCompletedAt()).isNull();
     }
 
     @Test

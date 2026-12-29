@@ -1,15 +1,15 @@
-#### 🔴 Stop every role before support shares and the half-years of Hephaestus in numbers go
+#### 🔴 Stop every role before support shares and the half-years of the Statistics page go
 
 - **When:** in the window
 - **Action:** Follow the [stopped upgrade](https://docs.hephaestus.build/admin/upgrade#stopped-schema-upgrades). Stop every role, verify the database backup, run the migration, then start every role on the new release.
 
 The migration deletes the tables `support_share` and `usage_release`.
 It also deletes the column `public_usage_withdrawn` of `public_usage_policy`, and the column `not_employer` of `operator_statement`.
-You run no SQL. The switch of **Hephaestus in numbers** keeps its value.
+You run no SQL. The switch of **Statistics** keeps its value.
 
 Do not keep a server of the previous release running after the migration. It cannot read these tables and columns.
 
-The upgrade deletes each withdrawal of a figure or a half-year from **Hephaestus in numbers**.
+The upgrade deletes each withdrawal of a figure or a half-year from **Statistics**.
 If the page is on, it shows three exact totals of the instance to anyone after the upgrade: workspaces, developers whose work was reviewed, and reviewed work.
 While fewer than 5 developers had their work reviewed, the page shows no figure.
 A total also counts what you withdrew earlier. You can no longer withdraw a single figure.

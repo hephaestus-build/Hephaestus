@@ -11,8 +11,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.SharedWorkAiCheck;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelScope;
-import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.io.Serial;
 import java.util.ArrayList;
@@ -134,15 +134,15 @@ public class ReviewMemberAiPolicy {
     }
 
     /**
-     * Whether the person's current AI choice excludes the job's frozen model. Without a feedback model, ask
+     * Whether the person's current AI choice excludes the job's frozen model. For a review with no model, ask
      * whether the choice excludes the workspace's review assignments, as the planner does.
      */
     public boolean choiceExcludesModel(ReviewJob job, long accountId) {
-        var feedback = ReviewJob.feedbackConfig(job.getConfigSnapshot());
-        if (feedback == null)
+        var snapshot = ReviewSandboxBinding.activeModelConfig(job.getConfigSnapshot());
+        if (snapshot == null)
             return ReviewModelScope.of(null, List.of(accountId))
                     .choiceExcludesEveryReadyModel(routing, job.getWorkspaceId());
-        var model = models.read(feedback).target();
+        var model = models.read(snapshot).target();
         return routing.allowsInReview(job.getWorkspaceId(), null, model)
                 && !routing.allowsInReview(job.getWorkspaceId(), accountId, model);
     }
@@ -226,9 +226,9 @@ public class ReviewMemberAiPolicy {
      * accepts every kind.
      */
     public Set<DataHandlingTier> modelsOfPlace(JsonNode configSnapshot) {
-        var feedback = ReviewJob.feedbackConfig(configSnapshot);
-        if (feedback == null) return EnumSet.allOf(DataHandlingTier.class);
-        var place = models.read(feedback).tier();
+        var active = ReviewSandboxBinding.activeModelConfig(configSnapshot);
+        if (active == null) return EnumSet.allOf(DataHandlingTier.class);
+        var place = models.read(active).tier();
         var kinds = EnumSet.allOf(DataHandlingTier.class);
         if (place != null && place != DataHandlingTier.UNDECLARED) kinds.removeIf(kind -> !kind.isWithin(place));
         return kinds;

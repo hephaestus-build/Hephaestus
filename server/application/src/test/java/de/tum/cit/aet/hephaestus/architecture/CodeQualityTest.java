@@ -22,9 +22,13 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAbsorptionContributor;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountErasureContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
+import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
+import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditAccountErasureAdapter;
+import de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureAccountErasureAdapter;
 import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
+import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -473,6 +477,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticeDeletionTags", // Only draft tags need PracticeTrials, which exists on the server role.
                     "ResultQueriesImpl", // Persistence slices load this repository fragment without the
                     // capture-role ResultFreshness bean, required only by source-filtered reads.
+                    "WorkspaceSyncStarter", // Workspace activation exists on each role. Only the server starts stored
+                    // syncs.
                     "SyncJobWorkspacePurgeGuard", // Exists wherever workspaces are purged; SyncRuns is server-only.
                     "ConnectionPurgeContributor", // Exists wherever workspaces are purged;
                     // ConnectionProviderResourceCleanup is server-only.
@@ -493,10 +499,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
-                    "GitHubDataSyncTrigger", // Lazy-loads GitHubDataSyncService + SyncTargetProvider to break
-                    // the same circular reference WorkspaceProvisioningAdapter
-                    // handled; the workspace-side trigger sits on the GitHub adapter
-                    // post-SPI extraction
                     "WorkspaceScopedTables", // EntityManagerFactory is consumed transitively by
                     // HibernatePropertiesCustomizer — lazy lookup breaks the EMF<->tenancy
                     // startup cycle (see WorkspaceScopedTables javadoc)
@@ -567,17 +569,20 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                 .orElse(false));
 
         /*
-         * The person-data boundary: accounts.privacy, the adapters each module registers through its SPI
-         * or as an account lifecycle contributor, and the callers of the copy fence's leased session. They export,
-         * absorb and erase across every module's tables, including tables without an entity, and
-         * PersonalDataMapArchTest holds their SQL to the personal-data map.
+         * The person-data boundary includes Accounts privacy, its SPI adapters, source owners, account
+         * absorption, the two account adapters that unlink audit and disclosure records and callers of the copy fence's leased
+         * session. PersonalDataMapArchTest checks erasure coverage, including tables without an entity.
          */
         private static final DescribedPredicate<JavaClass> PERSON_DATA_BOUNDARY = DescribedPredicate.describe(
                 "the person-data boundary",
                 javaClass -> javaClass.getPackageName().startsWith(BASE_PACKAGE + ".accounts.privacy")
                         || javaClass.isAssignableTo(
                                 JavaClass.Predicates.resideInAPackage(BASE_PACKAGE + ".accounts.privacy.spi.."))
-                        || javaClass.isAssignableTo(AccountErasureContributor.class)
+                        || javaClass.isAssignableTo(SourcePeople.class)
+                        || javaClass.isAssignableTo(PersonalReviews.class)
+                        || javaClass.isAssignableTo(ReportDrafts.class)
+                        || javaClass.isEquivalentTo(ConnectionAuditAccountErasureAdapter.class)
+                        || javaClass.isEquivalentTo(ResearchDisclosureAccountErasureAdapter.class)
                         || javaClass.isAssignableTo(AccountAbsorptionContributor.class)
                         || javaClass.getDirectDependenciesFromSelf().stream()
                                 .anyMatch(dependency ->

@@ -147,67 +147,12 @@ class ConversationTurnProgressTest {
         assertThat(reader.snapshot(turn)).isNull();
     }
 
-    /** The end of a stopped turn, on any worker, reads what readers may have seen. */
-    @Test
-    void shouldKeepTheAnswerOfAStoppedTurnUntilItEnds() {
-        assertThat(deliver(send(whole(1, answer("Pin"))))).isTrue();
-
-        reader.changed(new ConversationLedgerEvents.TurnChanged(
-                WORKSPACE,
-                CONVERSATION,
-                ACCOUNT,
-                turnId,
-                ConversationTurn.Status.STOPPED,
-                ConversationTurn.Surface.APP,
-                1));
-
-        assertThat(reader.snapshotForSettlement(turn)).isEqualTo(mapper.readTree(answer("Pin")));
-        reader.changed(new ConversationLedgerEvents.TurnChanged(
-                WORKSPACE,
-                CONVERSATION,
-                ACCOUNT,
-                turnId,
-                ConversationTurn.Status.DONE,
-                ConversationTurn.Surface.APP,
-                1));
-        assertThat(reader.snapshotForSettlement(turn)).isNull();
-    }
-
     /**
-     * A context change drops the words of every partial answer of its workspace, on every replica, but keeps the feedback
-     * each one called, so the end of a revoked attempt still settles what the person may have seen.
+     * A context change drops partial answers of the affected workspace and account.
      */
     @Test
-    void shouldDropThePartialAnswersOfAChangedWorkspaceAndKeepOnlyTheFeedbackTheyCalled() {
-        UUID feedback = UUID.randomUUID();
-        String partial = JsonMapper.shared()
-                .createObjectNode()
-                .set(
-                        "messages",
-                        JsonMapper.shared()
-                                .createArrayNode()
-                                .add(JsonMapper.shared()
-                                        .createObjectNode()
-                                        .set(
-                                                "content",
-                                                JsonMapper.shared()
-                                                        .createArrayNode()
-                                                        .add(JsonMapper.shared()
-                                                                .createObjectNode()
-                                                                .put("type", "text")
-                                                                .put("text", "Alex reviews it."))
-                                                        .add(JsonMapper.shared()
-                                                                .createObjectNode()
-                                                                .put("type", "toolCall")
-                                                                .put("id", "call-1")
-                                                                .put("name", "show_feedback")
-                                                                .set(
-                                                                        "arguments",
-                                                                        JsonMapper.shared()
-                                                                                .createObjectNode()
-                                                                                .put("feedbackId", feedback.toString())
-                                                                                .put("text", "Alex's review"))))))
-                .toString();
+    void shouldDropThePartialAnswersOfAChangedWorkspace() {
+        String partial = answer("Alex reviews it.");
         assertThat(deliver(send(whole(1, partial)))).isTrue();
         assertThat(reader.keepsPartial(WORKSPACE, ACCOUNT, turnId, 1)).isTrue();
 
@@ -222,10 +167,6 @@ class ConversationTurnProgressTest {
 
         assertThat(reader.snapshot(turn)).isNull();
         assertThat(reader.keepsPartial(WORKSPACE, ACCOUNT, turnId, 1)).isFalse();
-        var settlement = reader.snapshotForSettlement(turn);
-        assertThat(settlement).isNotNull();
-        assertThat(String.valueOf(settlement)).doesNotContain("Alex");
-        assertThat(ConversationPiEntries.feedbackCalled(List.of(), settlement)).containsExactly(feedback);
         assertThat(deliver(send(change(2, 1, partial, partial + " "))))
                 .as("no change applies to dropped words")
                 .isFalse();

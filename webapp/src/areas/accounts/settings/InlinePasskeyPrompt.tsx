@@ -1,4 +1,5 @@
 import { FingerprintIcon } from "lucide-react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PasskeySectionProps } from "@/areas/accounts/settings/PasskeySection";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -22,10 +23,9 @@ export function InlinePasskeyPrompt({
 }: InlinePasskeyPromptProps) {
 	if (state.status === "loading") {
 		return (
-			<div aria-busy="true">
-				<span className="sr-only">Checking passkeys…</span>
+			<LoadingRegion label="Checking passkeys…">
 				<Skeleton className="h-14 w-full" />
-			</div>
+			</LoadingRegion>
 		);
 	}
 	if (state.status === "error") {

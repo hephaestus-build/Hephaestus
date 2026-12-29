@@ -112,11 +112,16 @@ final class PersonDataOpenWrites {
         r.setSelectedAgainAt(databaseTime(jdbc));
         r.setListedCopiesJson(null);
         if (confirmed) return true;
+        stopForCopy(r, failures);
+        return false;
+    }
+
+    /** Stops the request for a copy outside Hephaestus that nobody confirmed. */
+    static void stopForCopy(PersonDataRequest r, Counter failures) {
         r.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         failure(r.getId(), PersonDataService.WAITING_FOR_ADMINISTRATOR, failures)
                 .log("Person data erasure stopped for a copy outside Hephaestus that it found after its start; an"
                         + " instance admin must resume it");
-        return false;
     }
 
     private static LoggingEventBuilder failure(UUID request, String code, Counter failures) {

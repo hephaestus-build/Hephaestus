@@ -26,7 +26,7 @@ export function PracticeDefinitionFieldValue({
 	return (
 		<div className="flex flex-col gap-2">
 			{script === null ? (
-				<p className="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap">
+				<p className="text-sm wrap-anywhere whitespace-pre-wrap">
 					{definitionFieldText(definition, field, itemType)}
 				</p>
 			) : (

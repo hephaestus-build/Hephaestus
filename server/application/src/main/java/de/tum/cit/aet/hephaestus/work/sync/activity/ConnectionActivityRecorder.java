@@ -7,15 +7,17 @@ import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
+import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,8 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Records the webhook-liveness ("last event processed") watermark for a connection, from the provider inbox
- * consumer's hot post-dispatch path ({@code ProviderEventConsumer#handleMessage}).
+ * Records the last event that the inbox completed for a workspace connection.
  *
  * <p>Two in-memory caches keep the hot path cheap:
  * <ul>
@@ -40,7 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * message; any failure here is swallowed and logged, never allowed to affect ACK/NAK semantics.
  */
 @Service
-public class ConnectionActivityRecorder implements ProcessedEventListener {
+public class ConnectionActivityRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(ConnectionActivityRecorder.class);
 
@@ -74,17 +75,18 @@ public class ConnectionActivityRecorder implements ProcessedEventListener {
      * ACTIVE connection for that pair, or if the last write for the resolved connection is still
      * within {@link #WRITE_THROTTLE}. Never throws.
      */
-    @Override
-    public void recordEventProcessed(long workspaceId, IntegrationKind kind, String eventType) {
+    @EventListener
+    public void recordEventProcessed(Event.Processed event) {
         try {
-            transactionTemplate.executeWithoutResult(status -> doRecord(workspaceId, kind, eventType));
+            var kind = IntegrationKind.valueOf(event.tool().toUpperCase(Locale.ROOT));
+            transactionTemplate.executeWithoutResult(status -> doRecord(event.workspaceId(), kind, event.name()));
         } catch (Exception e) {
             log.warn(
-                    "Failed to record connection activity: workspaceId={}, kind={}, eventType={}",
-                    workspaceId,
-                    kind,
-                    sanitizeForLog(eventType),
-                    e);
+                    "Failed to record connection activity: workspaceId={}, kind={}, eventType={}, error.type={}",
+                    event.workspaceId(),
+                    sanitizeForLog(event.tool()),
+                    sanitizeForLog(event.name()),
+                    e.getClass().getName());
         }
     }
 

@@ -3,8 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -647,10 +646,9 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertState(request, "COMPLETE", null);
     }
 
-    private ExternalRemovals mentorEffectStore() {
+    private PersonDataRegistry.Store mentorEffectStore() {
         return registry.stores().stream()
                 .filter(each -> each.store().equals("mentor_effect"))
-                .map(ExternalRemovals.class::cast)
                 .findFirst()
                 .orElseThrow();
     }

@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { ChevronDownIcon, CircleHelpIcon, HistoryIcon } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type {
 	EvidenceCitation,
@@ -292,18 +293,19 @@ export function ReviewResultRow({
  */
 export function ObservationDetailSkeleton() {
 	return (
-		<div aria-busy="true" data-observation-loading="" className="flex min-w-0 flex-col gap-3">
-			<span className="sr-only">Loading observation…</span>
-			<div aria-hidden className="flex flex-col gap-1.5">
-				<Skeleton className="h-4 w-28" />
-				<Skeleton className="h-4 w-full max-w-xl" />
-				<Skeleton className="h-4 w-3/5" />
+		<LoadingRegion label="Loading observation…">
+			<div className="flex min-w-0 flex-col gap-3">
+				<div className="flex flex-col gap-1.5">
+					<Skeleton className="h-4 w-28" />
+					<Skeleton className="h-4 w-full max-w-xl" />
+					<Skeleton className="h-4 w-3/5" />
+				</div>
+				<div className="flex flex-col gap-1.5">
+					<Skeleton className="h-4 w-20" />
+					<Skeleton className="h-20 w-full rounded-xl" />
+				</div>
 			</div>
-			<div aria-hidden className="flex flex-col gap-1.5">
-				<Skeleton className="h-4 w-20" />
-				<Skeleton className="h-20 w-full rounded-xl" />
-			</div>
-		</div>
+		</LoadingRegion>
 	);
 }
 

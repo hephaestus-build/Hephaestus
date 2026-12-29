@@ -236,7 +236,6 @@ const FEEDBACK_WORDS = {
 		work: "Hephaestus has no comment on the work to show here.",
 		personal: "Hephaestus has no personal feedback from this review to show here.",
 	},
-	NO_MODEL: "Hephaestus did not write feedback because this review had no model.",
 	NOT_WRITTEN: {
 		work: "Hephaestus could not write its comment on the work.",
 		personal: "Hephaestus could not write your personal feedback.",
@@ -245,6 +244,7 @@ const FEEDBACK_WORDS = {
 	NEWER_REVIEW: "A newer review took its place.",
 	WORK_CHANGED: "The work changed during the review.",
 	OBSERVATIONS_ONLY: "This review records observations only.",
+	MODEL_UNAVAILABLE: "No model was available to write your feedback.",
 	WORK_ONLY: "This review gives feedback only on the work.",
 	PERSON_ONLY: "This review gives personal feedback only.",
 	NOTHING_TO_SAY: "Hephaestus has no personal feedback to show for this review.",

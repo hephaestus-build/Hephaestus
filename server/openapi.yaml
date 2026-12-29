@@ -202,6 +202,10 @@ tags:
 - name: review-request
 - name: review-schedule
 - name: workspace
+- description: "Nonmembers prove access with the token and slug together, outside\
+    \ the member-only workspace filter."
+  name: workspace-join
+- name: workspace-join-link
 - name: workspace-onboarding
 - name: workspace-passkey-policy
 - name: workspace-registry
@@ -5898,7 +5902,7 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       security: []
-      summary: Read the totals of Hephaestus in numbers
+      summary: Read the totals of the Statistics page
       tags:
       - public-usage
   /public/workspaces/{slug}/activity:
@@ -7730,6 +7734,78 @@ paths:
       summary: Record the measurements of one page visit
       tags:
       - Web vitals
+  /workspace-joins/{workspaceSlug}:
+    post:
+      operationId: joinWorkspace
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinPreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join
+  /workspace-joins/{workspaceSlug}/preview:
+    post:
+      operationId: previewWorkspaceJoin
+      parameters:
+      - in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkspaceJoinRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinPreview"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join
   /workspaces:
     get:
       operationId: listWorkspaces
@@ -8085,6 +8161,37 @@ paths:
           description: A problem. Its type names the kind.
       security: []
       summary: List available workspace creation providers
+      tags:
+      - workspace-registry
+  /workspaces/providers/without-source:
+    post:
+      operationId: createWorkspaceWithoutSource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceWithoutSourceRequest"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workspace"
+          description: Workspace created
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Create a workspace without a Git source
       tags:
       - workspace-registry
   /workspaces/{workspaceSlug}:
@@ -13388,6 +13495,102 @@ paths:
       summary: Assign a workspace role
       tags:
       - membership
+  /workspaces/{workspaceSlug}/members/join-link:
+    delete:
+      operationId: revokeWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
+    get:
+      operationId: getWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
+    post:
+      operationId: replaceWorkspaceJoinLink
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceJoinLink"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      tags:
+      - workspace-join-link
   /workspaces/{workspaceSlug}/members/me:
     delete:
       description: "Ends your own membership. Sync with GitHub or GitLab does not\
@@ -14094,6 +14297,60 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: List the calls of a review
+      tags:
+      - my-review-steps
+  /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}:
+    get:
+      operationId: getMyReviewCall
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: callId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCallDetail"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open a call that wrote your feedback
       tags:
       - my-review-steps
   /workspaces/{workspaceSlug}/notices:
@@ -16296,7 +16553,94 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Delete the saved work and its note
+      summary: "Delete the saved work, its note and its expected answer"
+      tags:
+      - Practice reviews
+  /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected:
+    delete:
+      operationId: clearPracticeCaseExpected
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the expected answer for saved work
+      tags:
+      - Practice reviews
+    put:
+      operationId: setPracticeCaseExpected
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: caseRef
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpectedAnswerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SavedCase"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Set the expected answer for saved work
       tags:
       - Practice reviews
   /workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/note:
@@ -23486,7 +23830,6 @@ components:
         workspaceSlug:
           type: string
       required:
-      - accountLogin
       - createdAt
       - displayName
       - hasOwner
@@ -23890,7 +24233,7 @@ components:
           type: string
           description: "Where the setup goes: the installation page of the instance's\
             \ app, or the origin of the server that the access token is for"
-          example: https://gitlab.lrz.de
+          example: https://git.example.com
       required:
       - kind
       - setupUrl
@@ -26454,6 +26797,26 @@ components:
       - displayName
       - kind
       - workspaceSlug
+    CreateWorkspaceWithoutSourceRequest:
+      type: object
+      properties:
+        displayName:
+          type: string
+          description: Human-readable name of the workspace
+          example: My Workspace
+          maxLength: 120
+          minLength: 0
+        workspaceSlug:
+          type: string
+          description: Non-reserved lowercase ASCII DNS label. Consecutive hyphens
+            are prohibited.
+          example: my-workspace
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      required:
+      - displayName
+      - workspaceSlug
     CurrentUserView:
       type: object
       properties:
@@ -27074,6 +27437,30 @@ components:
       - side
       - sourceKind
       - startLine
+    ExpectedAnswer:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        setAt:
+          type: string
+          format: date-time
+        setByAccountId:
+          type:
+          - "null"
+          - integer
+          format: int64
+      required:
+      - outcome
+      - setAt
+      - setByAccountId
+    ExpectedAnswerRequest:
+      type: object
+      properties:
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+      required:
+      - outcome
     ExportCreated:
       type: object
       description: Acknowledgement returned when a data export is requested.
@@ -30492,6 +30879,13 @@ components:
         clientName:
           type: string
           description: "The client's self-declared name, plain text"
+        currentScopes:
+          type: array
+          description: Permissions of this account's active connections for the same
+            client and workspace. Choices apply only to the new connection. Change
+            access includes read access.
+          items:
+            type: string
         id:
           type: string
           format: uuid
@@ -30519,6 +30913,7 @@ components:
       required:
       - clientHost
       - clientName
+      - currentScopes
       - id
       - loopbackRedirect
       - passkeyRequired
@@ -37823,11 +38218,11 @@ components:
       - PENDING
       - NO_FEEDBACK
       - NOT_WRITTEN
-      - NO_MODEL
       - REVIEW_NOT_FINISHED
       - NEWER_REVIEW
       - WORK_CHANGED
       - OBSERVATIONS_ONLY
+      - MODEL_UNAVAILABLE
       - WORK_ONLY
       - PERSON_ONLY
       - NOTHING_TO_SAY
@@ -37839,6 +38234,12 @@ components:
       enum:
       - NEWEST
       - OLDEST
+    ReviewFeedbackWriting:
+      type: string
+      enum:
+      - WRITTEN
+      - NOTHING_TO_SAY
+      - FAILED
     ReviewFileCoverage:
       type: object
       description: |-
@@ -38136,9 +38537,10 @@ components:
     ReviewLive:
       type: object
       description: "What a page shows of a review while it runs, for this reader only.\
-        \ Repeat the read to follow the review. Feedback that is written after the\
-        \ review ended does not change this part"
+        \ Repeat the read to follow the review and its feedback outcome."
       properties:
+        feedbackWriting:
+          $ref: "#/components/schemas/ReviewFeedbackWriting"
         practices:
           type: array
           description: The practices that the reader may see. A person sees those
@@ -40377,6 +40779,10 @@ components:
         caseRef:
           type: string
           format: uuid
+        expected:
+          anyOf:
+          - $ref: "#/components/schemas/ExpectedAnswer"
+          - type: "null"
         expiresAt:
           type: string
           format: date-time
@@ -40396,6 +40802,7 @@ components:
       required:
       - capturedAt
       - caseRef
+      - expected
       - expiresAt
       - itemId
       - itemVersion
@@ -43308,7 +43715,6 @@ components:
           description: URL-friendly identifier for the workspace
           example: my-workspace
       required:
-      - accountLogin
       - boardReviewsEnabled
       - createdAt
       - displayName
@@ -43411,6 +43817,33 @@ components:
       - split
       - yourBasis
       - yourStanding
+    WorkspaceJoinLink:
+      type: object
+      properties:
+        available:
+          type: boolean
+        expiresAt:
+          type: string
+          format: date-time
+        token:
+          type: string
+      required:
+      - available
+    WorkspaceJoinPreview:
+      type: object
+      properties:
+        displayName:
+          type: string
+        workspaceSlug:
+          type: string
+      required:
+      - displayName
+      - workspaceSlug
+    WorkspaceJoinRequest:
+      type: object
+      properties:
+        token:
+          type: string
     WorkspaceListItem:
       type: object
       description: Summary information about a workspace for list views
@@ -43483,7 +43916,6 @@ components:
           description: URL-friendly identifier for the workspace
           example: my-workspace
       required:
-      - accountLogin
       - createdAt
       - displayName
       - id

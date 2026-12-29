@@ -1,23 +1,32 @@
+import { ChevronDownIcon } from "lucide-react";
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
 } from "@/components/patterns/access/ConfirmAccessDialog";
 import { ApprovalPage } from "@/components/patterns/page/ApprovalPage";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+	Collapsible,
+	CollapsibleContent,
+	CollapsibleSummary,
+	CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 import {
 	Field,
 	FieldContent,
 	FieldDescription,
-	FieldGroup,
 	FieldLabel,
 	FieldLegend,
 	FieldSet,
 } from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { isolated } from "@/lib/isolate-text";
+import { effectiveMcpScopes, MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 
 /** What the consent page knows about the client's request, as the server answers it. */
 export interface McpConsentRequestView {
@@ -27,6 +36,7 @@ export interface McpConsentRequestView {
 	loopbackRedirect: boolean;
 	workspaceName: string;
 	scopes: string[];
+	currentScopes?: string[];
 	refusal?: McpConsentRefusal;
 	/** The workspace's admin passkey policy asks the account to confirm with a passkey before it allows. */
 	passkeyRequired: boolean;
@@ -73,48 +83,38 @@ export interface McpConsentPageProps {
 	confirmAccess?: ConfirmAccessDialogProps;
 }
 
-const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
-	"practices:read": {
-		label: "Read practices",
-		description:
-			"See this workspace’s practices, review settings and members, with their names and provider logins. Read its reviews: the work, who asked for each one, the cost, the observations and the output of the steps, which can quote code. Read the feedback shared with people, and the answers that workspace admins can read.",
+const REFUSALS: Record<McpConsentRefusal, { title: string; message: string }> = {
+	NOT_ADMIN: {
+		title: "Workspace admin access required",
+		message: "Ask a workspace admin or owner to connect this client.",
 	},
-	"practices:write": {
-		label: "Change practices",
-		description:
-			"Save and edit drafts. Change when reviews of a practice in use start, its line notes and most of its guidance directly. Stop, resume and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found. This includes reading practices.",
+	PASSKEY_RECOVERY_PENDING: {
+		title: "Finish passkey recovery",
+		message: "Complete recovery in your passkey settings, then start sign-in again in the client.",
 	},
-	"practices:publish": {
-		label: "Publish and use practice versions",
-		description:
-			"Publish a draft, even without a test, and choose which version Hephaestus uses for new reviews. Add practices and groups from the catalog, accept or decline catalog updates, and reset practices to the catalog.",
-	},
-};
-
-const REFUSALS: Record<McpConsentRefusal, string> = {
-	NOT_ADMIN: "You are not an admin of this workspace. Only an admin or owner can connect a client.",
-	PASSKEY_RECOVERY_PENDING:
-		"Your passkey recovery is not finished. Finish it in your passkey settings, then connect the client again.",
 };
 
 const INVALID: Record<McpAuthorizationError, string> = {
-	INVALID_CLIENT: "The client did not identify itself with a client metadata document.",
-	INVALID_CLIENT_METADATA: "The client’s metadata document could not be read or is not valid.",
-	INVALID_REDIRECT_URI:
-		"The client asked to send you to an address that its metadata document does not list.",
+	INVALID_CLIENT: "The client did not provide a valid client ID.",
+	INVALID_CLIENT_METADATA: "We could not verify the client’s details.",
+	INVALID_REDIRECT_URI: "The client’s return address is invalid.",
 };
 
-/**
- * The page where an account lets an MCP client act in one workspace. The host comes first because the
- * client cannot choose it; the client's own name is plain text below it.
- */
+/** An admin decides which permissions an MCP client gets in one workspace. */
 export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
+	const title =
+		state.status === "ready" && state.request.refusal === undefined
+			? `Allow ${isolated(state.request.clientName)} to access ${isolated(state.request.workspaceName)}?`
+			: "Connect an MCP client";
 	return (
 		<>
-			<ApprovalPage title="Connect an MCP client" loading={state.status === "loading"}>
-				<AlertRegion>{state.status === "gone" && <Body state={state} />}</AlertRegion>
-				{state.status !== "gone" && <Body state={state} />}
-			</ApprovalPage>
+			{/* The heading also contains a name that the client supplies. */}
+			<div data-agent-hidden>
+				<ApprovalPage title={title} loading={state.status === "loading"}>
+					<AlertRegion>{state.status === "gone" && <Body state={state} />}</AlertRegion>
+					{state.status !== "gone" && <Body state={state} />}
+				</ApprovalPage>
+			</div>
 			{confirmAccess !== undefined && <ConfirmAccessDialog {...confirmAccess} />}
 		</>
 	);
@@ -124,12 +124,19 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 	const keepFocusOnPage = useFocusOnLeave("main-content");
 	switch (state.status) {
 		case "loading": {
-			return <Skeleton className="h-48 w-full" />;
+			return (
+				<>
+					<span role="status" className="sr-only">
+						Loading access request…
+					</span>
+					<Skeleton className="h-48 w-full" />
+				</>
+			);
 		}
 		case "error": {
 			return (
 				<Alert variant="destructive">
-					<AlertTitle>We could not load this request</AlertTitle>
+					<AlertTitle>We could not complete this request</AlertTitle>
 					<AlertDescription>
 						<p>{state.message}</p>
 						<Button
@@ -147,10 +154,10 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 		case "gone": {
 			return (
 				<Alert>
-					<AlertTitle>This request has expired</AlertTitle>
+					<AlertTitle>Request no longer available</AlertTitle>
 					<AlertDescription>
-						It was answered already, or it waited longer than 10 minutes. Start the client’s sign-in
-						again.
+						This request was already answered or expired after 10 minutes. Start sign-in again in
+						the client.
 					</AlertDescription>
 				</Alert>
 			);
@@ -159,7 +166,7 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 			return (
 				<Alert variant="destructive">
 					<AlertTitle>This client cannot connect</AlertTitle>
-					<AlertDescription>{INVALID[state.reason]}</AlertDescription>
+					<AlertDescription>{INVALID[state.reason]} Contact the client developer.</AlertDescription>
 				</Alert>
 			);
 		}
@@ -178,75 +185,158 @@ function Request({
 	onApprove,
 	onRefuse,
 }: Extract<McpConsentState, { status: "ready" }>) {
-	const { refusal } = request;
+	const { refusal, currentScopes = [] } = request;
 	const keepFocusOnPage = useFocusOnLeave("main-content");
 	const canAllow =
 		refusal === undefined &&
 		chosenScopes.length > 0 &&
 		(passkey === undefined || passkey.status === "confirm");
 	return (
-		<div data-agent-hidden className="space-y-4 wrap-anywhere">
-			<DescriptionList variant="compact">
-				<DescriptionListRow label="Client host">
-					<bdi className="font-medium">{request.clientHost}</bdi>
-				</DescriptionListRow>
-				<DescriptionListRow label="Client’s own name">
-					<bdi>{request.clientName}</bdi>
-				</DescriptionListRow>
-				<DescriptionListRow label="Workspace">{request.workspaceName}</DescriptionListRow>
-				<DescriptionListRow label="Return to">
-					<bdi>{request.redirectHost}</bdi>
-				</DescriptionListRow>
-			</DescriptionList>
-			<FieldSet>
-				<FieldLegend>Choose permissions for this client</FieldLegend>
-				<FieldGroup className="gap-3">
-					{request.scopes.map((scope) => {
-						const words = SCOPE_WORDS[scope];
-						// Changing practices includes reading them, so the box cannot say otherwise.
-						const included = scope === "practices:read" && chosenScopes.includes("practices:write");
-						return (
-							<Field key={scope} orientation="horizontal">
-								<Checkbox
-									checked={included || chosenScopes.includes(scope)}
-									disabled={included || refusal !== undefined || pending !== undefined}
-									onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
-								/>
-								<FieldContent>
-									<FieldLabel>{words?.label ?? scope}</FieldLabel>
-									{words !== undefined && <FieldDescription>{words.description}</FieldDescription>}
-								</FieldContent>
-							</Field>
-						);
-					})}
-				</FieldGroup>
-			</FieldSet>
-			<div aria-live="polite">
-				{chosenScopes.length === 0 && (
-					<p className="text-sm">Choose at least one permission or select Deny.</p>
-				)}
-			</div>
-			<p className="text-sm text-muted-foreground">
-				This access never covers a person’s conversation with Hephaestus, an answer that is closed
-				to workspace admins, or a secret. Access ends after 90 days of inactivity or when an admin
-				disconnects the client.
-			</p>
-			{request.loopbackRedirect && (
-				<Alert>
-					<AlertTitle>The client runs on this computer</AlertTitle>
-					<AlertDescription>
-						Only allow access if you started this sign-in. A local program will receive your answer.
-					</AlertDescription>
-				</Alert>
-			)}
+		<div className="space-y-4 wrap-anywhere">
+			<Collapsible>
+				<div className="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+					<p className="text-muted-foreground">
+						<bdi className="font-semibold text-foreground">{request.clientHost}</bdi>
+						{request.loopbackRedirect ? (
+							" · signs in on this computer"
+						) : (
+							<>
+								{" "}
+								· returns to <bdi>{request.redirectHost}</bdi>
+							</>
+						)}
+					</p>
+					<CollapsibleSummary aria-label="Details about this connection">
+						Details
+					</CollapsibleSummary>
+				</div>
+				<CollapsibleContent>
+					<DescriptionList variant="compact" className="mt-2">
+						<DescriptionListRow label="Name supplied by the client">
+							<bdi>{request.clientName}</bdi>
+						</DescriptionListRow>
+						<DescriptionListRow label="Client host">
+							<bdi>{request.clientHost}</bdi>
+						</DescriptionListRow>
+						<DescriptionListRow label="Redirect host">
+							<bdi>{request.redirectHost}</bdi>
+						</DescriptionListRow>
+					</DescriptionList>
+					<div className="mt-2 space-y-2 text-sm text-muted-foreground">
+						{currentScopes.length > 0 && (
+							<p>
+								“Already allowed” means you granted this permission on at least one connection. Your
+								other connections keep their permissions.
+							</p>
+						)}
+						<p>
+							The client cannot read private conversations, answers hidden from workspace admins or
+							secrets.
+						</p>
+						<p>Admins can disconnect this client in Workspace settings.</p>
+					</div>
+				</CollapsibleContent>
+			</Collapsible>
 			{refusal !== undefined && (
 				<Alert variant="destructive">
-					<AlertTitle>You cannot allow this client</AlertTitle>
-					<AlertDescription>{REFUSALS[refusal]}</AlertDescription>
+					<AlertTitle>{REFUSALS[refusal].title}</AlertTitle>
+					<AlertDescription>
+						<bdi>{request.clientName}</bdi> requested access to <bdi>{request.workspaceName}</bdi>.{" "}
+						{REFUSALS[refusal].message}
+					</AlertDescription>
 				</Alert>
 			)}
 			{refusal === undefined && passkey !== undefined && (
 				<PasskeyStep passkey={passkey} pending={pending === "passkey"} />
+			)}
+			<FieldSet className="gap-1">
+				<FieldLegend>Requested permissions</FieldLegend>
+				<ul className="divide-y border-y">
+					{effectiveMcpScopes(request.scopes).map((scope) => {
+						const words = MCP_PERMISSIONS[scope];
+						const label = words?.label ?? scope;
+						const implicit = !request.scopes.includes(scope);
+						// Changing practices includes reading them, so the box cannot say otherwise.
+						const included = scope === "practices:read" && chosenScopes.includes("practices:write");
+						return (
+							<li key={scope} className="py-3">
+								<Collapsible>
+									<div className="flex items-start gap-2">
+										<Field orientation="horizontal">
+											<Checkbox
+												checked={included || chosenScopes.includes(scope)}
+												disabled={
+													implicit || included || refusal !== undefined || pending !== undefined
+												}
+												onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
+											/>
+											<FieldContent>
+												<FieldLabel className="flex-wrap gap-y-1">
+													{label}{" "}
+													{currentScopes.length > 0 &&
+														(currentScopes.includes(scope) ? (
+															<span className="text-xs font-normal text-muted-foreground">
+																Already allowed
+															</span>
+														) : (
+															<Badge variant="highlight" size="xs">
+																New
+															</Badge>
+														))}
+												</FieldLabel>
+												{words !== undefined && (
+													<FieldDescription>
+														{(implicit || included) && "Included with Change practices. "}
+														{words.summary}
+													</FieldDescription>
+												)}
+											</FieldContent>
+										</Field>
+										{words !== undefined && (
+											<CollapsibleTrigger
+												render={
+													<Button
+														variant="ghost"
+														size="icon-lg"
+														className="group"
+														aria-label={`Details for ${label}`}
+													/>
+												}
+											>
+												<ChevronDownIcon
+													aria-hidden
+													className="transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+												/>
+											</CollapsibleTrigger>
+										)}
+									</div>
+									{words !== undefined && (
+										<CollapsibleContent>
+											<ul className="ms-6 mt-2 list-disc space-y-1.5 ps-4 text-sm">
+												{words.details.map((detail) => (
+													<li key={detail}>{detail}</li>
+												))}
+											</ul>
+										</CollapsibleContent>
+									)}
+								</Collapsible>
+							</li>
+						);
+					})}
+				</ul>
+			</FieldSet>
+			<div aria-live="polite" className="empty:hidden">
+				{refusal === undefined && chosenScopes.length === 0 && (
+					<p className="text-sm">Choose at least one permission or select Deny.</p>
+				)}
+			</div>
+			{refusal === undefined && (
+				<div className="space-y-2 text-sm">
+					<p className="text-muted-foreground">Access expires after 90 days of inactivity.</p>
+					{request.loopbackRedirect && (
+						<p>Allow access only if you started this sign-in. Your answer goes to a local app.</p>
+					)}
+				</div>
 			)}
 			<div className="flex flex-wrap gap-2">
 				{passkey?.status === "add" && (
@@ -263,7 +353,7 @@ function Request({
 					pending={pending === "passkey" || pending === "approve"}
 					disabled={pending !== undefined || !canAllow}
 				>
-					{passkey === undefined ? "Allow" : "Confirm with passkey and allow"}
+					{passkey === undefined ? "Allow" : "Allow with passkey"}
 				</Button>
 				<Button
 					ref={keepFocusOnPage}
@@ -281,33 +371,33 @@ function Request({
 
 function PasskeyStep({ passkey, pending }: { passkey: McpConsentPasskey; pending: boolean }) {
 	return (
-		<div className="space-y-2">
-			<Alert>
-				<AlertTitle>A passkey is required here</AlertTitle>
-				<AlertDescription>
-					{passkey.status === "add"
-						? "Add a passkey in your settings first. Then start the client’s sign-in again and confirm with it."
-						: "Admin changes here need your passkey, so confirm with it to allow this client."}
-				</AlertDescription>
-			</Alert>
+		<>
+			{passkey.status === "add" && (
+				<Alert>
+					<AlertTitle>Passkey required</AlertTitle>
+					<AlertDescription>
+						Add a passkey in Settings, then start sign-in again in the client.
+					</AlertDescription>
+				</Alert>
+			)}
 			{passkey.status === "unsupported" && (
 				<Alert variant="destructive">
 					<AlertTitle>This browser cannot use passkeys</AlertTitle>
 					<AlertDescription>
-						Open this page in a current browser on a device that holds one of your passkeys.
+						Open this page in a supported browser on a device with your passkey.
 					</AlertDescription>
 				</Alert>
 			)}
 			{/* The one announcer of the confirmation: it exists before a message lands in it. */}
-			<div aria-live="polite" aria-atomic="true">
+			<div aria-live="polite" aria-atomic="true" className="empty:sr-only">
 				{pending && <p className="text-sm text-muted-foreground">Waiting for your passkey…</p>}
 				{!pending && passkey.status === "confirm" && passkey.error !== undefined && (
 					<Alert role="none" variant="destructive">
-						<AlertTitle>Your passkey did not confirm</AlertTitle>
+						<AlertTitle>Passkey verification failed</AlertTitle>
 						<AlertDescription>{passkey.error}</AlertDescription>
 					</Alert>
 				)}
 			</div>
-		</div>
+		</>
 	);
 }

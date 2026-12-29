@@ -4,16 +4,19 @@ description: Send an idea or bug report, choose whether it can become public, an
 page_type: feature
 ---
 
-Use **Send feedback** in the header to report a bug, suggest a change, or tell the maintainers about Hephaestus.
-The form accepts bug reports, ideas, and general feedback without asking you to choose a category.
+Use **Send feedback** to report a bug or suggest a change to Hephaestus.
 This is separate from practice feedback about your work.
 
 ## Send a report
 
-1. Select **Send feedback** in the header. On a phone, select the speech-bubble icon.
-2. Describe what happened or what you would like to improve.
-3. Optional: select **Post as a public GitHub issue**. If you leave it clear, the report stays private.
-4. Select **Send**.
+1. Select your name at the bottom of the sidebar, then **Send feedback**.
+2. Optional: Select **Bug** or **Idea**. The form then asks a question that fits.
+3. Describe what happened or what you would like to improve.
+4. Optional: Select **Post as a public GitHub issue**. If you leave it clear, the report stays private.
+5. Select **Send**.
+
+For a question, select **Question**. The form then shows who can help you, and sends nothing.
+To read who sees your report and what goes with it, open **What happens to it**.
 
 When Hephaestus saves your report, the form closes and a short notice says where it went.
 **View** in that notice opens its status and any available actions.
@@ -25,6 +28,7 @@ You do not need to publish or review the draft yourself.
 The form opens as a panel in the bottom-right corner.
 The page stays visible and usable, so you can look at it while you write.
 To open the form from any page, press Cmd+Shift+F on a Mac, or Ctrl+Shift+F on other systems.
+To link to the form, add `?sendFeedback=true` to the address of a page in Hephaestus.
 To send, press Cmd+Enter or Ctrl+Enter.
 
 To put a draft aside, select **Minimize** (the minus sign) or press Escape while you are in the form.
@@ -56,11 +60,14 @@ If a report must stay private, do not select **Post as a public GitHub issue**.
 
 ## Choose public or private
 
-A report stays private unless you select **Post as a public GitHub issue**.
+When you send a report, **Post as a public GitHub issue** gives permission to publish it.
+You can also [give permission later](#allow-a-private-report-to-become-public).
+
 The box is clear on your first report.
 Once you select it, Hephaestus remembers that and starts your next report with it selected.
 Clearing it applies to that report only.
-To change what Hephaestus remembers, use **Your settings → Product feedback**.
+
+To change what Hephaestus remembers, use **Settings → Privacy → Public GitHub issues**.
 If your instance changes its privacy notice version, the box starts clear again.
 
 ### What a public issue contains
@@ -74,7 +81,7 @@ Hephaestus removes the personal details and secrets that it finds before it draf
 It can miss details, so leave out other people’s personal information and secrets.
 
 The instance’s GitHub App posts the issue without your account details or email address.
-It mentions your GitHub account only if you turn that on in **Your settings → Product feedback**.
+It mentions your GitHub account only if you turn that on in **Settings → Privacy → Public GitHub issues**.
 Your original report stays linked to your account, where instance admins can read it.
 It is not anonymous.
 
@@ -84,13 +91,13 @@ A public report waits five minutes after **Send** before filing.
 Hephaestus drafts the issue during that time.
 You do not have to stay on the page or approve the draft.
 
-While the AI model drafts the issue, **Product feedback you sent** shows **Drafting**.
+While the AI model drafts the issue, **Feedback you sent** shows **Drafting**.
 It shows when drafting started and about when the report goes on without a draft.
 When the model is busy with other work, it says that the draft waits for the model.
 If no draft is ready by that time, the report goes on as you wrote it and stays private.
 
 When the draft is ready, the report shows **Public soon** until its hold ends.
-While the report waits, **Product feedback you sent** offers **Keep private** and **Edit**:
+While the report waits, **Feedback you sent** offers **Keep private** and **Edit**:
 
 - **Keep private** sends the report to the private repository.
 - **Edit** lets you change the draft and starts a new five-minute hold with new checks.
@@ -101,8 +108,8 @@ Use **Make private** after filing instead.
 
 ## Follow your reports
 
-1. Open your account menu in the header.
-2. Select **Product feedback you sent**.
+1. Open **Send feedback**.
+2. Select **Feedback you sent** at the bottom of the form.
 
 Each report shows who can read it. **Private for now** means the report can still become public.
 You also see this label while silent mode holds a planned public issue.
@@ -120,7 +127,7 @@ Every product feedback update email links to this page.
 
 ### Make a public issue private
 
-1. Open **Product feedback you sent**.
+1. Open **Feedback you sent**.
 2. Find the public report.
 3. Select **Make private**.
 4. Confirm **Make private**.
@@ -132,20 +139,21 @@ If the move cannot finish, contact your instance admin.
 
 ### Allow a private report to become public
 
-1. Open **Product feedback you sent**.
+1. Open **Feedback you sent**.
 2. Find the private report.
-3. Turn on **Allow public**.
+3. Turn on **Allow a public issue**.
 
-This lets a maintainer publish the report.
-The report stays **Private** until a maintainer publishes it.
-It does not publish the report by itself or skip the privacy and security checks.
-To withdraw that permission while the report stays private, turn off **Allow public**.
-This changes only that report.
-**Allow public** also starts your next report with **Post as a public GitHub issue** selected.
+Hephaestus maintainers can then publish this report as a public GitHub issue.
+It stays **Private** until a maintainer publishes it.
+The privacy and security checks still apply.
+
+Turning on **Allow a public issue** also selects **Post as a public GitHub issue** by default for new reports.
+To withdraw permission while the report stays private, turn off **Allow a public issue**.
+This affects only that report. The default for new reports stays on.
 
 ## Change your defaults
 
-1. Open **Your settings → Product feedback**.
+1. Open **Settings → Privacy → Public GitHub issues**.
 2. Turn **Public GitHub issues** on or off for future reports.
 3. Optional: if you have a connected GitHub account, turn on the switch that mentions your GitHub account on public issues.
 
@@ -185,14 +193,14 @@ This can take time if GitHub is unavailable.
 The app cannot delete issues or their edit history, so maintainers finish those steps where needed.
 Copies outside GitHub can remain, and requests already sent to the model provider cannot be recalled.
 
-[Your settings](./user-settings#delete-your-account) explains how to delete your account.
+[Delete your account](./user-settings#delete-your-account) explains how to delete your account.
 [Your data in Hephaestus](./privacy) explains wider erasure requests and your instance’s privacy contact.
 
 ## Troubleshooting
 
 ### Your report stayed private
 
-The status of your report in **Product feedback you sent** explains why a check kept it private.
+The status of your report in **Feedback you sent** explains why a check kept it private.
 The maintainers receive it.
 
 ### Your report is not on GitHub

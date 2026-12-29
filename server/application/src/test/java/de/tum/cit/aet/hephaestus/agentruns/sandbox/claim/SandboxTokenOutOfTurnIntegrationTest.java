@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
@@ -30,10 +29,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
-import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
-import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnContexts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
@@ -41,23 +36,28 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurns;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
+import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswerGate;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.reviews.answers.ReviewAnswersController;
+import de.tum.cit.aet.hephaestus.reviews.answers.ReviewFeedbackController;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptCaptureFailures;
 import de.tum.cit.aet.hephaestus.reviews.job.AttemptServerErrors;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewEnd;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewFeedbackHandoff;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewPermission;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxBinding;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -108,6 +108,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
@@ -155,11 +156,9 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private long otherWorkspace;
 
     /** The collaborators of the run routes that this harness does not drive; a refused call must touch none. */
-    private final ReviewComposeSandboxKind composeKind = mock(ReviewComposeSandboxKind.class);
+    private final AfterReview feedback = mock(AfterReview.class);
 
-    private final CompositionSessions compositionSessions = mock(CompositionSessions.class);
-    private final CompositionClosing compositionClosing = mock(CompositionClosing.class);
-    private final ComposerTranscript composerTranscript = mock(ComposerTranscript.class);
+    private final ReviewStepQuery feedbackJournal = mock(ReviewStepQuery.class);
     private final ReviewSandboxRuns reviewRuns = mock(ReviewSandboxRuns.class);
     private final ReviewAnswers reviewAnswers = mock(ReviewAnswers.class);
     private final ResultAdmissionService reviewAdmission = mock(ResultAdmissionService.class);
@@ -204,24 +203,27 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                             sandboxes, List.of(review), drain, AgentNextWaitsFixtures.immediate(beans)));
             factory.registerSingleton("agentRunController", controller);
             factory.registerSingleton(
-                    "compositionController",
-                    new CompositionController(
-                            composeKind, compositionSessions, compositionClosing, composerTranscript));
-            factory.registerSingleton(
-                    "reviewSandboxController", new ReviewSandboxController(reviewRuns, runs, authority));
+                    "reviewSandboxController",
+                    new ReviewSandboxController(reviewRuns, runs, authority, mock(ReviewSandboxBinding.class)));
             factory.registerSingleton("reviewStepController", ReviewStepFixtures.controller(reviewSteps));
+            var answerGate = new ReviewAnswerGate(
+                    reviewAdmission,
+                    authority,
+                    mock(AttemptCaptureFailures.class),
+                    mock(AttemptServerErrors.class),
+                    mock(ReviewPermission.class),
+                    mock(ReviewSandboxBinding.class));
             factory.registerSingleton(
                     "reviewAnswersController",
                     new ReviewAnswersController(
-                            new ReviewAnswerGate(
-                                    reviewAdmission,
-                                    authority,
-                                    mock(AttemptCaptureFailures.class),
-                                    mock(AttemptServerErrors.class),
-                                    mock(ReviewPermission.class)),
+                            answerGate,
                             reviewAnswers,
                             mock(ReviewEnd.class),
-                            mock(ReviewAttemptCustody.class)));
+                            mock(ReviewAttemptCustody.class),
+                            mock(ReviewFeedbackHandoff.class)));
+            factory.registerSingleton(
+                    "reviewFeedbackController",
+                    new ReviewFeedbackController(answerGate, feedback, feedbackJournal, new JsonMapper()));
             factory.registerSingleton(
                     "conversationTurnController",
                     new ConversationTurnController(turnContexts, turnCompletion, turns, usage));
@@ -391,9 +393,6 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"GET", "context", "application/json"},
             new String[] {"POST", "lease", "application/json"},
             new String[] {"POST", "end", "application/json"},
-            new String[] {"POST", "composition/next", "application/json"},
-            new String[] {"POST", "composition/tools/read", "application/json"},
-            new String[] {"POST", "composition/close", "application/json"},
             new String[] {"GET", "runtime", "application/json"},
             new String[] {"GET", "runtime/workspace", "application/json"},
             new String[] {"POST", "review/calls", "application/json"},
@@ -403,9 +402,11 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
             new String[] {"POST", "review/evidence", "application/json"},
             new String[] {"PUT", "review/results/" + PRACTICE, "application/json"},
             new String[] {"POST", "review/end", "application/json"},
+            new String[] {"GET", "review/feedback/readers", "application/json"},
+            new String[] {"POST", "review/feedback/check", "application/json"},
+            new String[] {"PUT", "review/feedback", "application/json"},
             new String[] {"POST", "turn/link-result", "application/json"},
             new String[] {"POST", "turn/link-problem", "application/json"},
-            new String[] {"POST", "turn/show-feedback", "application/json"},
             new String[] {"POST", "turn/search", "application/json"},
             new String[] {"POST", "turn/partial", "application/json"},
             new String[] {"POST", "turn/end", "application/json"},
@@ -437,10 +438,8 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         }
 
         verifyNoInteractions(
-                composeKind,
-                compositionSessions,
-                compositionClosing,
-                composerTranscript,
+                feedback,
+                feedbackJournal,
                 reviewRuns,
                 reviewSteps,
                 reviewAdmission,

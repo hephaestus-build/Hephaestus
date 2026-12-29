@@ -64,7 +64,7 @@ class GetReviewTool implements McpTool {
     @Override
     @RequireAtLeastWorkspaceAdmin
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        UUID reviewId = ReviewIds.of(arguments, "reviewId");
+        UUID reviewId = McpTools.requiredId(arguments, "reviewId");
         // A trial reads as an unknown review to an admin who may not read the repository of its work.
         ReviewDetailDTO review = reviews.detailForRequester(
                 WorkspaceContextHolder.getContext().id(),

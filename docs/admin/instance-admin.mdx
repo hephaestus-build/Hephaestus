@@ -4,11 +4,11 @@ description: Manage accounts, workspaces, audits, AI usage, person data, silent 
 page_type: reference
 ---
 
-To manage accounts, providers, and settings for the whole instance, open **Instance administration** at the bottom of the sidebar.
+To manage accounts, providers, and settings for the whole instance, select your name at the bottom of the sidebar, then **Instance administration**.
 You need the instance admin role.
 For a single workspace, open **Administration** in that workspace instead.
 
-Use **Back to app** to return to the app.
+To return to the app, select the arrow beside **Instance administration** at the top of the sidebar.
 
 ## Overview
 
@@ -69,7 +69,12 @@ Until a read succeeds, the card shows no start time for the running rollout, bec
 
 `deploymentEnvironment` in `site.yaml` names the deployment, such as `production` or `staging`, on the card, in log lines and in traces.
 Use lowercase letters, digits, `.`, `_` or `-`, at most 64 characters: the server does not start with another value.
-If you do not set it, the instance reports `local`.
+If you do not set it, the instance reports `local`, and the app shows no name.
+With a name other than `production` or `local`, the app shows the name first in the title of each page.
+It also shows the name beside its own name at the top of the sidebar, until someone folds the sidebar. This helps you to tell two instances apart.
+
+Point at that name to see the version, the commit and when the server started.
+For an instance admin, the start time links to the releases on this page.
 
 ## Users
 
@@ -293,7 +298,7 @@ states the scope of database, attempt-copy and provider-mirror erasure.
 
 Use the [data-protection documentation](./dsms) for identity verification, scope, retention, and
 external-copy obligations. This console is separate from a member's own
-[Danger zone](/user/user-settings#danger-zone).
+[Delete account](/user/user-settings#delete-your-account).
 
 ## Silent mode
 
@@ -326,7 +331,7 @@ Reads and feedback continue.
 
 ## Who runs this server
 
-Every signed-in person reads who runs the server under **User settings → Who runs this server**.
+Every signed-in person reads who runs the server in their own settings, under **Privacy → This server**.
 They can read it before they join a workspace.
 
 1. Open **Instance administration → Instance settings**.
@@ -339,12 +344,12 @@ They can read it before they join a workspace.
 To clear a field, empty it and save.
 
 Saving needs a recent sign-in.
-If anyone changed the statement or [Hephaestus in numbers](./public-usage) after you loaded the page, Hephaestus refuses your save and reads the page again.
-For Hephaestus in numbers, such a change is to turn the page on or off.
+If anyone changed the statement or [the Statistics page](./public-usage) after you loaded the page, Hephaestus refuses your save and reads the page again.
+For the Statistics page, such a change is to turn the page on or off.
 Check the statement, then save again.
 Each change records **Operator statement changed** in the audit, with the admin and the time. It does not record which field changed.
 
-Members of every workspace read your help text under **User settings → Who runs this server**.
+Members of every workspace read your help text in their own settings, under **Privacy → This server**.
 No page offers a text for one workspace.
 
 Hephaestus includes your help text in its fixed reply to Slack direct messages that use clear English words about self-harm.
@@ -489,7 +494,7 @@ The check cannot find a provider account that is older than the stored identity,
 3. Add a sign-in provider with the new address and a new registration ID.
 4. Disable the old sign-in provider.
 5. Tell people that their first sign-in at the rebuilt provider creates a new account.
-   A person who can still sign in to the existing account can connect the new provider in [User settings](/user/user-settings#connected-accounts) instead.
+   A person who can still sign in to the existing account can connect the new provider in [their settings](/user/user-settings#connected-accounts) instead.
 
 If the old provider was the only one, no admin can sign in for step 2.
 [Add an OpenID Connect provider from the Helm chart](./sign-in-with-openid-connect.mdx#add-it-from-the-helm-chart-instead) first, and name its admin in `config.auth.bootstrapAdmins`.

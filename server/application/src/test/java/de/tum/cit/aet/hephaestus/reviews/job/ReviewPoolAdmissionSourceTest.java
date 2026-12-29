@@ -34,7 +34,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -79,13 +78,9 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
                 .thenReturn(SourceWait.REFUSED);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = AgentRunKind.class,
-            names = {"REVIEW", "REVIEW_COMPOSE"})
-    void shouldHoldTheRunForItsSourceAndStartNoSandbox(AgentRunKind kind) {
-        when(assignments.caseState(refused.getWorkspaceId(), refused.getReviewId()))
-                .thenReturn(SavedTrialInputs.State.REFUSED);
+    @Test
+    void shouldHoldTheRunForItsSourceAndStartNoSandbox() {
+        var kind = AgentRunKind.REVIEW;
         when(runs.hold(run, AgentRunHold.SOURCE, Duration.ofHours(1))).thenReturn(true);
         var pass = admission.pass(EnumSet.of(kind));
 
@@ -97,19 +92,20 @@ class ReviewPoolAdmissionSourceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldDispatchANewCompositionWhileTheProviderIsSuspended() {
+    void shouldHoldFeedbackWithSavedResultsWhileTheProviderIsSuspended() {
         refused.setAdmissionAttempt(refused.getAttempt());
         refused.setAdmissionDigest("a".repeat(64));
         when(starts.sourceWait(refused.getWorkspaceId(), refused.getInput().itemId()))
                 .thenReturn(SourceWait.PAUSED);
 
-        assertThat(sourceHold.hold(run)).isFalse();
+        assertThat(sourceHold.hold(run)).isTrue();
 
-        verify(runs, never()).hold(any(), any(), any());
+        verify(runs).hold(run, AgentRunHold.SOURCE_PAUSED, Duration.ofHours(1));
+        verify(jobs, never()).deleteCapturedWork(anyLong(), any());
     }
 
     @Test
-    void shouldWaitToComposeWhileTheChannelIsPaused() {
+    void shouldHoldFeedbackWithSavedResultsWhileTheChannelIsPaused() {
         refused.setAdmissionAttempt(0);
         refused.setAdmissionDigest("a".repeat(64));
         ReflectionTestUtils.setField(refused, "attempt", 1);

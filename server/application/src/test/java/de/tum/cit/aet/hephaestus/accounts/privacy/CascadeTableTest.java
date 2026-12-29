@@ -155,13 +155,13 @@ class CascadeTableTest extends BaseUnitTest {
 
     /** Every server drops the partial answers of a workspace whose context changed, and so does every stream. */
     private static final List<String> PARTIAL_DROPPED = List.of(
-            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspaceAndKeepOnlyTheFeedbackTheyCalled",
+            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace",
             "mentor.conversation.web.ConversationLiveHubTest#shouldSendNoPartialAnswerReadBeforeAContextChangeAfterIt",
             SANDBOX_RUNS + "shouldAnswerBusyWhileAnErasureHoldsTheWorkspacesContextFence",
             SANDBOX_RUNS + "shouldAdmitNoModelCallAfterAContextChangeRevokedTheSandbox");
 
-    private static final String PARTIAL_REVOKED = "The context change revokes the sandboxes, so the attempt writes no"
-            + " later frame, and its feedback calls stay for the settlement of its end.";
+    private static final String PARTIAL_REVOKED =
+            "The context change revokes the sandboxes, so the attempt writes no later frame.";
 
     /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
     private static final String NARROWING_GAP =
@@ -360,7 +360,6 @@ class CascadeTableTest extends BaseUnitTest {
                     Action.WITHDRAW,
                     List.of(
                             WITHDRAW_PROOF,
-                            SLACK + "shouldFailUnsentFeedbackEvenWhenItsQuestionOrSlackDestinationIsGone",
                             SLACK + "shouldTakeAnAnswerBackOnceWhenItsQuestionIsDeletedDuringTheSettlement",
                             SLACK + "shouldSendNothingWhenTheDeveloperDeletesAMessageThatTheWaitingAnswerRead"),
                     "A post that ended with an unknown outcome is taken back in a transaction of its own, after"
@@ -612,13 +611,13 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL recovery facts",
             "PostgreSQL repository readers",
             "PostgreSQL review feedback",
-            "PostgreSQL review calls, `review_step`",
+            "PostgreSQL review calls",
+            "PostgreSQL review inputs",
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL silent mode",
             "PostgreSQL publications of practice versions",
             "PostgreSQL saved cases",
-            "PostgreSQL transient composition",
             "PostgreSQL work-copy generations");
 
     /**
@@ -658,7 +657,6 @@ class CascadeTableTest extends BaseUnitTest {
             "commit_contributor",
             "commit_file_change",
             "commit_identity_change",
-            "composer_transcript_part",
             "config_audit_event",
             "config_audit_event_acting_account",
             "config_audit_event_membership_subject",
@@ -761,7 +759,6 @@ class CascadeTableTest extends BaseUnitTest {
             "review",
             "review_attempt_input",
             "review_batch",
-            "review_composition_basis",
             "review_feedback",
             "review_item_copied_identity",
             "review_job",

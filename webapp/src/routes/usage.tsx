@@ -14,7 +14,7 @@ import { pageHead } from "@/lib/page-title";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 export const Route = createFileRoute("/usage")({
-	head: pageHead("Hephaestus in numbers"),
+	head: pageHead("Statistics"),
 	component: PublicUsageRoute,
 });
 
