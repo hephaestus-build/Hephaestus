@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.RefusedReview
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -169,7 +170,7 @@ public class GitLabDiscussionSyncService {
                     totals[1] += result[1];
                     totals[2] += result[2];
                     if (result[2] > 0) notes.refused = true;
-                } catch (ConcurrencyFailureException conflict) {
+                } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                     throw conflict;
                 } catch (Exception e) {
                     log.warn(
@@ -203,7 +204,7 @@ public class GitLabDiscussionSyncService {
                         read,
                         () -> applyThreadResolutions(
                                 repository, mrIid, new DiscussionRead(nativeId, requestedAt, resolutions), scopeId));
-            } catch (ConcurrencyFailureException conflict) {
+            } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 throw conflict;
             } catch (Exception e) {
                 log.warn(
@@ -531,7 +532,7 @@ public class GitLabDiscussionSyncService {
             } while (true);
         } catch (ProviderReply.ThrottleException throttle) {
             return ScmDiscussionRead.failed(throttle);
-        } catch (ConcurrencyFailureException conflict) {
+        } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
             // A page's local write conflict is not a provider failure; the parent sync aborts on it.
             throw conflict;
         } catch (Exception e) {
@@ -827,7 +828,7 @@ public class GitLabDiscussionSyncService {
                     // A note that the writer withheld for an erased author or a deletion is handled, never missing.
                     missed++;
                 }
-            } catch (ConcurrencyFailureException conflict) {
+            } catch (SyncRunLostException | ConcurrencyFailureException conflict) {
                 // Swallowed, it leaves the enclosing write rollback-only and its commit fails untyped.
                 throw conflict;
             } catch (Exception e) {

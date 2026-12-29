@@ -222,6 +222,10 @@ public class Workspace {
 
     /** Records the admin pause, also of a closed workspace. Returns whether status changed. */
     public boolean suspend() {
+        return pause();
+    }
+
+    private boolean pause() {
         boolean changed = moveTo(WorkspaceStatus.SUSPENDED, "suspend");
         if (suspendedByAdminAt == null) suspendedByAdminAt = Instant.now();
         return changed;
@@ -310,7 +314,7 @@ public class Workspace {
      */
     boolean requestDeletion(Instant now) {
         if (deletionRequestedAt != null) return false;
-        suspend();
+        pause();
         deletionRequestedAt = now;
         return true;
     }

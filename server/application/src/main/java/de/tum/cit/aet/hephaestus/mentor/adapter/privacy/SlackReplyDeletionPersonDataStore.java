@@ -59,6 +59,15 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     }
 
     /**
+     * It holds no row of its own. A reply that is left is named by a feedback copy, a place of one, or an entry, and
+     * their stores count it. This step then runs again before them.
+     */
+    @Override
+    public PersonDataSelection left(PersonScope person) {
+        return new PersonDataSelection(List.of());
+    }
+
+    /**
      * Live: the copies that name the replies are frozen in {@code feedback_copy}, whose revision refuses a changed
      * preview.
      */
@@ -77,11 +86,5 @@ final class SlackReplyDeletionPersonDataStore implements PersonDataCatalog.Store
     @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         return selection.rows().size();
-    }
-
-    /** Before {@code feedback_copy} (-210) and {@code conversation_entry} (-110), whose rows name the replies. */
-    @Override
-    public int getOrder() {
-        return -211;
     }
 }

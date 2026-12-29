@@ -1,9 +1,13 @@
+import { useRef } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
+
 import type { IdentityProviderView } from "@/api/types.gen";
 import { DevSignInForm } from "@/areas/accounts/auth/DevSignInForm";
 import { SignInProviderButton } from "@/components/patterns/access/SignInProviderButton";
 import { Alert, AlertTitle, AlertDescription, AlertAction } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { isSignInProvider } from "@/lib/sign-in-providers";
 
 export type SignInOptions =
@@ -20,10 +24,15 @@ export interface SignInButtonsProps {
 
 /** Lists providers that can start a session. Link-only providers stay in Settings. */
 export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsProps) {
+	const buttons = useRef<HTMLDivElement>(null);
+	// A dialog that opens before the providers arrive gives its focus to the placeholder.
+	const passFocusOn = useFocusOnLeave(
+		() => buttons.current?.querySelector<HTMLElement>("button") ?? null,
+	);
 	if (options.status === "error") {
 		return (
 			<Alert variant="destructive">
-				<AlertTitle>We could not load the sign-in options.</AlertTitle>
+				<AlertTitle>We could not load the sign-in options</AlertTitle>
 				<AlertAction>
 					<Button variant="outline" pending={options.pending} onClick={options.onRetry}>
 						{options.pending ? "Retrying…" : "Retry"}
@@ -33,12 +42,20 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 		);
 	}
 	if (options.status === "loading") {
-		// `aria-label` on a plain container is a prohibited attribute; the name has to be real text.
+		// Keep the focus target outside the hidden placeholders.
 		return (
-			<div className="flex flex-col gap-2" aria-busy="true">
-				<span className="sr-only">Loading sign-in options…</span>
-				<Skeleton className="h-10 w-full" />
-				<Skeleton className="h-10 w-full" />
+			<div
+				data-sign-in-loading=""
+				ref={passFocusOn}
+				tabIndex={-1}
+				className="focus-visible:outline-hidden"
+			>
+				<LoadingRegion label="Loading sign-in options…">
+					<div className="flex flex-col gap-2">
+						<Skeleton className="h-10 w-full" />
+						<Skeleton className="h-10 w-full" />
+					</div>
+				</LoadingRegion>
 			</div>
 		);
 	}
@@ -48,8 +65,11 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	if (oauthProviders.length === 0 && !hasDevSignIn) {
 		return (
 			<Alert>
-				<AlertTitle>No sign-in options are configured.</AlertTitle>
-				<AlertDescription>Contact your instance operator.</AlertDescription>
+				<AlertTitle>No sign-in options available</AlertTitle>
+				<AlertDescription>
+					Ask whoever shared this address how to sign in, or look for the server operator under
+					Imprint.
+				</AlertDescription>
 			</Alert>
 		);
 	}
@@ -60,11 +80,12 @@ export function SignInButtons({ options, onSignIn, onDevSignIn }: SignInButtonsP
 	);
 	const otherWayIn = oauthProviders.length > singleSignOn.length;
 	return (
-		<div className="flex flex-col gap-2">
-			{oauthProviders.map((provider) => (
+		<div ref={buttons} className="flex flex-col gap-2">
+			{oauthProviders.map((provider, index) => (
 				<SignInProviderButton
 					key={provider.registrationId}
 					provider={provider}
+					takesFocus={index === 0}
 					onSignIn={onSignIn}
 				/>
 			))}

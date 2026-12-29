@@ -1,6 +1,3 @@
-/**
- * The public usage page, Hephaestus in numbers (ADR 0153): the half-yearly release of instance totals, and the
- * anonymous reads of the released rows.
- */
+/** The public usage page, the Statistics page: the totals of this instance, for anyone, while an admin has it on. */
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.operations.usage;

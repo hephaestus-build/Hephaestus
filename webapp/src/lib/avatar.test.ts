@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getInitials } from "./avatar";
+import { avatarOfSize, getInitials } from "./avatar";
 
 describe("getInitials", () => {
 	it("takes the first letters of the first and last words of a name", () => {
@@ -31,5 +31,20 @@ describe("getInitials", () => {
 	it("keeps something when nothing starts with a letter", () => {
 		expect(getInitials(undefined, "123")).toBe("12");
 		expect(getInitials()).toBe("?");
+	});
+});
+
+describe("avatarOfSize", () => {
+	it("asks GitHub for the size and keeps the version of the picture", () => {
+		expect(avatarOfSize("https://avatars.githubusercontent.com/u/1?v=4", 96)).toBe(
+			"https://avatars.githubusercontent.com/u/1?v=4&s=96",
+		);
+	});
+
+	it("leaves the address of another host alone, and no address at all", () => {
+		expect(avatarOfSize("https://gitlab.example.org/a.png", 96)).toBe(
+			"https://gitlab.example.org/a.png",
+		);
+		expect(avatarOfSize("", 96)).toBe("");
 	});
 });

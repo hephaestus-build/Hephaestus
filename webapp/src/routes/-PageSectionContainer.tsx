@@ -1,5 +1,5 @@
 import { Link, useMatches, useMatchRoute, useParams, useSearch } from "@tanstack/react-router";
-import { ListChecks } from "lucide-react";
+import { ListChecks, Target } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { LineTabsRail, PageTabLink } from "@/components/patterns/details/LineTabsRail";
@@ -7,7 +7,7 @@ import { type PageSection, PageSectionContext } from "@/components/patterns/page
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { instanceEntries, workspaceAdminEntries } from "@/lib/commands/admin-pages";
-import { memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
+import { goalEntry, memberEntries, nonMemberEntries } from "@/lib/commands/member-pages";
 import { currentPage, type NavigationEntry, routeOf } from "@/lib/commands/navigation-entry";
 import { rememberPageView } from "@/lib/commands/page-view";
 import { entryLabel, PAGE_LABELS } from "@/lib/navigation-labels";
@@ -44,6 +44,7 @@ function useNavigationEntries(): NavigationEntry[] {
 			showConversation: false,
 			isAdmin: access.isAdmin,
 		}),
+		goalEntry(workspaceSlug),
 		...(access.isAdmin ? workspaceAdminEntries({ workspaceSlug, isOwner }) : []),
 	];
 }
@@ -76,6 +77,10 @@ function sectionOf(
 		return undefined;
 	}
 	const title = entryLabel(entry.id);
+	const goal =
+		page.id === "practice-profile" && workspaceSlug !== undefined
+			? goalEntry(workspaceSlug)
+			: undefined;
 	const setup = entry.pages.find(({ id }) => id === "practice-setup");
 	return {
 		title,
@@ -103,11 +108,21 @@ function sectionOf(
 				))}
 			</LineTabsRail>
 		),
-		actions: setup && (
-			<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
-				<ListChecks aria-hidden />
-				{PAGE_LABELS["practice-setup"]}
-			</Button>
+		actions: (setup ?? goal) && (
+			<>
+				{goal && (
+					<Button variant="outline" size="sm" render={<Link {...goal.link} />}>
+						<Target aria-hidden />
+						{entryLabel(goal.id)}
+					</Button>
+				)}
+				{setup && (
+					<Button variant="outline" size="sm" render={<Link {...setup.link} />}>
+						<ListChecks aria-hidden />
+						{PAGE_LABELS["practice-setup"]}
+					</Button>
+				)}
+			</>
 		),
 	};
 }

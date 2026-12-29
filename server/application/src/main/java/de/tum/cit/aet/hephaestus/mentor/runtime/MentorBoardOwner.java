@@ -14,8 +14,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * The ordering lock of a board, as {@link MentorOwner} is a person's: a board's commitment and control
- * transitions lock it at the same step. It holds no person data, and the board's or the workspace's deletion removes it.
+ * The board's commit and control pass take this ordering lock at the same step. It holds no person data, and the board's or the workspace's deletion removes it.
  */
 @Entity
 @Table(

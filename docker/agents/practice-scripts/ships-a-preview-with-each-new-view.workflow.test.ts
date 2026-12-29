@@ -68,7 +68,7 @@ void test("one discovery per part feeds a separate judgment for each author", as
 		parts: [part, { ...part, title: "Other files" }],
 		reply(options, prompt) {
 			if (options.phase === "Find new views") {
-				assert.doesNotMatch(prompt, /Judge the work of person/u);
+				assert.doesNotMatch(prompt, /what the practice asks of person/u);
 				return { views: [view] };
 			}
 			assert.deepEqual(

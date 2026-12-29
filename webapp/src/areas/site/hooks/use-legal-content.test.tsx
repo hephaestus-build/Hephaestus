@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/server";
 
+import { docUrl } from "@/lib/docs-url";
 import { useLegalContent } from "./use-legal-content";
 
 function wrapper() {
@@ -45,7 +46,7 @@ describe("useLegalContent", () => {
 			unmount();
 		}
 		expect(warn).toHaveBeenCalledExactlyOnceWith(
-			"[legal] Disclaimer fallback served for page=privacy. Mount /legal-overrides/. See docs/admin/legal-pages.",
+			`[legal] Disclaimer fallback served for page=privacy. Mount /legal-overrides/. See ${docUrl("legalPages")}.`,
 		);
 	});
 
@@ -55,6 +56,6 @@ describe("useLegalContent", () => {
 			http.get("*/legal/_disclaimer/imprint.md", () => new HttpResponse(null, { status: 404 })),
 		);
 		const { result } = renderHook(() => useLegalContent("imprint"), { wrapper: wrapper() });
-		await waitFor(() => expect(result.current).toStrictEqual({ status: "error" }));
+		await waitFor(() => expect(result.current).toMatchObject({ status: "error", pending: false }));
 	});
 });

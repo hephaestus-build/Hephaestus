@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectRes
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -248,6 +249,8 @@ public class GitLabGroupSyncService {
                                 projectsSkipped++;
                             }
                         }
+                    } catch (SyncRunLostException lost) {
+                        throw lost;
                     } catch (Exception e) {
                         projectsSkipped++;
                         log.warn(
@@ -385,6 +388,8 @@ public class GitLabGroupSyncService {
                     List.copyOf(syncedRepositories.values()),
                     pageCount,
                     projectsSkipped);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.error(
                     "Failed to sync group projects: scopeId={}, groupPath={}, syncedSoFar={}",
@@ -489,6 +494,8 @@ public class GitLabGroupSyncService {
                                 projectMissed = true;
                             }
                         }
+                    } catch (SyncRunLostException lost) {
+                        throw lost;
                     } catch (Exception e) {
                         projectMissed = true;
                         log.warn(
@@ -535,6 +542,8 @@ public class GitLabGroupSyncService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted during reconciliation: groupPath={}", safeGroupPath);
+        } catch (SyncRunLostException lost) {
+            throw lost;
         } catch (Exception e) {
             log.warn("Reconciliation failed (primary sync results preserved): groupPath={}", safeGroupPath, e);
         }

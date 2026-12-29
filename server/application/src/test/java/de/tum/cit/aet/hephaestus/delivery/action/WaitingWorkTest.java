@@ -64,7 +64,6 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,           2, EARLIER, NOT_WRITTEN,      wait read
             FILE_ISSUE,           2, EARLIER, RETRY,            wait read spent
             # An empty read clears the earlier write for a mentor effect and a channel join
-            MENTOR_EFFECT,        2, EARLIER, ABSENT,           wait
             SLACK_JOIN,           2, EARLIER, ABSENT_SPENT,     wait spent
             # An eligible Slack answer can repeat once while its first post stays unconfirmed
             SLACK_POST,           2, EARLIER, ABSENT_SPENT,     wait spent
@@ -223,8 +222,6 @@ class WaitingWorkTest extends BaseUnitTest {
             # A removal deletes again, but never after its last time
             FILE_ISSUE,    GONE, 1, EARLIER, LOST, AHEAD,  NONE, read
             FILE_ISSUE,    GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
-            MENTOR_EFFECT, GONE, 1, EARLIER, LOST, PASSED, NONE, UNCERTAIN LEASE_LOST_AFTER_WRITE
-            MENTOR_EFFECT, PRESENT, 1, EARLIER, LOST, PASSED, NONE, read
             # Its owner withdrew it before the write, so no attempt follows
             FILE_ISSUE, NOT_SENT, 1, NONE,   LIVE, NONE,   NONE, wait spent
             FILE_ISSUE, NOT_SENT, 1, NONE,   LOST, NONE,   NONE, CANCELLED WITHDRAWN
@@ -276,8 +273,7 @@ class WaitingWorkTest extends BaseUnitTest {
                         .map(answer -> MessageRule.after(message(kind, 2, Mark.EARLIER), answer.result()))
                         .anyMatch(step -> step instanceof Step.Wait wait && !wait.keepsMark()));
 
-        assertThat(sentAgain)
-                .containsExactlyInAnyOrder(ActionKind.SLACK_POST, ActionKind.MENTOR_EFFECT, ActionKind.SLACK_JOIN);
+        assertThat(sentAgain).containsExactlyInAnyOrder(ActionKind.SLACK_POST, ActionKind.SLACK_JOIN);
     }
 
     /**
@@ -307,7 +303,6 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE,          1, NONE,    NOTHING, DEFER,        NOTHING
             # A complete read can permit another write without resolving the first
             SLACK_POST,          2, EARLIER, UNKNOWN, ABSENT_SPENT, UNKNOWN
-            MENTOR_EFFECT,       2, EARLIER, UNKNOWN, ABSENT,       NOTHING
             SLACK_JOIN,          3, EARLIER, UNKNOWN, ABSENT_SPENT, NOTHING
             REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
             """)
@@ -557,10 +552,6 @@ class WaitingWorkTest extends BaseUnitTest {
                     new Sent(ActionKind.SLACK_NOTICE, "slack_notice:<workspace>:<source>")
                             .notFound(new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED))
                             .lost(0, UNCONFIRMED)
-                            .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
-                    new Sent(ActionKind.MENTOR_EFFECT, "slack:<team>:<channel>:<source>")
-                            .notFound(new ActionResult.Absent(WAIT, false))
-                            .lost(1, COMPLETED)
                             .never(new ActionResult.Failed(ActionStopReason.REJECTED), REJECTED),
                     new Sent(ActionKind.SLACK_JOIN, "slack_join:<workspace>:<channel>:<request>")
                             .repeats()

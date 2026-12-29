@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceOwner;
 import java.lang.reflect.AnnotatedElement;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
@@ -34,9 +33,6 @@ final class StaffResponses {
     private static final Pattern WORKSPACE_STAFF_GATE = Pattern.compile("@workspaceSecure\\.(isAdmin|isOwner)\\b");
 
     private StaffResponses() {}
-
-    /** The types and the fields that a response reaches. */
-    record Reach(Set<Class<?>> types, Set<Field> fields) {}
 
     static Stream<Method> handlers(JavaClasses classes) {
         return classes.stream()
@@ -80,16 +76,16 @@ final class StaffResponses {
     }
 
     /** Everything a response reaches through its generics, the fields of project types and their sealed subtypes. */
-    static Reach reach(ResolvableType type) {
-        Reach reach = new Reach(new LinkedHashSet<>(), new LinkedHashSet<>());
+    static Set<Class<?>> reach(ResolvableType type) {
+        Set<Class<?>> reach = new LinkedHashSet<>();
         walk(type, reach, new LinkedHashSet<>());
         return reach;
     }
 
-    private static void walk(ResolvableType type, Reach reach, Set<String> seen) {
+    private static void walk(ResolvableType type, Set<Class<?>> reach, Set<String> seen) {
         Class<?> raw = type.resolve();
         if (raw == null || !seen.add(type.toString())) return;
-        reach.types().add(raw);
+        reach.add(raw);
         if (raw.isArray()) {
             walk(type.getComponentType(), reach, seen);
             return;
@@ -99,10 +95,7 @@ final class StaffResponses {
         Stream.<Class<?>>iterate(raw, declaring -> declaring != null && isProjectType(declaring), Class::getSuperclass)
                 .flatMap(declaring -> Arrays.stream(declaring.getDeclaredFields()))
                 .filter(field -> !Modifier.isStatic(field.getModifiers()) && !field.isSynthetic())
-                .forEach(field -> {
-                    reach.fields().add(field);
-                    walk(ResolvableType.forField(field, type), reach, seen);
-                });
+                .forEach(field -> walk(ResolvableType.forField(field, type), reach, seen));
         Class<?>[] permitted = raw.getPermittedSubclasses();
         if (permitted != null) {
             Arrays.stream(permitted).forEach(subtype -> walk(ResolvableType.forClass(subtype), reach, seen));

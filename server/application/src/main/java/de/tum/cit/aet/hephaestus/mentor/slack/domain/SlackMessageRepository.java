@@ -155,6 +155,20 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
 
     long countByWorkspaceId(Long workspaceId);
 
+    /** How many messages each channel of a Slack team holds, less those deleted in Slack. */
+    @Query("""
+        SELECT m.slackChannelId AS channelId, count(m) AS messages FROM SlackMessage m
+        WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND m.deletedAt IS NULL
+        GROUP BY m.slackChannelId
+        """)
+    List<ChannelMessages> countByChannel(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
+
+    interface ChannelMessages {
+        String getChannelId();
+
+        long getMessages();
+    }
+
     /**
      * Retention-sweep fan-out: every workspace that currently has at least one ingested message. Native +
      * unscoped by design (the {@link SlackRetentionSweeper}
@@ -221,20 +235,6 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Query(
             "UPDATE SlackMessage m SET m.text = NULL, m.editedAt = NULL WHERE m.workspaceId = :workspaceId AND m.id = :id AND m.deletedAt IS NULL AND m.text IS NOT NULL")
     int eraseEditedText(@Param("workspaceId") long workspaceId, @Param("id") long id);
-
-    /**
-     * Whether the stored message is tombstoned, holding its row against a concurrent tombstone. Empty when the store
-     * never stored it: the mentor's dispatch fence then has no tombstone to refuse on.
-     */
-    @Query(value = """
-        SELECT deleted_at IS NOT NULL FROM slack_message
-        WHERE workspace_id = :workspaceId AND slack_channel_id = :slackChannelId AND slack_ts = :slackTs
-        FOR SHARE
-        """, nativeQuery = true)
-    Optional<Boolean> shareTombstoned(
-            @Param("workspaceId") long workspaceId,
-            @Param("slackChannelId") String slackChannelId,
-            @Param("slackTs") String slackTs);
 
     /**
      * Slack {@code message_deleted} tombstone (GDPR Art. 17), durable against out-of-order delivery: UPSERT a

@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIden
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import java.time.Instant;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The opt-out that a participant's choice stores and erases, again, with no journal fact. It does what the live opt-out
- * does, and reads only the restored database: the identity link, the repositories and the practices port. Thus recovery
+ * does, and reads only the restored database: the identity link, the repositories, the inbox and the practices port. Thus recovery
  * works while Slack is turned off.
  */
 @Component
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final SlackParticipantConsentRepository consents;
+    private final SlackChannelEvents channelEvents;
     private final SlackMessageRepository messages;
     private final SlackThreadRepository threads;
     private final ConversationFeedbackErasure feedback;
@@ -45,6 +47,7 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         // stays.
         consents.lockDecision(workspaceId, slackUserId);
         consents.decide(workspaceId, slackUserId, true, decidedAt);
+        channelEvents.endWaiting(workspaceId, List.of(slackUserId));
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));

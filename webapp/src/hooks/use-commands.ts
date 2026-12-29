@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 
 import { useSidebar } from "@/components/ui/sidebar";
 import { useConversationInNavigation } from "@/hooks/use-conversation-in-navigation";
@@ -10,7 +10,7 @@ import { useAuth } from "@/runtime/auth/AuthContext";
 import { useTheme } from "@/runtime/theme/ThemeContext";
 
 interface UseCommandsOptions {
-	/** Opens the feedback composer, which the header owns. */
+	/** Opens the feedback composer, which the shell owns. */
 	onSendFeedback: () => void;
 	/** Opens the keyboard shortcuts sheet. */
 	onShowKeyboardShortcuts: () => void;
@@ -22,7 +22,6 @@ interface UseCommandsOptions {
  */
 export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseCommandsOptions) {
 	const navigate = useNavigate();
-	const { href } = useLocation();
 	const { isAppAdmin } = useAuth();
 	const access = useWorkspaceAccess();
 	const showConversation = useConversationInNavigation();
@@ -37,7 +36,6 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 		isOwner: hasMinimumWorkspaceRole(access.role, "OWNER"),
 		isAppAdmin,
 		showConversation,
-		returnTo: href,
 	});
 
 	const run = (command: Command) => {
@@ -57,6 +55,10 @@ export function useCommands({ onSendFeedback, onShowKeyboardShortcuts }: UseComm
 			}
 			case "show-keyboard-shortcuts": {
 				onShowKeyboardShortcuts();
+				break;
+			}
+			case "open-address": {
+				window.open(action.url, "_blank", "noopener,noreferrer");
 				break;
 			}
 			case "set-theme": {

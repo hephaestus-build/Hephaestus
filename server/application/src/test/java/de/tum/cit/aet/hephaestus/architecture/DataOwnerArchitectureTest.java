@@ -2,12 +2,15 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.ExportGenerationWorker;
 import de.tum.cit.aet.hephaestus.accounts.privacy.ExportRunner;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnedStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import java.util.List;
 import java.util.Locale;
@@ -67,5 +70,22 @@ class DataOwnerArchitectureTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         OwnedStores.class.getName(),
                         ArchitectureTestConstants.BASE_PACKAGE + ".work.scm.privacy.ScmRestrictedIdentitySweep");
+    }
+
+    /** Accounts runs an erasure through each module's one class, so only a store or its owner may name the stores' types. */
+    @Test
+    void shouldLetTheRunnerOfAnErasureNameOnlyTheOwners() {
+        assertThat(classes.stream()
+                        .filter(type -> type.getPackageName().equals(ExportRunner.class.getPackageName())
+                                && !type.isAssignableTo(PersonDataCatalog.class)
+                                && !type.isAssignableTo(PersonDataContributor.class)
+                                && !type.isAssignableTo(DataOwner.class))
+                        .flatMap(type -> type.getDirectDependenciesFromSelf().stream())
+                        .filter(dependency ->
+                                List.of(PersonDataCatalog.class, PersonDataContributor.class, HoldsWorkspaceRows.class)
+                                        .stream()
+                                        .anyMatch(dependency.getTargetClass()::isAssignableTo))
+                        .map(Dependency::getDescription))
+                .isEmpty();
     }
 }

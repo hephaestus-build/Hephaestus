@@ -275,43 +275,6 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .expectBody(Void.class);
     }
 
-    /** View as user is removed. A tab still open on it is refused and records no view. */
-    @Test
-    void shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders() {
-        Account admin = persistAdmin("Viewing Vera");
-        Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("stale-user-view");
-        workspace.setDisplayName("User view step-up");
-        workspace.setAccountLogin("support");
-        workspace.setAccountType(AccountType.USER);
-        WorkspaceTestFixtures.saveWithSettings(workspaceRepository, jdbc, workspace);
-
-        webTestClient
-                .get()
-                .uri("/workspaces/stale-user-view/practices/standings")
-                .headers(h -> h.setBearerAuth(tokenFor(admin, Instant.now())))
-                .header("X-User-View-Workspace", "stale-user-view")
-                .header("X-User-View-Account", "99")
-                .header("X-User-View-Reason", "Support")
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody()
-                .jsonPath("$.title")
-                .isEqualTo("Removed request headers");
-        webTestClient
-                .get()
-                .uri("/workspaces/stale-user-view/practices/standings")
-                .header("X-User-View-Account", "99")
-                .exchange()
-                .expectStatus()
-                .isBadRequest();
-
-        assertThat(authEventRepository.findByAccountSince(
-                        persistedId(admin.getId()), Instant.now().minusSeconds(60)))
-                .noneMatch(event -> event.getEventType() == AuthEvent.EventType.USER_VIEW);
-    }
-
     /**
      * A stale session must not store or replace a workspace's own provider key: the connection decides where the
      * workspace's code and questions are sent. The same admin, signed in recently, connects the provider.
@@ -719,8 +682,7 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
                 .uri("/admin/settings/operator")
                 .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
                 .header("If-Match", "\"0\"")
-                .bodyValue(Map.of(
-                        "name", "Example University", "statementUrl", "", "notEmployer", true, "supportResources", ""))
+                .bodyValue(Map.of("name", "Example University", "statementUrl", "", "supportResources", ""))
                 .exchange()
                 .expectStatus()
                 .isForbidden()

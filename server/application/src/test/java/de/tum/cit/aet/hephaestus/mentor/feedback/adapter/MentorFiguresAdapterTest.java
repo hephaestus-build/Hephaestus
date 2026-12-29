@@ -123,7 +123,7 @@ class MentorFiguresAdapterTest extends BaseUnitTest {
     }
 
     private Optional<ForResearch> read(int limit) {
-        return new MentorFiguresAdapter(rows, mock(DeliveredFeedbackRepository.class))
+        return new MentorFiguresAdapter(rows)
                 .forResearch(
                         7L,
                         Set.of(1L),

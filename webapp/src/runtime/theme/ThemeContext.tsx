@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 
 import environment from "@/environment";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 import { legacyThemeCookieDomain, readThemeCookie, type Theme, themeCookies } from "./theme-cookie";
 
@@ -73,15 +74,9 @@ export function ThemeProvider({
 		}
 	}, [persistent]);
 
-	let appliedTheme: "light" | "dark";
-	if (theme === "system") {
-		appliedTheme =
-			typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches
-				? "dark"
-				: "light";
-	} else {
-		appliedTheme = theme;
-	}
+	const systemDark = useMediaQuery("(prefers-color-scheme: dark)");
+	const systemTheme = systemDark ? "dark" : "light";
+	const appliedTheme = theme === "system" ? systemTheme : theme;
 
 	useEffect(() => {
 		if (scope === "subtree") {

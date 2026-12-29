@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission.Answer;
-import de.tum.cit.aet.hephaestus.mentor.slack.SlackReceipt;
+import de.tum.cit.aet.hephaestus.mentor.slack.SlackEventFixture;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationPosts;
@@ -108,9 +108,9 @@ class SlackInteractivityHandlerTest extends BaseUnitTest {
     }
 
     private void handleBlockActions(ObjectNode payload) {
-        assertThat(handler.receive(SlackReceipt.click(WORKSPACE_ID, payload, RECEIVED_AT), new SlackReceipt(3, 5)))
+        assertThat(handler.receive(SlackEventFixture.click(WORKSPACE_ID, payload, RECEIVED_AT)))
                 .as("the row keeps no content and no header about the person")
-                .isEqualTo(new Answer.Handled(null, null, null, false));
+                .isEqualTo(new Answer.Consumed());
     }
 
     private ObjectNode blockActions(String actionId, String value) {

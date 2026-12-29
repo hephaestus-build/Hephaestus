@@ -33,7 +33,6 @@ public class MentorCheckInPersonDataCatalog implements PersonDataCatalog.MentorS
                 "t.account_id = :account",
                 "id,request_id,goal_id,weekday,local_time,time_zone,state,revision,created_at,updated_at",
                 "id",
-                "",
-                386));
+                ""));
     }
 }

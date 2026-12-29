@@ -8,7 +8,8 @@ body:
         Search [existing issues](https://github.com/hephaestus-build/Hephaestus/issues?q=is%3Aissue) first.
         Use [Support](https://github.com/hephaestus-build/Hephaestus/discussions/categories/support) for setup questions.
         Report vulnerabilities privately through [GitHub Security Advisories](https://github.com/hephaestus-build/Hephaestus/security/advisories/new).
-        Remove secrets and personal data from all evidence.
+        For a personal data request, use the privacy contact in **Privacy** on your instance.
+        This report is public. Remove secrets, personal data and private workspace content from all evidence.
 
   - type: textarea
     id: problem
@@ -48,7 +49,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Include relevant details such as browser, operating system, and deployment method.
+      description: Include your browser and version, operating system, assistive technology and deployment method.
       placeholder: Firefox 142 on Ubuntu 24.04. Self-hosted on Kubernetes.
 
   - type: textarea

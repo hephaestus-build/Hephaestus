@@ -91,7 +91,7 @@ export function InfoTip({ label, nameContext, lead, children, className }: InfoT
 				/>
 			}
 			content={
-				<div className="flex flex-col gap-2 leading-relaxed text-muted-foreground">
+				<div className="flex flex-col gap-2 text-muted-foreground">
 					{/* The answer first; a panel without one keeps its label as the heading. */}
 					{lead === undefined ? (
 						<PopoverTitle render={<p />} className="font-semibold text-foreground">

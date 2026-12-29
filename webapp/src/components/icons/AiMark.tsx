@@ -1,5 +1,3 @@
-import { BotIcon } from "lucide-react";
-
 import { cn } from "cn";
 
 import {
@@ -7,6 +5,7 @@ import {
 	type AiConnectionPlatform,
 } from "@/components/icons/ai-connection-platform-logos";
 import { AI_MODEL_BRAND_META, type AiModelBrand } from "@/components/icons/ai-model-brand-logos";
+import { AiIcon } from "@/components/icons/concept-icons";
 
 const TILE = {
 	sm: "size-5 rounded-sm p-0.5",
@@ -50,7 +49,7 @@ export function AiMark({ brand, platform, size = "md", className }: AiMarkProps)
 			{main ? (
 				<img src={main.src} alt="" className="size-full" />
 			) : (
-				<BotIcon className="size-full" />
+				<AiIcon className="size-full" />
 			)}
 			{badge && (
 				<img

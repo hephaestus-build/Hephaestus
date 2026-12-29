@@ -18,7 +18,7 @@ import org.springframework.dao.QueryTimeoutException;
 class KeywordSlackConversationInputGuardTest extends BaseUnitTest {
 
     private final KeywordSlackConversationInputGuard guard =
-            new KeywordSlackConversationInputGuard(() -> new OperatorStatementDTO(null, null, false, null));
+            new KeywordSlackConversationInputGuard(() -> new OperatorStatementDTO(null, null, null));
 
     @Test
     void selfHarmCue_isDivertedWithSupportResponse() {
@@ -33,7 +33,7 @@ class KeywordSlackConversationInputGuardTest extends BaseUnitTest {
     @Test
     void shouldAddInstanceSupportResourcesOnlyToTheSelfHarmReply() {
         var withResources = new KeywordSlackConversationInputGuard(
-                () -> new OperatorStatementDTO(null, null, false, "Counselling <help@example.org>"));
+                () -> new OperatorStatementDTO(null, null, "Counselling <help@example.org>"));
 
         assertThat(withResources.decide("I want to die").responseText())
                 .isEqualTo(KeywordSlackConversationInputGuard.SELF_HARM_RESPONSE

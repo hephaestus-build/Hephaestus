@@ -29,7 +29,6 @@ public class NotificationPreferencesPersonDataCatalog implements PersonDataCatal
                 "t.account_id = :account",
                 "id,account_id,kind,enabled,enabled_since",
                 "id",
-                "",
-                400));
+                ""));
     }
 }

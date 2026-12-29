@@ -8,8 +8,6 @@ import org.jspecify.annotations.Nullable;
  * reads 0 from start.
  */
 public enum MentorCount {
-    /** An answer effect whose committed answer text was missing at the proof. Any count is a defect. */
-    ANSWER_TEXT_MISSING(Meter.ANSWER_TEXT_MISSING, null, null),
     /** An account's or a board's review attempt, or a listing of them, failed and is tried again. */
     REVIEW_RUN_FAILED(Meter.REVIEW_PASS_FAILURES, "step", "run"),
     // What became of a board post that its commit answered: the read's silences, and the call's two ends.
@@ -39,7 +37,6 @@ public enum MentorCount {
 
     /** The meters that the constants count on. {@link MentorCounts} maps each to its catalog name. */
     enum Meter {
-        ANSWER_TEXT_MISSING,
         REVIEW_PASS_FAILURES,
         BOARD_POST,
         BOARD_REPLY_REFUSED,

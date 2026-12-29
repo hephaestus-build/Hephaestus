@@ -79,6 +79,13 @@ export async function watchCspViolations(
 	return () => violations;
 }
 
+/** The person's row at the foot of the sidebar, which opens the account menu. The dev sign-in names them. */
+export function accountRow(page: Page, username = "e2e") {
+	return page
+		.locator('[data-slot="sidebar-footer"]')
+		.getByRole("button", { name: username, includeHidden: true });
+}
+
 export async function loginAsDevAdmin(page: Page, username = "e2e"): Promise<void> {
 	await page.goto("/login");
 	await page.getByPlaceholder("username").fill(username);
@@ -102,4 +109,20 @@ export async function loginAsDevAdmin(page: Page, username = "e2e"): Promise<voi
 		await expect(page.getByRole("heading", { name: "Get set up" })).toBeHidden();
 		await page.waitForURL((url) => url.pathname !== "/consent");
 	}
+}
+
+/**
+ * Waits until every animation that ends has ended: contrast measured mid-fade is the fade's. A spinner
+ * or a skeleton loops and never ends.
+ */
+export async function motionEnded(page: Page) {
+	await page.waitForFunction(() =>
+		document.getAnimations().every(
+			(animation) =>
+				// A scroll-driven animation, such as a scroll fade, follows its scroller and never ends.
+				animation.timeline !== document.timeline ||
+				animation.playState !== "running" ||
+				animation.effect?.getComputedTiming().iterations === Infinity,
+		),
+	);
 }

@@ -21,15 +21,19 @@ import { getInitials } from "@/lib/avatar";
 function Avatar({
 	className,
 	size = "default",
+	shape = "round",
 	...props
 }: React.ComponentProps<typeof AvatarPrimitive> & {
 	size?: "default" | "sm" | "lg";
+	/** `square` for an organization or a workspace, so that a round picture always is a person. */
+	shape?: "round" | "square";
 }) {
 	return (
 		<AvatarPrimitive
 			data-size={size}
+			data-shape={shape}
 			className={partClass(
-				"group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[size=sm]:size-6 dark:after:mix-blend-lighten",
+				"group/avatar relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-border after:mix-blend-darken data-[size=lg]:size-10 data-[shape=square]:rounded-md data-[size=sm]:size-6 dark:after:mix-blend-lighten",
 				className,
 			)}
 			{...props}
@@ -54,7 +58,7 @@ function AvatarImage({
 	return (
 		<AvatarImagePrimitive
 			src={source}
-			className={partClass("aspect-square size-full rounded-full object-cover", className)}
+			className={partClass("aspect-square size-full rounded-[inherit] object-cover", className)}
 			{...props}
 		/>
 	);
@@ -68,7 +72,7 @@ function AvatarFallback({
 	return (
 		<AvatarFallbackPrimitive
 			className={partClass(
-				"flex size-full items-center justify-center rounded-full bg-muted text-sm font-medium text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+				"flex size-full items-center justify-center rounded-[inherit] bg-muted text-sm font-medium text-muted-foreground group-data-[size=sm]/avatar:text-xs",
 				className,
 			)}
 			{...props}

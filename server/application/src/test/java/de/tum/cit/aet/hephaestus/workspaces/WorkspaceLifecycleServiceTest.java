@@ -8,7 +8,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.PersonalSpaceAuditErasure;
@@ -22,10 +24,11 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceProviderResourceCleanup;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeGuard;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeBlockedException;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -94,18 +97,47 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                         PrivacyJournalKind.WORKSPACE_PURGED, Map.of("workspaceId", 7L)));
     }
 
-    @Test
-    void shouldStayActiveWhenTheRemovalIsRefusedBeforeItStarts() {
-        WorkspacePurgeGuard refuses = workspaceId -> {
-            throw new WorkspaceLifecycleViolationException("A review still runs.");
-        };
-        var service = service(List.of(refuses), List.of());
+    private enum PurgeCheck {
+        OWNER_REQUEST,
+        DIRECT_PURGE,
+        AFTER_PROVIDER_REMOVAL
+    }
 
-        assertThatThrownBy(
-                        () -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), OWNER))
-                .isInstanceOf(WorkspaceLifecycleViolationException.class);
+    @ParameterizedTest
+    @EnumSource
+    void shouldStopAtTheFirstRefusalBeforeWritingAtEachPurgeCheck(PurgeCheck check) {
+        var removed = new AtomicBoolean();
+        WorkspacePurgeGuard refuses = workspaceId -> check == PurgeCheck.AFTER_PROVIDER_REMOVAL && !removed.get()
+                ? Optional.empty()
+                : Optional.of("A review still runs.");
+        var next = mock(WorkspacePurgeGuard.class);
+        var service = service(List.of(refuses, next), List.of((id, stillRemoving) -> removed.set(true)));
+        var now = Instant.now();
+        if (check == PurgeCheck.AFTER_PROVIDER_REMOVAL) {
+            workspace.close();
+            workspace.scheduleErasure(now.minus(Workspace.ERASURE_GRACE));
+        }
+        var initial = workspace.getStatus();
 
-        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThatThrownBy(() -> {
+                    switch (check) {
+                        case OWNER_REQUEST ->
+                            service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), OWNER);
+                        case DIRECT_PURGE -> service.purgeWorkspace("purged-workspace");
+                        case AFTER_PROVIDER_REMOVAL -> service.eraseClosedWorkspace(7L, now);
+                    }
+                })
+                .isInstanceOf(WorkspacePurgeBlockedException.class)
+                .hasMessage("A review still runs.");
+
+        int completedChecks = check == PurgeCheck.AFTER_PROVIDER_REMOVAL ? 1 : 0;
+        assertThat(removed.get()).isEqualTo(check == PurgeCheck.AFTER_PROVIDER_REMOVAL);
+        verify(next, times(completedChecks)).reasonToWait(7L);
+        verify(workspaces, times(completedChecks)).save(workspace);
+        verify(admission, never()).admitWorkspacePurge(7L);
+        assertThat(workspace.getStatus()).isEqualTo(initial);
+        assertThat(workspace.getDeletionRequestedAt()).isNull();
+        assertThat(journal.facts()).isEmpty();
     }
 
     /** An error that no code catches stands for the end of the server: nothing after it runs. */
@@ -193,9 +225,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
     void shouldNotRefuseARepeatedDeletionWhileWorkRuns() {
         var context = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var reviewRuns = new AtomicBoolean();
-        WorkspacePurgeGuard guard = workspaceId -> {
-            if (reviewRuns.get()) throw new WorkspaceLifecycleViolationException("A review runs.");
-        };
+        WorkspacePurgeGuard guard = workspaceId -> reviewRuns.get() ? Optional.of("A review runs.") : Optional.empty();
         var service = service(List.of(guard), List.of((workspaceId, stillRemoving) -> {
             throw new IllegalStateException("The provider did not answer.");
         }));
@@ -232,16 +262,14 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
     @NullSource
     void shouldKeepTheWorkspaceWhenThePersonWhoDeletesItIsNoOwner(@Nullable WorkspaceRole role) {
         when(memberships.findStandingRole(7L, OWNER)).thenReturn(Optional.ofNullable(role));
-        // A guard can start a check when it refuses, so no guard is asked.
-        WorkspacePurgeGuard refuses = workspaceId -> {
-            throw new WorkspaceLifecycleViolationException("A review runs.");
-        };
-        var service = service(List.of(refuses), List.of());
+        var guard = mock(WorkspacePurgeGuard.class);
+        var service = service(List.of(guard), List.of());
 
         assertThatThrownBy(
                         () -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null), OWNER))
                 .isInstanceOf(InsufficientWorkspacePermissionsException.class);
 
+        verifyNoInteractions(guard);
         assertThat(workspace.getDeletionRequestedAt()).isNull();
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
         assertThat(journal.facts()).isEmpty();
@@ -267,9 +295,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
     /** The refusal says that the workspace stays, so nothing may erase it later. */
     @Test
     void shouldNotFinishADeletionThatWasRefusedAtTheStart() {
-        WorkspacePurgeGuard refuses = workspaceId -> {
-            throw new WorkspaceLifecycleViolationException("A review runs.");
-        };
+        WorkspacePurgeGuard refuses = workspaceId -> Optional.of("A review runs.");
         var service = service(List.of(refuses), List.of());
 
         assertThatThrownBy(
@@ -291,13 +317,15 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         workspace.close();
         workspace.scheduleErasure(Instant.now().minus(Workspace.ERASURE_GRACE).minusSeconds(1));
         var suspendedAfterReopening = new ArrayList<Boolean>();
-        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+        var guard = mock(WorkspacePurgeGuard.class);
+        var service = service(List.of(guard), List.of((workspaceId, stillRemoving) -> {
             workspace.reopen();
             suspendedAfterReopening.add(workspace.getStatus() == WorkspaceStatus.SUSPENDED);
         }));
 
         assertThat(service.eraseClosedWorkspace(7L, Instant.now())).isFalse();
 
+        verify(guard).reasonToWait(7L);
         assertThat(suspendedAfterReopening).containsExactly(false);
     }
 
@@ -375,6 +403,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
             List<WorkspacePurgeGuard> purgeGuards,
             List<WorkspacePurgeContributor> contributors,
             List<WorkspaceProviderResourceCleanup> removals) {
+        var transitions = new WorkspaceTransitions(events, workspaces, mock());
+        transitions.entityManager = mock();
         return new WorkspaceLifecycleService(
                 workspaces,
                 memberships,
@@ -382,7 +412,7 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
                 List.of(),
-                new WorkspaceResumption(events),
+                transitions,
                 removals,
                 mock(PlatformTransactionManager.class),
                 mock(AuditLog.class),

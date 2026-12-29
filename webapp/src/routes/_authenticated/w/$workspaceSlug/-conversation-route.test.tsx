@@ -205,6 +205,7 @@ it("says under the conversation that an AI system answers, naming the workspace 
 		ROUTE_RENDER_WAIT,
 	);
 	await screen.findByText("An answer");
+	expect(screen.getAllByText("acme", { selector: "main p" })).toHaveLength(1);
 	const described = composer.getAttribute("aria-describedby");
 	assert(described !== null, "The composer names its description");
 	await waitFor(() =>

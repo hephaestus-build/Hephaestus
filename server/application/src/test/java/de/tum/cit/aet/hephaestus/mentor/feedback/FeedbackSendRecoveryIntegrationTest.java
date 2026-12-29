@@ -78,6 +78,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -102,6 +103,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private WebTestClient client;
 
     @Autowired
     private MeetingTransactions meetings;
@@ -1831,12 +1835,31 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 Objects.requireNonNull(connections.saveAndFlush(connection).getId());
         long before = sendsOfFeedback();
 
-        assertThatThrownBy(() -> lifecycle.purgeWorkspace(
-                        WorkspaceContext.fromWorkspace(workspace, Set.of(), null), ownerOf(workspace)))
-                .isInstanceOf(PersonDataCopyUnresolved.class);
+        String slug = workspace.getWorkspaceSlug();
+        long owner = ownerOf(workspace);
+        client.delete()
+                .uri("/workspaces/{workspaceSlug}", slug)
+                .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + owner))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.title")
+                .isEqualTo("Workspace lifecycle violation")
+                .jsonPath("$.detail")
+                .isEqualTo("Feedback copy " + children().getFirst().getId()
+                        + " of feedback " + feedbackId + " in review " + reviewId + " (workspace "
+                        + workspaceId
+                        + ") has an unresolved provider write."
+                        + " Hephaestus checks the work for the comment one time by itself, which can take more than"
+                        + " one hour. Try again after that. If the write is still unresolved then, open that"
+                        + " feedback and select Check delivery.");
 
+        assertThat(workspaceService.getWorkspaceBySlug(slug).orElseThrow().getDeletionRequestedAt())
+                .isNull();
         assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
         assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
     }
 
     private enum EndOfASend {

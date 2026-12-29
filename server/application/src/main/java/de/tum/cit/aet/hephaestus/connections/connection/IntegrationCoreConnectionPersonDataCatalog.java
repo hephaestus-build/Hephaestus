@@ -41,8 +41,7 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "t.actor_account_id=:account",
                         "workspace_id,kind,issued_at,consumed_at,actor_account_id",
                         "nonce",
-                        "",
-                        100),
+                        ""),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -51,7 +50,6 @@ public class IntegrationCoreConnectionPersonDataCatalog implements PersonDataCat
                         "t.actor_account_id = :account",
                         "id,connection_id,event_type,from_state,to_state,actor_kind,actor_ref,actor_account_id,correlation_id,detail,occurred_at",
                         "id",
-                        "actor_account_id=NULL,actor_ref=NULL,detail=NULL",
-                        400));
+                        "actor_account_id=NULL,actor_ref=NULL,detail=NULL"));
     }
 }

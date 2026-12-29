@@ -8,10 +8,12 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,12 +41,15 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLab
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabReadProgress;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
+import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -52,6 +57,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
@@ -76,6 +82,8 @@ import tools.jackson.databind.json.JsonMapper;
 class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
 
     private final GitLabProjectAdmission projectAdmission = mock(GitLabProjectAdmission.class);
+
+    private final GitLabReadProgress progress = mock(GitLabReadProgress.class);
     private final Logger logger = (Logger) LoggerFactory.getLogger(GitLabMergeRequestSyncService.class);
     private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
@@ -118,7 +126,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                 closingIssueClient,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ZERO),
                 mock(GitLabApprovalClient.class),
-                projectAdmission);
+                projectAdmission,
+                progress);
         lenient().when(graphQlClientProvider.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         lenient().when(graphQlClientProvider.getRateLimitRemaining(SCOPE_ID)).thenReturn(100);
         lenient().when(client.documentName(anyString())).thenReturn(requestSpec);
@@ -133,6 +142,93 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
     void releaseEvents() {
         logger.detachAppender(appender);
         appender.stop();
+    }
+
+    @Test
+    void shouldStoreChangedItemsWhenReadingTheRetryPageFails() {
+        var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
+                .thenReturn(List.of(17));
+        when(requestSpec.execute())
+                .thenReturn(Mono.error(new IllegalStateException("Read failed")))
+                .thenReturn(Mono.just(response(nullable(List.of(mergeRequest(3))))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, repository(), since)).isEqualTo(SyncResult.completed(1));
+        verify(requestSpec).variable("iids", List.of("17"));
+        verify(requestSpec).variable("updatedAfter", since.toString());
+        verify(progress, never()).resolved(any(), eq(SyncCursorKind.PULL_REQUEST), eq(Set.of(17)));
+    }
+
+    @Test
+    void shouldReadTheFailedMergeRequestByNumberBesideTheNextWindow() {
+        Repository project = repository();
+        var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
+        List<Map<String, Object>> nodes = nullable(List.of(mergeRequest(3)));
+        assertVendorCouldReturn(GITLAB, "GetProjectMergeRequests", "project.mergeRequests.nodes", nodes);
+        var item = GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of());
+        scriptedResponses.add(item);
+        scriptedResponses.add(item);
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", List.of(), "count", 0, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
+                .thenReturn(List.of())
+                .thenReturn(List.of(3));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(new IllegalStateException("store failed"))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, project, null)).isEqualTo(SyncResult.completed(0));
+        verify(progress).retryLater(any(), eq(SyncCursorKind.PULL_REQUEST), eq(3));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, project, since)).isEqualTo(SyncResult.completed(1));
+        verify(requestSpec).variable("iids", List.of("3"));
+        verify(requestSpec).variable("updatedAfter", since.toString());
+        verify(progress).resolved(any(), eq(SyncCursorKind.PULL_REQUEST), eq(Set.of(3)));
+        assertThat(scriptedResponses).isEmpty();
+    }
+
+    @Test
+    void shouldReadNewerMergeRequestsEvenWhenTheOlderOneFailsAgain() {
+        Repository project = repository();
+        var since = OffsetDateTime.parse("2026-03-04T00:00:00Z");
+        when(progress.retryPage(any(), eq(SyncCursorKind.PULL_REQUEST), anyInt()))
+                .thenReturn(List.of(3));
+        var failed = nullable(List.of(mergeRequest(3)));
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", failed, "count", 1, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        scriptedResponses.add(response(nullable(List.of(mergeRequest(4)))));
+        when(mergeRequestProcessor.processFromSync(any(), any()))
+                .thenThrow(new IllegalStateException("store failed"))
+                .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
+
+        assertThat(service.syncMergeRequests(SCOPE_ID, project, since)).isEqualTo(SyncResult.completed(1));
+        verify(requestSpec).variable("updatedAfter", since.toString());
+        verify(progress).retryLater(any(), eq(SyncCursorKind.PULL_REQUEST), eq(3));
+        verify(progress).resolved(any(), eq(SyncCursorKind.PULL_REQUEST), eq(Set.of(4)));
     }
 
     @Test
@@ -722,6 +818,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         repository.setId(7L);
         repository.setNameWithOwner(FULL_PATH);
         var read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        Instant databaseTime = Instant.now().minusSeconds(120);
+        when(progress.databaseTime()).thenReturn(databaseTime);
         scriptCappedListing();
         when(mergeRequestProcessor.processFromSync(any(), any()))
                 .thenReturn(new GitLabItemWrite.Stored<>(new PullRequest()));
@@ -729,6 +827,12 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         RecentSyncResult capped = service.syncMergeRequests(SCOPE_ID, repository, null, null, read);
 
         assertThat(capped.result().status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+        verify(progress)
+                .checkpoint(
+                        eq(read),
+                        eq(SyncCursorKind.PULL_REQUEST),
+                        argThat(window ->
+                                "cursor-0".equals(window.resumeCursor()) && databaseTime.equals(window.startedAt())));
         assertThat(capped.resumeCursor()).isEqualTo("cursor-" + (GitLabSyncConstants.MAX_PAGINATION_PAGES - 1));
     }
 
@@ -760,6 +864,8 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
                     Map.of(
                             "project",
                             Map.of(
+                                    "id",
+                                    "gid://gitlab/Project/7",
                                     "mergeRequests",
                                     Map.of(
                                             "nodes",
@@ -839,7 +945,14 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         pageInfo.put("hasNextPage", hasNextPage);
         pageInfo.put("endCursor", hasNextPage ? "next-page" : null);
         return GraphQlResponses.of(
-                Map.of("project", Map.of("mergeRequests", Map.of("nodes", nodes, "pageInfo", pageInfo))), errors);
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "pageInfo", pageInfo))),
+                errors);
     }
 
     /**
@@ -851,7 +964,15 @@ class GitLabMergeRequestSyncServiceTest extends BaseUnitTest {
         pageInfo.put("hasNextPage", false);
         pageInfo.put("endCursor", null);
         Map<String, Object> body = new HashMap<>();
-        body.put("data", Map.of("project", Map.of("mergeRequests", Map.of("nodes", nodes, "pageInfo", pageInfo))));
+        body.put(
+                "data",
+                Map.of(
+                        "project",
+                        Map.of(
+                                "id",
+                                "gid://gitlab/Project/7",
+                                "mergeRequests",
+                                Map.of("nodes", nodes, "pageInfo", pageInfo))));
         if (!errors.isEmpty()) {
             body.put("errors", errors);
         }

@@ -188,10 +188,6 @@ final class McpTrialCodes {
         return Map.copyOf(steps);
     }
 
-    /**
-     * The step of a stored withheld reason, as the trial service gives it to staff. A consent that is not in place
-     * already reads as {@code ROLE_UNAVAILABLE}, and it would get the same step if it did not.
-     */
     static Step step(String withheldReason) {
         var step = STORED_STEPS.get(withheldReason);
         return step != null ? step : withholding(withheldReason);

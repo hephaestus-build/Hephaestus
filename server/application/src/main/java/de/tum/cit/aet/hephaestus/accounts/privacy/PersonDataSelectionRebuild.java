@@ -17,16 +17,16 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Rebuilds an erasure's scope and selection: when an instance admin resumes it (#5258), and before a pass's first step
- * when the request did not select again yet or lacks a store that this release registers. Data that matched the person
+ * Rebuilds an erasure's scope and selection: when an instance admin resumes it (#5258), and before a round's first step
+ * when the request did not select again yet, lacks a store or has a receipt for every store. Data that matched the person
  * after the admission, such as an Outline document or a feedback copy, is then erased too.
  *
  * <p>The identities stay fixed, because the restrictions belong to them. Every derived scope list and every store's
  * selection keeps what it froze and adds what the current scope finds. It never drops a frozen row, because an active
- * request's selection also keeps its rows suppressed. A store whose step erased its rows and whose selection grew loses
- * its receipt, so a server of the previous release runs the step again over the whole selection. The selection names
- * the added rows as unerased and keeps the step's count, so this release erases only those rows and adds their count. A
- * merged selection describes no preview, so it carries no delivery revision. The line of a DM's unconfirmed Slack
+ * request's selection also keeps its rows suppressed. A stable store loses its receipt when its selection grows.
+ * The selection marks new rows as unerased and keeps the earlier count. A stable step in 1.0.0-rc.31 also erases
+ * only the rows marked as unerased when that list is not empty. A step that repeats its redaction counts only new
+ * rows. A merged selection describes no preview, so it carries no delivery revision. The line of a DM's unconfirmed Slack
  * answers is the one row that a newer one replaces: it names no stored row, only a count.
  */
 final class PersonDataSelectionRebuild {
@@ -43,31 +43,8 @@ final class PersonDataSelectionRebuild {
             PersonDataRequest request,
             PersonScope frozenScope,
             Map<String, PersonDataSelection> frozen) {
-        var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
-                .toList();
-        var person = scopes.forErasure(new PersonScope(
-                frozenScope.accountId(),
-                frozenScope.identities(),
-                union(resolved, PersonScope::userIds),
-                union(resolved, PersonScope::conversationIds),
-                union(resolved, PersonScope::outlineDocumentIds),
-                union(resolved, PersonScope::scmArtifactIds),
-                union(resolved, PersonScope::derivedJobIds),
-                union(resolved, PersonScope::names),
-                union(resolved, PersonScope::derivedResultIds)));
+        var person = widened(scopes, frozenScope);
         var fresh = registry.select(person);
-        // The request keeps its own identities. The lists keep the sources at the other addresses: once a step took the
-        // person off a document, no later step can find that document by the person.
-        var scope = new PersonScope(
-                frozenScope.accountId(),
-                frozenScope.identities(),
-                person.userIds(),
-                person.conversationIds(),
-                person.outlineDocumentIds(),
-                person.scmArtifactIds(),
-                person.derivedJobIds(),
-                person.names(),
-                person.derivedResultIds());
         // A frozen store that this release does not know keeps its selection. The erasure pass then stops with
         // STORE_ERASURE_FAILED, and a Resume on a release that knows the store erases it.
         Map<String, PersonDataSelection> merged = new TreeMap<>(frozen);
@@ -90,10 +67,17 @@ final class PersonDataSelectionRebuild {
             var receipt = receipts.get(store.store());
             List<PersonDataSelection.RowKey> unerased = List.of();
             long erasedBefore = 0;
-            if (store.selectionMustStayUnchanged()
+            if (store.policy().stable()
                     && (receipt != null || !before.unerased().isEmpty())) {
                 var erased = new HashSet<>(before.rows());
                 if (receipt == null) erased.removeAll(before.unerased());
+                else if (!store.policy().reapplies()) {
+                    // A later writer can fill a frozen row again. A step that repeats its redaction already covers
+                    // these rows and keeps its receipt unless the selection grew.
+                    var left = store.left(person).rows();
+                    rows = union(rows, left);
+                    erased.removeAll(left);
+                }
                 unerased = rows.stream().filter(row -> !erased.contains(row)).toList();
                 erasedBefore = receipt == null ? before.erasedBefore() : receipt.count();
                 if (!unerased.isEmpty()) receipts.remove(store.store());
@@ -102,11 +86,49 @@ final class PersonDataSelectionRebuild {
                     store.store(),
                     new PersonDataSelection(rows, null, unerased, unerased.isEmpty() ? 0 : erasedBefore));
         }
-        request.setScopeJson(mapper.writeValueAsString(scope));
-        request.setSelectionsJson(mapper.writeValueAsString(merged));
-        request.setCountsJson(mapper.writeValueAsString(registry.counts(merged)));
-        request.setCompletedJson(mapper.writeValueAsString(receipts));
+        keep(registry, mapper, request, frozenScope, person, merged, receipts);
         return merged;
+    }
+
+    /** The frozen scope with everything that the person resolves to now, as an erasure selects it. */
+    static PersonScope widened(PersonDataScopeResolver scopes, PersonScope frozenScope) {
+        var resolved = Stream.concat(Stream.of(frozenScope), current(scopes, frozenScope).stream())
+                .toList();
+        return scopes.forErasure(new PersonScope(
+                frozenScope.accountId(),
+                frozenScope.identities(),
+                union(resolved, PersonScope::userIds),
+                union(resolved, PersonScope::conversationIds),
+                union(resolved, PersonScope::outlineDocumentIds),
+                union(resolved, PersonScope::scmArtifactIds),
+                union(resolved, PersonScope::derivedJobIds),
+                union(resolved, PersonScope::names),
+                union(resolved, PersonScope::derivedResultIds)));
+    }
+
+    private static void keep(
+            PersonDataRegistry registry,
+            ObjectMapper mapper,
+            PersonDataRequest request,
+            PersonScope frozenScope,
+            PersonScope person,
+            Map<String, PersonDataSelection> selections,
+            Map<String, PersonDataStoreReceipt> receipts) {
+        // The request keeps its own identities. The lists keep the sources at the other addresses: once a step took the
+        // person off a document, no later step can find that document by the person.
+        request.setScopeJson(mapper.writeValueAsString(new PersonScope(
+                frozenScope.accountId(),
+                frozenScope.identities(),
+                person.userIds(),
+                person.conversationIds(),
+                person.outlineDocumentIds(),
+                person.scmArtifactIds(),
+                person.derivedJobIds(),
+                person.names(),
+                person.derivedResultIds())));
+        request.setSelectionsJson(mapper.writeValueAsString(selections));
+        request.setCountsJson(mapper.writeValueAsString(registry.counts(selections)));
+        request.setCompletedJson(mapper.writeValueAsString(receipts));
     }
 
     /**

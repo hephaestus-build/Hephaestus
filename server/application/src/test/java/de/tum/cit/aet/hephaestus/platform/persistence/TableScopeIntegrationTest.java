@@ -40,7 +40,6 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                 case WORKSPACE -> List.of("workspace_id");
                 case BOARD -> List.of("workspace_id", "board_id");
                 case PERSON -> List.of("account_id");
-                case PERSON_OR_AUDIENCE -> List.of("owner_kind");
             };
             for (String table : scope.tables()) {
                 if (scope == TableScope.INSTANCE_WORKSPACE_OR_PERSON) {
@@ -66,20 +65,15 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     AND child.relnamespace = 'public'::regnamespace
                 GROUP BY child.relname, c.oid
                 """, String.class);
-        for (String child : List.of("mentor_attempt", "mentor_effect", "mentor_event")) {
-            assertThat(links).contains(child + ":account_id=account_id,owner_kind=owner_kind,request_id=id");
-        }
-        for (String child : List.of("mentor_attempt", "mentor_event")) {
-            assertThat(links)
-                    .contains(
-                            child + ":board_id=board_id,workspace_id=workspace_id,request_id=id",
-                            child + ":work_place_id=work_place_id,workspace_id=workspace_id,request_id=id");
-        }
+        assertThat(links)
+                .containsExactlyInAnyOrder(
+                        "mentor_attempt:board_id=board_id,workspace_id=workspace_id,request_id=id",
+                        "mentor_event:board_id=board_id,workspace_id=workspace_id,request_id=id");
     }
 
     @Test
     void shouldLimitMixedKeysToTheirOwnerOrAnIndependentIdentity() {
-        for (String table : TableScope.PERSON_OR_AUDIENCE.tables()) {
+        for (String table : TableScope.BOARD.tables()) {
             assertMixedKeys("public", table, true);
         }
         for (String table : TableScope.INSTANCE_OR_WORKSPACE.tables()) {
@@ -93,15 +87,10 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
     // The global identities are provider deliveries, review or action identities, and opaque request links.
     // They deduplicate a single source across deliveries. A private content key must start with its owner.
     private static final Set<String> SOURCE_KEYS = Set.of(
-            "mentor_source:binding_id,container_id,native_message_id",
-            "mentor_event:binding_id,native_event_id",
             "mentor_event:review_id,workspace_id",
             "mentor_request:event_id",
             "mentor_request:workspace_id,review_id",
-            "mentor_effect:action_id",
-            "mentor_attempt:run_id",
             "mentor_attempt:board_id,request_id,request_version",
-            "mentor_attempt:work_place_id,request_id,request_version",
             // Instance operations share a queue, a claim name, a rate limit or a provider delivery.
             "agent_run:id,workspace_id",
             "agent_run:id,account_id",
@@ -127,16 +116,15 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
             String key = Objects.requireNonNull(raw);
             // A payer funds a call. Payment never grants access to the request.
             boolean ownerFirst = privateRows
-                    ? key.startsWith("account_id,")
-                            || key.startsWith("board_id,workspace_id,")
-                            || key.startsWith("work_place_id,workspace_id,")
+                    ? key.startsWith("account_id,") || key.startsWith("board_id,workspace_id,")
                     : key.startsWith("workspace_id,");
             assertThat(ownerFirst || SOURCE_KEYS.contains(table + ":" + key))
                     .as("%s unique key %s must include the owner", table, key)
                     .isTrue();
         });
 
-        if (!Set.of("provider_event", "config_audit_event").contains(table)) {
+        if (!Set.of("provider_event", "config_audit_event", "mentor_board_owner")
+                .contains(table)) {
             assertThat(jdbc.queryForObject("""
                     SELECT EXISTS (
                         SELECT FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
@@ -168,14 +156,12 @@ class TableScopeIntegrationTest extends BaseIntegrationTest {
                     WHEN c.conrelid = 'public.agent_run'::regclass
                          AND c.conname IN ('sfk_agent_run_workspace', 'sfk_agent_run_account')
                       THEN c.confdeltype = 'r'
-                    WHEN parent.relname IN ('mentor_request', 'mentor_source', 'mentor_attempt',
-                                                       'mentor_attempt_basis', 'mentor_effect')
+                    WHEN parent.relname IN ('mentor_request', 'mentor_attempt', 'mentor_attempt_basis')
                     THEN COALESCE((SELECT string_agg(a.attname, ',' ORDER BY k.ordinality)
                           FROM unnest(c.conkey) WITH ORDINALITY k(num, ordinality)
                           JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.num
                           JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[k.ordinality::int]
-                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') IN ('account_id,owner_kind','board_id,workspace_id',
-                                                       'work_place_id,workspace_id')
+                          WHERE k.ordinality <= 2 AND a.attname = b.attname), '') = 'board_id,workspace_id'
                     ELSE c.confdeltype IN ('c','n') END
                 """, String.class, relation);
         assertThat(links)

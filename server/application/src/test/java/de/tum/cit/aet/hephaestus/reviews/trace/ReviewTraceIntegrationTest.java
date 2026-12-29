@@ -167,9 +167,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                         """.formatted(result.getReviewId())));
     }
 
-    /** BOARD_REVIEWS_OFF is a rule of the workspace. It names no person and no member's choice. */
+    /** Also a reason that names what a person chose about AI. */
     @Test
-    void shouldGiveNoReasonThatNamesWhatAPersonChoseAboutAi() throws IllegalAccessException {
+    void shouldGiveAnAdminEachStoredReason() throws IllegalAccessException {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         permit(result);
         var practiceReasons = Stream.concat(
@@ -182,7 +182,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                     .param("review", result.getReviewId())
                     .update();
             var detail = trace(result);
-            assertNamesNoChoice(detail, reason);
+            assertGives(detail, reason);
             if (reason.equals(ReviewStopReason.LINKED_WORK_NOT_ACCESSIBLE.name()))
                 assertThat(detail.toString()).doesNotContain("unreadIssues", "NOT_OPENED", "NO_ACCESS");
         }
@@ -190,7 +190,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         for (var reason : ReviewRequestReason.values()) {
             if (reason == ReviewRequestReason.SOURCE_UNAVAILABLE) continue;
             OccasionHistory.decide(event, "WITHHELD", reason.name(), null);
-            assertNamesNoChoice(trace(result), reason.name());
+            assertGives(trace(result), reason.name());
         }
         // The history shows this reason from a flag. A rollback could not restore a row that stores it.
         assertThatThrownBy(() ->
@@ -304,9 +304,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
         read(foreign.getReviewId()).expectStatus().isNotFound();
     }
 
-    private static void assertNamesNoChoice(JsonNode trace, String stored) {
+    private static void assertGives(JsonNode trace, String stored) {
         assertThat(trace.path("contentState").asString()).as(stored).isEqualTo("SHOWN");
-        assertThat(trace.toString()).as(stored).doesNotContain("CONSENT", "MEMBER_AI", "AI_DECLINED");
+        assertThat(trace.toString()).as(stored).contains('"' + stored + '"');
     }
 
     private static Set<String> withholdings() throws IllegalAccessException {

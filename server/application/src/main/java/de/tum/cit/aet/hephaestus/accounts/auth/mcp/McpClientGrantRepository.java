@@ -53,6 +53,22 @@ public interface McpClientGrantRepository extends JpaRepository<McpClientGrant, 
         """)
     List<ActiveGrant> findActiveByWorkspace(@Param("workspaceId") Long workspaceId, @Param("now") Instant now);
 
+    /** Compare the same account, client metadata URL and resource across its live sessions on the consent page. */
+    @Query("""
+        SELECT DISTINCT g.scopes FROM McpClientGrant g JOIN ClientSession s ON s.id = g.clientSessionId
+         WHERE g.workspaceId = :workspaceId AND g.accountId = :accountId AND g.clientId = :clientId
+           AND g.resource = :resource AND g.status = 'ACTIVE'
+           AND s.revokedAt IS NULL AND s.sessionExpiresAt > :now
+           AND (:passkeyRequired = false OR g.passkeyVerifiedAt IS NOT NULL)
+        """)
+    List<String> activeScopes(
+            @Param("workspaceId") Long workspaceId,
+            @Param("accountId") Long accountId,
+            @Param("clientId") String clientId,
+            @Param("resource") String resource,
+            @Param("passkeyRequired") boolean passkeyRequired,
+            @Param("now") Instant now);
+
     /** Records a call of an active grant, at most once in each {@link McpClientGrant#LAST_USED_PRECISION}. */
     @Modifying
     @Transactional

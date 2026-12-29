@@ -44,6 +44,7 @@ import {
 	ItemTitle,
 } from "@/components/ui/item";
 import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { Marker, MarkerContent, MarkerIcon } from "@/components/ui/marker";
 import { Message, MessageAvatar, MessageContent, MessageHeader } from "@/components/ui/message";
 import {
@@ -339,6 +340,14 @@ export const dataPreviews = {
 			<Separator orientation="vertical" decorative />
 			<span>Preview</span>
 		</div>
+	),
+	"Loading Region": (
+		<LoadingRegion label="Loading documents…">
+			<div className="grid w-full gap-2">
+				<Skeleton className="h-4 w-1/2" />
+				<Skeleton className="h-12 w-full" />
+			</div>
+		</LoadingRegion>
 	),
 	Skeleton: (
 		<div aria-hidden className="flex w-full items-center gap-3">

@@ -93,7 +93,7 @@ const CARDS_INFO = (
 			lines={[
 				{
 					term: "A card resolves",
-					text: "when reviews find no repeat of the problem in several pieces of work in a row. The card shows how many more you need.",
+					text: "when reviews find no problems with the practice in several pieces of work in a row. The card shows how many more you need.",
 				},
 				{ term: "Feedback on one piece of work", text: "stays on that work." },
 				{ term: "Group colors", text: GROUP_COLORS_NOTE },

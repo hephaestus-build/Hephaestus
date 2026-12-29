@@ -2543,7 +2543,6 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	const sources = await posixGlob("server/application/src/main/**/*.{java,ts}");
 	for (const name of [
 		"mentor/conversation/ConversationDeletions.java",
-		"mentor/runtime/MentorEffectErasure.java",
 		"agentruns/run/AgentRuns.java",
 		"agentruns/run/AgentRunRepository.java",
 		"resources/agent/turn.ts",

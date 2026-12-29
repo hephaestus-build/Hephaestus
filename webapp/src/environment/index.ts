@@ -17,6 +17,7 @@ const configRecord = z.object({
 	xsrfCookieName: z.string(),
 	deploymentEnvironment: z.string(),
 	commit: z.string(),
+	startedAt: z.iso.datetime(),
 	browserFaultReports: z.boolean(),
 	pageExperienceMetrics: z.boolean(),
 	pageTools: z.boolean(),
@@ -33,28 +34,35 @@ const record = readConfigRecord();
 // oxlint-disable-next-line unicorn/no-typeof-undefined -- Storybook can load without this Vite define.
 const devFlags = typeof __DEV_FLAGS__ === "undefined" ? undefined : __DEV_FLAGS__;
 
+/** What the development server writes in place of a record (`tools/checkout-meta.ts`). */
+function checkoutMeta(name: "branch" | "commit") {
+	return document.querySelector<HTMLMetaElement>(`meta[name="hephaestus-${name}"]`)?.content ?? "";
+}
+
 /** The CSRF double-submit cookie of a deployment, which the `prod` profile requires to be secure. */
 const SECURE_XSRF_COOKIE_NAME = "__Host-XSRF-TOKEN";
 
-const DEPLOYMENT_NAMES: Record<string, string> = {
-	unknown: "Unknown",
-	production: "Production",
-	staging: "Staging",
-	local: "Local",
-};
-const deploymentEnvironment =
-	record?.deploymentEnvironment ?? (import.meta.env.DEV ? "local" : "unknown");
+/**
+ * The name that the operator gave this deployment, such as "Staging". The server reports `local` when they
+ * gave none, which says nothing about a real server. Only the development server, without a record, is local.
+ */
+function readDeploymentName(): string | undefined {
+	if (record === undefined) {
+		return import.meta.env.MODE === "development" ? "Local" : undefined;
+	}
+	const name = record.deploymentEnvironment.trim();
+	return name === "" || name === "local" ? undefined : name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+const deploymentName = readDeploymentName();
 const version = record?.version.replace(/^v/u, "") ?? "";
 
 const environment = {
 	version: version === "" ? "DEV" : version,
 	deployment: {
-		environment: deploymentEnvironment,
-		// An operator can name a deployment anything, such as `dev`: the header shows that name, never a wrong one.
-		name:
-			DEPLOYMENT_NAMES[deploymentEnvironment] ??
-			deploymentEnvironment.charAt(0).toUpperCase() + deploymentEnvironment.slice(1),
-		isProduction: deploymentEnvironment === "production",
+		name: deploymentName,
+		/** The name where the shell and the page titles show it, to tell this deployment from production. */
+		nameBesideProduction: deploymentName === "Production" ? undefined : deploymentName,
 	},
 	clientUrl: record?.clientUrl ?? window.location.origin,
 	// The development server proxies `/api` to this worktree's server.
@@ -62,8 +70,12 @@ const environment = {
 	// `__Host-`-prefixed in production; dropped for local http E2E, where the browser rejects `__Host-` cookies.
 	xsrfCookieName: record?.xsrfCookieName ?? SECURE_XSRF_COOKIE_NAME,
 
-	buildInfo: {
-		commit: record?.commit ?? "",
+	/** What runs on this server. */
+	build: {
+		version: version === "" ? "Development build" : version,
+		commit: record?.commit ?? checkoutMeta("commit"),
+		branch: record === undefined ? checkoutMeta("branch") : "",
+		startedAt: record?.startedAt,
 	},
 
 	/** The operator's switch for browser fault reports, also available on signed-out pages. */
@@ -75,7 +87,7 @@ const environment = {
 		: (devFlags?.pageExperienceMetrics ?? false),
 	pageTools: record ? record.pageTools : (devFlags?.pageTools ?? false),
 
-	/** Whether Hephaestus in numbers was on when the server wrote this page. */
+	/** Whether the Statistics page was on when the server wrote this page. */
 	publicUsage: record?.publicUsage ?? false,
 };
 

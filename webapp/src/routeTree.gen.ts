@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AccessibilityRouteImport } from './routes/accessibility'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as ExampleRouteImport } from './routes/example'
 import { Route as ImprintRouteImport } from './routes/imprint'
@@ -46,6 +47,8 @@ import { Route as AuthenticatedAdminUsageRouteImport } from './routes/_authentic
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated/admin.users'
 import { Route as AuthenticatedAdminWorkspacesRouteImport } from './routes/_authenticated/admin.workspaces'
 import { Route as AuthenticatedMcpAuthorizeRouteImport } from './routes/_authenticated/mcp.authorize'
+import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings.index'
+import { Route as AuthenticatedSettingsSectionRouteImport } from './routes/_authenticated/settings.$section'
 import { Route as AuthenticatedWWorkspaceSlugRouteRouteImport } from './routes/_authenticated/w/$workspaceSlug/route'
 import { Route as WWorkspaceSlugIndexRouteImport } from './routes/w.$workspaceSlug.index'
 import { Route as WWorkspaceSlugLoginRouteImport } from './routes/w/$workspaceSlug/login'
@@ -110,6 +113,11 @@ const AuthenticatedRoute = AuthenticatedRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccessibilityRoute = AccessibilityRouteImport.update({
+  id: '/accessibility',
+  path: '/accessibility',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConsentRoute = ConsentRouteImport.update({
@@ -291,6 +299,18 @@ const AuthenticatedMcpAuthorizeRoute =
     id: '/mcp/authorize',
     path: '/mcp/authorize',
     getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedSettingsIndexRoute =
+  AuthenticatedSettingsIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedSettingsRoute,
+  } as any)
+const AuthenticatedSettingsSectionRoute =
+  AuthenticatedSettingsSectionRouteImport.update({
+    id: '/$section',
+    path: '/$section',
+    getParentRoute: () => AuthenticatedSettingsRoute,
   } as any)
 const AuthenticatedWWorkspaceSlugRouteRoute =
   AuthenticatedWWorkspaceSlugRouteRouteImport.update({
@@ -573,6 +593,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
+  '/accessibility': typeof AccessibilityRoute
   '/consent': typeof ConsentRoute
   '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
@@ -585,7 +606,7 @@ export interface FileRoutesByFullPath {
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
-  '/settings': typeof AuthenticatedSettingsRoute
+  '/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
@@ -606,8 +627,10 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
+  '/settings/$section': typeof AuthenticatedSettingsSectionRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin/': typeof AuthenticatedAdminIndexRoute
+  '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
   '/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
@@ -657,6 +680,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/$': typeof SplatRoute
   '/about': typeof AboutRoute
+  '/accessibility': typeof AccessibilityRoute
   '/consent': typeof ConsentRoute
   '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
@@ -668,7 +692,6 @@ export interface FileRoutesByTo {
   '/our-work': typeof AuthenticatedOurWorkRoute
   '/pair': typeof AuthenticatedPairRoute
   '/product-feedback': typeof AuthenticatedProductFeedbackRoute
-  '/settings': typeof AuthenticatedSettingsRoute
   '/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
@@ -688,8 +711,10 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AuthenticatedAdminUsersRoute
   '/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
+  '/settings/$section': typeof AuthenticatedSettingsSectionRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/admin': typeof AuthenticatedAdminIndexRoute
+  '/settings': typeof AuthenticatedSettingsIndexRoute
   '/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
   '/w/$workspaceSlug/conversation': typeof AuthenticatedWWorkspaceSlugConversationRoute
   '/w/$workspaceSlug/example': typeof AuthenticatedWWorkspaceSlugExampleRoute
@@ -736,6 +761,7 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/about': typeof AboutRoute
+  '/accessibility': typeof AccessibilityRoute
   '/consent': typeof ConsentRoute
   '/example': typeof ExampleRoute
   '/imprint': typeof ImprintRoute
@@ -748,7 +774,7 @@ export interface FileRoutesById {
   '/_authenticated/our-work': typeof AuthenticatedOurWorkRoute
   '/_authenticated/pair': typeof AuthenticatedPairRoute
   '/_authenticated/product-feedback': typeof AuthenticatedProductFeedbackRoute
-  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRouteWithChildren
   '/_authenticated/verify-passkey': typeof AuthenticatedVerifyPasskeyRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/auth/error': typeof AuthErrorRoute
@@ -769,8 +795,10 @@ export interface FileRoutesById {
   '/_authenticated/admin/users': typeof AuthenticatedAdminUsersRoute
   '/_authenticated/admin/workspaces': typeof AuthenticatedAdminWorkspacesRoute
   '/_authenticated/mcp/authorize': typeof AuthenticatedMcpAuthorizeRoute
+  '/_authenticated/settings/$section': typeof AuthenticatedSettingsSectionRoute
   '/w/$workspaceSlug/login': typeof WWorkspaceSlugLoginRoute
   '/_authenticated/admin/': typeof AuthenticatedAdminIndexRoute
+  '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/w/$workspaceSlug/': typeof WWorkspaceSlugIndexRoute
   '/_authenticated/w/$workspaceSlug/admin': typeof AuthenticatedWWorkspaceSlugAdminRouteRouteWithChildren
   '/_authenticated/join/$workspaceSlug/confirm': typeof AuthenticatedJoinWorkspaceSlugConfirmRoute
@@ -822,6 +850,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/about'
+    | '/accessibility'
     | '/consent'
     | '/example'
     | '/imprint'
@@ -855,8 +884,10 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/workspaces'
     | '/mcp/authorize'
+    | '/settings/$section'
     | '/w/$workspaceSlug/login'
     | '/admin/'
+    | '/settings/'
     | '/w/$workspaceSlug/'
     | '/w/$workspaceSlug/admin'
     | '/join/$workspaceSlug/confirm'
@@ -906,6 +937,7 @@ export interface FileRouteTypes {
     | '/'
     | '/$'
     | '/about'
+    | '/accessibility'
     | '/consent'
     | '/example'
     | '/imprint'
@@ -917,7 +949,6 @@ export interface FileRouteTypes {
     | '/our-work'
     | '/pair'
     | '/product-feedback'
-    | '/settings'
     | '/verify-passkey'
     | '/auth/callback'
     | '/auth/error'
@@ -937,8 +968,10 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/admin/workspaces'
     | '/mcp/authorize'
+    | '/settings/$section'
     | '/w/$workspaceSlug/login'
     | '/admin'
+    | '/settings'
     | '/join/$workspaceSlug/confirm'
     | '/w/$workspaceSlug/conversation'
     | '/w/$workspaceSlug/example'
@@ -984,6 +1017,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/_authenticated'
     | '/about'
+    | '/accessibility'
     | '/consent'
     | '/example'
     | '/imprint'
@@ -1017,8 +1051,10 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/users'
     | '/_authenticated/admin/workspaces'
     | '/_authenticated/mcp/authorize'
+    | '/_authenticated/settings/$section'
     | '/w/$workspaceSlug/login'
     | '/_authenticated/admin/'
+    | '/_authenticated/settings/'
     | '/w/$workspaceSlug/'
     | '/_authenticated/w/$workspaceSlug/admin'
     | '/_authenticated/join/$workspaceSlug/confirm'
@@ -1070,6 +1106,7 @@ export interface RootRouteChildren {
   SplatRoute: typeof SplatRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   AboutRoute: typeof AboutRoute
+  AccessibilityRoute: typeof AccessibilityRoute
   ConsentRoute: typeof ConsentRoute
   ExampleRoute: typeof ExampleRoute
   ImprintRoute: typeof ImprintRoute
@@ -1113,6 +1150,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accessibility': {
+      id: '/accessibility'
+      path: '/accessibility'
+      fullPath: '/accessibility'
+      preLoaderRoute: typeof AccessibilityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/consent': {
@@ -1345,6 +1389,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/mcp/authorize'
       preLoaderRoute: typeof AuthenticatedMcpAuthorizeRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/settings/': {
+      id: '/_authenticated/settings/'
+      path: '/'
+      fullPath: '/settings/'
+      preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
+      parentRoute: typeof AuthenticatedSettingsRoute
+    }
+    '/_authenticated/settings/$section': {
+      id: '/_authenticated/settings/$section'
+      path: '/$section'
+      fullPath: '/settings/$section'
+      preLoaderRoute: typeof AuthenticatedSettingsSectionRouteImport
+      parentRoute: typeof AuthenticatedSettingsRoute
     }
     '/_authenticated/w/$workspaceSlug': {
       id: '/_authenticated/w/$workspaceSlug'
@@ -1726,6 +1784,21 @@ const AuthenticatedAdminRouteChildren: AuthenticatedAdminRouteChildren = {
 const AuthenticatedAdminRouteWithChildren =
   AuthenticatedAdminRoute._addFileChildren(AuthenticatedAdminRouteChildren)
 
+interface AuthenticatedSettingsRouteChildren {
+  AuthenticatedSettingsSectionRoute: typeof AuthenticatedSettingsSectionRoute
+  AuthenticatedSettingsIndexRoute: typeof AuthenticatedSettingsIndexRoute
+}
+
+const AuthenticatedSettingsRouteChildren: AuthenticatedSettingsRouteChildren = {
+  AuthenticatedSettingsSectionRoute: AuthenticatedSettingsSectionRoute,
+  AuthenticatedSettingsIndexRoute: AuthenticatedSettingsIndexRoute,
+}
+
+const AuthenticatedSettingsRouteWithChildren =
+  AuthenticatedSettingsRoute._addFileChildren(
+    AuthenticatedSettingsRouteChildren,
+  )
+
 interface AuthenticatedWWorkspaceSlugAdminIntegrationsRouteChildren {
   AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsFailedEventsRoute
   AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute: typeof AuthenticatedWWorkspaceSlugAdminIntegrationsOutlineRoute
@@ -1902,7 +1975,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedOurWorkRoute: typeof AuthenticatedOurWorkRoute
   AuthenticatedPairRoute: typeof AuthenticatedPairRoute
   AuthenticatedProductFeedbackRoute: typeof AuthenticatedProductFeedbackRoute
-  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRouteWithChildren
   AuthenticatedVerifyPasskeyRoute: typeof AuthenticatedVerifyPasskeyRoute
   AuthenticatedWWorkspaceSlugRouteRoute: typeof AuthenticatedWWorkspaceSlugRouteRouteWithChildren
   AuthenticatedMcpAuthorizeRoute: typeof AuthenticatedMcpAuthorizeRoute
@@ -1918,7 +1991,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedOurWorkRoute: AuthenticatedOurWorkRoute,
   AuthenticatedPairRoute: AuthenticatedPairRoute,
   AuthenticatedProductFeedbackRoute: AuthenticatedProductFeedbackRoute,
-  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRouteWithChildren,
   AuthenticatedVerifyPasskeyRoute: AuthenticatedVerifyPasskeyRoute,
   AuthenticatedWWorkspaceSlugRouteRoute:
     AuthenticatedWWorkspaceSlugRouteRouteWithChildren,
@@ -1939,6 +2012,7 @@ const rootRouteChildren: RootRouteChildren = {
   SplatRoute: SplatRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   AboutRoute: AboutRoute,
+  AccessibilityRoute: AccessibilityRoute,
   ConsentRoute: ConsentRoute,
   ExampleRoute: ExampleRoute,
   ImprintRoute: ImprintRoute,

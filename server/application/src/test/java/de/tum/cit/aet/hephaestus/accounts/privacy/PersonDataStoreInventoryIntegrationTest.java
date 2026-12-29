@@ -17,13 +17,13 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
@@ -61,8 +61,7 @@ import tools.jackson.databind.ObjectMapper;
  * upgrade, so this happens only after a downgrade.
  */
 class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
-    private static final PersonDataContributor.ExternalDelivery COPY =
-            new PersonDataContributor.ExternalDelivery(0, "note-42");
+    private static final ExternalDelivery COPY = new ExternalDelivery(0, "note-42");
 
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
@@ -128,22 +127,35 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var profile = new JdbcPersonDataStore(
-                namedJdbc, mapper, "profile_step", "user", "t.id = ANY(:users)", "id,name", "id", "name=NULL", 0);
+                namedJdbc,
+                mapper,
+                "profile_step",
+                "user",
+                "t.id = ANY(:users) AND t.name IS NOT NULL",
+                "id,name",
+                "id",
+                "name=NULL");
         var avatar = new LiveJdbcPersonDataStore(
                 namedJdbc,
                 mapper,
                 "avatar_step",
                 "user",
-                "t.id = ANY(:users)",
+                "t.id = ANY(:users) AND t.avatar_url IS NOT NULL",
                 "id,avatar_url",
                 "id",
-                "avatar_url=NULL",
-                1);
+                "avatar_url=NULL");
         contributors = List.of(profile, avatar);
         link = new JdbcPersonDataStore(
-                namedJdbc, mapper, "link_step", "user", "t.id = ANY(:users)", "id,html_url", "id", "html_url=NULL", 2);
-        older = service(new OlderCatalog(List.of(profile)), new SimpleMeterRegistry());
-        newer = service(new NewerCatalog(contributors), new SimpleMeterRegistry());
+                namedJdbc,
+                mapper,
+                "link_step",
+                "user",
+                "t.id = ANY(:users) AND t.html_url IS NOT NULL",
+                "id,html_url",
+                "id",
+                "html_url=NULL");
+        older = service(List.of(profile), new SimpleMeterRegistry());
+        newer = service(contributors, new SimpleMeterRegistry());
         tx = new TransactionTemplate(transactions);
     }
 
@@ -252,10 +264,10 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldNotStopAgainForAConfirmedCopyWhenAStoreWasRegisteredSince() {
         var profile = listing(contributors.getFirst());
-        UUID id = admit(service(new OlderCatalog(List.of(profile)), new SimpleMeterRegistry()));
+        UUID id = admit(service(List.of(profile), new SimpleMeterRegistry()));
         selectedAgain(id);
 
-        service(new NewerCatalog(List.of(profile, contributors.getLast())), new SimpleMeterRegistry())
+        service(List.of(profile, contributors.getLast()), new SimpleMeterRegistry())
                 .run(id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -271,7 +283,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE person_data_request SET waiting_for='SLACK_REPLY_DELETION', waiting_since=? WHERE id=?",
                 Timestamp.from(start),
                 id);
-        var unavailable = mock(PersonDataContributor.class, delegatesTo(link));
+        var unavailable = mock(PersonDataCatalog.Store.class, delegatesTo(link));
         doThrow(new TransientDataAccessResourceException("The database is away for a moment"))
                 .when(unavailable)
                 .erase(any(), any());
@@ -341,14 +353,12 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonDataService latest(PersonDataContributor link) {
-        return service(
-                new LatestCatalog(List.of(contributors.getFirst(), contributors.getLast(), link)),
-                new SimpleMeterRegistry());
+        return service(List.of(contributors.getFirst(), contributors.getLast(), link), new SimpleMeterRegistry());
     }
 
     /** The store, whose rows also name a copy outside Hephaestus. */
     private static PersonDataContributor listing(PersonDataContributor store) {
-        var listing = mock(PersonDataContributor.class, delegatesTo(store));
+        var listing = mock(PersonDataCatalog.Store.class, delegatesTo(store));
         doAnswer(call -> call.<PersonDataSelection>getArgument(0).rows().isEmpty() ? List.of() : List.of(COPY))
                 .when(listing)
                 .externalDeliveries(any());
@@ -388,19 +398,18 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                         id);
             return false;
         });
-        return service(new NewerCatalog(contributors), new SimpleMeterRegistry(), shipping);
+        return service(contributors, new SimpleMeterRegistry(), shipping);
     }
 
-    private PersonDataService service(PersonDataCatalog catalog, SimpleMeterRegistry meters) {
-        return service(catalog, meters, mock(PrivacyJournalShipping.class));
+    private PersonDataService service(List<PersonDataContributor> stores, SimpleMeterRegistry meters) {
+        return service(stores, meters, mock(PrivacyJournalShipping.class));
     }
 
     private PersonDataService service(
-            PersonDataCatalog catalog, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
-        List<PersonDataCatalog> catalogs = List.of(catalog);
+            List<PersonDataContributor> stores, SimpleMeterRegistry meters, PrivacyJournalShipping shipping) {
         return new PersonDataService(
-                new PersonDataScopeResolver(resolver, List.of(), new OwnerScope(jdbc)),
-                new PersonDataRegistry(catalogs),
+                new PersonDataScopeResolver(resolver, TestDataOwner.registry(), new OwnerScope(jdbc)),
+                TestDataOwner.registry(stores.toArray(PersonDataContributor[]::new)),
                 requests,
                 new PersonDataErasureHold(
                         suppression,
@@ -432,16 +441,4 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private @Nullable String avatar() {
         return jdbc.queryForObject("SELECT avatar_url FROM \"user\" WHERE id=?", String.class, target.getId());
     }
-
-    /** The inventory of the release before the one that adds {@code avatar_step}. */
-    @PersonDataStores({"profile_step"})
-    private record OlderCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
-    /** The inventory of the release that adds the live store {@code avatar_step}. */
-    @PersonDataStores({"profile_step", "avatar_step"})
-    private record NewerCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
-
-    /** The inventory of the release that adds {@code link_step}, whose selection must stay unchanged. */
-    @PersonDataStores({"profile_step", "avatar_step", "link_step"})
-    private record LatestCatalog(List<PersonDataContributor> contributors) implements PersonDataCatalog {}
 }

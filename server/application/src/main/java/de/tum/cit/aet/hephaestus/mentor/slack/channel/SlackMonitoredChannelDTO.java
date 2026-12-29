@@ -10,8 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Admin control-plane view of one allow-listed Slack channel: its discovery identity and its current consent state.
- * It carries no count of people who opted out: an admin could change their own choice and compare. This is the
- * surface the webapp activation panel lists, activates, pauses, revokes, and audits.
+ * This is the surface the webapp activation panel lists, activates, pauses, revokes, and audits.
  */
 @Schema(description = "An allow-listed Slack channel with its consent state")
 @JsonInclude(JsonInclude.Include.ALWAYS)

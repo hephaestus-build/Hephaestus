@@ -104,8 +104,9 @@ function progress({
 					.filter((p) => !results.some((r) => r.practiceSlug === p.slug))
 					.map((p) => {
 						const def = definitionFor(REVIEW_PRACTICE_STATUS_DEFS, p.status);
+						// Here the server also gives this reason for a missing consent, so the sentence names no cause.
 						const reason =
-							p.reason === "CONSENT_WITHHELD" || p.reason === "ROLE_UNAVAILABLE"
+							p.reason === "ROLE_UNAVAILABLE"
 								? "It was not reviewed. This says nothing about the work."
 								: reviewReasonSentence(p.reason ?? null);
 						return (

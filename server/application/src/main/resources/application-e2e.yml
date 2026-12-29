@@ -11,7 +11,6 @@ hephaestus:
   agent:
     enabled: ${AGENT_ENABLED:true}
   sync:
-    run-on-startup: false
     filters:
       allowed-organizations: []
       allowed-repositories: []

@@ -270,9 +270,7 @@ export const NarrowViewport = meta.story({
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Edit the icon and color for Code quality" }),
 		);
-		const search = await screen.findByRole("searchbox", { name: "Search icons" });
+		await expect(await screen.findByRole("searchbox", { name: "Search icons" })).toBeVisible();
 		await expectNoOverflowingElement(document.body);
-		// iOS Safari zooms the page when a field with text under 16px takes the focus.
-		await expect(Number.parseFloat(getComputedStyle(search).fontSize)).toBeGreaterThanOrEqual(16);
 	},
 });

@@ -1,4 +1,5 @@
 import { type ReactNode, type SubmitEvent, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { cn } from "cn";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -76,18 +77,19 @@ export function PagedChoiceList<Item>({
 			</p>
 
 			{choices.status === "loading" && (
-				<div className="flex flex-col gap-3" aria-busy="true">
-					<span className="sr-only">Loading {noun}s…</span>
-					{["w-40", "w-56", "w-32"].map((width) => (
-						<div key={width} className="flex items-start gap-3" aria-hidden>
-							<Skeleton className="size-4 shrink-0" />
-							<div className="flex flex-col gap-1.5">
-								<Skeleton className={cn("h-4", width)} />
-								<Skeleton className="h-3 w-48" />
+				<LoadingRegion label={`Loading ${noun}s…`}>
+					<div className="flex flex-col gap-3">
+						{["w-40", "w-56", "w-32"].map((width) => (
+							<div key={width} className="flex items-start gap-3">
+								<Skeleton className="size-4 shrink-0" />
+								<div className="flex flex-col gap-1.5">
+									<Skeleton className={cn("h-4", width)} />
+									<Skeleton className="h-3 w-48" />
+								</div>
 							</div>
-						</div>
-					))}
-				</div>
+						))}
+					</div>
+				</LoadingRegion>
 			)}
 
 			{choices.status === "error" && (

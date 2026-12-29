@@ -144,12 +144,6 @@ class ActionStore {
                                 "Nothing was enqueued: an action under this key is being enqueued, or was withdrawn and still runs"));
     }
 
-    /** Adds the action, due after {@code delay}; empty when its key was already enqueued. */
-    @Transactional
-    public Optional<UUID> insert(ActionRequest request, Duration delay) {
-        return add(request, delay);
-    }
-
     /** Starts a new revision of the action that ended in one of {@code ended}, or adds it when its key is free. */
     @Transactional
     public Optional<UUID> insertOrReopen(ActionRequest request, Duration delay, Collection<ActionState> ended) {

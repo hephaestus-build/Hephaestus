@@ -163,7 +163,7 @@ export const Loading = meta.story({
 	args: { state: { status: "loading" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("button")).toBeNull();
-		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(await canvas.findByText("Loading providers…")).toBe(canvas.getByRole("status"));
 	},
 });
 

@@ -12,12 +12,9 @@ Connections LockedConnection
 Connections RecordedConnection
 Connections RecordedConnections
 Connections SyncConnections
-Connections connection database-reads
 Mentor ConversationContextFence
 Mentor ConversationEntryService
 Mentor ConversationService
-Mentor MentorWorkspaceErasure
-Mentor Producer
 Mentor SlackChannelMessageHandler
 Mentor SlackIngestService
 Mentor SlackMessageService

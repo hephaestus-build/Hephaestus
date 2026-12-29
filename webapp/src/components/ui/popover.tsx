@@ -115,10 +115,7 @@ function PopoverDescription({
 	...props
 }: Styled<React.ComponentProps<typeof PopoverDescriptionPrimitive>>) {
 	return (
-		<PopoverDescriptionPrimitive
-			className={cn("leading-relaxed text-muted-foreground", className)}
-			{...props}
-		/>
+		<PopoverDescriptionPrimitive className={cn("text-muted-foreground", className)} {...props} />
 	);
 }
 

@@ -1,9 +1,9 @@
-import { MilestoneIcon } from "lucide-react";
 import { type ReactNode, type Ref, useId, useState } from "react";
-import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { OwnMentoringPlan } from "@/api/types.gen";
 import { daysText, PLAN_WITHOUT_NAME } from "@/areas/mentor/admin/plans/plan-words";
+import { MentoringIcon } from "@/components/icons/concept-icons";
 import { ConfirmDialog } from "@/components/patterns/forms/ConfirmDialog";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -59,12 +59,14 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 	const headingId = useId();
 	return (
 		<PageLayout width="focused">
-			<PageHeader title={PAGE_LABELS["your-mentoring-plans"]} headingId={headingId} />
+			<PageHeader title="Mentoring plans" headingId={headingId} />
 			{state.status === "loading" && (
-				<div role="region" aria-label="Loading your plans" aria-busy="true" className="space-y-3">
-					<Skeleton className="h-8 w-64 max-w-full" />
-					<Skeleton className="h-48 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading your plans">
+					<div className="space-y-3">
+						<Skeleton className="h-8 w-64 max-w-full" />
+						<Skeleton className="h-48 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -77,7 +79,7 @@ export function OwnMentoringPlansPage({ state }: OwnMentoringPlansPageProps) {
 			{state.status === "ready" &&
 				(state.plans.length === 0 ? (
 					<EmptyState
-						icon={<MilestoneIcon />}
+						icon={<MentoringIcon />}
 						title="No mentoring plans yet"
 						headingLevel={2}
 						description="A workspace admin can publish a plan for you or the whole workspace."

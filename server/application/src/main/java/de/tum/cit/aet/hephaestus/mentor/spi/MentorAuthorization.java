@@ -23,20 +23,8 @@ public interface MentorAuthorization {
     Capture captureApp(long verifiedAccountId, Audience audience, @Nullable Long workWorkspaceId, OnBusy onBusy);
 
     /**
-     * Uses the verified ingress envelope. An unlinked actor or inconsistent binding cannot open a request. In a
-     * one-to-one DM, the person's active personal context grant puts its generation in the stamp's consent epoch; without
-     * one the request opens on the default closed list.
-     */
-    Capture captureSlack(VerifiedActor actor, Binding binding, Audience audience);
-
-    /**
      * Rechecks the stored stamp and audience under their owner scope in the caller's transaction. Holds the same
      * database guards that the revocation writers use until that transaction commits. This check calls no provider.
-     *
-     * <p>Lock order: the dispatch fence calls this before it locks the provider store's row, the mentor source, the
-     * request and the attempt, because every revocation writer takes its authority guards before those rows. An
-     * implementation must lock only authority rows here, and every revocation writer must take them before any provider
-     * store or mentor row. Otherwise a revoke and a dispatch can deadlock.
      */
     default Recheck recheck(ScopeStamp stamp, Audience audience) {
         return recheck(stamp, audience, OnBusy.FAIL_WORK);
@@ -77,12 +65,6 @@ public interface MentorAuthorization {
         /** A proof is missing or newer than the stamp. */
         STALE,
         /** A writer held a guard through every read. Not a refusal. */
-        BUSY,
-        /**
-         * Every other guard proves the stamp, and the caller's transaction holds them, but the personal grant that the
-         * stamp names no longer holds: revoked, or granted again at another generation. Not a refusal: the request goes
-         * on with the default closed list, and nothing read under the grant may reach the answer.
-         */
-        GRANT_ENDED
+        BUSY
     }
 }

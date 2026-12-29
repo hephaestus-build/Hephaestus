@@ -19,7 +19,7 @@ vi.mock("./-CommandPaletteContainer", async (importOriginal) => {
 	return importOriginal();
 });
 
-beforeAll(async () => loadRouteCode("/settings"), ROUTE_RENDER_WAIT.timeout);
+beforeAll(async () => loadRouteCode("/about"), ROUTE_RENDER_WAIT.timeout);
 
 const pressCtrlK = () =>
 	act(() => {
@@ -33,7 +33,7 @@ it("opens once its code arrives when a second press comes while it loads, and cl
 			HttpResponse.json(ownMembership("MEMBER")),
 		),
 	);
-	renderRouteAtWithRouter("/settings");
+	renderRouteAtWithRouter("/about");
 	await screen.findByRole("button", { name: "Search pages and actions" }, ROUTE_RENDER_WAIT);
 
 	pressCtrlK();

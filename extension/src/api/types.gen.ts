@@ -2642,6 +2642,16 @@ export type EvidencePlace = {
 	startLine: null | number;
 };
 
+export type ExpectedAnswer = {
+	outcome: ResultOutcome;
+	setAt: string;
+	setByAccountId: null | number;
+};
+
+export type ExpectedAnswerRequest = {
+	outcome: ResultOutcome;
+};
+
 /**
  * Acknowledgement returned when a data export is requested.
  */
@@ -2778,14 +2788,22 @@ export type FeedbackCheck = {
 };
 
 /**
- * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
+ * The facts of a check that a workspace admin reads.
  */
 export type FeedbackCheckFacts = {
 	approvalCurrent: boolean;
 	currentVersion: boolean;
+	/**
+	 * whether the person allows comments on the work
+	 */
+	deliveryEnabled: boolean;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
+	/**
+	 * whether the person's AI choice allows the model
+	 */
+	modelAllowed: boolean;
 	writeStarted: boolean;
 };
 
@@ -4780,6 +4798,10 @@ export type McpConsentRequest = {
 	 * The client's self-declared name, plain text
 	 */
 	clientName: string;
+	/**
+	 * Permissions of this account's active connections for the same client and workspace. Choices apply only to the new connection. Change access includes read access.
+	 */
+	currentScopes: Array<string>;
 	id: string;
 	/**
 	 * The code goes to this machine only
@@ -5486,16 +5508,11 @@ export type OpenWork = {
 };
 
 /**
- * What the operator of this server says about itself, for every person who uses it (ADR 0125 decision 10). A null value
+ * What the operator of this server says about itself, for every person who uses it. A null value
  * is one the operator has not set.
  */
 export type OperatorStatement = {
 	name?: string;
-	/**
-	 * the operator's declaration that it is not the employer of the people who use this server. A
-	 * privacy promise about the employer may appear only when it is true.
-	 */
-	notEmployer: boolean;
 	statementUrl?: string;
 	/**
 	 * where a person finds human help: plain text, shown verbatim, whose links the client follows
@@ -5509,7 +5526,6 @@ export type OperatorStatement = {
 export type OperatorStatementSettings = {
 	etag: string;
 	name?: string;
-	notEmployer: boolean;
 	statementUrl?: string;
 	supportResources?: string;
 };
@@ -5835,7 +5851,7 @@ export type PersonDataStore = {
 	state: PersonDataAdminPersonDataStoreState;
 };
 
-export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
+export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "OPEN_WRITES";
 
 /**
  * A model of the instance, as personal conversations can use it
@@ -7205,6 +7221,8 @@ export type PublicActivity = {
 	workspaceName: string;
 };
 
+export type PublicActivityAnswer = "NOT_ANSWERED" | "SHOWN" | "HIDDEN";
+
 export type PublicActivityChoice = {
 	visible: boolean;
 };
@@ -7345,87 +7363,35 @@ export type PublicAddress = {
 };
 
 /**
- * Every released half-year of the public usage page, newest first (ADR 0153).
+ * The totals of this instance today. <code>figures</code> is absent while fewer than 5 developers had work reviewed.
  */
 export type PublicUsage = {
-	periods: Array<PublicUsagePeriod>;
+	figures?: PublicUsageFigures;
 };
 
 /**
- * The figures of one released half-year. Each is rounded down, and null when it is not published. No figure counts
- * one workspace or one person.
+ * The three totals of the public usage page. Trials count nowhere.
  */
 export type PublicUsageFigures = {
 	/**
-	 * practice feedback delivered in the period
+	 * people with at least one result, each counted once
 	 */
-	feedbackDelivered?: number;
+	reviewedPeople: number;
 	/**
-	 * practices checked in the reviews of the period, one per practice and review
+	 * pieces of work with at least one result, such as a pull request
 	 */
-	practiceReviews?: number;
+	reviewedWork: number;
 	/**
-	 * distinct people with an observation recorded in the period
+	 * workspaces with at least one result
 	 */
-	reviewedPeople?: number;
-	/**
-	 * distinct pull requests and merge requests with a judged or reused observation
-	 */
-	reviewedWork?: number;
-	/**
-	 * workspaces with at least one practice review in the period
-	 */
-	workspaces?: number;
+	workspaces: number;
 };
 
 /**
- * One released half-year of the public usage page.
- */
-export type PublicUsagePeriod = {
-	figures: PublicUsageFigures;
-	/**
-	 * the first day of the period, 1 April or 1 October
-	 */
-	firstDay: string;
-	/**
-	 * the last day of the period, 30 September or 31 March
-	 */
-	lastDay: string;
-	/**
-	 * the key of the period, such as <code>2026-04</code>
-	 */
-	period: string;
-	/**
-	 * the day the server released the period, in UTC
-	 */
-	releasedOn: string;
-	status: PublicUsageStatus;
-};
-
-/**
- * The instance admin's view of the public usage page: whether it is on, and each withdrawal.
+ * The instance admin's view of the public usage page: whether it is on.
  */
 export type PublicUsagePolicy = {
 	allowed: boolean;
-	withdrawals: Array<PublicUsageWithdrawal>;
-	/**
-	 * whether a stored withdrawal could not be read. The page then hides every figure, and
-	 * <code>withdrawals</code> lists only the ones that could be read, so the list is not a complete copy to restore from.
-	 */
-	withdrawalsUnreadable: boolean;
-};
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
-export type PublicUsageStatus = string;
-
-/**
- * A withdrawn period, or one withdrawn figure of it.
- */
-export type PublicUsageWithdrawal = {
-	figure?: UsageFigure;
-	period: string;
 };
 
 /**
@@ -9583,6 +9549,7 @@ export type SavePracticeDraftRequest = {
 export type SavedCase = {
 	capturedAt: string;
 	caseRef: string;
+	expected: ExpectedAnswer | null;
 	expiresAt: string;
 	itemId: string;
 	itemVersion: string;
@@ -9931,6 +9898,24 @@ export type SlackMonitoredChannelConsentState =
 	| "FAILED"
 	| "PAUSED"
 	| "REVOKED";
+
+/**
+ * A person whose Slack messages Hephaestus does not read, because they opted out
+ */
+export type SlackOptOut = {
+	/**
+	 * The name on the Hephaestus account, or null when no linked account is known
+	 */
+	name: string | null;
+	/**
+	 * When the person opted out
+	 */
+	optedOutAt: string;
+	/**
+	 * Slack user ID
+	 */
+	slackUserId: string;
+};
 
 /**
  * The owner's grant to use their personal context in the DMs of this workspace's Slack app.
@@ -10690,11 +10675,10 @@ export type UpdateNotificationPreferences = {
 
 /**
  * The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
- * or keeps a value by accident. <code>notEmployer</code> is boxed for the same reason.
+ * or keeps a value by accident.
  */
 export type UpdateOperatorStatementRequest = {
 	name: string | null;
-	notEmployer: boolean;
 	statementUrl: string | null;
 	supportResources: string | null;
 };
@@ -11024,11 +11008,6 @@ export type UpdatedLaterCard = {
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
  */
-export type UsageFigure = string;
-
-/**
- * Extensible enum: a client accepts a value that the examples do not name.
- */
 export type UsageFundingSource = string;
 
 export type UsagePricingState = "PRICED" | "NO_CHARGE" | "UNPRICED";
@@ -11176,19 +11155,6 @@ export type WeeklyPlanMoment = Omit<PlanMoment, "type"> & {
 	key?: string;
 	time?: string;
 	type: "WEEKLY";
-};
-
-/**
- * A withdrawal request: one figure of a period, or the whole period, said explicitly. A body that names neither, such
- * as one with a misspelled field, is refused, so a typo can never withdraw a whole period for good.
- */
-export type WithdrawPublicUsage = {
-	figure?: UsageFigure;
-	period: string;
-	/**
-	 * true withdraws every figure of the period
-	 */
-	wholePeriod?: boolean;
 };
 
 /**
@@ -11949,9 +11915,9 @@ export type WorkspaceMembership = {
 	joinedAt: string;
 	leftAt: string | null;
 	/**
-	 * Whether the member answered the public activity question in this workspace, without the answer. Null unless the reader is a workspace admin, the workspace publishes public activity, and the member has not left.
+	 * What the member answered to the public activity question. Null unless the reader is a workspace admin, the workspace publishes public activity, and the member has not left.
 	 */
-	publicActivityAnswered: boolean | null;
+	publicActivity: PublicActivityAnswer | null;
 	role: MembershipWorkspaceRole;
 	/**
 	 * Who decided the role: PROVIDER while the organization or group roster sets it at each sync, PERSON after a person set it. An owner role is always PERSON.
@@ -15934,36 +15900,6 @@ export type UpdatePublicUsagePolicyResponses = {
 export type UpdatePublicUsagePolicyResponse =
 	UpdatePublicUsagePolicyResponses[keyof UpdatePublicUsagePolicyResponses];
 
-export type WithdrawPublicUsageData = {
-	body: WithdrawPublicUsage;
-	path?: never;
-	query?: never;
-	url: "/admin/settings/public-usage/withdrawals";
-};
-
-export type WithdrawPublicUsageErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type WithdrawPublicUsageError = WithdrawPublicUsageErrors[keyof WithdrawPublicUsageErrors];
-
-export type WithdrawPublicUsageResponses = {
-	/**
-	 * OK
-	 */
-	200: PublicUsagePolicy;
-};
-
-export type WithdrawPublicUsageResponse =
-	WithdrawPublicUsageResponses[keyof WithdrawPublicUsageResponses];
-
 export type AdminGetSilentModeData = {
 	body?: never;
 	path?: never;
@@ -17412,10 +17348,6 @@ export type GetPublicUsageData = {
 
 export type GetPublicUsageErrors = {
 	/**
-	 * If-Match names another version
-	 */
-	412: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -17429,49 +17361,12 @@ export type GetPublicUsageError = GetPublicUsageErrors[keyof GetPublicUsageError
 
 export type GetPublicUsageResponses = {
 	/**
-	 * Released periods, newest first
+	 * OK
 	 */
 	200: PublicUsage;
 };
 
 export type GetPublicUsageResponse = GetPublicUsageResponses[keyof GetPublicUsageResponses];
-
-export type GetPublicUsagePeriodData = {
-	body?: never;
-	path: {
-		period: string;
-	};
-	query?: never;
-	url: "/public/usage/{period}";
-};
-
-export type GetPublicUsagePeriodErrors = {
-	/**
-	 * If-Match names another version
-	 */
-	412: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPublicUsagePeriodError =
-	GetPublicUsagePeriodErrors[keyof GetPublicUsagePeriodErrors];
-
-export type GetPublicUsagePeriodResponses = {
-	/**
-	 * The released period
-	 */
-	200: PublicUsagePeriod;
-};
-
-export type GetPublicUsagePeriodResponse =
-	GetPublicUsagePeriodResponses[keyof GetPublicUsagePeriodResponses];
 
 export type GetPublicActivityData = {
 	body?: never;
@@ -26097,6 +25992,80 @@ export type DeletePracticeCaseResponses = {
 export type DeletePracticeCaseResponse =
 	DeletePracticeCaseResponses[keyof DeletePracticeCaseResponses];
 
+export type ClearPracticeCaseExpectedData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
+};
+
+export type ClearPracticeCaseExpectedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ClearPracticeCaseExpectedError =
+	ClearPracticeCaseExpectedErrors[keyof ClearPracticeCaseExpectedErrors];
+
+export type ClearPracticeCaseExpectedResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type ClearPracticeCaseExpectedResponse =
+	ClearPracticeCaseExpectedResponses[keyof ClearPracticeCaseExpectedResponses];
+
+export type SetPracticeCaseExpectedData = {
+	body: ExpectedAnswerRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		caseRef: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practice-trials/cases/{caseRef}/expected";
+};
+
+export type SetPracticeCaseExpectedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SetPracticeCaseExpectedError =
+	SetPracticeCaseExpectedErrors[keyof SetPracticeCaseExpectedErrors];
+
+export type SetPracticeCaseExpectedResponses = {
+	/**
+	 * OK
+	 */
+	200: SavedCase;
+};
+
+export type SetPracticeCaseExpectedResponse =
+	SetPracticeCaseExpectedResponses[keyof SetPracticeCaseExpectedResponses];
+
 export type EditPracticeCaseNoteData = {
 	body: CaseNote;
 	path: {
@@ -30226,6 +30195,48 @@ export type ListSlackChannelCandidatesResponses = {
 
 export type ListSlackChannelCandidatesResponse =
 	ListSlackChannelCandidatesResponses[keyof ListSlackChannelCandidatesResponses];
+
+export type ListSlackOptOutsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs";
+};
+
+export type ListSlackOptOutsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace does not exist, or the account cannot open it
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOutsErrors];
+
+export type ListSlackOptOutsResponses = {
+	/**
+	 * Each person who opted out, the latest first
+	 */
+	200: Array<SlackOptOut>;
+};
+
+export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
 
 export type UpdateSlackChannelConsentData = {
 	body: UpdateSlackChannelConsentRequest;

@@ -153,8 +153,8 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug")({
 /**
  * Where a workspace publishes its activity, a member's pages open with a notice that asks whether
  * they show on it, until they answer. The AI setup comes first: it is a route of its own, which the
- * notice waits out. A user view answers for no one, and an instance admin who administers the
- * workspace without a membership has no workspace here, so neither sees it.
+ * notice waits out. An instance admin who administers the workspace without a membership has no
+ * workspace here, so they do not see it.
  */
 const NO_HOSTS: readonly string[] = [];
 

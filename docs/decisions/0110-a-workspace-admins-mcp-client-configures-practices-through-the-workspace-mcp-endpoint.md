@@ -914,3 +914,15 @@ The words of a conversation with the Mentor and answers closed to admins stay pr
   The call that found the quote can differ from the workflow that made the decision. Call order cannot establish that link.
 
 `McpInsightToolsIntegrationTest` follows a disagreement to the quote and its call, then withdraws repository access.
+
+## Update — 2026-12-29: compare requested permissions with active connections
+
+An admin needs to see which workspace the client wants to access and what a new connection would add.
+The question now names the client and workspace. The host from the client ID stays visible directly below the question.
+This replaces the order in decision 7. The client supplies its own name. The page isolates both names so their text cannot change the direction of the question.
+**Details** identifies the source of the name and shows the redirect host. A local redirect also has a warning outside **Details**.
+
+For each requested permission, the page checks what the same account has already allowed for this client ID and resource in the workspace.
+Only active connections with a valid session and any required passkey proof count.
+Installations can share a client ID and have different permissions.
+The comparison grants no access. Each approval creates a separate grant for the selected permissions. Refusal leaves other connections active.

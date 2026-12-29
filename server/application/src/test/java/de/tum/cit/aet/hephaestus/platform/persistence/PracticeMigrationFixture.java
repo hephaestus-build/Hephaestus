@@ -102,7 +102,7 @@ public final class PracticeMigrationFixture {
     }
 
     /** Applies only the named changelog after {@link #upgradeBefore}, leaving every later migration pending. */
-    static void upgradeOnly(Liquibase liquibase, String context, String changelog) throws LiquibaseException {
+    public static void upgradeOnly(Liquibase liquibase, String context, String changelog) throws LiquibaseException {
         var contexts = new Contexts(context);
         var labels = new LabelExpression();
         var pending = liquibase.listUnrunChangeSets(contexts, labels);

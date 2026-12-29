@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -549,7 +549,7 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
                 .findFirst()
                 .orElseThrow();
         return store.externalDeliveries(store.select(developer)).stream()
-                .map(PersonDataContributor.ExternalDelivery::locator)
+                .map(ExternalDelivery::locator)
                 .toList();
     }
 
@@ -1441,8 +1441,7 @@ class EarlierEditIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest
             var stopped = erasure.get(request);
             assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
             assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
-            assertThat(stopped.externalDeliveries())
-                    .containsExactly(new PersonDataContributor.ExternalDelivery(workspace.getId(), url));
+            assertThat(stopped.externalDeliveries()).containsExactly(new ExternalDelivery(workspace.getId(), url));
             assertThat(children()).extracting(FeedbackCopy::getId).containsExactly(original.getId());
 
             long admin =

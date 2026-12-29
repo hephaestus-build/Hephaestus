@@ -116,7 +116,14 @@ export const Default = meta.story({
 		// Summoned from the keyboard many times a day, so it neither fades nor scales (§ Motion).
 		await expect(screen.getByRole("dialog").className).not.toMatch(/starting-style|ending-style/u);
 		// A member sees no administration.
-		const headings = ["Workspace", "Your account", "Switch workspace", "Actions", "Change theme"];
+		const headings = [
+			"Workspace",
+			"Your account",
+			"Switch workspace",
+			"Actions",
+			"Help",
+			"Change theme",
+		];
 		for (const name of headings) {
 			await expect(screen.getByRole("group", { name })).toBeVisible();
 		}
@@ -179,12 +186,19 @@ export const NoWorkspace = meta.story({
 					within(option).getByText(/./u, { selector: "[data-slot=command-item-text]" }).textContent,
 			);
 		await expect(names).toStrictEqual([
-			"Your settings",
-			"Personal goal",
-			"Product feedback you sent",
+			"Settings",
+			"Goal and plans: Goal",
+			"Feedback you sent",
+			"Your AI choice",
 			"Toggle sidebar",
-			"Send feedback about Hephaestus",
+			"Send feedback",
 			"Keyboard shortcuts",
+			"User guide",
+			"What’s new",
+			"Privacy",
+			"Imprint",
+			"Accessibility",
+			"About",
 			"Light",
 			"Dark",
 			"System",
@@ -231,7 +245,7 @@ export const RunsFromTheKeyboard = meta.story({
 		await userEvent.type(await search(), "activity");
 		await expect(
 			screen.getAllByRole("option").map((option) => option.getAttribute("aria-keyshortcuts")),
-		).toStrictEqual([null, null]);
+		).toStrictEqual([null, null, null]);
 		// Each shows its Go to keys, G then a letter, which ARIA has no notation for.
 		const shown = screen.getAllByRole("option").map((option) => [
 			// The search wraps the matched letters in <mark>, so the name is not the span's own text.
@@ -241,6 +255,8 @@ export const RunsFromTheKeyboard = meta.story({
 		await expect(shown).toStrictEqual([
 			["Work: Yours", "\u2066G\u2069 \u2066A\u2069"],
 			["Work: Workspace", "\u2066G\u2069 \u2066W\u2069"],
+			// It holds the choice about public activity.
+			["Settings", "\u2066G\u2069 \u2066S\u2069"],
 		]);
 		await userEvent.keyboard("{ArrowDown}");
 		await expect(screen.getByRole("option", { name: "Work: Workspace" })).toHaveAttribute(
@@ -509,7 +525,7 @@ export const NamesDidNotLoad = meta.story({
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
 		await expect(
-			await screen.findByText("We could not load practices and repositories. Try again."),
+			await screen.findByText("Hephaestus could not load practices and repositories. Try again."),
 		).toBeVisible();
 	},
 });

@@ -41,7 +41,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.mentor.slack.onboarding.SlackOnboardingService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.ModelLinkHosts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.LinkHosts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Duration;
@@ -70,7 +70,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
     private final ConversationSlackReplies replies;
     private final ConversationSlackMessages messages;
     private final ConversationTurnCompletion completion;
-    private final ModelLinkHosts linkHosts;
+    private final LinkHosts linkHosts;
     private final ObjectMapper mapper;
     private final Workspaces workspaces;
     private final OutboundEgressGuard egressGuard;
@@ -217,8 +217,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
                         turn.answerId(), turn.turn().isWithFile(), turn.firstAnswer(), turn.inThread(), workspaceName)
                 : List.<LayoutBlock>of();
         var blocks = Stream.concat(
-                        SlackConversationPosts.markdown(text, linkHosts.forWorkspace(workspace)).stream(),
-                        footer.stream())
+                        SlackConversationPosts.markdown(text, linkHosts.of(workspace)).stream(), footer.stream())
                 .toList();
         String fallback = SlackConversationPosts.notification(text)
                 + (answered && turn.turn().isWithFile() ? " " + SlackConversationPosts.FILE_NOT_READ : "")
@@ -530,7 +529,7 @@ class SlackMessageContent implements SlackMessageAdapter.Owner {
 
     private SlackConversationPosts.Reply reply(SlackTurn turn) {
         return SlackConversationPosts.reply(
-                turn.messages(), linkHosts.forWorkspace(turn.turn().getWorkspaceId()));
+                turn.messages(), linkHosts.of(turn.turn().getWorkspaceId()));
     }
 
     @Override

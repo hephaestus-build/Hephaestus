@@ -9,7 +9,7 @@ It uses the workspace MCP endpoint, which speaks the [Model Context Protocol](ht
 The client signs in with OAuth through Hephaestus, and the admin approves it once for one workspace.
 
 The client reads practice settings, feedback settings, review settings, the members' provider logins, and review status and timing.
-With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause feedback.
+With permission to change practices, it can save drafts, stop, resume or remove practices, set feedback modes and pause or resume feedback.
 It can also choose which repositories and people Hephaestus reviews.
 It can also export a practice as [practice files](/user/practice-files) and check a practice folder.
 A new practice starts as a draft.
@@ -24,8 +24,8 @@ A published version changes no review. `use_practice_version` makes it the one t
 `list_practice_versions` lists the versions of a practice with their state, test state and workflow. Versions that wait for their first use come first, then the newest use.
 Each of these calls names the version that the client read. If the practice changed since then, the call changes nothing.
 A client without the scope to publish can only save and try a version. An admin then puts it in use in the web app, or a client with the scope to publish does.
-For a practice in use, a change to the criteria, the name, **Why it matters** or who reviews it saves the whole edit as a proposal.
-The review depends on all four. Other guidance, the line notes and when a review starts can change directly.
+For a practice in use, a change to the name, **Why it matters**, criteria, evidence, applicability, attribution, scans or who reviews it saves the whole edit as a proposal.
+Other guidance, the line notes and when a review starts can change directly.
 Pass the returned `proposedVersionId` as `practiceVersionId` to `try_practice`.
 [Review the change in the web app](/user/practice-files#review-a-draft-in-the-web-app).
 `list_practice_proposals` lists each proposal and draft that waits to come into use.
@@ -42,7 +42,7 @@ A practice that reviews the files of a repository cannot be tried yet, also not 
 A practice for boards cannot be tried.
 
 Give the client `practices:publish` only if it may decide what future reviews check.
-Reconnect existing clients to grant this permission. A previous grant of `practices:write` does not include it.
+Ask the client to request this permission. A previous grant of `practices:write` does not include it.
 The client must name the version and the affected practices for [publication and use](/user/practices#review-drafts).
 These are separate decisions. The permission also applies to each tool that makes a version current.
 This includes an update, adoption or reset that changes the version in use.
@@ -59,14 +59,14 @@ A running or finished trial counts as review history. To stop a practice with re
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
 Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
-The permission `practices:read` covers the reviews of the workspace: their observations, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
+The permission `practices:read` covers the reviews of the workspace: their results and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read.
 It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
 A practice export can include a workflow package.
 For a trial, the client reads the status and the reasons.
-The client reads the full result, also when the work is another person's.
-A trial records no observation and sends no feedback.
+With [access to the trial](#read-a-trial), the client can also read the full result for another person's work.
+A trial keeps its result in the trial report and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
 
@@ -104,9 +104,10 @@ Instance admin access without a membership does not count.
 2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
    The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
-4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
+4. Read the consent page. Check the host below the name. The client supplies its own name.
+   Open **Details** to check where Hephaestus sends your response. Select the arrow next to a permission to see what it covers.
 5. Choose the permissions. Each one that the client asks for has its own checkbox, and all are selected at first.
-   Clear a permission that the client does not need. The client then gets only the ones that stay selected.
+   Clear a permission that the client does not need. The client gets the permissions that stay selected, including any access they require.
 6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
 
 The update that added the contents of review calls ended the access of each client that could read practices. Connect such a client again.
@@ -125,7 +126,7 @@ Every change is in the audit history under your account and names the client, an
 
 If the [admin passkey policy](./passkeys.mdx) requires a passkey for your admin changes in the workspace, you confirm with your passkey on the consent page:
 
-1. Select **Confirm with passkey and allow**.
+1. Select **Allow with passkey**.
 2. Confirm with your passkey when the browser asks.
    If your account has no passkey yet, select **Add a passkey** and add one in your settings. Adding a passkey ends your other sessions and pending client requests, so start the client's sign-in again afterwards.
 3. Hephaestus approves the client only after it accepts your passkey.
@@ -144,19 +145,24 @@ The policy refuses each of its calls, and the client must be approved again.
 
 | Scope | The client may |
 |---|---|
-| `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, steps, feedback and answers open to admins. |
-| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. For a practice in use, a change to its line notes, to when a review starts or to guidance other than **Why it matters** applies directly. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
+| `practices:read` | Read the practice configuration, review status, review health, the review queue, review timing, results, review calls, feedback and answers open to admins. |
+| `practices:write` | Change practices, stop or resume them, set feedback modes, change the review scope and pause or resume feedback. For a practice in use, edits to line notes, review triggers and guidance can take effect immediately. If any part of the edit needs a proposal, the whole edit becomes a proposal. Also save a draft practice and read what a trial found. Try a practice on a pull request, merge request, issue, Slack thread, document or repository. |
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
-`practices:write` includes `practices:read`, so the page keeps **Read practices** selected while **Change practices** is.
+`practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
+If the client asks only for **Change practices**, you cannot grant read access separately.
 Publishing needs separate consent. A client that was connected before Hephaestus had this permission does not have it.
-To change a client's permissions, disconnect it and connect it again.
+To add a permission, let the client request it with the permissions it still needs.
+If you already use this client in this workspace, the page marks each requested permission **Already allowed** or **New**.
+These permissions can belong to different installations of the same client.
+The new connection gets the permissions that you select, including read access when you select **Change practices**. Approving or denying the request leaves the other connections in place.
+To remove access, disconnect the connection that holds it.
 You cannot allow a client without a permission: select at least one, or select **Deny**.
 
 A client that you allowed only to read still finds the tools that change practices.
 When it tries one, Hephaestus refuses the call and names the missing scope, so the client can ask you again.
-The consent page then opens once more, with the scopes that the client asks for.
+If the client requests access again, the consent page shows the scopes that the client asks for.
 Each change that a client makes is recorded under your account, as a change in the web app is, and its audit record keeps which client made it.
 When a tool refuses a call, the client gets the reason as text.
 A script or a client of your own can read the same refusal as a problem in the result's `_meta`, under `build.hephaestus/problem`.
@@ -258,25 +264,25 @@ Only the admin who saves the work can use the case. Each of these tools needs `p
    If the client cannot find the comparison, access can be paused. Do not start another comparison for that reason.
    Use `get_practice_trial` for each trial ID. The tests send no feedback.
 
-To remove the saved work and its note, use `delete_practice_case` with the `caseRef`.
+To remove the saved work, its note and its expected answer, use `delete_practice_case` with the `caseRef`.
 You can then no longer read its comparisons.
 You cannot undo the deletion.
 
 ### When consent is refused
 
-| The page says | Why |
+| The page says | What to do |
 |---|---|
-| You are not an admin of this workspace | Only an admin or owner can approve a client. |
-| Your passkey recovery is not finished | Your account is in passkey recovery. Finish recovery in your passkey settings, then connect the client again. |
-| Your passkey did not confirm | The browser prompt closed, timed out, or the passkey was refused. Select **Confirm with passkey and allow** again. |
-| This request has expired | A consent request waits 10 minutes. Start the client's sign-in again. |
-| This client cannot connect | The client's metadata document could not be read, or it lists a redirect that is not HTTPS or a loopback address. |
+| Workspace admin access required | Ask a workspace admin or owner to connect the client. |
+| Finish passkey recovery | Complete recovery in your passkey settings. Then start sign-in again in the client. |
+| Passkey verification failed | The browser prompt closed, timed out, or the passkey was refused. Select **Allow with passkey** again. |
+| Request no longer available | Someone answered the request or it expired after 10 minutes. Start the client's sign-in again. |
+| This client cannot connect | Hephaestus could not verify the client ID, the client details or the return address. Contact the client developer. |
 
 ## Revoke a client
 
 Each of these ends a client's access at once:
 
-- A workspace admin disconnects it in **Workspace settings → Connected MCP clients**. The list shows when each client was last used, until when it keeps its access if it stays unused, and whether a passkey confirmed it.
+- A workspace admin disconnects it in **Workspace settings → Connected MCP clients**. Check the permissions, who approved the connection and when it was last used. Select **Disconnect** next to the client host.
 - The person who approved it ends the session in their session list.
 - **Sign out everywhere** ends every client session of the account.
 - Suspending or deleting the account ends them all.

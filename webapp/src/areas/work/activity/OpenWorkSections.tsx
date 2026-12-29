@@ -1,6 +1,7 @@
 import { CheckCircleIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import { ItemGroup } from "@/components/ui/item";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
 import type { OpenWork, WorkItem, WorkItemList } from "@/api/types.gen";
@@ -244,12 +245,13 @@ function WorkList({
 /** A group's shape while open work loads: its header and a bordered list of rows. */
 function GroupSkeleton({ rows }: { rows: number }) {
 	return (
-		<div aria-busy="true" className="space-y-2">
-			<span className="sr-only">Loading open work…</span>
-			<div aria-hidden className="space-y-2">
-				<Skeleton className="h-4 w-36" />
-				<WorkLogRowsSkeleton rows={rows} />
+		<LoadingRegion label="Loading open work…">
+			<div className="space-y-2">
+				<div className="space-y-2">
+					<Skeleton className="h-4 w-36" />
+					<WorkLogRowsSkeleton rows={rows} />
+				</div>
 			</div>
-		</div>
+		</LoadingRegion>
 	);
 }

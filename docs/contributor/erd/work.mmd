@@ -150,6 +150,14 @@ erDiagram
         VARCHAR(16) metadata_state
     }
 
+    GitlabItemRetry {
+        BIGINT workspace_id PK,FK
+        BIGINT monitor_id PK,FK
+        VARCHAR(16) kind PK
+        INTEGER iid PK
+        TIMESTAMPTZ last_attempt_at "NOT NULL"
+    }
+
     Issue {
         VARCHAR(31) issue_type UK "NOT NULL"
         BIGINT id PK
@@ -685,6 +693,8 @@ erDiagram
     User ||--o{ GitCommit : authored_by
     User ||--o{ GitCommit : references
     Repository ||--o{ GitCommit : has
+    RepositoryToMonitor ||--o{ GitlabItemRetry : references
+    Workspace ||--o{ GitlabItemRetry : has
     Repository ||--o{ Issue : has
     Milestone ||--o{ Issue : has
     IssueType ||--o{ Issue : has

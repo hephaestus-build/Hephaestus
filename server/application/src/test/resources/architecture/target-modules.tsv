@@ -19,7 +19,6 @@ accounts	Accounts
 accounts.identity.spi.CapabilityImplementation	Workspaces
 accounts.identity.spi.IntegrationFamily	Workspaces
 accounts.identity.spi.IntegrationKind	Workspaces
-accounts.privacy.spi.RestoredPersonalContextGrants	Mentor
 agentruns	AI
 aimodels	AI
 calibration	Reviews

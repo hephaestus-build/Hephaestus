@@ -372,7 +372,9 @@ export const MobileNavigation = meta.story({
 		await expect(args.ref).toHaveBeenCalledWith(dialog);
 		await expect(dialog).toHaveAttribute("data-open");
 		await expect(trigger).toHaveAttribute("aria-expanded", "true");
-		await waitFor(async () => expect(close).toHaveFocus());
+		await waitFor(async () => expect(dialog).toHaveFocus());
+		await userEvent.tab();
+		await expect(close).toHaveFocus();
 		await userEvent.tab({ shift: true });
 		await expect(settings).toHaveFocus();
 		await userEvent.tab();
@@ -387,9 +389,7 @@ export const MobileNavigation = meta.story({
 		// The keys that open the sheet close it again, although the open sheet holds the page's keys.
 		await userEvent.keyboard("{Control>}b{/Control}");
 		const reopened = await screen.findByRole("dialog", { name: "Navigation" });
-		await waitFor(async () =>
-			expect(within(reopened).getByRole("button", { name: "Close navigation" })).toHaveFocus(),
-		);
+		await waitFor(async () => expect(reopened).toHaveFocus());
 		await userEvent.keyboard("{Control>}b{/Control}");
 		await waitFor(async () => expect(trigger).toHaveAttribute("aria-expanded", "false"));
 

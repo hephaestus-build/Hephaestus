@@ -124,10 +124,7 @@ function FieldContent({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="field-content"
-			className={cn(
-				"group/field-content flex min-w-0 flex-1 flex-col gap-0.5 leading-snug",
-				className,
-			)}
+			className={cn("group/field-content flex min-w-0 flex-1 flex-col gap-0.5", className)}
 			{...props}
 		/>
 	);
@@ -143,7 +140,7 @@ function FieldLabel({
 	return (
 		<FieldLabelPrimitive
 			className={cn(
-				"group/field-label peer/field-label flex w-fit min-w-0 items-center gap-2 text-sm leading-snug font-medium wrap-anywhere select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50 has-data-checked:border-primary/30 has-data-checked:bg-accent has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-focus-halo data-[disabled]:opacity-50 dark:has-data-checked:border-primary/20 [&>*]:data-[slot=field]:p-2.5",
+				"group/field-label peer/field-label flex w-fit min-w-0 items-center gap-2 text-sm font-medium wrap-anywhere select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50 peer-aria-disabled:cursor-not-allowed peer-aria-disabled:opacity-50 has-data-checked:border-primary/30 has-data-checked:bg-accent has-[>[data-slot=field]]:rounded-lg has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted/50 has-[>[data-slot=field]]:has-[:focus-visible]:border-ring has-[>[data-slot=field]]:has-[:focus-visible]:ring-3 has-[>[data-slot=field]]:has-[:focus-visible]:ring-focus-halo data-[disabled]:opacity-50 dark:has-data-checked:border-primary/20 [&>*]:data-[slot=field]:p-2.5",
 				"has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",
 				className,
 			)}
@@ -160,7 +157,7 @@ function FieldTitle({ className, ...props }: React.ComponentProps<"div">) {
 		<div
 			data-slot="field-label"
 			className={cn(
-				"flex w-fit min-w-0 items-center gap-2 text-sm leading-snug font-medium wrap-anywhere group-data-[disabled]/field:opacity-50",
+				"flex w-fit min-w-0 items-center gap-2 text-sm font-medium wrap-anywhere group-data-[disabled]/field:opacity-50",
 				className,
 			)}
 			{...props}
@@ -178,7 +175,7 @@ function FieldDescription({
 	return (
 		<FieldDescriptionPrimitive
 			className={cn(
-				"text-start text-sm leading-normal font-normal wrap-anywhere text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance [[data-variant=legend]+&]:-mt-1.5",
+				"text-start text-sm font-normal text-pretty wrap-anywhere text-muted-foreground [[data-variant=legend]+&]:-mt-1.5",
 				"last:mt-0 nth-last-2:-mt-1",
 				"[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-highlight",
 				className,
@@ -230,7 +227,7 @@ function FieldError({
 }: Styled<React.ComponentProps<typeof FieldErrorPrimitive>>) {
 	return (
 		<FieldErrorPrimitive
-			className={cn("text-sm leading-snug font-normal wrap-anywhere text-destructive", className)}
+			className={cn("text-sm font-normal wrap-anywhere text-destructive", className)}
 			{...props}
 		/>
 	);

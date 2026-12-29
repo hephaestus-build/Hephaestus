@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.EndReason;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.PrivateReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -170,11 +169,9 @@ class ReviewPermissionTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAPrivateEndOfAPersonPrivate() {
-        doReturn(new ServingAnswer.PrivateEnd(PrivateReason.NO_AI, Set.of(SHOWN)))
-                .when(members)
-                .mayServe(any());
-        assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, null));
+    void shouldNameTheAiChoiceThatEndsAReview() {
+        doReturn(new ServingAnswer.Ended(EndReason.NO_AI)).when(members).mayServe(any());
+        assertThat(permission.ask(job.run())).isEqualTo(new Never(Why.AI_CHOICE, EndReason.NO_AI));
     }
 
     @ParameterizedTest

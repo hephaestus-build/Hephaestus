@@ -1,5 +1,6 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
 import { useId, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
@@ -321,10 +322,9 @@ export function InstancePersonDataPage({
 				/>
 			)}
 			{state.status === "loading" && (
-				<div aria-busy="true">
+				<LoadingRegion label="Loading preview">
 					<Skeleton className="h-64 w-full" />
-					<span className="sr-only">Loading preview</span>
-				</div>
+				</LoadingRegion>
 			)}
 			<AlertRegion>{loadConflict && loadError}</AlertRegion>
 			{!loadConflict && loadError}
@@ -405,9 +405,8 @@ function RequestCard({
 	const storeCount = `${request.stores.length} ${request.stores.length === 1 ? "store" : "stores"}`;
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
 	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
-	// The other waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
 	const waitingForSlack =
-		request.state === "ERASING" && request.waitingFor !== undefined && !waitingForWrites;
+		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);

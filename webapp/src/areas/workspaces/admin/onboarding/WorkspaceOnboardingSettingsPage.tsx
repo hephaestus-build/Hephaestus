@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Link2Icon } from "lucide-react";
 import { useId, useRef, useState } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 import { hasText } from "@/lib/text";
@@ -69,16 +70,13 @@ export function WorkspaceOnboardingSettingsPage({
 				description="Choose what new members see after they join. These settings do not grant access."
 			/>
 			{state.status === "loading" && (
-				<div
-					role="region"
-					aria-label="Loading onboarding settings"
-					aria-busy="true"
-					className="space-y-6"
-				>
-					<Skeleton className="h-20 w-full" />
-					<Skeleton className="h-48 w-full" />
-					<Skeleton className="h-32 w-full" />
-				</div>
+				<LoadingRegion role="region" label="Loading onboarding settings">
+					<div className="space-y-6">
+						<Skeleton className="h-20 w-full" />
+						<Skeleton className="h-48 w-full" />
+						<Skeleton className="h-32 w-full" />
+					</div>
+				</LoadingRegion>
 			)}
 			{state.status === "error" && (
 				<QueryErrorAlert
@@ -190,8 +188,8 @@ function SettingsForm({ workspaceSlug, settings, links, submission, onSave }: Se
 							<FieldContent>
 								<FieldLabel>Ask members to set up on their first visit</FieldLabel>
 								<FieldDescription>
-									Members see the setup page once. They can finish it later from Your AI choice in
-									Your settings. Each member answers once for all their workspaces, so members who
+									Members see the setup page once. They can finish it later in their settings, under
+									AI and Account. Each member answers once for all their workspaces, so members who
 									answered elsewhere are only asked to connect required accounts. Practice reviews
 									do not wait for an answer.
 								</FieldDescription>

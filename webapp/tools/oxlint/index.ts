@@ -3,8 +3,8 @@ import { definePlugin } from "@oxlint/plugins";
 import { confirmKeepsFocus } from "./rules/confirm-keeps-focus.ts";
 import { conversationCatalogCopy } from "./rules/conversation-catalog-copy.ts";
 import { destructiveIsAButton } from "./rules/destructive-is-a-button.ts";
-import { focusOutlineInForcedColors } from "./rules/focus-outline-in-forced-colors.ts";
 import { newTabLinkSaysSo } from "./rules/new-tab-link-says-so.ts";
+import { noBusyAnnouncement } from "./rules/no-busy-announcement.ts";
 import { noContextProvider } from "./rules/no-context-provider.ts";
 import { noFetchMock } from "./rules/no-fetch-mock.ts";
 import { noFlatQueryProps } from "./rules/no-flat-query-props.ts";
@@ -20,6 +20,7 @@ import { noSpinnerInButton } from "./rules/no-spinner-in-button.ts";
 import { noStoryA11yOverride } from "./rules/no-story-a11y-override.ts";
 import { noUnsafeDefinitionLookup } from "./rules/no-unsafe-definition-lookup.ts";
 import { noWithinCanvasElement } from "./rules/no-within-canvas-element.ts";
+import { oneSoftFill } from "./rules/one-soft-fill.ts";
 import { ownedInteraction } from "./rules/owned-interaction.ts";
 import { playMustAssert } from "./rules/play-must-assert.ts";
 import { preferAutoStoryTitle } from "./rules/prefer-auto-story-title.ts";
@@ -46,12 +47,13 @@ export default definePlugin({
 		"no-non-ascii-filename": noNonAsciiFilename,
 		"no-nondeterministic-render": noNondeterministicRender,
 		"no-raw-docs-url": noRawDocsUrl,
-		"focus-outline-in-forced-colors": focusOutlineInForcedColors,
 		"no-redundant-in-the-document": noRedundantInTheDocument,
+		"no-busy-announcement": noBusyAnnouncement,
 		"no-spinner-in-button": noSpinnerInButton,
 		"confirm-keeps-focus": confirmKeepsFocus,
 		"no-story-a11y-override": noStoryA11yOverride,
 		"no-within-canvas-element": noWithinCanvasElement,
+		"one-soft-fill": oneSoftFill,
 		"owned-interaction": ownedInteraction,
 		"play-must-assert": playMustAssert,
 		"prefer-auto-story-title": preferAutoStoryTitle,

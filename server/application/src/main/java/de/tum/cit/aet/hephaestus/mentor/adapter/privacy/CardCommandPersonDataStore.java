@@ -49,12 +49,6 @@ record CardCommandPersonDataStore(
     }
 
     @Override
-    public int getOrder() {
-        // Deleting either the page or the copy deletes the command through its composite foreign key.
-        return -179;
-    }
-
-    @Override
     public long erase(PersonDataSelection selection, PersonScope frozenScope) {
         if (!selection.rows().isEmpty()
                 && Boolean.TRUE.equals(jdbc.queryForObject(

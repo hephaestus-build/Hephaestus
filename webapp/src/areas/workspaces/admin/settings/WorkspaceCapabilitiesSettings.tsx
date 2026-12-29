@@ -1,13 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import {
-	Activity,
-	ChevronRight,
-	Compass,
-	MessagesSquare,
-	CheckIcon,
-	MinusIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronRight, MinusIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
+import { ConversationIcon, ReviewIcon, WorkIcon } from "@/components/icons/concept-icons";
 import { Section } from "@/components/patterns/page/Section";
 
 import { Badge } from "@/components/ui/badge";
@@ -40,7 +34,7 @@ export function WorkspaceCapabilitiesSettings({
 		<Section size="lg" title="Capabilities">
 			<ItemGroup variant="outline" render={<ul />}>
 				<Capability
-					icon={<Activity />}
+					icon={<WorkIcon />}
 					title="Activity"
 					status={<Badge variant="secondary">Always on</Badge>}
 					description="Members can see their own work and the work of the workspace."
@@ -95,7 +89,7 @@ export function WorkspaceCapabilitiesSettings({
 					</div>
 				</Capability>
 				<Capability
-					icon={<Compass />}
+					icon={<ReviewIcon />}
 					title="Practice reviews"
 					status={
 						practicesEnabled ? (
@@ -126,7 +120,7 @@ export function WorkspaceCapabilitiesSettings({
 					}
 				/>
 				<Capability
-					icon={<MessagesSquare />}
+					icon={<ConversationIcon />}
 					title="Ask Hephaestus"
 					description="Set up a conversation model so members can ask Hephaestus for help. Each member’s AI choice still applies."
 					action={

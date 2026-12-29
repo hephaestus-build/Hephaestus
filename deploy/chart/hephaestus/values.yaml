@@ -242,8 +242,8 @@ server:
   # The deployment's contact for /.well-known/security.txt: one mailto:, https:// or tel: URI.
   # Empty serves no file.
   securityContact: ""
-  # A ConfigMap in the release namespace with the keys imprint.md and privacy.md, served as
-  # /imprint and /privacy. Empty serves the built-in placeholder. docs/admin/legal-pages.mdx.
+  # A ConfigMap in the release namespace with imprint.md, privacy.md and accessibility.md.
+  # Each missing file has its own placeholder. See docs/admin/legal-pages.mdx.
   legalOverrides: ""
 
 # The release's migration Job: the server image in its migrate run mode, once per revision. Its
@@ -420,7 +420,7 @@ config:
   publicActivity:
     enabled: false
     repositoryVisibilityMaxAge: 48h
-  # Hephaestus in numbers: a public page of instance totals, released once each half-year. An instance
+  # The Statistics page: a public page with the current totals of the instance. An instance
   # admin can change it with PUT /api/admin/settings/public-usage: docs/admin/public-usage.mdx.
   publicUsage:
     enabled: false
@@ -439,7 +439,6 @@ config:
   mentorReviewEnabled: false
   # The scheduled sync of each workspace's repositories.
   sync:
-    runOnStartup: true
     timeframeDays: 7
     syncCron: "0 0 * * * *"
     cooldownMinutes: 60

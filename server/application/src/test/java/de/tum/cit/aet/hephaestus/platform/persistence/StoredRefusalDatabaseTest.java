@@ -68,15 +68,17 @@ class StoredRefusalDatabaseTest {
             """;
 
     private static final String FROZEN_ROUTE = """
-            INSERT INTO mentor_request(id,account_id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                deadline,owner_kind)
-            VALUES('00000000-0000-0000-0000-000000978160',978003,'REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
-                now(),'PERSONAL');
-            INSERT INTO mentor_attempt(id,account_id,request_id,request_version,work_class,state,claims,lease_epoch,
-                due_at,deadline,created_at,owner_kind,route_payer,route_model_catalog,route_model_id,
-                route_connection_id,route_tier,route_price_id,route_context_window_tokens,route_max_output_tokens)
-            VALUES('00000000-0000-0000-0000-000000978161',978003,'00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
-                'QUEUED',0,0,now(),now(),now(),'PERSONAL','PERSONAL_PURSE','INSTANCE',1,1,'CLOUD',1,32000,2048);
+            INSERT INTO captured_work(id,workspace_id,kind,source_key,created_at)
+            VALUES(978160,978001,'design.board',gen_random_uuid(),now());
+            INSERT INTO mentor_request(id,kind,event_id,review_id,workspace_id,version,state,opened_at,
+                deadline,board_id)
+            VALUES('00000000-0000-0000-0000-000000978160','REVIEW',gen_random_uuid(),'%s',978001,1,'OPEN',now(),
+                now(),978160);
+            INSERT INTO mentor_attempt(id,request_id,request_version,work_class,state,claims,lease_epoch,
+                due_at,deadline,created_at,board_id,workspace_id,route_workspace_id,
+                route_model_catalog,route_model_id,route_connection_id)
+            VALUES('00000000-0000-0000-0000-000000978161','00000000-0000-0000-0000-000000978160',1,'BACKGROUND',
+                'QUEUED',0,0,now(),now(),now(),978160,978001,978001,'INSTANCE',1,1);
             """.formatted(REVIEW);
 
     private static final String GITLAB_REVIEW = """
@@ -200,13 +202,8 @@ class StoredRefusalDatabaseTest {
             new Refusal(
                     "a frozen model route that names no catalog",
                     FROZEN_ROUTE,
-                    "UPDATE mentor_attempt SET route_model_catalog=NULL WHERE account_id=978003",
+                    "UPDATE mentor_attempt SET route_model_catalog=NULL WHERE id='00000000-0000-0000-0000-000000978161'",
                     "ck_mentor_attempt_route_model_catalog_set"),
-            new Refusal(
-                    "a workspace model that the personal purse pays",
-                    FROZEN_ROUTE,
-                    "UPDATE mentor_attempt SET route_model_catalog='WORKSPACE' WHERE account_id=978003",
-                    "ck_mentor_attempt_route_purse_catalog"),
             new Refusal(
                     "a failure time without its failure",
                     LEDGER_CALL,

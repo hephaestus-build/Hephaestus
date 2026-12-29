@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LoadingRegion } from "@/components/ui/loading-region";
 
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
@@ -108,18 +109,19 @@ export function PublicPersonDrawer({
 
 function PersonSummarySkeleton() {
 	return (
-		<div className="@container" aria-busy>
-			<span className="sr-only">Loading this person’s activity…</span>
-			<ul className={STAT_TILE_GRID} aria-hidden inert>
-				{Array.from({ length: 4 }, (_, index) => (
-					<li key={index} className="flex">
-						<StatTileSkeleton>
-							<Skeleton className="h-16 w-full" />
-						</StatTileSkeleton>
-					</li>
-				))}
-			</ul>
-		</div>
+		<LoadingRegion label="Loading this person’s activity…">
+			<div className="@container">
+				<ul className={STAT_TILE_GRID} aria-hidden inert>
+					{Array.from({ length: 4 }, (_, index) => (
+						<li key={index} className="flex">
+							<StatTileSkeleton>
+								<Skeleton className="h-16 w-full" />
+							</StatTileSkeleton>
+						</li>
+					))}
+				</ul>
+			</div>
+		</LoadingRegion>
 	);
 }
 

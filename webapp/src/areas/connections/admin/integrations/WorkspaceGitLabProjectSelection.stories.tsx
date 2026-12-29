@@ -48,7 +48,7 @@ export const SelectedProjects = meta.story({
 export const Loading = meta.story({
 	args: { selection: undefined, state: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading the project choice…");
+		await canvas.findByText("Loading the project choice…");
 		await expect(canvas.queryByRole("radio")).not.toBeInTheDocument();
 	},
 });

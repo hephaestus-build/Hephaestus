@@ -5,9 +5,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -16,8 +14,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Counts delivered feedback, and reads the feedback of a research export with its basis, decisions and responses. Only
- * the person sees their disagreement, its existence included, so a disagreement leaves as no resolution.
+ * Reads the feedback of a research export with its basis, decisions and responses. The dataset can leave the workspace,
+ * so a disagreement leaves as no resolution.
  *
  * <p>A window with more feedback than the limit is refused before a row is read.
  */
@@ -26,12 +24,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class MentorFiguresAdapter implements MentorFigures {
     private final ResearchFeedbackRepository rows;
-    private final DeliveredFeedbackRepository counts;
-
-    @Override
-    public List<Delivered> delivered(LocalDate from, LocalDate through) {
-        return counts.count(from.atStartOfDay(), through.atStartOfDay());
-    }
 
     @Override
     public Optional<ForResearch> forResearch(
