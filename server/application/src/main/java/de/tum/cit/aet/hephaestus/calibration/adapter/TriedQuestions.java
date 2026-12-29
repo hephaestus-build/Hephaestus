@@ -17,29 +17,26 @@ final class TriedQuestions {
     private TriedQuestions() {}
 
     /** @param sameQuestion for each version, the versions that ask the same question */
-    static Map<Long, Tried> of(Map<Long, Set<Long>> sameQuestion, Collection<TrialRun> runs, long readerId) {
+    static Map<Long, Tried> of(Map<Long, Set<Long>> sameQuestion, Collection<TrialRun> runs) {
         return sameQuestion.entrySet().stream()
                 .collect(toUnmodifiableMap(
                         Map.Entry::getKey,
-                        version -> tried(
-                                runs.stream()
-                                        .filter(run -> version.getValue().contains(run.versionId()))
-                                        .toList(),
-                                readerId)));
+                        version -> tried(runs.stream()
+                                .filter(run -> version.getValue().contains(run.versionId()))
+                                .toList())));
     }
 
-    private static Tried tried(Collection<TrialRun> runs, long readerId) {
+    private static Tried tried(Collection<TrialRun> runs) {
         var best = runs.stream()
                 .map(TriedQuestions::stateOf)
                 .max(Comparator.naturalOrder())
                 .orElse(PracticeTrialState.NOT_TRIED);
-        var own = runs.stream()
-                .filter(run -> run.requestedById() != null && run.requestedById() == readerId)
-                .filter(run -> stateOf(run) == best)
+        var newest = runs.stream()
+                .filter(run -> !run.saved() && stateOf(run) == best)
                 .max(Comparator.comparing(TrialRun::createdAt).thenComparing(TrialRun::reviewId))
                 .map(TrialRun::reviewId)
                 .orElse(null);
-        return new Tried(best, own);
+        return new Tried(best, newest);
     }
 
     /**

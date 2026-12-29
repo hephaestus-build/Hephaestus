@@ -119,6 +119,7 @@ class ReviewToolsContentStateTest {
                 s.completedAt(),
                 s.sealedAt(),
                 s.startedBy(),
+                null,
                 s.batchId(),
                 s.orderedAt(),
                 s.stopReason(),

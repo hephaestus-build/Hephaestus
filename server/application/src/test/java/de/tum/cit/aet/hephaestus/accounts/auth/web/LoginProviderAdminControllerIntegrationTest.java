@@ -12,8 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderDependents;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
-import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
@@ -27,7 +25,6 @@ import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -299,16 +296,13 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
         blocked.block();
         accountRepository.saveAndFlush(blocked);
 
-        assertThat(counted("gitlab-only")).isEqualTo(4);
-        assertThat(dependentAccounts("gitlab-only"))
-                .as("1 to 4 accounts are left out, never zero")
-                .isNull();
+        assertThat(dependentAccounts("gitlab-only")).isEqualTo(4);
         assertThat(counted("gitlab-other")).isEqualTo(1);
-        assertThat(dependentAccounts("slack-team")).isEqualTo(SmallCounts.count(0));
+        assertThat(dependentAccounts("slack-team")).isZero();
 
         // The other provider no longer signs anyone in, so the account with both has only this one left.
         setEnabled("gitlab-other", false);
-        assertThat(dependentAccounts("gitlab-only")).isEqualTo(SmallCounts.count(5));
+        assertThat(dependentAccounts("gitlab-only")).isEqualTo(5);
         // A disabled provider still counts the accounts that have no other one.
         assertThat(counted("gitlab-other")).isEqualTo(1);
     }
@@ -366,7 +360,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     void aProviderThatNobodyUsedHasNoDependentAccounts() {
         createProvider("gitlab-new", "GITLAB", "https://gitlab.new.test");
 
-        assertThat(dependentAccounts("gitlab-new")).isEqualTo(SmallCounts.count(0));
+        assertThat(dependentAccounts("gitlab-new")).isZero();
         getDependentAccounts("no-such-provider").expectStatus().isNotFound().expectBody(Void.class);
     }
 
@@ -397,7 +391,7 @@ class LoginProviderAdminControllerIntegrationTest extends AbstractWorkspaceInteg
     }
 
     /** The count as the response shows it. */
-    private @Nullable ShownCount dependentAccounts(String registrationId) {
+    private long dependentAccounts(String registrationId) {
         var answer = getDependentAccounts(registrationId)
                 .expectStatus()
                 .isOk()
