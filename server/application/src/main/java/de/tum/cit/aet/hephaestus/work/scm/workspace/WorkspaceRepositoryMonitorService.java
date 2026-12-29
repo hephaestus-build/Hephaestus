@@ -342,7 +342,8 @@ public class WorkspaceRepositoryMonitorService {
         var exclusions = workspaceScopeFilter.exclusionsOf(nativeId);
         var removals = recorded.findAll(workspaceId).stream()
                 .filter(source -> exclusions.stream()
-                        .anyMatch(excluded -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl())))
+                        .anyMatch(
+                                excluded -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl())))
                 .flatMap(source -> monitors.monitorOf(workspaceId, source.connectionId(), nativeId).stream())
                 .map(monitor -> removalOf(monitor, true))
                 .toList();
