@@ -18,10 +18,8 @@ export function InstitutionalAttribution() {
 					className="size-10 shrink-0 object-contain dark:invert"
 				/>
 				<span className="text-left text-xs leading-tight font-semibold tracking-wide">
-					Applied
-					<br />
-					Education
-					<br />
+					Applied <br />
+					Education <br />
 					Technologies
 				</span>
 				<OutboundMark wordsOnly />
