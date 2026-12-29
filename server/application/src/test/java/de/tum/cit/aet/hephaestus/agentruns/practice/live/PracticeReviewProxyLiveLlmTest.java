@@ -41,6 +41,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessage;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
+import de.tum.cit.aet.hephaestus.platform.runtime.WithoutKubernetes;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -95,7 +96,6 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
@@ -132,7 +132,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.FileSystemUtils;
@@ -141,6 +140,7 @@ import tools.jackson.databind.ObjectMapper;
 // The agent runtime holds the gateway and the proxy. Background work is off in tests, so nothing claims the fixture
 // job.
 @LiveLlmTest
+@WithoutKubernetes
 class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
     private static final Logger LOG = LoggerFactory.getLogger(PracticeReviewProxyLiveLlmTest.class);
 
@@ -183,10 +183,6 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
         registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
         registry.add("hephaestus.agent.image.reference", LiveRunnerWorkspace::image);
     }
-
-    // The real runner runs in its agent container; this suite exercises the proxy without Kubernetes.
-    @MockitoBean(name = "sandboxKubernetesClient", enforceOverride = true)
-    private KubernetesClient kubernetesClient;
 
     @Autowired
     private InstanceLlmSettingsRepository instanceLlmSettings;
