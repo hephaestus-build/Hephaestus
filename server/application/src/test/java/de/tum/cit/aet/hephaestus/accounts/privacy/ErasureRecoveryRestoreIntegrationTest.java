@@ -2745,6 +2745,28 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 """, String.class, mark));
     }
 
+    @Test
+    void shouldRevokeRestoredSlackGrantsEvenWithoutLaterFacts() throws Exception {
+        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-restore", null, null));
+        long connectionId = Objects.requireNonNull(connections.save(slack).getId());
+        long grant = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO slack_personal_context_grant
+                    (workspace_id,account_id,connection_id,team_id,slack_user_id,generation,terms_version,granted_at)
+                VALUES (?,?,?,'T-restore','UTARGET',1,1,now()) RETURNING id
+                """, Long.class, workspace.getId(), ownerAccount, connectionId));
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT revoked_at IS NOT NULL FROM slack_personal_context_grant WHERE id=?",
+                        Boolean.class,
+                        grant))
+                .isTrue();
+    }
+
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
     @Test
     void shouldAskAgainWhetherTheAiChoiceCoversPersonalConversations(@Autowired AccountDirectory directory)

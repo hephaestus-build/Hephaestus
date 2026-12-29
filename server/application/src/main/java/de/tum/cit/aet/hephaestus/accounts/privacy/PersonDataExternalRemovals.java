@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReplyDeletions.Gate;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.CopyHandler;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -39,6 +40,7 @@ class PersonDataExternalRemovals {
     static final Duration CHECK_IDLE = Duration.ofMinutes(5);
 
     private final JdbcTemplate jdbc;
+    private final RunningActions actions;
 
     /**
      * Records the store's removals and says what its erasure step does. Runs under the request lock in the step's
@@ -157,31 +159,30 @@ class PersonDataExternalRemovals {
     }
 
     private boolean live(UUID request, String store) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM person_data_external_removal r
-                  JOIN agent_action a ON a.id=r.action_id AND a.ended_at IS NULL
-                  WHERE r.request_id=? AND r.store=? AND r.outcome IS NULL)
-                """, Boolean.class, request, store));
+        var ids = jdbc.queryForList("""
+                SELECT action_id FROM person_data_external_removal
+                WHERE request_id=? AND store=? AND outcome IS NULL AND action_id IS NOT NULL
+                """, UUID.class, request, store);
+        return !actions.running(ids).isEmpty();
     }
 
-    /**
-     * Whether a request that waits at its removal gate may rest without a pass: every open removal still has a live action
-     * within the wait bound. The runner reads this before it takes the copy fence, so a waiting request costs one query
-     * per check, as for its reply deletes. One removal that needs the gate, because it is past the bound, its action
-     * ended or its rows went, runs the pass for all of them, so a live removal never hides another one.
-     */
+    /** One overdue removal or one without a running action needs a pass for the whole request. */
     @Transactional(readOnly = true)
     public boolean stillRemoving(UUID request) {
-        return Boolean.TRUE.equals(
-                jdbc.queryForObject("""
-                SELECT EXISTS(SELECT 1 FROM person_data_request q
-                  WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='MENTOR_RETRACT'
-                    AND EXISTS(SELECT 1 FROM person_data_external_removal r WHERE r.request_id=q.id AND r.outcome IS NULL)
-                    AND NOT EXISTS(SELECT 1 FROM person_data_external_removal r
-                      WHERE r.request_id=q.id AND r.outcome IS NULL
-                        AND (r.enqueued_at+make_interval(secs=>?)<=clock_timestamp()
-                          OR NOT EXISTS(SELECT 1 FROM agent_action a WHERE a.id=r.action_id AND a.ended_at IS NULL))))
-                """, Boolean.class, request, PersonDataReplyDeletions.LIMIT.toSeconds()));
+        List<@Nullable UUID> open =
+                jdbc.queryForList("""
+                SELECT CASE WHEN r.enqueued_at+make_interval(secs=>?)>clock_timestamp() THEN r.action_id END
+                FROM person_data_request q
+                JOIN person_data_external_removal r ON r.request_id=q.id AND r.outcome IS NULL
+                WHERE q.id=? AND q.state='ERASING' AND q.waiting_for='MENTOR_RETRACT'
+                """, UUID.class, PersonDataReplyDeletions.LIMIT.toSeconds(), request);
+        if (open.isEmpty()) return false;
+        var ids = new ArrayList<UUID>(open.size());
+        for (var id : open) {
+            if (id == null) return false;
+            ids.add(id);
+        }
+        return actions.running(ids).containsAll(ids);
     }
 
     /**
