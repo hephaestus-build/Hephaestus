@@ -5,6 +5,34 @@
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
 
+-- These requests no longer select the removed stores. Finished receipts keep their history.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE public.person_data_request
+    SET selections_json = (CAST(selections_json AS jsonb) - ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place'])::text
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND selections_json IS NOT NULL
+      AND jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place']);
+UPDATE public.person_data_request
+    SET counts_json = (CAST(counts_json AS jsonb) - ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place'])::text
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND counts_json IS NOT NULL
+      AND jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place']);
+UPDATE public.person_data_request
+    SET completed_json = (CAST(completed_json AS jsonb) - ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place'])::text
+    WHERE state IN ('PREVIEW', 'ERASING', 'FAILED') AND completed_json IS NOT NULL
+      AND jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['mentor_effect', 'mentor_event', 'mentor_attempt_basis_edge', 'mentor_attempt_basis',
+        'mentor_attempt', 'mentor_request', 'reply_coverage', 'mentor_source', 'mentor_owner', 'mentor_message',
+        'mentor_place']);
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+
 DROP FUNCTION public.mentor_effect_action_owner(uuid);
 DROP FUNCTION public.mentor_effect_owner(uuid);
 DROP FUNCTION public.mentor_erase_places(bigint, boolean);
