@@ -196,7 +196,8 @@ For an answer filter, it also counts each matching piece of feedback once that d
 If the search is too large, use `from` (inclusive) and `to` (exclusive) to split the time range.
 
 When a feedback or result detail is large, the client gets part of its JSON in `json`.
-Repeat the call with `offset` set to `nextOffset` until the answer omits `nextOffset`. Join the parts in order.
+Repeat the call with `cursor` set to `nextCursor`. When the answer omits `nextCursor`, join the parts in order.
+If the detail changes between calls, the server refuses the cursor. Discard the parts and start again without a cursor.
 
 ### Read a trial
 

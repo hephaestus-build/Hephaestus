@@ -361,6 +361,26 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldRestartALargeFeedbackReadWhenTheAnswerChanges() {
+        var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
+        recordedJob(finding);
+        long ws = finding.getWorkspaceId();
+        var shared = feedback(finding, "ON_WORK", true, "The guard is already present.");
+        jdbc.sql("UPDATE feedback SET body=repeat('a',20000) WHERE workspace_id=:ws AND id=:id")
+                .param("ws", ws)
+                .param("id", shared)
+                .update();
+        var request = "{\"feedbackId\":\"%s\"}".formatted(shared);
+        var cursor = result(FEEDBACK, request).path("nextCursor").asString();
+        var next = "{\"feedbackId\":\"%s\",\"cursor\":\"%s\"}".formatted(shared, cursor);
+        assertThat(result(FEEDBACK, next).path("json").asString()).isNotEmpty();
+
+        answer(ws, shared, true, "The guard covers only the first branch.", now.plusSeconds(1));
+        assertRefused(FEEDBACK, next);
+        assertThat(result(FEEDBACK, request).path("nextCursor").asString()).isNotEqualTo(cursor);
+    }
+
+    @Test
     void shouldCheckWorkOutsideTheFilterBeforeCountingAnAnswer() {
         var finding = data.operationalResult(readableWork(), ResultOutcome.NOT_MET, now);
         recordedJob(finding);

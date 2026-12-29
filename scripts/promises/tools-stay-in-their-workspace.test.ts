@@ -62,6 +62,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 	"A position in the caller's own list, which grants no access to a case.": [
 		"list_practice_cases cursor",
 	],
+	"A position in the version of the detail that the caller can read.": [
+		"get_review_feedback cursor",
+		"get_review_result cursor",
+	],
 	"The version of what the tool names, or of the settings of the client's own workspace.": [
 		"etag",
 		"previewEtag",

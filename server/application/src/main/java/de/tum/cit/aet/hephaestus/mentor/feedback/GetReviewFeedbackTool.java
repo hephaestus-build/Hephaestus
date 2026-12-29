@@ -40,14 +40,14 @@ class GetReviewFeedbackTool implements McpTool {
                 "Returns feedback, the latest answer open to admins and the results behind it. Pass each"
                         + " basis[].resultId to get_review_result and match its problemId when present. A missing"
                         + " answer does not imply agreement."
-                        + " For a large answer, repeat with offset set to nextOffset and join the json strings in order."
+                        + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
                 """
                 {"type":"object","additionalProperties":false,"required":["feedbackId"],
-                  "properties":{"feedbackId":{"type":"string","format":"uuid"},"offset":{"type":"integer","minimum":0}}}
+                  "properties":{"feedbackId":{"type":"string","format":"uuid"},"cursor":{"type":"string","minLength":66,"maxLength":75}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, destination, body, response and basis with resultId and optional problemId. Large answers return json and optional nextOffset."}
+                {"type":"object","description":"id, reviewId, destination, body, response and basis with resultId and optional problemId. Large answers return json and optional nextCursor."}
                 """);
     }
 
@@ -82,6 +82,6 @@ class GetReviewFeedbackTool implements McpTool {
                         "body",
                         "response",
                         "basis"));
-        return McpTools.detail(mapper, fields, McpTools.optionalInt(arguments, "offset", 0));
+        return McpTools.detail(mapper, fields, arguments);
     }
 }

@@ -46,14 +46,14 @@ class GetReviewResultTool implements McpTool {
                         + " problems[].id. Match citationCalls by problemId and zero-based citationIndex. Without a problem,"
                         + " the index is in evidence.citations, or example is true. Pass reviewId and callId to get_review_call."
                         + " Follow parentId to the workflow. A quote's source can differ from the final decision."
-                        + " For a large answer, repeat with offset set to nextOffset and join the json strings in order."
+                        + McpTools.DETAIL_PAGING
                         + McpTools.OUTSIDE_TEXT,
                 """
                 {"type":"object","additionalProperties":false,"required":["resultId"],
-                  "properties":{"resultId":{"type":"string","format":"uuid"},"offset":{"type":"integer","minimum":0}}}
+                  "properties":{"resultId":{"type":"string","format":"uuid"},"cursor":{"type":"string","minLength":66,"maxLength":75}}}
                 """,
                 """
-                {"type":"object","description":"id, reviewId, outcome, practiceVersionId, problems, evidence, marks and citationCalls with callId, optional problemId, citationIndex and example. Large answers return json and optional nextOffset."}
+                {"type":"object","description":"id, reviewId, outcome, practiceVersionId, problems, evidence, marks and citationCalls with callId, optional problemId, citationIndex and example. Large answers return json and optional nextCursor."}
                 """);
     }
 
@@ -101,6 +101,6 @@ class GetReviewResultTool implements McpTool {
                     "citationCalls",
                     steps.citationCalls(ws, result.reviewId(), result.id(), result.practiceSlug(), account));
         work.requireReadable(ws, Set.of(Long.parseLong(result.item().id())), account);
-        return McpTools.detail(mapper, fields, McpTools.optionalInt(arguments, "offset", 0));
+        return McpTools.detail(mapper, fields, arguments);
     }
 }
