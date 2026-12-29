@@ -512,7 +512,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @EnumSource(
             value = EndsAReview.class,
-            names = {"PRACTICES_OFF", "CHOSE_NO_AI", "BEING_REMOVED"})
+            names = {"PRACTICES_OFF", "PAUSED", "CHOSE_NO_AI", "BEING_REMOVED", "WORKSPACE_REMOVED"})
     void shouldCompleteSavedObservationsWhenFeedbackCanNoLongerRun(EndsAReview cause) {
         UUID jobId = runningJobOwnedBy("saved-before-feedback-" + cause, Instant.now(), 0);
         var observed = saveResult(jobId, false);
@@ -526,9 +526,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(AuthorityRefusedException.class);
         settle();
 
+        boolean removed = cause == EndsAReview.BEING_REMOVED || cause == EndsAReview.WORKSPACE_REMOVED;
         assertThat(jdbc.queryForObject("SELECT status FROM review WHERE id=?", String.class, observed.getReviewId()))
-                .isEqualTo(cause == EndsAReview.BEING_REMOVED ? "CANCELLED" : "COMPLETE");
-        if (cause == EndsAReview.BEING_REMOVED) {
+                .isEqualTo(removed ? "CANCELLED" : "COMPLETE");
+        if (removed) {
             assertThat(jobRepository.findById(jobId).orElseThrow().getCancellationReason())
                     .isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
         } else {

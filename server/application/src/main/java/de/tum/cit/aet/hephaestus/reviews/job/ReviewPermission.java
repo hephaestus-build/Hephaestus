@@ -92,7 +92,8 @@ public class ReviewPermission {
     public record Never(Why why, @Nullable EndReason cause) implements Decision {
         @Override
         public RunOwner.Answer answer() {
-            return new RunOwner.End(cause);
+            // The run owner needs the erasure cause to cancel the job and writes a generic stop message.
+            return new RunOwner.End(why == Why.ERASED ? EndReason.PERSON_GONE : cause);
         }
     }
 
