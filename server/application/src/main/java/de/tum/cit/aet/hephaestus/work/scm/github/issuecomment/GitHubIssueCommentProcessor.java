@@ -328,6 +328,7 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                 var author = dto.author();
                 Long authorId = author == null || author.bot() ? null : author.getDatabaseId();
                 if (authorId != null) {
+                    var repository = Objects.requireNonNull(context.repository());
                     eventPublisher.publishEvent(new SyncedReviewCommand(
                             IntegrationKind.GITHUB,
                             context.scopeId(),
@@ -335,7 +336,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                             providerId,
                             authorId,
                             commentId,
-                            Objects.requireNonNull(context.repository()).getNameWithOwner(),
+                            repository.getNativeId(),
+                            repository.getNameWithOwner(),
                             issue.getNumber(),
                             issue.getNativeId(),
                             null,

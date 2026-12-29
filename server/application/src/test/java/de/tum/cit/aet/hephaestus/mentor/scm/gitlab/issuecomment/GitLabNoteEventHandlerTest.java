@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
@@ -49,6 +48,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -109,7 +109,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                         mock(Removals.class),
                         pullRequestItems,
                         eventPublisher,
-                        mock(ConnectedRepositories.class)));
+                        mock(RepositoryMonitorQuery.class)));
 
         lenient()
                 .when(contextResolver.resolve(eq(PROJECT_PATH), any(), any()))

@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.mentor.scm;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.contract.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.util.List;
 import java.util.Optional;
@@ -25,12 +25,12 @@ public class ReviewCommandPublisher {
     private final Removals removals;
     private final PullRequestItems items;
     private final ApplicationEventPublisher events;
-    private final ConnectedRepositories repositories;
+    private final RepositoryMonitorQuery monitors;
 
     public boolean canRecover(SyncedReviewCommand command) {
         String reason;
         if (inbox.isEmpty() || inbox.get().isTooLateToRespond(command.createdAt())) reason = "tooLate";
-        else if (!repositories.workspacesFollowing(command.repositoryPath()).equals(List.of(command.workspaceId())))
+        else if (!monitors.workspacesMonitoring(command.repositoryNativeId()).equals(List.of(command.workspaceId())))
             reason = "sharedRepository";
         else return true;
         log.info(

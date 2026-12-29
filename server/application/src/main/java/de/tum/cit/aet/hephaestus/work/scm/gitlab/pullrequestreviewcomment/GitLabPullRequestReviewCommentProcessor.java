@@ -388,6 +388,7 @@ public class GitLabPullRequestReviewCommentProcessor {
                         data.createdAt(),
                         data.updatedAt(),
                         context.pr().getHeadRefOid())) {
+            var repository = context.pr().requireRepository();
             eventPublisher.publishEvent(new SyncedReviewCommand(
                     IntegrationKind.GITLAB,
                     context.scopeId(),
@@ -395,7 +396,8 @@ public class GitLabPullRequestReviewCommentProcessor {
                     context.providerId(),
                     authorId,
                     nativeId,
-                    context.pr().requireRepository().getNameWithOwner(),
+                    repository.getNativeId(),
+                    repository.getNameWithOwner(),
                     context.pr().getNumber(),
                     context.pr().getNativeId(),
                     context.thread().getNodeId(),

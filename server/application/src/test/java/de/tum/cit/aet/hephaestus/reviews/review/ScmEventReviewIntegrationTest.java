@@ -5787,7 +5787,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var repository = repositories.findById(pull.requireRepository().getId()).orElseThrow();
         var other = fixture(type).workspace();
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
-                other, repository.getNameWithOwner(), repository.getNativeId()));
+                other, repository.getNameWithOwner() + "-before-rename", repository.getNativeId()));
         other.suspend();
         workspaces.saveAndFlush(other);
         long noteId = nativeId();

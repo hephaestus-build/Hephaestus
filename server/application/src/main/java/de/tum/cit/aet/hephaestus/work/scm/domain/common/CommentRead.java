@@ -19,7 +19,7 @@ public record CommentRead(@Nullable String head, boolean publicNote) {
         if (!ReviewCommand.matches(body)) return false;
         String reason;
         if (!publicNote) reason = "visibilityUnknown";
-        else if (!ReviewCommand.matchesNewlySynced(body, createdAt, updatedAt)) reason = "edited";
+        else if (!ReviewCommand.matchesNewlySynced(body, createdAt, updatedAt)) reason = "editNotExcluded";
         else if (head == null || head.isBlank() || !head.equals(storedHead)) reason = "headNotConfirmed";
         else return true;
         log.info("Review command skipped: reason={}, commentId={}", reason, commentId);

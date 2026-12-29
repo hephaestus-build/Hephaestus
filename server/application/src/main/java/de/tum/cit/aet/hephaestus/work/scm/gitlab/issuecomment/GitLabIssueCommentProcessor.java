@@ -309,6 +309,7 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                             createdAt,
                             parseGitLabTimestamp(data.updatedAt()),
                             pull.getHeadRefOid())) {
+                var repository = parent.requireRepository();
                 eventPublisher.publishEvent(new SyncedReviewCommand(
                         IntegrationKind.GITLAB,
                         scopeId,
@@ -316,7 +317,8 @@ public class GitLabIssueCommentProcessor extends BaseGitLabProcessor {
                         providerId,
                         authorId,
                         data.id(),
-                        parent.requireRepository().getNameWithOwner(),
+                        repository.getNativeId(),
+                        repository.getNameWithOwner(),
                         parent.getNumber(),
                         parent.getNativeId(),
                         discussionId,

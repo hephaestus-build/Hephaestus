@@ -15,6 +15,7 @@ public record SyncedReviewCommand(
         long providerId,
         long authorId,
         long commentId,
+        long repositoryNativeId,
         @ContentFree String repositoryPath,
         int pullRequestNumber,
         long pullRequestNativeId,
