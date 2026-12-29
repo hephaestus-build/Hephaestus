@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { subIssueSourceSchema } from "./issue-classification.ts";
+
 export const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 export const isCommit = (value: string): boolean => COMMIT.test(value);
 function notKnownWhenUnnamed<const T extends readonly [string, ...string[]]>(values: T) {
@@ -118,7 +120,7 @@ export const issueRecordSchema = z.object({
 	sub_issues_total: z.int().nullable(),
 	sub_issues_completed: z.int().nullable(),
 	/** Where the sub-issue counts come from. Absent when it is not known. */
-	sub_issues_source: notKnownWhenUnnamed(["provider", "children"]),
+	sub_issues_source: subIssueSourceSchema.optional(),
 	milestone: z.string().nullable(),
 	closed_at: z.string().nullable(),
 	labels: z.array(z.string()),
@@ -138,3 +140,10 @@ export const fileRecordSchema = z.strictObject({
 	commitId: z.string().regex(COMMIT),
 });
 export type ScmFileRecord = z.infer<typeof fileRecordSchema>;
+
+export const pull_request = { file: "metadata.json", schema: pullRequestRecordSchema };
+export const pull_request_review = pull_request;
+export const issue = { file: "metadata.json", schema: issueRecordSchema };
+// A scan gives each file its own frozen record. The metadata in the shared tree describes the repository.
+export const file = { file: null, schema: fileRecordSchema };
+export const repository = { file: "item.json", schema: repositoryRecordSchema };

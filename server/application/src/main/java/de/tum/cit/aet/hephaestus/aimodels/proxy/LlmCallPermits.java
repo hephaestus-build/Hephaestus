@@ -146,18 +146,9 @@ public class LlmCallPermits {
         return learning;
     }
 
-    /**
-     * The exact attempt fence, including its tenant, for a pending call.
-     *
-     * @param sessionRank where the call's practice session stands in its job's start order; null for a call of no
-     *     practice session
-     */
+    /** The exact attempt fence, including its tenant, for a pending call. */
     public record Caller(
-            @Nullable Long workspaceId,
-            UUID sourceId,
-            int attempt,
-            LlmModelResolver.@Nullable ConnectionRef model,
-            @Nullable Integer sessionRank) {}
+            @Nullable Long workspaceId, UUID sourceId, int attempt, LlmModelResolver.@Nullable ConnectionRef model) {}
 
     // Artifact profiles expose controllers without a migrated database or agent jobs.
     @EventListener(
@@ -247,14 +238,7 @@ public class LlmCallPermits {
                     return new Enqueued(admission.getSlug(), false, expired);
             }
             rows.enqueue(new LlmCallPermitRepository.Request(
-                    id,
-                    poolId,
-                    ownerId,
-                    band,
-                    caller.workspaceId(),
-                    caller.sourceId(),
-                    caller.attempt(),
-                    caller.sessionRank()));
+                    id, poolId, ownerId, band, caller.workspaceId(), caller.sourceId(), caller.attempt()));
             return new Enqueued(admission.getSlug(), true, expired);
         }));
         String poolSlug = enqueued.poolSlug();

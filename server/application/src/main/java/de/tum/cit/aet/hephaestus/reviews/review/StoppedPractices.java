@@ -70,13 +70,12 @@ class StoppedPractices {
         // The model for work of nobody in particular: without it, no person's work has one either.
         var model = models.models(workspaceId, Collections.singletonList(null)).getFirst();
         if (model.model() == null) {
-            var packages = workflows.pinned(
+            var packages = workflows.forVersions(
                     workspaceId, inUse.stream().map(p -> p.current().id()).collect(Collectors.toSet()));
             var blocked = inUse.stream()
                     .filter(p -> reviewed.contains(p.slug()))
-                    .filter(p -> !ReviewPlanner.namedPurposes(
-                                    packages.get(p.current().id()))
-                            .isEmpty())
+                    .filter(p ->
+                            ReviewPlanner.needsModel(packages.get(p.current().id())))
                     .map(PracticeFacts::slug)
                     .toList();
             if (!blocked.isEmpty()) problems.add(problem(Code.NO_MODEL, Severity.CRITICAL, blocked));

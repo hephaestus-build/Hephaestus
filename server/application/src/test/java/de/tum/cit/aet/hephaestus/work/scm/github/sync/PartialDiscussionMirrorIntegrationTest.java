@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmCaptureFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource.Outcome;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -860,7 +861,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                                 synced,
                                 NUMBER,
                                 ProcessingContext.forSync(
-                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB)));
+                                        workspaceId, work.requireRepository(), IdentityProviderType.GITHUB),
+                                CommentRead.UNCONFIRMED));
         var reading = CompletableFuture.supplyAsync(
                 () -> discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(work)));
         sync.commitAfter(
@@ -1059,7 +1061,12 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         connection.setNodes(List.of(comment));
         connection.setTotalCount(3);
         connection.setPageInfo(page(more, "after-" + nativeId));
-        return valid("repository.pullRequest.comments", GHIssueCommentConnection.class, connection);
+        var response = valid("repository.pullRequest.comments", GHIssueCommentConnection.class, connection);
+        // The real client answers each field of the request, also one without a value.
+        var head = mock(ClientResponseField.class);
+        lenient().when(head.getValue()).thenReturn("a".repeat(40));
+        lenient().when(response.field("repository.pullRequest.headRefOid")).thenReturn(head);
+        return response;
     }
 
     private static GHPullRequest pullRequestWithAConversationPage() {

@@ -6,7 +6,7 @@ import { InlineLink } from "@/components/ui/inline-link";
 import { groups, packagingGroup } from "@/stories/practice-profile-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
 
-import { notMetOwnResult as notMet, ownItemTrace, ownResults, reusedOwnResult } from "./fixtures";
+import { notMetOwnResult as notMet, ownResults } from "./fixtures";
 import { ReviewPracticeTable, ReviewPracticeTableSkeleton } from "./ReviewPracticeTable";
 
 const GROUP_OF_PRACTICE: Record<string, string> = {
@@ -23,7 +23,6 @@ const meta = preview.meta({
 	parameters: { layout: "padded" },
 	args: {
 		results: ownResults,
-		reviewId: ownItemTrace.review.id,
 		groupOf,
 		filters: {},
 		onFiltersChange: fn(),
@@ -39,13 +38,11 @@ const meta = preview.meta({
 				<RowLinkArrow />
 			</InlineLink>
 		),
-		earlierReviewLink: () => <InlineLink href="#earlier">Open the earlier review</InlineLink>,
 		emptyMessage: "This review recorded no observation about you.",
 	},
 	argTypes: {
 		results: { control: false },
 		groupOf: { control: false },
-		earlierReviewLink: { control: false },
 	},
 });
 
@@ -214,13 +211,6 @@ export const MarksTheObservationFromTheAddress = meta.story({
 			.getByRole("link", { name: `Open observation for ${notMet.practiceName}` })
 			.closest("tr");
 		await expect(row).toHaveAttribute("aria-current", "true");
-	},
-});
-
-export const ReusedFromAnEarlierReview = meta.story({
-	args: { results: [reusedOwnResult] },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "Open the earlier review" })).toBeVisible();
 	},
 });
 

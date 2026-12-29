@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallSource;
-import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxOutputArchive;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketLimit;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
@@ -108,22 +107,12 @@ class LlmProxySecurityConfig {
                 paths.matcher(HttpMethod.POST, "/internal/llm/chat/completions"),
                 paths.matcher(HttpMethod.POST, "/internal/llm/responses"),
                 paths.matcher(HttpMethod.POST, "/internal/llm/v1/messages"));
-        RequestMatcher reviewCalls = new OrRequestMatcher(
-                paths.matcher(HttpMethod.POST, "/internal/llm/admit-results"),
-                paths.matcher(HttpMethod.POST, "/internal/llm/stage-result"),
-                paths.matcher(HttpMethod.POST, "/internal/llm/check-result"),
-                paths.matcher(HttpMethod.POST, "/internal/llm/start-practice"));
-        RequestMatcher modelCalls = new OrRequestMatcher(models, reviewCalls);
-        RequestMatcher runtimeReads = new OrRequestMatcher(
-                paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}"),
-                paths.matcher(HttpMethod.GET, "/internal/llm/runtime/{id}/workspace"));
-        RequestMatcher resultUpload = paths.matcher(HttpMethod.POST, "/internal/llm/runtime/{id}/result");
-        RequestMatcher bodies = modelCalls;
-        RequestMatcher capabilities = new OrRequestMatcher(modelCalls, runtimeReads, resultUpload);
+        RequestMatcher modelCalls =
+                new OrRequestMatcher(models, paths.matcher(HttpMethod.POST, "/internal/llm/admit-results"));
         var limit = new BucketLimit(gatewayLimits.requestsPerMinute(), Duration.ofMinutes(1));
         var sourceLimit = new BucketLimit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
 
-        http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), capabilities))
+        http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), modelCalls))
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(errors -> errors.authenticationEntryPoint(
@@ -132,11 +121,7 @@ class LlmProxySecurityConfig {
                             accounting.gatewayRefused(SandboxGatewayRefusal.FORBIDDEN);
                             response.setStatus(HttpStatus.FORBIDDEN.value());
                         }))
-                .authorizeHttpRequests(auth -> auth.requestMatchers(runtimeReads)
-                        .access(AuthorizationManagers.allOf(
-                                hasScope(AttemptTokenIssuer.LLM_PROXY_SCOPE),
-                                caller(identity -> identity.job() != null)))
-                        .requestMatchers(models)
+                .authorizeHttpRequests(auth -> auth.requestMatchers(models)
                         .access(AuthorizationManagers.allOf(
                                 hasScope(AttemptTokenIssuer.LLM_PROXY_SCOPE),
                                 caller(identity -> identity.job() != null || identity.turn() != null)))
@@ -157,15 +142,7 @@ class LlmProxySecurityConfig {
                         new SandboxGatewaySourceLimitFilter(sourceLimit, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(gatewayLimits.maxRequestBytes(), bodies, bodyBudget, objectMapper, accounting),
-                        JobTokenAuthenticationFilter.class)
-                .addFilterBefore(
-                        bounded(
-                                SandboxOutputArchive.MAX_OUTPUT_BYTES,
-                                resultUpload,
-                                bodyBudget,
-                                objectMapper,
-                                accounting),
+                        bounded(gatewayLimits.maxRequestBytes(), modelCalls, bodyBudget, objectMapper, accounting),
                         JobTokenAuthenticationFilter.class)
                 .addFilterAfter(
                         new SandboxGatewayRateLimitFilter(
@@ -192,17 +169,20 @@ class LlmProxySecurityConfig {
             ProxyAccounting accounting,
             ObjectMapper objectMapper)
             throws Exception {
-        // A review sandbox's result, bounded on the capability chain.
-        RequestMatcher reviewResult = PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/runtime/result");
+        var paths = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher reviewBodies = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/evidence"),
+                paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/results/{practice}"));
         RequestMatcher turnPartial = PathPatternRequestMatcher.withDefaults()
                 .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/partial");
         RequestMatcher turnBodies = new AndRequestMatcher(
                 PathPatternRequestMatcher.withDefaults()
                         .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/turn/**"),
                 new NegatedRequestMatcher(turnPartial));
-        RequestMatcher stepBodies = PathPatternRequestMatcher.withDefaults()
-                .matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/steps/**");
+        RequestMatcher callBodies = new OrRequestMatcher(
+                paths.matcher(HttpMethod.POST, "/internal/agent/runs/{runId}/review/calls"),
+                paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/{id}"),
+                paths.matcher(HttpMethod.PUT, "/internal/agent/runs/{runId}/review/calls/{id}/log"));
         var sourceLimit = new BucketLimit(gatewayLimits.sourceRequestsPerMinute(), Duration.ofMinutes(1));
         var authentication = new SandboxTokenAuthenticationFilter(jwtVerifier, sandboxes.getIfAvailable(), accounting);
         http.securityMatcher(new AndRequestMatcher(onGatewayConnector(gateway), AGENT_ROUTES))
@@ -221,8 +201,8 @@ class LlmProxySecurityConfig {
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
                         bounded(
-                                SandboxOutputArchive.MAX_OUTPUT_BYTES,
-                                reviewResult,
+                                GatewayLimits.MAX_REVIEW_ANSWER_BYTES,
+                                reviewBodies,
                                 bodyBudget,
                                 objectMapper,
                                 accounting),
@@ -234,7 +214,7 @@ class LlmProxySecurityConfig {
                         bounded(GatewayLimits.MAX_TURN_UPDATE_BYTES, turnPartial, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class)
                 .addFilterBefore(
-                        bounded(GatewayLimits.MAX_STEP_BYTES, stepBodies, bodyBudget, objectMapper, accounting),
+                        bounded(GatewayLimits.MAX_REVIEW_CALL_BYTES, callBodies, bodyBudget, objectMapper, accounting),
                         SandboxTokenAuthenticationFilter.class);
         return http.build();
     }

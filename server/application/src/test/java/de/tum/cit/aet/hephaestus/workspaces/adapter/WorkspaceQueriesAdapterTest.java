@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceQueryService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
 import java.util.List;
 import java.util.Optional;
@@ -30,9 +29,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private ReviewScopeRepositoryRepository targets;
-
-    @Mock
     private WorkspaceQueryService metadata;
 
     private final Workspace workspace = TestEntities.workspace(WS);
@@ -40,7 +36,7 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        adapter = new WorkspaceQueriesAdapter(workspaces, targets, metadata);
+        adapter = new WorkspaceQueriesAdapter(workspaces, metadata);
     }
 
     @Test
@@ -55,14 +51,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
 
         assertThat(adapter.isActive(WS)).isTrue();
-        assertThat(adapter.isActiveTeam(WS)).isTrue();
-    }
-
-    @Test
-    void personalSpacesCannotRunProviderMaintenance() {
-        when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
-        ReflectionTestUtils.setField(workspace, "kind", WorkspaceKind.PERSONAL);
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 
     @Test
@@ -83,7 +71,6 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         ReflectionTestUtils.setField(workspace, "status", status);
 
         assertThat(adapter.isActive(WS)).isFalse();
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 
     @Test
@@ -91,6 +78,5 @@ class WorkspaceQueriesAdapterTest extends BaseUnitTest {
         when(workspaces.findById(WS)).thenReturn(Optional.empty());
 
         assertThat(adapter.isActive(WS)).isFalse();
-        assertThat(adapter.isActiveTeam(WS)).isFalse();
     }
 }

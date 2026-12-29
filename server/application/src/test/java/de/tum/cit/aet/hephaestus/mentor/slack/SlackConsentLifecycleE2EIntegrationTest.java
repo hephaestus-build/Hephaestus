@@ -82,8 +82,8 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -314,7 +314,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
                         slackMessageService,
                         new SlackChannelActivation(
                                 monitoredChannelRepository, consentEventRepository, event -> {}, retention),
-                        context.getBean(WorkspaceSummaryQuery.class),
+                        context.getBean(Workspaces.class),
                         mapper));
         when(identityResolver.nativeSubject(any(), any()))
                 .thenAnswer(invocation ->

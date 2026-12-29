@@ -12,14 +12,13 @@ import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
-/** Resolves and reopens the GitLab discussion that an owned line note starts. */
+/** Resolves the GitLab discussion that an owned line note starts. */
 @Component
 @ConditionalOnServerRole
 @OutboundEgressGateway
@@ -55,17 +54,9 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
         return Long.toString(http.currentUser(GitLabNotesApi.account(access)));
     }
 
-    // GitLab reports a reopened discussion without the account that reopened it, so Hephaestus's own reopen would
-    // read as a person's. A problem that comes back reaches the developer through a new note instead.
-    @Override
-    public boolean reopensThreads() {
-        return false;
-    }
-
     // A discussion is resolved when its resolvable notes are; the owned note starts it, so its flag is the thread's.
     @Override
-    public ThreadChange resolveThread(
-            MessageOwner.ThreadPlace target, MessageOwner.Address copy, boolean resolved, String actor) {
+    public ThreadChange resolveThread(MessageOwner.ThreadPlace target, MessageOwner.Address copy, String actor) {
         String subject = target.subject();
         long workspaceId = target.workspaceId();
         var locator = locator(copy);
@@ -106,19 +97,18 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             if (resolvedByOther(found, author))
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.TAKEN, "Another account resolved the thread");
-            if (current == resolved) return ThreadChange.done(copy.copyId());
-            if (resolved && repliedByOther(found, author))
+            if (current) return ThreadChange.done(copy.copyId());
+            if (repliedByOther(found, author))
                 return ThreadChange.of(
                         copy.copyId(), ThreadChange.Outcome.REPLIED, "A person replied after the owned note");
-            if (!egressGuard.deliveryAllowed(
-                    resolved ? "gitlab.resolve-feedback-thread" : "gitlab.reopen-feedback-thread"))
+            if (!egressGuard.deliveryAllowed("gitlab.resolve-feedback-thread"))
                 return ThreadChange.of(copy.copyId(), ThreadChange.Outcome.DEFERRED, "Silent Mode holds the change");
             GitLabNotesApi.Answer written;
             try {
                 written = http.exchange(
                         HttpMethod.PUT,
                         GitLabNotesApi.discussion(access, mr, locator.segment()),
-                        Map.of("resolved", resolved));
+                        Map.of("resolved", true));
             } catch (OutboundEgressSuppressedException silenced) {
                 throw silenced;
             } catch (RuntimeException unknown) {
@@ -129,7 +119,7 @@ public class GitLabThreadResolutionWriter implements ThreadResolutionWriter {
             if (written.reply() instanceof ProviderReply.Throttled) return limited;
             JsonNode answer = written.json();
             Boolean stored = answer == null ? null : threadState(answer, locator.noteId(), locator.type(), author);
-            return Objects.equals(stored, resolved)
+            return Boolean.TRUE.equals(stored)
                     ? ThreadChange.done(copy.copyId())
                     : ThreadChange.of(
                             copy.copyId(), ThreadChange.Outcome.TRANSIENT, "Provider did not confirm the thread state");

@@ -191,8 +191,8 @@ export function largest<T>(entries: readonly T[], size: (entry: T) => number, li
 export interface ReviewOutcome {
 	index: number;
 	runtimeExit: number;
-	/** The result uploads that the stand-in gateway received for the review's session. */
-	uploads: number;
+	/** Whether the review ended after it saved a result for each practice. */
+	finished: boolean;
 	runtimeSamples: number;
 }
 
@@ -222,8 +222,8 @@ function reviewFailures(review: ReviewOutcome): string[] {
 			`the runtime has ${String(review.runtimeSamples)} samples, fewer than ${String(RUNTIME_SAMPLE_FLOOR)}`,
 		);
 	}
-	if (review.uploads < 1) {
-		failures.push("the gateway received no result upload");
+	if (!review.finished) {
+		failures.push("the review did not finish with all practices saved");
 	}
 	return failures;
 }
@@ -341,10 +341,10 @@ export function positiveInteger(value: string, option: string): number {
 }
 
 /** Reserve one model call to submit the result and one to finish the session. */
-export function footprintReadCalls(modelCalls: string, requested?: string): number {
-	const available = positiveInteger(modelCalls, "PI_PRACTICE_MODEL_CALLS") - 2;
-	if (available < 1) {
-		throw new Error("The footprint needs at least 3 model calls per practice");
+export function footprintReadCalls(modelCalls: number, requested?: string): number {
+	const available = modelCalls - 2;
+	if (!(available >= 1)) {
+		throw new Error("The footprint needs at least 3 model calls for each agent");
 	}
 	const reads =
 		requested === undefined ? Math.min(12, available) : positiveInteger(requested, "--tool-calls");

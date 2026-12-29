@@ -6,12 +6,12 @@ import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Published when a new pull-request / merge-request comment matches {@link ReviewCommand}. Both adapters apply that one
+ * Published when a new pull-request / merge-request comment matches the review command. Both adapters apply that one
  * grammar before they publish, so the event carries neither the comment's words nor its author's login: the event
- * publication registry stores it. {@code ReviewCommandListener} in {@code practices/} handles it.
+ * publication registry stores it. {@code ReviewCommandListener} in the reviews module handles it.
  *
  * <p>Vendor-neutral by contract: the publishing adapter resolves the comment to its workspace and canonical item,
- * so the subscriber never names a provider's repository or number. The GitHub and GitLab comment handlers publish it.
+ * so the subscriber never names a provider's repository or number. GitHub and GitLab publish it when a webhook arrives or a sync finds a new command.
  *
  * @param kind           the integration kind of the publishing SCM
  * @param workspaceId    the workspace whose connection received the comment

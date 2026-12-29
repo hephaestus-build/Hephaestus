@@ -3,16 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment;
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.delivery.scm.github.feedback.GitHubCommentReplySink;
 import de.tum.cit.aet.hephaestus.mentor.handler.events.MentorEventHandling;
-import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher;
+import de.tum.cit.aet.hephaestus.mentor.scm.ReviewCommandPublisher.Command;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
@@ -22,11 +20,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCommand;
+import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
  * Handles GitHub issue_comment webhook events.
@@ -51,28 +51,36 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
     private final GitHubIssueProcessor issueProcessor;
     private final GitHubIssueCommentProcessor commentProcessor;
     private final PullRequestRepository pullRequests;
-    private final ScmPullRequestItems pullRequestItems;
-    private final ApplicationEventPublisher eventPublisher;
+    private final ReviewCommandPublisher commands;
     private final GitHubWaitingEvents waitingEvents;
-    private final Removals removals;
 
     GitHubIssueCommentEventHandler(
             ProcessingContextFactory contextFactory,
             GitHubIssueProcessor issueProcessor,
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
-            ScmPullRequestItems pullRequestItems,
-            ApplicationEventPublisher eventPublisher,
-            GitHubWaitingEvents waitingEvents,
-            Removals removals) {
+            ReviewCommandPublisher commands,
+            GitHubWaitingEvents waitingEvents) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.pullRequests = pullRequests;
-        this.pullRequestItems = pullRequestItems;
-        this.eventPublisher = eventPublisher;
+        this.commands = commands;
         this.waitingEvents = waitingEvents;
-        this.removals = removals;
+    }
+
+    // The pull request can be indexed in this transaction. Register the command before the comment commits.
+    @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
+    public void onSyncedCommand(SyncedReviewCommand command) {
+        if (command.kind() != IntegrationKind.GITHUB || !commands.canRecover(command)) return;
+        commands.publish(new Command(
+                command.kind(),
+                command.workspaceId(),
+                command.providerId(),
+                command.pullRequestId(),
+                command.authorId(),
+                command.commentId(),
+                GitHubCommentReplySink.address(command.repositoryPath(), command.pullRequestNumber())));
     }
 
     @Override
@@ -92,11 +100,11 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
 
     @Override
     protected void handlePayload(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
-        event.deletedItem().ifPresent(item -> waitingEvents.end(item, attempt));
-        writeOnce(attempt, () -> handleEvent(event, attempt));
+        event.deletedItem().ifPresent(item -> waitingEvents.end(delivery, item, attempt));
+        writeOnce(attempt, () -> handleEvent(delivery, event, attempt));
     }
 
-    private void handleEvent(GitHubIssueCommentEventDTO event, EventSteps attempt) {
+    private void handleEvent(Event delivery, GitHubIssueCommentEventDTO event, EventSteps attempt) {
         var commentDto = event.comment();
         var issueDto = event.issue();
         var repository = event.repository();
@@ -115,7 +123,8 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
                 repository != null ? sanitizeForLog(repository.fullName()) : "unknown",
                 issueDto.isPullRequest());
 
-        ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
+        ProcessingContext context =
+                contextFactory.forWebhookEvent(delivery, event).orElse(null);
         if (context == null) {
             return;
         }
@@ -178,36 +187,23 @@ public class GitHubIssueCommentEventHandler extends MentorEventHandling<GitHubIs
             return;
         }
         var author = comment.author();
-        Long authorId = author == null ? null : author.id();
+        Long authorId = author == null || author.bot() ? null : author.id();
         var repository = context.repository();
         Long providerId = context.providerId();
-        if (author == null
-                || author.type() == User.Type.BOT
-                || authorId == null
-                || scopeId == null
-                || repository == null
-                || providerId == null
-                || comment.id() == null
-                || removals.isRemoved(providerId, Long.toString(authorId), null)) {
+        Long commentId = comment.id();
+        if (authorId == null || scopeId == null || repository == null || providerId == null || commentId == null) {
             log.info("Skipped review command: reason=unattributed, commentId={}, pullRequest={}", comment.id(), number);
             return;
         }
-        // The scope is the workspace whose consumer received the comment; only its own item may be reviewed.
-        var item = pullRequests
+        pullRequests
                 .findByRepositoryIdAndNumber(repository.getId(), number)
-                .flatMap(pull -> pullRequestItems.find(scopeId, pull.getId()))
-                .orElse(null);
-        if (item == null) {
-            log.info("Skipped review command: reason=noWorkspaceItem, workspaceId={}, pullRequest={}", scopeId, number);
-            return;
-        }
-        eventPublisher.publishEvent(new BotCommandReceivedEvent(
-                IntegrationKind.GITHUB,
-                scopeId,
-                item.itemId(),
-                providerId,
-                authorId,
-                comment.id(),
-                GitHubCommentReplySink.address(repository.getNameWithOwner(), number)));
+                .ifPresent(pull -> commands.publish(new Command(
+                        IntegrationKind.GITHUB,
+                        scopeId,
+                        providerId,
+                        pull.getId(),
+                        authorId,
+                        commentId,
+                        GitHubCommentReplySink.address(repository.getNameWithOwner(), number))));
     }
 }

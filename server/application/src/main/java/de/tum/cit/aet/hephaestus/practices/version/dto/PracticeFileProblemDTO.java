@@ -33,7 +33,6 @@ public record PracticeFileProblemDTO(
                     "VISUAL_ALT_MISSING",
                     "FILE_INVALID",
                     "FIGURE_UNUSED",
-                    "WORKFLOW_MISSING",
                     "DEFINITION_INVALID",
                     "UNKNOWN_GROUP"
                 })
@@ -56,7 +55,6 @@ public record PracticeFileProblemDTO(
     public static final String VISUAL_ALT_MISSING = "VISUAL_ALT_MISSING";
     public static final String FILE_INVALID = "FILE_INVALID";
     public static final String FIGURE_UNUSED = "FIGURE_UNUSED";
-    public static final String WORKFLOW_MISSING = "WORKFLOW_MISSING";
     public static final String DEFINITION_INVALID = "DEFINITION_INVALID";
     public static final String UNKNOWN_GROUP = "UNKNOWN_GROUP";
 }

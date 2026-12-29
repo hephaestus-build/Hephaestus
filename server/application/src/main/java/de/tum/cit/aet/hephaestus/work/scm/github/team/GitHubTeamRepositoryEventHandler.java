@@ -45,6 +45,6 @@ public class GitHubTeamRepositoryEventHandler extends WorkEventHandling<GitHubTe
 
     @Override
     protected void handlePayload(Event delivery, GitHubTeamEventDTO event, EventSteps attempt) {
-        delegate.dispatchTeamEvent(event, writes -> writeOnce(attempt, writes));
+        delegate.dispatchTeamEvent(delivery, event, writes -> writeOnce(attempt, writes));
     }
 }

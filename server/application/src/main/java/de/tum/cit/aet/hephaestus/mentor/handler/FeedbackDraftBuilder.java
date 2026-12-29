@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
-import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -54,7 +54,7 @@ public final class FeedbackDraftBuilder {
                         job.getWorkspaceId(),
                         job.getReviewId(),
                         job.getInput().itemId(),
-                        SealedAdmissions.composerModel(job)),
+                        ResultAdmissionService.composerModel(job)),
                 request,
                 admitted,
                 publicResults,
@@ -242,7 +242,7 @@ public final class FeedbackDraftBuilder {
      * The sealed job that the drafts come from, as values.
      *
      * @param itemId the reviewed item, which every draft but a practice page's names
-     * @param composerModel the model that the job froze at admission ({@link SealedAdmissions#composerModel})
+     * @param composerModel the model that the job froze at admission ({@link ResultAdmissionService#composerModel})
      */
     public record Source(
             UUID jobId,

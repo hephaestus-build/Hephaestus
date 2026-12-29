@@ -22,10 +22,9 @@ public class ScanReportItemFilterParams {
     private @Nullable String practiceSlug;
     private @Nullable ResultOutcome outcome;
     private @Nullable String status;
-    private @Nullable Boolean reused;
     private @Nullable String path;
 
     ScanMembershipQueries.ItemFilter filter() {
-        return new ScanMembershipQueries.ItemFilter(practiceSlug, outcome, status, reused, path);
+        return new ScanMembershipQueries.ItemFilter(practiceSlug, outcome, status, path);
     }
 }

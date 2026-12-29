@@ -44,6 +44,8 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.ratelimit.BucketResolver;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxController;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewSandboxRuns;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -205,6 +207,10 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
             factory.registerSingleton("conversationTurnController", controller);
             factory.registerSingleton("conversationTurnSandboxController", sandboxController);
             factory.registerSingleton("agentRunController", runController);
+            factory.registerSingleton(
+                    "reviewSandboxController",
+                    new ReviewSandboxController(
+                            mock(ReviewSandboxRuns.class), agentRuns, beans.getBean(AgentRunAuthority.class)));
             factory.registerSingleton("turnSandboxRunKind", kind);
             factory.registerSingleton("agentSandboxes", sandboxes);
             factory.registerSingleton("tracer", beans.getBean(Tracer.class));
@@ -662,17 +668,12 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldRefuseTheTurnCredentialWhenItCallsAReviewRuntimeEndpoint() throws Exception {
-        for (String path : new String[] {"", "/workspace"}) {
-            HttpRequest request = HttpRequest.newBuilder(
-                            URI.create(GATEWAY + gatewayPort + "/internal/llm/runtime/" + turn.getId() + path))
-                    .header("Authorization", "Bearer " + credential())
-                    .GET()
-                    .build();
-
+        for (String path : new String[] {"runtime", "runtime/workspace"}) {
+            var request = turnRequest(path).GET().build();
             assertThat(http.send(request, HttpResponse.BodyHandlers.discarding())
                             .statusCode())
                     .as(path)
-                    .isEqualTo(401);
+                    .isEqualTo(404);
         }
     }
 
@@ -700,7 +701,9 @@ class ConversationTurnGatewayIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     private HttpRequest.Builder turnRequest(String endpoint) {
-        String path = endpoint.equals("context") || endpoint.equals("lease") ? endpoint : "turn/" + endpoint;
+        String path = endpoint.equals("context") || endpoint.equals("lease") || endpoint.startsWith("runtime")
+                ? endpoint
+                : "turn/" + endpoint;
         return HttpRequest.newBuilder(
                         URI.create(GATEWAY + gatewayPort + "/internal/agent/runs/" + turn.getRunId() + "/" + path))
                 .header("Authorization", "Bearer " + credential())

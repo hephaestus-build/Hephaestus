@@ -3,74 +3,91 @@ package de.tum.cit.aet.hephaestus.accounts.auditlog.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditActorKind;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditSnapshot;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventData;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventWriter;
+import de.tum.cit.aet.hephaestus.accounts.contract.ElevatedAccess;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.time.Clock;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Both ledgers must read the same elevation decision, and must scope it to one workspace. */
 class ConfigAuditElevationTest extends BaseUnitTest {
 
     @AfterEach
     void clearRequestState() {
-        WorkspaceElevationContext.clear();
+        TransactionSynchronizationManager.clear();
         SecurityContextHolder.clearContext();
     }
 
-    @Test
-    void shouldTagOnlyTheElevatedWorkspaceInBothLedgers() {
+    record Snapshot(String name) implements ConfigAuditSnapshot {}
+
+    @ParameterizedTest
+    @CsvSource({"7, true", "8, false", ", false"})
+    void shouldWriteTheAnswerForTheEntryWorkspaceInBothLedgers(@Nullable Long workspaceId, boolean expected) {
         authenticate();
-        WorkspaceElevationContext.set(7L);
+        var elevation = mock(ElevatedAccess.class);
+        if (workspaceId != null) {
+            when(elevation.reached(workspaceId)).thenReturn(expected);
+        }
 
-        assertThat(ConfigAuditActor.fromSecurityContext(7L).elevatedViaInstanceAdmin())
-                .isTrue();
-        assertThat(ConfigAuditActor.fromSecurityContext(8L).elevatedViaInstanceAdmin())
-                .as("a second workspace touched in the same request is not elevated")
-                .isFalse();
-        assertThat(ConfigAuditActor.fromSecurityContext(null).elevatedViaInstanceAdmin())
-                .as("an instance-scoped change has no workspace to be elevated into")
-                .isFalse();
+        var settings = mock(ConfigAuditEventRepository.class);
+        var recorder =
+                new ConfigAuditRecorder(settings, Clock.systemUTC(), elevation, Optional.empty(), Optional.empty());
+        var snapshot = new Snapshot("Review");
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        recorder.record(
+                workspaceId == null
+                        ? ConfigAuditEntry.instanceCreated(ConfigAuditEntityType.CATALOG_PRACTICE, "review", snapshot)
+                        : ConfigAuditEntry.created(
+                                ConfigAuditEntityType.PRACTICE_DEFINITION, 1L, workspaceId, snapshot));
+        var change = ArgumentCaptor.forClass(ConfigAuditEvent.class);
+        verify(settings).save(change.capture());
+        assertThat(change.getValue().getWorkspaceId()).isEqualTo(workspaceId);
+        assertThat(change.getValue().isElevatedViaInstanceAdmin()).isEqualTo(expected);
 
-        AuthEventWriter writer = mock(AuthEventWriter.class);
+        var writer = mock(AuthEventWriter.class);
         when(writer.write(any())).thenReturn(true);
-        new AuthEventLogger(writer)
+        new AuthEventLogger(writer, elevation)
                 .event(AuthEvent.EventType.WORKSPACE_ELEVATION, AuthEvent.Result.SUCCESS)
                 .account(42L)
-                .workspace(7L)
+                .workspace(workspaceId)
                 .record();
+        var event = ArgumentCaptor.forClass(AuthEventData.class);
+        verify(writer).write(event.capture());
+        assertThat(event.getValue().workspaceId()).isEqualTo(workspaceId);
+        assertThat(event.getValue().elevatedViaInstanceAdmin()).isEqualTo(expected);
 
-        ArgumentCaptor<AuthEventData> written = ArgumentCaptor.forClass(AuthEventData.class);
-        verify(writer).write(written.capture());
-        assertThat(written.getValue().elevatedViaInstanceAdmin()).isTrue();
-    }
-
-    @Test
-    void shouldNotTagAnythingOnceTheRequestHasCleared() {
-        authenticate();
-        WorkspaceElevationContext.set(7L);
-        WorkspaceElevationContext.clear();
-
-        assertThat(ConfigAuditActor.fromSecurityContext(7L).elevatedViaInstanceAdmin())
-                .isFalse();
+        if (workspaceId == null) {
+            verifyNoInteractions(elevation);
+        } else {
+            verify(elevation, times(2)).reached(workspaceId);
+        }
     }
 
     @Test
     void shouldKeepUnauthenticatedBackgroundWorkAsSystemAndUnelevated() {
-        WorkspaceElevationContext.set(7L);
-
-        ConfigAuditActor actor = ConfigAuditActor.fromSecurityContext(7L);
+        ConfigAuditActor actor = ConfigAuditActor.fromSecurityContext(true);
 
         assertThat(actor.kind()).isEqualTo(ConfigAuditActorKind.SYSTEM);
         assertThat(actor.elevatedViaInstanceAdmin()).isFalse();

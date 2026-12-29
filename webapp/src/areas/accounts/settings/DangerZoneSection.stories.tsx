@@ -40,7 +40,14 @@ const noSignInAsked = {
 	onOpenChange: fn(),
 	state: {
 		status: "ready" as const,
-		providers: [{ registrationId: "github", providerType: "GITHUB", displayName: "GitHub" }],
+		providers: [
+			{
+				registrationId: "github",
+				providerType: "GITHUB",
+				use: "SIGN_IN" as const,
+				displayName: "GitHub",
+			},
+		],
 	},
 	onSignIn: fn(),
 };

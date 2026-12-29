@@ -49,58 +49,15 @@ public class PullRequestItemDescriptor implements ItemDescriptor {
     @Override
     public List<ItemEventDefinition> events() {
         return List.of(
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_OPENED,
-                        "Opened",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        true,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_READY,
-                        "Marked ready for review",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        true,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_SYNCHRONIZED,
-                        "New commits pushed",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        true,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED,
-                        "Checks finished",
-                        Set.of(ScmEventSources.GITHUB_CHECK_SUITE, ScmEventSources.GITHUB_STATUS),
-                        false,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_EDITED,
-                        "Title or description edited",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        false,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED,
-                        "Linked issue outcome updated",
-                        Set.of(
-                                ScmEventSources.GITHUB_ISSUES,
-                                ScmEventSources.GITLAB_ISSUE,
-                                ScmEventSources.GITHUB_PULL_REQUEST,
-                                ScmEventSources.GITLAB_MERGE_REQUEST),
-                        false,
-                        false),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_MERGED,
-                        "Merged",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        false,
-                        true),
-                ScmEventSources.declare(
-                        ScmItemEvents.PULL_REQUEST_CLOSED,
-                        "Closed without merging",
-                        Set.of(ScmEventSources.GITHUB_PULL_REQUEST, ScmEventSources.GITLAB_MERGE_REQUEST),
-                        false,
-                        true));
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_OPENED, "Opened", true, true),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_READY, "Marked ready for review", true, true),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED, "New commits pushed", true, true),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CHECKS_COMPLETED, "Checks finished", false, true),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_EDITED, "Title or description edited", false, true),
+                ScmItemEvents.declare(
+                        ScmItemEvents.PULL_REQUEST_LINKED_ISSUE_UPDATED, "Linked issue outcome updated", false, false),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_MERGED, "Merged", false, true),
+                ScmItemEvents.declare(ScmItemEvents.PULL_REQUEST_CLOSED, "Closed without merging", false, true));
     }
 
     @Override

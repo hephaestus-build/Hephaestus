@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -16,6 +18,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private WorkspaceSummaryQuery queries;
+
+    @Autowired
+    private Workspaces workspaces;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -88,6 +93,8 @@ class WorkspaceQueriesIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
             assertThat(held.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
             assertThat(queries.findStateForUpdate(workspace.getId())).contains(suspended);
+            assertThat(workspaces.find(workspace.getId()).orElseThrow().state())
+                    .isEqualTo(WorkspaceFacts.State.SUSPENDED);
             assertThat(queries.findTeamStateForUpdate(workspace.getWorkspaceSlug()))
                     .contains(suspended);
         });

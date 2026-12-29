@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -172,8 +172,9 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
 
     /**
      * The problems whose matching feedback has a Disagree or Not applicable answer as of the cutoff, each with the newest
-     * such answer. With a review, its own feedback does not count, and a problem matches by its key alone. Without a
-     * review, an answer to feedback about the problem itself also counts, and such a problem needs no key.
+     * such answer. A problem matches an earlier one by its identity, the source and the words that it quotes. With a
+     * review, its own feedback does not count. Without a review, an answer to feedback about the problem itself also
+     * counts.
      *
      * <p>For a review, a Disagree that the developer took back still counts when it removed the comment, because the
      * review would post that comment again.
@@ -186,7 +187,7 @@ public interface FeedbackBasisRepository extends JpaRepository<TextSource, UUID>
          JOIN result prior ON prior.workspace_id=current_result.workspace_id AND prior.practice_id=current_result.practice_id
            AND prior.item_id=current_result.item_id AND prior.person_account_id=current_result.person_account_id
          JOIN problem old ON old.result_id=prior.id AND old.workspace_id=prior.workspace_id
-           AND (old.key=fresh.key OR (CAST(:reviewId AS uuid) IS NULL AND old.id=fresh.id))
+           AND (old.identity=fresh.identity OR (CAST(:reviewId AS uuid) IS NULL AND old.id=fresh.id))
          JOIN text_source b ON b.result_id=prior.id AND b.workspace_id=prior.workspace_id AND (b.problem_id IS NULL OR b.problem_id=old.id)
          JOIN feedback f ON f.id=b.feedback_id AND f.workspace_id=b.workspace_id AND f.person_account_id=current_result.person_account_id AND f.delivered_at IS NOT NULL
            AND (CAST(:reviewId AS uuid) IS NULL OR f.review_id<>CAST(:reviewId AS uuid))

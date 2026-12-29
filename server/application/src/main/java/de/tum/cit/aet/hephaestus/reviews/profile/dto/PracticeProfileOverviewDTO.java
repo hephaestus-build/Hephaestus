@@ -35,7 +35,7 @@ public record PracticeProfileOverviewDTO(
         @Schema(
                 description =
                         "The latest review attempt in the profile history that ended without an observation about the reader."
-                                + " Excludes policy decisions and reused results. A review in progress or a later observation takes precedence."
+                                + " Excludes policy decisions. A review in progress or a later observation takes precedence."
                                 + " The time is when the review was ordered.")
         @Nullable
         ProfileReviewRefDTO finishedWithoutObservations) {
