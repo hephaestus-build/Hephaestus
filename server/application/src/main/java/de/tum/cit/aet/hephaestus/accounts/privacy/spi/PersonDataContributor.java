@@ -26,9 +26,9 @@ public interface PersonDataContributor {
     }
 
     /**
-     * Erase the selection and return the count for the store's receipt. After a Resume, a store whose step already ran
-     * gets only the rows that the Resume added ({@link PersonDataSelection#unerased()}), and its count adds to the
-     * earlier one, so it counts only what it erases for those rows.
+     * Erase the selection and return the count for the store's receipt. A stable step that repeats its redaction
+     * gets the whole selection. When it grew, count only the rows that {@link PersonDataSelection#unerased()} names:
+     * their count adds to the earlier one. Other stable steps get only those rows when the selection grows.
      */
     long erase(PersonDataSelection selection, PersonScope frozenScope);
 

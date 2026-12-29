@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -76,6 +77,15 @@ public final class StillMatchingJdbcPersonDataStore extends JdbcPersonDataStore 
 
     @Override
     public long eraseStillMatching(PersonDataSelection selection, PersonScope scope) {
-        return eraseSelectedStillMatching(selection, scope);
+        if (selection.unerased().isEmpty()) return eraseSelectedStillMatching(selection, scope);
+        // Repeat the redaction on restored rows without counting them again. A new row that now has another
+        // author contributes nothing, so only the update of the new rows can give their count.
+        var added = Set.copyOf(selection.unerased());
+        eraseSelectedStillMatching(
+                new PersonDataSelection(selection.rows().stream()
+                        .filter(row -> !added.contains(row))
+                        .toList()),
+                scope);
+        return eraseSelectedStillMatching(new PersonDataSelection(selection.unerased()), scope);
     }
 }

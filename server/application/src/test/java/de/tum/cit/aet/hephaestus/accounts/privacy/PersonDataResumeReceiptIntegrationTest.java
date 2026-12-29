@@ -265,6 +265,37 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         assertItemText("issue_comment", 2L, other, "Text 2", false);
     }
 
+    @Test
+    void shouldCountOnlyNewCommentsWhenAResumeAlsoRedactsARestoredComment() {
+        long person =
+                Objects.requireNonNull(users.findByNativeIdAndProviderId(42L, Objects.requireNonNull(provider.getId()))
+                        .orElseThrow()
+                        .getId());
+        seedItemText("issue_comment", 1L, person);
+        var items = itemTextErasure();
+        UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
+                .request()
+                .getId();
+        resume(items, id);
+        failLast.set(true);
+        items.run(id);
+        assertFailed(id);
+        assertThat(receipt(id, "issue_comment")).isOne();
+
+        restoreItemText("issue_comment", 1L, person);
+        seedItemText("issue_comment", 2L, person);
+        // The trigger already redacts a new comment of a restricted author, also under the replica role.
+        restoreItemText("issue_comment", 2L, person);
+        resume(items, id);
+        failLast.set(false);
+        items.run(id);
+
+        assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertItemText("issue_comment", 1L, null, null, true);
+        assertItemText("issue_comment", 2L, null, null, true);
+        assertThat(receipt(id, "issue_comment")).isEqualTo(2);
+    }
+
     /**
      * The first pass of an item text step erases only the frozen rows that still name the person (#6208). A row that a
      * sync gave another author after the selection keeps that author's text, and the receipt counts what the step

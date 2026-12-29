@@ -384,7 +384,8 @@ final class ConversationToolResultCopyPersonDataStore extends JdbcPersonDataStor
             // A running turn may hold a physical copy even when it stored no ledger entry yet.
             contextChanges.changed(workspaceId);
         }
-        return workspaces.size();
+        // A new sandbox can add a second row for a workspace that the step already counted.
+        return workspaces.size() - selection.erasedBefore();
     }
 
     /**
