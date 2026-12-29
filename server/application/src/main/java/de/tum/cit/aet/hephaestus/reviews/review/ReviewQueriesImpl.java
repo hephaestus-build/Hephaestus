@@ -9,6 +9,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -34,7 +35,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public Page<Review> search(long ws, ReviewFilterParams filter, Pageable page) {
-        var selection = selection(ws, filter);
+        var selection = selection(ws, filter, false);
         long total = count(selection);
         var rows = selection
                 .query(
@@ -57,7 +58,7 @@ public class ReviewQueriesImpl implements ReviewQueries {
 
     @Override
     public long countMatching(long ws, ReviewFilterParams filter) {
-        return count(selection(ws, filter));
+        return count(selection(ws, filter, false));
     }
 
     private long count(Selection selection) {
@@ -66,16 +67,61 @@ public class ReviewQueriesImpl implements ReviewQueries {
                 .getSingleResult();
     }
 
+    @Override
+    public List<ReviewSignals.Attempt> attempts(
+            long ws, ReviewFilterParams filter, ReviewSignals.Signal signal, @Nullable Long version, Pageable page) {
+        var selection = selection(ws, filter, true);
+        var where = new StringBuilder(selection.where());
+        var params = selection.params();
+        add(where, params, "p.practice_version_id=:version", "version", version);
+        switch (signal) {
+            case ATTEMPT -> {}
+            case NO_RESULT ->
+                where.append(
+                        " AND r.id IS NULL AND m.reason IS DISTINCT FROM 'EARLIER_RESULT' AND (m.state='WITHHELD' OR p.status IN ('FAILED','WITHHELD')"
+                                + " OR q.status IN ('COMPLETE','PARTIAL','FAILED','CANCELLED'))");
+            case INCORRECT ->
+                where.append(" AND EXISTS (SELECT 1 FROM result_mark mark WHERE mark.workspace_id=r.workspace_id"
+                        + " AND mark.result_id=r.id AND mark.kind='INCORRECT' AND mark.removed_at IS NULL)");
+            case MET, NOT_MET, DOES_NOT_APPLY, COULD_NOT_DETERMINE ->
+                add(where, params, "r.outcome=:outcome", "outcome", signal.name());
+            default -> where.append(" AND r.id IS NOT NULL");
+        }
+        // A practice can return a result for each person on the same assignment.
+        String sql = """
+                SELECT q.id AS review_id,q.created_at,q.status,coalesce(m.item_id,q.item_id) AS item_id,p.practice_id,p.practice_version_id,
+                       p.status AS practice_status,m.state,r.id AS result_id,r.outcome
+                FROM review q
+                JOIN review_practice p ON p.workspace_id=q.workspace_id AND p.review_id=q.id
+                LEFT JOIN review_item m ON m.workspace_id=p.workspace_id AND m.review_id=p.review_id AND m.practice_id=p.practice_id
+                LEFT JOIN result r ON r.workspace_id=m.workspace_id AND r.review_id=q.id
+                  AND r.practice_id=p.practice_id AND r.item_id=m.item_id AND\s""" + BoardAudience.STAFF_RESULT
+                + where + " AND q.audience='OPERATIONAL' AND q." + ReviewRepository.REVIEWED_WORK
+                + " ORDER BY q.created_at"
+                + (filter.sort() == ReviewListSort.OLDEST ? " ASC,q.id ASC" : " DESC,q.id DESC")
+                + ",p.practice_id,m.item_id,r.id";
+        return selection
+                .query(session(), sql, ReviewSignals.Attempt.class)
+                .setFirstResult(Math.toIntExact(page.getOffset()))
+                .setMaxResults(page.getPageSize())
+                .getResultList();
+    }
+
     private Session session() {
         return Objects.requireNonNull(entityManager).unwrap(Session.class);
     }
 
-    private Selection selection(long ws, ReviewFilterParams filter) {
+    private Selection selection(long ws, ReviewFilterParams filter, boolean attempts) {
         var where = new StringBuilder(" WHERE q.workspace_id=:ws AND " + ReviewRepository.IN_REVIEW_HISTORY);
         var params = new LinkedHashMap<String, Object>();
         params.put("ws", ws);
         add(where, params, "q.id=:id", "id", filter.reviewId());
-        add(where, params, "q.item_id=:item", "item", filter.itemId());
+        add(
+                where,
+                params,
+                attempts ? "coalesce(m.item_id,q.item_id)=:item" : "q.item_id=:item",
+                "item",
+                filter.itemId());
         add(
                 where,
                 params,
@@ -111,7 +157,9 @@ public class ReviewQueriesImpl implements ReviewQueries {
             // The waits belong to Agent Runs, so it says which runs the budget holds.
             if (filter.queueState() != ReviewQueueState.RUNNING) heldRuns = runs.queuedHeld(ws, AgentRunHold.BUDGET);
         }
-        if (filter.practiceSlug() != null || filter.groupSlug() != null) {
+        if (attempts) {
+            practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
+        } else if (filter.practiceSlug() != null || filter.groupSlug() != null) {
             var basis = new StringBuilder(
                     "EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=q.workspace_id AND r.review_id=q.id"
                             // An incorrect mark does not change the match: on a personal review the filter would
