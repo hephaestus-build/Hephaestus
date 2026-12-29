@@ -1,0 +1,22 @@
+---
+title: Remove repository reviews
+description: Save the reports you need and stop every role before the upgrade deletes repository reviews.
+page_type: how-to
+---
+
+## Before the upgrade
+
+1. Export the repository reports that you need. The upgrade deletes the reviews, results, problems and review steps.
+   It also deletes repository schedules, trials and saved repository cases in Calibration.
+2. Remove calls to the repository review and report endpoints from your integrations.
+   Remove `PRACTICE_REVIEW_PRACTICE_MODEL_CALLS` from the server environment.
+   Remove the `scan` section from practice files that you import.
+3. Follow the [stopped upgrade procedure](../upgrade#stopped-schema-upgrades).
+   Verify the database backup. Keep every runtime role stopped until the migration completes.
+
+## After the upgrade
+
+Start only the new release. Check that you can open a review of a pull request.
+A review can still read repository files and history. You can still schedule batches of work items and use saved cases for those items.
+
+To return to the previous release, restore the database backup from before the upgrade.
