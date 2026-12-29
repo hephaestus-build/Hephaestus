@@ -274,8 +274,8 @@ class PersonTableRlsCompletenessTest extends BaseIntegrationTest {
                             AND p.polroles = ARRAY['hephaestus_app'::regrole::oid]
                         THEN (CASE WHEN p.polpermissive THEN '' ELSE 'restrictive ' END) || p.polcmd::text
                         ELSE 'unenforced' END AS command,
-                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\s+', ' ', 'g') AS qual,
-                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\s+', ' ', 'g') AS check_expression
+                   regexp_replace(pg_get_expr(p.polqual, c.oid), '\\s+', ' ', 'g') AS qual,
+                   regexp_replace(pg_get_expr(p.polwithcheck, c.oid), '\\s+', ' ', 'g') AS check_expression
             FROM pg_class c JOIN pg_policy p ON p.polrelid = c.oid
             WHERE c.oid = to_regclass(?)
             """,

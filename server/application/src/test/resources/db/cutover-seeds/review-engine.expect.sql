@@ -1,7 +1,7 @@
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM practice_version WHERE workspace_id = 978600
-               AND (workflow_version_id IS NOT NULL OR workflow_practice_key IS NOT NULL))
+    IF NOT EXISTS (SELECT FROM practice_version WHERE workspace_id = 978600 AND id = 978605
+                   AND workflow_version_id IS NULL AND workflow_practice_key IS NULL)
         OR EXISTS (SELECT FROM workflow_version WHERE workspace_id = 978600) THEN
         RAISE EXCEPTION 'The practice must run the default workflow, and its earlier package must be gone.';
     END IF;

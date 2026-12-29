@@ -1,10 +1,21 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
 import java.nio.charset.StandardCharsets;
+import java.sql.DriverManager;
+import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
+import liquibase.Contexts;
+import liquibase.LabelExpression;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -14,18 +25,69 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ReviewPeopleMigrationTest {
     private static final String CHANGELOG = "-feat-review-call-journal.xml";
 
-    /** The seed of the release upgrade test, on the schema before this change and on the present one. */
+    /** The upgrade floor predates workflow packages. Only the schema just before this change has the old manifest. */
     @ParameterizedTest
-    @ValueSource(strings = {"before", "after"})
-    void shouldConvertTheSeededReviewsAndPracticeFromEitherRelease(String release) throws Exception {
-        var database = "before".equals(release)
-                ? PracticeMigrationFixture.historyBefore("prod", CHANGELOG)
-                : PracticeMigrationFixture.migratedDatabase("prod");
+    @ValueSource(strings = {"baseline", "before", "after"})
+    void shouldConvertTheSeededReviewsAndPracticeFromEachRelease(String release) throws Exception {
+        var name = "review_people_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        var owner = PostgreSQLTestContainer.asOwner(database);
+        switch (release) {
+            case "baseline" -> {
+                try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                        var liquibase = new Liquibase(
+                                "db/master.xml",
+                                new ClassLoaderResourceAccessor(),
+                                DatabaseFactory.getInstance()
+                                        .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+                    liquibase.update("1.0.0-baseline", new Contexts("prod"), new LabelExpression());
+                }
+            }
+            case "before" -> PracticeMigrationFixture.upgradeBefore(owner, "prod", CHANGELOG);
+            default -> PostgreSQLTestContainer.migrateDatabase(owner, "prod");
+        }
         PracticeMigrationFixture.execute(database, seed("seed"));
 
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        PostgreSQLTestContainer.migrateDatabase(owner, "prod");
 
         PracticeMigrationFixture.execute(database, seed("expect"));
+    }
+
+    @Test
+    void shouldOnlyNamePeopleInTheRequestersOwnTrialsWhenNoWorkspaceIsBound() {
+        var name = "review_access_" + UUID.randomUUID().toString().replace("-", "");
+        var database = TestDatabaseCleanup.createDatabase(name);
+        PostgreSQLTestContainer.applyDatabaseRoles(name);
+        PostgreSQLTestContainer.migrateDatabase(PostgreSQLTestContainer.asOwner(database), "prod");
+        NativePracticeFixture.seed(database, "result-parent.sql");
+        PracticeMigrationFixture.execute(database, """
+                INSERT INTO account(id,display_name,status) VALUES(978007,'Requester','ACTIVE');
+                UPDATE review SET requested_by_id=978007 WHERE workspace_id=978001;
+                INSERT INTO review(id,workspace_id,item_id,item_kind,kind,item_version,origin,requested_by_id,
+                                   ordered_at,version_kind,audience)
+                SELECT ('00000000-0000-0000-0000-0000009780' || n)::uuid,978001,978006,'scm.pull_request',
+                       'TRIAL','native-v1','TRIAL',requester,now(),'ITEM_REVISION','OPERATIONAL'
+                FROM (VALUES (12,978003),(13,978007)) trials(n,requester)
+                """);
+        var app = PostgreSQLTestContainer.asApplication(database);
+        var insert = """
+                BEGIN;
+                SET LOCAL hephaestus.owner_account = '978007';
+                INSERT INTO review_person(workspace_id,review_id,account_id,role)
+                VALUES(978001,'00000000-0000-0000-0000-0000009780%d',978003,'AUTHOR');
+                COMMIT;
+                """;
+        for (int refused : List.of(11, 12)) {
+            assertThatThrownBy(() -> PracticeMigrationFixture.execute(app, insert.formatted(refused)))
+                    .as("own item review or another account's trial: %s", refused)
+                    .rootCause()
+                    .hasMessageContaining("row-level security policy for table \"review_person\"");
+        }
+        PracticeMigrationFixture.execute(app, insert.formatted(13));
+        assertThat(PracticeMigrationFixture.column(database, """
+                SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 AND account_id=978003
+                """)).containsExactly("13");
     }
 
     private static String seed(String suffix) throws Exception {
@@ -115,7 +177,9 @@ class ReviewPeopleMigrationTest {
                 .containsExactly("11|AUTHOR", "12|AUTHOR", "13|AUTHOR", "14|nobody", "15|AUTHOR");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT right(review_id::text,2) FROM review_person WHERE workspace_id=978001 ORDER BY review_id
-            """)).as("no account that is gone").containsExactly("11", "12", "13");
+            """))
+                .as("no account that is gone")
+                .containsExactly("11", "12", "13");
         assertThat(PracticeMigrationFixture.column(database, """
             SELECT v.status || '|' || v.stop_reason || '|' || r.outcome || '|' || (r.facts IS NULL)::text
                 || '|' || p.role || '|' || p.account_id
