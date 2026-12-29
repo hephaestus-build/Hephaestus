@@ -44,4 +44,3 @@ Mentor SlackSendException
 Reviews ReviewCompleted
 Reviews ReviewService
 Reviews ReviewSnapshot
-Reviews review reads
