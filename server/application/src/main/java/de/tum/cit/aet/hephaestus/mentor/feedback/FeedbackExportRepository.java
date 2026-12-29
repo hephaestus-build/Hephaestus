@@ -56,7 +56,8 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
     @WorkspaceAgnostic("The self-service export reads the account's own feedback in every workspace")
     @Query(value = """
         SELECT w.slug AS workspace, r.feedback_id AS feedbackId, r.resolution AS resolution,
-          r.usefulness AS usefulness, r.comment AS comment, r.created_at AS createdAt
+          r.usefulness AS usefulness, r.comment AS comment, r.admins_may_read AS adminsMayRead,
+          r.created_at AS createdAt
         FROM feedback_response r
         JOIN feedback f ON f.id=r.feedback_id AND f.workspace_id=r.workspace_id
         JOIN workspace w ON w.id=r.workspace_id
@@ -120,6 +121,8 @@ public interface FeedbackExportRepository extends Repository<Feedback, UUID> {
 
         @Nullable
         String getComment();
+
+        boolean getAdminsMayRead();
 
         Instant getCreatedAt();
     }
