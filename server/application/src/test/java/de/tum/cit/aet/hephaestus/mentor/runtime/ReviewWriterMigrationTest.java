@@ -6,8 +6,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.platform.persistence.PracticeMigrationFixture;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import java.sql.DriverManager;
 import java.util.List;
 import java.util.UUID;
+import liquibase.Liquibase;
+import liquibase.database.DatabaseFactory;
+import liquibase.database.jvm.JdbcConnection;
+import liquibase.resource.ClassLoaderResourceAccessor;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,11 +20,13 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 @Tag("database")
 class ReviewWriterMigrationTest {
+    private static final String CHANGELOG = "-refactor-mentor-team-review-runner.xml";
+
     @Test
     void shouldWaitForUnfinishedReviewsAndKeepTheirHistoryWhenTheyFinish() throws Exception {
         var database = PostgreSQLTestContainer.createDatabase(
                 "review_writer_" + UUID.randomUUID().toString().replace("-", ""));
-        PracticeMigrationFixture.upgradeBefore(database, "prod", "-refactor-mentor-team-review-runner.xml");
+        PracticeMigrationFixture.upgradeBefore(database, "prod", CHANGELOG);
         var jdbc = new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
         jdbc.update("""
@@ -77,7 +84,7 @@ class ReviewWriterMigrationTest {
             openRequest(jdbc, opened.review());
         }
 
-        assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(database, "prod"))
+        assertThatThrownBy(() -> upgrade(database))
                 .hasStackTraceContaining("2 reviews, 4 jobs, 2 events, 2 requests, 2 attempts, 2 open records");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM work_place_handoff", Integer.class))
                 .isEqualTo(3);
@@ -102,7 +109,7 @@ class ReviewWriterMigrationTest {
                 "UPDATE mentor_request SET state = 'FAILED', settled_at = now(), end_reason = 'PROVIDER_REFUSED', work_outcome = 'NOT_RUN'");
         jdbc.update("UPDATE review_feedback SET state = 'SILENT', reason = 'NO_FEEDBACK' WHERE state = 'OPEN'");
 
-        PostgreSQLTestContainer.migrateDatabase(database, "prod");
+        upgrade(database);
 
         assertThat(jdbc.queryForList("""
                 SELECT state FROM person_data_request
@@ -156,5 +163,17 @@ class ReviewWriterMigrationTest {
                 SELECT gen_random_uuid(), account_id, id, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), deadline, now(),
                     owner_kind, work_place_id, workspace_id FROM mentor_request WHERE id = ?
                 """, request);
+    }
+
+    private static void upgrade(PostgreSQLTestContainer.TestDatabase database) throws Exception {
+        try (var connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                var liquibase = new Liquibase(
+                        "db/master.xml",
+                        new ClassLoaderResourceAccessor(),
+                        DatabaseFactory.getInstance()
+                                .findCorrectDatabaseImplementation(new JdbcConnection(connection)))) {
+            PracticeMigrationFixture.upgradeOnly(liquibase, "prod", CHANGELOG);
+        }
     }
 }

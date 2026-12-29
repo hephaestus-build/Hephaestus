@@ -30,7 +30,6 @@ final class TableOwners {
             "review_history", "reviews",
             "review_person", "reviews",
             "card_command", "mentor",
-            "reply_coverage", "mentor",
             "support_share", "mentor");
 
     /** Each mapped table and its owner module. */

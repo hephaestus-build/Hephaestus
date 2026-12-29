@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -47,7 +45,7 @@ public class InboxArrivals {
      * @return whether the inbox holds one more row
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean receive(long connectionId, Arrival arrival, EventAdmission admission) {
+    public boolean receive(Arrival arrival, EventAdmission admission) {
         long workspaceId = Objects.requireNonNull(arrival.workspaceId());
         events.boundLocks(admission.lockWait().toMillis() + "ms");
         // The row comes first, so a repeated delivery asks nobody. It gets the content only when the answer allows it.
@@ -63,14 +61,10 @@ public class InboxArrivals {
                 stored.get().getReceivedAt(),
                 ProviderEvent.contentAsText(arrival.payload()),
                 null);
-        var receipt = new Received(
-                connectionId, id, (producer, resource) -> events.handledAuthor(workspaceId, tool, producer, resource));
-        Answer answer = admission.receive(event, receipt);
+        Answer answer = admission.receive(event);
         int changed = switch (answer) {
             case Answer.StoreNothing() -> events.deleteHandled(workspaceId, id);
-            case Answer.Handled(var producer, var resource, var author, var keepsContent) ->
-                events.keepHandled(
-                        workspaceId, id, producer, resource, author, keepsContent ? arrival.payload() : noContent());
+            case Answer.Consumed() -> 1;
             case Answer.Later(var reduced) ->
                 enqueue(
                         workspaceId,
@@ -86,14 +80,6 @@ public class InboxArrivals {
         int queued = events.enqueueHandled(workspaceId, id, key.handlerKey(), payload);
         if (queued > 0) notifications.queuedAfterCommit();
         return queued;
-    }
-
-    private record Received(long connectionId, long rowId, BiFunction<String, String, Optional<String>> earlier)
-            implements EventAdmission.Receipt {
-        @Override
-        public Optional<String> earlierAuthor(String producer, String resource) {
-            return earlier.apply(producer, resource);
-        }
     }
 
     private static Arrival withoutContent(Arrival arrival) {

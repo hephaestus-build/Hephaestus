@@ -134,7 +134,6 @@ export const ActionKindSchema = {
 		"WORK_THREAD",
 		"SLACK_POST",
 		"SLACK_NOTICE",
-		"MENTOR_EFFECT",
 		"SLACK_JOIN",
 		"SLACK_CONSENT",
 	],
@@ -11103,7 +11102,7 @@ export const PersonDataStoreSchema = {
 
 export const PersonDataWaitingForSchema = {
 	type: "string",
-	enum: ["SLACK_REPLY_DELETION", "MENTOR_RETRACT", "OPEN_WRITES"],
+	enum: ["SLACK_REPLY_DELETION", "OPEN_WRITES"],
 } as const;
 
 export const PersonalAiModelSchema = {
@@ -18235,11 +18234,11 @@ export const ReviewFeedbackOutcomeSchema = {
 		"PENDING",
 		"NO_FEEDBACK",
 		"NOT_WRITTEN",
-		"NO_MODEL",
 		"REVIEW_NOT_FINISHED",
 		"NEWER_REVIEW",
 		"WORK_CHANGED",
 		"OBSERVATIONS_ONLY",
+		"MODEL_UNAVAILABLE",
 		"WORK_ONLY",
 		"PERSON_ONLY",
 		"NOTHING_TO_SAY",
@@ -18252,6 +18251,11 @@ export const ReviewFeedbackOutcomeSchema = {
 export const ReviewFeedbackSortSchema = {
 	type: "string",
 	enum: ["NEWEST", "OLDEST"],
+} as const;
+
+export const ReviewFeedbackWritingSchema = {
+	type: "string",
+	enum: ["WRITTEN", "NOTHING_TO_SAY", "FAILED"],
 } as const;
 
 export const ReviewFileCoverageSchema = {
@@ -18627,8 +18631,11 @@ export const ReviewListSortSchema = {
 export const ReviewLiveSchema = {
 	type: "object",
 	description:
-		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review. Feedback that is written after the review ended does not change this part",
+		"What a page shows of a review while it runs, for this reader only. Repeat the read to follow the review and its feedback outcome.",
 	properties: {
+		feedbackWriting: {
+			$ref: "#/components/schemas/ReviewFeedbackWriting",
+		},
 		practices: {
 			type: "array",
 			description:

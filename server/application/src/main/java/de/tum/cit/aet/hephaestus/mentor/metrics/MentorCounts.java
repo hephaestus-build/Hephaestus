@@ -19,9 +19,6 @@ public final class MentorCounts {
     public MentorCounts(MeterRegistry registry) {
         for (var count : MentorCount.values()) {
             var builder = switch (count.meter()) {
-                case ANSWER_TEXT_MISSING ->
-                    Counter.builder(MentorMetrics.ANSWER_TEXT_MISSING)
-                            .description("Answer effects whose committed answer text was missing at the proof");
                 case REVIEW_PASS_FAILURES -> Counter.builder(MentorMetrics.REVIEW_PASS_FAILURES);
                 case BOARD_POST -> Counter.builder(MentorMetrics.BOARD_POST);
                 case BOARD_REPLY_REFUSED -> Counter.builder(MentorMetrics.BOARD_REPLY_REFUSED);

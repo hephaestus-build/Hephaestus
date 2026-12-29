@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -78,19 +80,21 @@ public class ReviewJobService implements ReviewQueue {
             if (!policy.permitsReview(job, pinned)
                     || !policy.permitsSharedWork(job.getWorkspaceId(), job.getReviewId()))
                 throw new ReviewJobStateConflictException("The review is no longer permitted");
-            // Scans have no feedback composition run.
-            job.setConfigSnapshot(ReviewJob.programConfig(
-                    review.kind() == ReviewKind.SCAN
-                            ? null
-                            : policy.route(job, pinned)
-                                    .filter(route -> methods.freezeIfAvailable(route) != null)
-                                    .map(route -> models.freeze(route).json())
-                                    .orElse(null)));
+            var feedback = review.kind() == ReviewKind.ITEM
+                            && review.origin() != ReviewOrigin.BACKFILL
+                            && !review.item().kind().isCapturedWork()
+                    ? policy.route(job, pinned)
+                            .flatMap(models::freeze)
+                            .map(FrozenRunModel::json)
+                            .orElse(null)
+                    : null;
+            job.setConfigSnapshot(ReviewJob.programConfig(feedback));
         } else {
             var route = policy.route(job)
                     .orElseThrow(
                             () -> new ReviewJobStateConflictException("No permitted model serves these assignments"));
-            var frozen = models.freeze(route);
+            var frozen = models.freeze(route)
+                    .orElseThrow(() -> new LlmModelUnavailableException("The configured model is not available"));
             methods.requireReviewModel(pinned, route);
             job.setConfigSnapshot(frozen.json());
         }

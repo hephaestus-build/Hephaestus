@@ -73,25 +73,17 @@ public class WorkspaceScopedTables {
             "personal_goal",
             // A person's agreed check-ins: account-owned, with no workspace.
             "mentor_check_in",
-            // A person's places and messages: account-owned under row-level security; the purge erases the places,
-            // and their messages go with them.
-            "mentor_message",
-            "mentor_place",
             // A person's contact settings: account-owned, with no workspace.
             "mentor_contact_settings",
-            // The personal mentor's intake rows: account-owned under row-level security.
+            // Review rows are scoped by row-level security to the workspace and the review owner.
             "mentor_attempt",
             "mentor_attempt_basis",
             "mentor_attempt_basis_edge",
-            "mentor_effect",
             "mentor_event",
-            "mentor_owner",
             "mentor_request",
-            "mentor_source",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",
-            "person_data_external_removal",
             // Restricted recovery facts outlive the workspace or account they identify.
             "privacy_journal",
             "privacy_journal_backup_horizon",

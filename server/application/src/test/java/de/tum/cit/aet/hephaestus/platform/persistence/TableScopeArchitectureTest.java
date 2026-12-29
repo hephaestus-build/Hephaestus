@@ -18,8 +18,6 @@ class TableScopeArchitectureTest extends HephaestusArchitectureTest {
                 .toList();
         assertThat(marked)
                 .isNotEmpty()
-                .containsAll(TableScope.PERSON_OR_AUDIENCE.tables())
-                .allMatch(table -> TableScope.PERSON.tables().contains(table)
-                        || TableScope.PERSON_OR_AUDIENCE.tables().contains(table));
+                .allMatch(table -> TableScope.PERSON.tables().contains(table));
     }
 }

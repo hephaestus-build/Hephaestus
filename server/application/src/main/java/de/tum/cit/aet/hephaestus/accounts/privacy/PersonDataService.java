@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.DataOwner.Frozen;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.HoldsWorkspaceRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
@@ -124,7 +123,7 @@ public class PersonDataService implements AccountErasure {
         request.setSelectionsJson(mapper.writeValueAsString(selected));
         request.setCountsJson(mapper.writeValueAsString(registry.counts(selected)));
         requests.saveAndFlush(request);
-        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null, null));
+        return new Snapshot(request, ListedCopies.shown(registry, replies, selected, null));
     }
 
     @Transactional(readOnly = true)
@@ -134,7 +133,7 @@ public class PersonDataService implements AccountErasure {
                 r,
                 r.getSelectionsJson() == null
                         ? List.of()
-                        : ListedCopies.shown(registry, replies, selections(r), r.getId(), scope(r)));
+                        : ListedCopies.shown(registry, replies, selections(r), r.getId()));
     }
 
     /**
@@ -235,7 +234,7 @@ public class PersonDataService implements AccountErasure {
                 // that the page showed. Both read the record before the resume reads any removal's outcome: a copy
                 // whose removal ends only now was not shown, so the next pass lists it, also in a recovery that
                 // replays a resolution.
-                requireExternalRemoval(selections(r), id, scope(r), resolved);
+                requireExternalRemoval(selections(r), id, resolved);
             } catch (PersonDataCopyUnresolved unresolved) {
                 // The erasure keeps waiting with its hold. Resume rebuilds the selection and names the copy again.
                 r.setFailureCode(WAITING_FOR_ADMINISTRATOR);
@@ -243,17 +242,7 @@ public class PersonDataService implements AccountErasure {
                 ListedCopies.stopped(meters, id, unresolved);
                 throw unresolved;
             }
-            if (resolved) {
-                if (caller == Caller.RECOVERY) replies.resolveReplies(id);
-                else replies.resolve(id);
-            }
-            // A removal that ended at the wait bound may have removed its copy since: the resume reads its outcome now.
-            for (var store : registry.stores())
-                if (store instanceof ExternalRemovals source && selections(r).containsKey(store.store()))
-                    replies.settleRemovals(
-                            id,
-                            source.externalRemovals(
-                                    Objects.requireNonNull(selections(r).get(store.store())), scope(r)));
+            if (resolved) replies.resolve(id);
             // A resumed request records the administrator's resolution, also when an earlier attempt ended for a store.
             if (resolved) {
                 ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id).run(() -> {
@@ -277,7 +266,7 @@ public class PersonDataService implements AccountErasure {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The preview scope changed. Create a new preview.");
         @Nullable PersonDataCopyUnresolved unresolved = null;
         try {
-            requireExternalRemoval(selected, null, null, resolved);
+            requireExternalRemoval(selected, null, resolved);
         } catch (PersonDataCopyUnresolved refusal) {
             // The erasure is admitted with its hold, and waits until an administrator settles the copy and resumes.
             unresolved = refusal;
@@ -369,8 +358,7 @@ public class PersonDataService implements AccountErasure {
         // Hephaestus deletes its own replies during the erasure; only the other copies stop a self-deletion here.
         boolean waits;
         try {
-            waits = !PersonDataReplyDeletions.forAdministrator(
-                            ListedCopies.listed(registry, replies, selected, null, null))
+            waits = !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, null))
                     .isEmpty();
         } catch (PersonDataCopyUnresolved unresolved) {
             // The member sees only that the deletion waits for an administrator. The request page names the copy.
@@ -475,12 +463,11 @@ public class PersonDataService implements AccountErasure {
                             waitsAgain.set(true);
                             return null;
                         }
-                        var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r, scope(r));
+                        var confirmed = ListedCopies.confirmed(mapper, registry, replies, selections(r), r);
                         // The rows that matched the person after the admission selected them (#6793).
                         var rebuilt = PersonDataSelectionRebuild.rebuild(
                                 scopes, registry, mapper, r, scope(r), selections(r));
-                        var found =
-                                ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r, scope(r));
+                        var found = ListedCopies.unconfirmed(mapper, registry, replies, confirmed, rebuilt, r);
                         // A resolution that recovery replays covers a new copy.
                         boolean covered = recovery != null && recovery.resolution();
                         boolean starts =
@@ -496,29 +483,10 @@ public class PersonDataService implements AccountErasure {
                 for (var store : registry.stores()) {
                     activeStore.set(store.store());
                     var selection = Objects.requireNonNull(frozen.get(store.store()));
-                    // Each removal is on the request from the commit of its preparation on, so a disconnect during
-                    // an earlier store's wait cannot drop one unlisted.
-                    if (store instanceof ExternalRemovals source)
-                        source.prepareRemovals(
-                                selection,
-                                admitted.scope(),
-                                removals -> replies.recordRemovals(id, store.store(), removals));
-                    else store.prepareErasure(selection, admitted.scope());
+                    store.prepareErasure(selection, admitted.scope());
                     activeStore.set(null);
                 }
                 for (var store : registry.stores()) {
-                    // A writer that slipped past the preparation before the steps, such as a re-armed notice, gets its
-                    // removal now, before the step reads what it waits for. It commits on its own connection wherever
-                    // it runs. Until the step's read, the account's write fence keeps out every new writer of the
-                    // person.
-                    if (store instanceof ExternalRemovals source) {
-                        activeStore.set(store.store());
-                        source.prepareRemovals(
-                                Objects.requireNonNull(frozen.get(store.store())),
-                                admitted.scope(),
-                                removals -> replies.recordRemovals(id, store.store(), removals));
-                        activeStore.set(null);
-                    }
                     // Before the step, which holds the account and the request: an ask waits for an attempt that is
                     // ending. The admission has committed, so no newer answer can follow. No outbox runs during a
                     // recovery.
@@ -620,37 +588,6 @@ public class PersonDataService implements AccountErasure {
                                         && !frozenReplies.rows().isEmpty())
                                     ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
                                             .run(() -> replies.settled(id, scope(r)));
-                            }
-                            if (store instanceof ExternalRemovals source) {
-                                var removed = source.externalRemovals(selection, scope(r));
-                                var gate = replies.removalGate(id, store.store(), removed, recovery);
-                                if (gate == PersonDataReplyDeletions.Gate.WAITING) {
-                                    // The database clock, which every runtime shares.
-                                    Instant now = Objects.requireNonNull(
-                                                    jdbc.queryForObject("SELECT clock_timestamp()", Timestamp.class))
-                                            .toInstant();
-                                    r.waitFor(
-                                            PersonDataRequest.WaitingFor.MENTOR_RETRACT,
-                                            now,
-                                            now.plus(
-                                                    replies.removing(id, store.store())
-                                                            ? PersonDataReplyDeletions.CHECK_AGAIN
-                                                            : PersonDataExternalRemovals.CHECK_IDLE));
-                                    requests.saveAndFlush(r);
-                                    activeStore.set(null);
-                                    return false;
-                                }
-                                if (gate == PersonDataReplyDeletions.Gate.NEEDS_ADMINISTRATOR) {
-                                    r.fail(WAITING_FOR_ADMINISTRATOR);
-                                    requests.saveAndFlush(r);
-                                    activeStore.set(null);
-                                    return false;
-                                }
-                                if (r.getWaitingFor() == PersonDataRequest.WaitingFor.MENTOR_RETRACT) r.stopWaiting();
-                                // The first pass through the step records the removed copies for a later recovery.
-                                if (recovery == null && !completed.containsKey(store.store()))
-                                    ScopedValue.where(PrivacyJournalShipping.ERASURE_REQUEST, id)
-                                            .run(() -> replies.settledRemovals(id, store.store(), scope(r)));
                             }
                             // A step that re-applies its redaction redacts only the rows that still name the person, on
                             // its first pass too: a row that a sync gave another author by now is no longer theirs.
@@ -845,11 +782,11 @@ public class PersonDataService implements AccountErasure {
      */
     List<PersonDataContributor.ExternalDelivery> rebuildStopped(PersonDataRequest r, boolean confirming) {
         var frozen = selections(r);
-        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId(), scope(r)));
+        var shown = Snapshot.deliveries(ListedCopies.listed(registry, replies, frozen, r.getId()));
         // A request that selected again, or that an earlier release admitted, has no record.
         var recorded = ListedCopies.recorded(mapper, r);
         var rebuilt = PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, r, scope(r), frozen);
-        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId(), scope(r)));
+        var listed = Snapshot.deliveries(ListedCopies.listed(registry, replies, rebuilt, r.getId()));
         var found = recorded == null
                 ? ListedCopies.added(shown, frozen, listed, rebuilt)
                 : listed.stream()
@@ -896,13 +833,9 @@ public class PersonDataService implements AccountErasure {
     }
 
     private void requireExternalRemoval(
-            Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
-            @Nullable PersonScope scope,
-            boolean resolved) {
+            Map<String, PersonDataSelection> selected, @Nullable UUID request, boolean resolved) {
         if (!resolved
-                && !PersonDataReplyDeletions.forAdministrator(
-                                ListedCopies.listed(registry, replies, selected, request, scope))
+                && !PersonDataReplyDeletions.forAdministrator(ListedCopies.listed(registry, replies, selected, request))
                         .isEmpty())
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

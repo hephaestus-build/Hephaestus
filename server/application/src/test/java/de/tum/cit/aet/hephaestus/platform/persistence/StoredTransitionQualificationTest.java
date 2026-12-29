@@ -55,20 +55,6 @@ class StoredTransitionQualificationTest {
             INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at)
                 VALUES('00000000-0000-4000-8000-000000997121',997121,now(),now() + interval '1 hour')""";
 
-    /** Two composer runs' served answers: two epochs of the compose run 997123, and the review run 997124. */
-    private static final String SERVED_ANSWERS = """
-            INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
-                VALUES(997123,'w997123','W997123','w997123','ORG','ACTIVE');
-            INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,attempt,lease_epoch,leased_until,started_at)
-                VALUES('00000000-0000-4000-8000-000000997123',997123,'REVIEW_COMPOSE','BATCH','compose:997123','LEASED',0,2,
-                        now() + interval '1 minute',now()),
-                    ('00000000-0000-4000-8000-000000997124',997123,'REVIEW','BATCH','review:997124','LEASED',0,2,
-                        now() + interval '1 minute',now());
-            INSERT INTO composer_transcript_part(id,workspace_id,run_id,lease_epoch,kind,digest,answer)
-                VALUES(gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',1,'SERVED','earlier epoch','{}'),
-                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997123',2,'SERVED','ended epoch','{}'),
-                    (gen_random_uuid(),997123,'00000000-0000-4000-8000-000000997124',2,'SERVED','other kind','{}')""";
-
     /**
      * The registered transitions. Each one arranges a row in its source state, moves it to its target state, and
      * proves that the row reached it.
@@ -310,11 +296,6 @@ class StoredTransitionQualificationTest {
                     """
                     SELECT browser_session_id = jti
                     FROM issued_jwt WHERE jti = '00000000-0000-4000-8000-000000997122'"""),
-            new StoredTransition(
-                    "the end of a compose claim clears the answers of its epoch only", SERVED_ANSWERS, """
-                    UPDATE agent_run SET state = 'QUEUED', leased_until = NULL WHERE workspace_id = 997123""", """
-                    SELECT string_agg(digest, ',' ORDER BY digest) FILTER (WHERE answer IS NULL) = 'ended epoch'
-                    FROM composer_transcript_part WHERE workspace_id = 997123"""),
             new StoredTransition("the entries and turns of a conversation follow its account", "SELECT 1", """
                     UPDATE conversation SET account_id = 978007 WHERE id = '00000000-0000-0000-0000-000000978051'""", """
                     SELECT (SELECT account_id FROM conversation_entry WHERE conversation_id = c.id) = 978007
@@ -334,17 +315,6 @@ class StoredTransitionQualificationTest {
                     WHERE id = '00000000-0000-0000-0000-000000978091'""",
                     "SELECT status = 'READY' FROM account_export WHERE account_id = 978003"),
             new StoredTransition(
-                    "the coverage of a reply goes with the request that it answered",
-                    """
-                    INSERT INTO mentor_request(id,account_id,kind,event_id,review_id,workspace_id,version,state,opened_at,
-                            deadline,owner_kind)
-                        VALUES('00000000-0000-0000-0000-000000978061',978003,'REVIEW',gen_random_uuid(),
-                            '00000000-0000-0000-0000-000000978011',978001,1,'OPEN',now(),now(),'PERSONAL');
-                    INSERT INTO reply_coverage(workspace_id,source_key,account_id,request_id,delivery_key)
-                        VALUES(978001,'thread',978003,'00000000-0000-0000-0000-000000978061','reply')""",
-                    "DELETE FROM mentor_request WHERE id = '00000000-0000-0000-0000-000000978061'",
-                    "SELECT count(*) = 0 FROM reply_coverage WHERE workspace_id = 978001"),
-            new StoredTransition(
                     "agent_action uncertainty_resolution unset -> FOUND",
                     """
                     INSERT INTO agent_action(id,workspace_id,kind,operation,lane_key,idempotency_key,delivery_key,state,attempts,
@@ -359,7 +329,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action EXECUTING PRESENT -> EXECUTING NOT_SENT", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
                             max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','stops','stops','v0:stops','EXECUTING','{}',1,3,1,
+                        VALUES(gen_random_uuid(),978001,'SLACK_POST','stops','stops','v0:stops','EXECUTING','{}',1,3,1,
                             now() + interval '1 minute',now(),now(),now(),'PRESENT','NOTHING')""", """
                     UPDATE agent_action SET wanted='NOT_SENT',updated_at=now() WHERE workspace_id = 978001""", """
                     SELECT state = 'EXECUTING' AND wanted = 'NOT_SENT'
@@ -367,7 +337,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action EXECUTING NOT_SENT -> CANCELLED WITHDRAWN", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,payload,attempts,
                             max_attempts,lease_epoch,leased_until,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','stopped','stopped','v0:stopped','EXECUTING','{}',1,3,
+                        VALUES(gen_random_uuid(),978001,'SLACK_POST','stopped','stopped','v0:stopped','EXECUTING','{}',1,3,
                             1,now() + interval '1 minute',now(),now(),now(),'NOT_SENT','NOTHING')""", """
                     UPDATE agent_action SET state='CANCELLED',stop_reason='WITHDRAWN',payload=NULL,leased_until=NULL,
                         ended_at=clock_timestamp(),updated_at=clock_timestamp() WHERE workspace_id = 978001""", """
@@ -376,7 +346,7 @@ class StoredTransitionQualificationTest {
             new StoredTransition("agent_action UNCERTAIN -> ADMITTED as a new revision", """
                     INSERT INTO agent_action(id,workspace_id,kind,lane_key,idempotency_key,delivery_key,state,attempts,
                             max_attempts,write_started_at,stop_reason,ended_at,created_at,updated_at,next_attempt_at,wanted,seen)
-                        VALUES(gen_random_uuid(),978001,'MENTOR_EFFECT','notice','notice','v0:notice','UNCERTAIN',3,3,
+                        VALUES(gen_random_uuid(),978001,'SLACK_POST','notice','notice','v0:notice','UNCERTAIN',3,3,
                             now(),'WRITE_UNCONFIRMED',now(),now(),now(),now(),'PRESENT','UNKNOWN')""", """
                     UPDATE agent_action SET state='ADMITTED',wanted_revision=wanted_revision+1,payload='{}',attempts=0,
                         write_started_at=NULL,stop_reason=NULL,ended_at=NULL WHERE workspace_id = 978001""", """

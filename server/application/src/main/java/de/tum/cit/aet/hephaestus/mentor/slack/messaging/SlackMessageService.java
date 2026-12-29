@@ -27,7 +27,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.NotAdmitted;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryMarkers.SlackConversation;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -35,8 +34,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.slack.metrics.SlackMetrics.MembershipStatus;
-import de.tum.cit.aet.hephaestus.mentor.spi.Route;
-import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.io.IOException;
 import java.time.Duration;
@@ -145,7 +142,7 @@ public class SlackMessageService implements CapabilityImplementation {
      */
     public Posted postAdmitted(long workspaceId, Outgoing post, BooleanSupplier admitAtSend) {
         Objects.requireNonNull(admitAtSend);
-        ChatPostMessageRequest built = BoundRoute.postRequest(post);
+        ChatPostMessageRequest built = postRequest(post);
         String channelId = post.channelId();
         ChatPostMessageResponse response = admitted(
                 workspaceId,
@@ -159,169 +156,17 @@ public class SlackMessageService implements CapabilityImplementation {
         return new Posted(postedTo == null || postedTo.isBlank() ? channelId : postedTo, ts);
     }
 
-    /**
-     * The route's connection while it is active and its token can be read. The outbox still proves its binding generation
-     * at the send fence.
-     */
-    public Optional<BoundRoute> bind(Route target, ConnectionPurpose purpose) {
-        if (target.transport() != Transport.SLACK
-                || !target.channelId().startsWith("D")
-                || SlackTs.toEpochMicros(target.sourceTs()) == null) {
-            return Optional.empty();
-        }
-        return access.findWithBot(target.workspaceId(), target.connectionId(), target.teamId(), purpose)
-                .filter(calls::isUsable)
-                .map(connection -> new BoundRoute(target, connection));
-    }
-
-    /** Provider operations on the exact route, all through its one connection. */
-    @OutboundEgressGateway
-    public final class BoundRoute {
-        private final Route target;
-        private final MessageGrant connection;
-
-        private BoundRoute(Route target, MessageGrant connection) {
-            this.target = target;
-            this.connection = connection;
-        }
-
-        public boolean observesAskerInDm() {
-            if (!isCurrentFullMember(
-                    target.workspaceId(), target.teamId(), target.nativeAskerId(), () -> Optional.of(connection))) {
-                return false;
-            }
-            String channelId = target.channelId();
-            try {
-                var response = read(
-                        SlackBackoff.interactive(time),
-                        connection,
-                        channelId,
-                        methods -> methods.conversationsInfo(req -> req.channel(channelId)));
-                Conversation dm = response.getChannel();
-                if (!response.isOk()
-                        || dm == null
-                        || !channelId.equals(dm.getId())
-                        || !dm.isIm()
-                        || dm.isMpim()
-                        || dm.isShared()
-                        || dm.isExtShared()
-                        || !target.nativeAskerId().equals(dm.getUser())) {
-                    return false;
-                }
-            } catch (ThrottleException | SlackApiException | IOException e) {
-                throw failure(target.workspaceId(), channelId, e);
-            }
-            return readMatches(
-                            message -> target.sourceTs().equals(message.getTs())
-                                            && target.nativeAskerId().equals(message.getUser())
-                                            && exactParent(message)
-                                    ? Candidate.MATCH
-                                    : Candidate.IGNORE,
-                            1)
-                    .ts()
-                    .contains(target.sourceTs());
-        }
-
-        private static ChatPostMessageRequest postRequest(Outgoing post) {
-            var request = ChatPostMessageRequest.builder()
-                    .channel(post.channelId())
-                    .blocks(post.blocks())
-                    .text(post.text())
-                    .unfurlLinks(false)
-                    .unfurlMedia(false)
-                    .metadata(post.metadata());
-            String parent = post.threadTs();
-            if (parent != null && !parent.isBlank()) request.threadTs(parent);
-            return request.build();
-        }
-
-        public Posted post(
-                List<LayoutBlock> blocks, String text, DeliveryKeys.SlackPayload delivery, BooleanSupplier admit) {
-            if (!egressGuard.deliveryAllowed("slack.write")) {
-                throw new SlackSendException(target.workspaceId(), target.channelId(), "silent_mode_engaged");
-            }
-            var metadata = Message.Metadata.builder()
-                    .eventType(DeliveryKeys.SLACK_EVENT_TYPE)
-                    .eventPayload(delivery.toMetadata())
-                    .build();
-            long workspace = target.workspaceId();
-            String channel = target.channelId();
-            var request = postRequest(new Outgoing(channel, target.outboundParent(), blocks, text, metadata));
-            var response = admitted(
-                    workspace,
-                    channel,
-                    () -> Optional.of(connection),
-                    admit,
-                    methods -> methods.chatPostMessage(request));
-            String ts = response.getTs();
-            Message message = response.getMessage();
-            if (!channel.equals(response.getChannel())
-                    || ts == null
-                    || SlackTs.compare(ts, target.sourceTs()) <= 0
-                    || message == null
-                    || !ts.equals(message.getTs())
-                    || !exactParent(message)) {
-                throw new SlackSendException(workspace, channel, "invalid_receipt");
-            }
-            return new Posted(channel, ts);
-        }
-
-        /**
-         * Deletes one message of the app's bot in the route's direct message with {@code chat.delete}. The request is
-         * admitted at its send boundary and sent once. Throws {@link SlackSendException} with Slack's error.
-         */
-        public void delete(String ts, BooleanSupplier admit) {
-            long workspace = target.workspaceId();
-            String channel = target.channelId();
-            var request = ChatDeleteRequest.builder().channel(channel).ts(ts).build();
-            var response = admitted(
-                    workspace, channel, () -> Optional.of(connection), admit, methods -> methods.chatDelete(request));
-            if (!channel.equals(response.getChannel()) || !ts.equals(response.getTs())) {
-                throw new SlackSendException(workspace, channel, "invalid_receipt");
-            }
-        }
-
-        /** The posts that carry this delivery key; a restore reads the same key from the same metadata. */
-        public Matches readPost(String deliveryKey, int maxPages) {
-            return readMatches(
-                    message -> {
-                        Message.Metadata metadata = message.getMetadata();
-                        if (metadata == null
-                                || metadata.getEventType() == null
-                                || metadata.getEventType().isBlank()) {
-                            // Slack can identify a bot post by bot_id alone. Missing author or metadata
-                            // may hide the write whose receipt we lost.
-                            String author = message.getUser();
-                            String ts = message.getTs();
-                            boolean possibleAuthor = author == null || author.isBlank() || connection.isBot(author);
-                            return possibleAuthor
-                                            && (SlackTs.toEpochMicros(ts) == null
-                                                    || SlackTs.compare(ts, target.sourceTs()) > 0)
-                                    ? Candidate.INCOMPLETE
-                                    : Candidate.IGNORE;
-                        }
-                        if (!DeliveryKeys.SLACK_EVENT_TYPE.equals(metadata.getEventType())) return Candidate.IGNORE;
-                        var payload = DeliveryKeys.SlackPayload.fromMetadata(metadata.getEventPayload());
-                        if (payload.isEmpty()) return Candidate.INCOMPLETE;
-                        if (!deliveryKey.equals(payload.get().key())) return Candidate.IGNORE;
-                        return connection.isBot(message.getUser())
-                                        && exactParent(message)
-                                        && SlackTs.compare(message.getTs(), target.sourceTs()) > 0
-                                ? Candidate.MATCH
-                                : Candidate.INCOMPLETE;
-                    },
-                    maxPages);
-        }
-
-        private Matches readMatches(Function<Message, Candidate> matcher, int maxPages) {
-            return readMessages(
-                    connection, target.channelId(), target.outboundParent(), target.sourceTs(), matcher, maxPages);
-        }
-
-        private boolean exactParent(Message message) {
-            String parent = message.getThreadTs();
-            return Objects.equals(target.outboundParent(), Objects.equals(parent, message.getTs()) ? null : parent);
-        }
+    private static ChatPostMessageRequest postRequest(Outgoing post) {
+        var request = ChatPostMessageRequest.builder()
+                .channel(post.channelId())
+                .blocks(post.blocks())
+                .text(post.text())
+                .unfurlLinks(false)
+                .unfurlMedia(false)
+                .metadata(post.metadata());
+        String parent = post.threadTs();
+        if (parent != null && !parent.isBlank()) request.threadTs(parent);
+        return request.build();
     }
 
     /**

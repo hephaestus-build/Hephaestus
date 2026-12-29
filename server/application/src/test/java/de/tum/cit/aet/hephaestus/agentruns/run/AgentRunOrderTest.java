@@ -32,10 +32,7 @@ class AgentRunOrderTest extends BaseUnitTest {
     private static final int NEVER = -1;
 
     @ParameterizedTest
-    @MethodSource({
-        "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#order",
-        "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#orderOfAComposition"
-    })
+    @MethodSource({"de.tum.cit.aet.hephaestus.agentruns.run.AgentRunCases#order"})
     void shouldOfferTheRunsOfAQueueAsItsLineSays(OrderCase line) {
         var queue = line.queue(NOW, WORKSPACES);
 
@@ -127,7 +124,7 @@ class AgentRunOrderTest extends BaseUnitTest {
             Work work = switch (random.nextInt(10)) {
                 case 0, 1 -> waiting(AgentRunKind.TURN, AgentRunBand.INTERACTIVE, tries, 1);
                 case 2 -> waiting(AgentRunKind.REVIEW, AgentRunBand.INTERACTIVE, tries, length);
-                case 3 -> waiting(AgentRunKind.REVIEW_COMPOSE, AgentRunBand.BATCH, tries, 1);
+                case 3 -> waiting(AgentRunKind.DRAFT_REPORT, AgentRunBand.BATCH, tries, 1);
                 case 4 -> waiting(AgentRunKind.DRAFT_REPORT, AgentRunBand.BACKGROUND, tries, 1);
                 case 5, 6 -> waiting(AgentRunKind.REVIEW, AgentRunBand.BACKGROUND, tries, length);
                 default -> waiting(AgentRunKind.REVIEW, AgentRunBand.BATCH, tries, length);

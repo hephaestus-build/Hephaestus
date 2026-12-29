@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.SlackThreadTestSupport;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -68,7 +67,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         seedChannel(workspaceId);
         UUID conversation = check.seedReview(workspace, person, ThreadEvents.THREAD.value(), threadId(workspaceId));
         check.seedQuestion(conversation, "1700000000.000200", WORDS);
-        seedDirectMessages(workspaceId, person);
+        seedDirectMessages(workspaceId);
         insert(
                 "slack_personal_context_grant",
                 Map.of(
@@ -94,21 +93,7 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
         tables.put(Erased.CONTEXT_PERMISSIONS, Set.of("slack_personal_context_grant"));
         tables.put(
                 Erased.DIRECT_MESSAGES,
-                Set.of(
-                        "conversation_entry",
-                        "provider_event",
-                        "provider_event_step",
-                        "agent_action",
-                        "mentor_source",
-                        "mentor_event",
-                        "mentor_request",
-                        "mentor_attempt",
-                        "mentor_attempt_basis",
-                        "mentor_attempt_basis_edge",
-                        "mentor_effect",
-                        "mentor_place",
-                        "mentor_message",
-                        "reply_coverage"));
+                Set.of("conversation_entry", "provider_event", "provider_event_step", "agent_action"));
         var kept = DisconnectErasureCheck.keptEverywhere();
         kept.put(Kept.MESSAGE_CHOICES, "SELECT count(*) FROM slack_participant_consent");
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
@@ -148,17 +133,14 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                 CHANNEL));
     }
 
-    /**
-     * A question in a direct message with its delivery, its waiting reply and its place. Row-level security hides the
-     * question's rows from the application role, so the table owner writes them.
-     */
-    private void seedDirectMessages(long workspaceId, long person) {
+    /** A direct message delivery and a pending Slack action. */
+    private void seedDirectMessages(long workspaceId) {
         jdbc.update("""
                 INSERT INTO provider_event (
-                    workspace_id, provider, subject, scope_key, delivery_key, producer, payload,
-                    state, attempt, failures, lease_epoch, available_at, ended_at)
+                    workspace_id, provider, subject, scope_key, delivery_key, payload,
+                    state, attempt, failures, lease_epoch, available_at)
                 VALUES (?, 'slack', 'slack.TEFFECTS.DEFFECTS.message_im', 'effects', 'effects-receipt',
-                    'MENTOR', ''::bytea, 'DONE', 0, 0, 0, now(), now())
+                    convert_to('{}', 'UTF8'), 'QUEUED', 0, 0, 0, now())
                 """, workspaceId);
         UUID action = UUID.randomUUID();
         String key = "effects:" + action;
@@ -168,29 +150,5 @@ class SlackDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegration
                 VALUES (?, ?, 'SLACK_NOTICE', ?, ?, ?, 'ADMITTED', 'PRESENT', 'NOTHING', 3,
                     jsonb_build_object('text', CAST(? AS text)), now(), now(), now())
                 """, action, workspaceId, key, key, key, WORDS);
-        JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, owner_kind)
-                VALUES (?, ?, 7, ?, 'DEFFECTS', '1700000000.000200', 'MENTOR', '1700000000.000100', 'LIVE', 'PERSONAL')
-                """, source, person, workspaceId);
-        UUID request = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, owner_kind)
-                VALUES (?, ?, ?, 1, 'OPEN', 'APP', 'T1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'provider-event:1', 'PERSONAL')
-                """, request, person, source);
-        UUID place = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_place(id, account_id, kind, workspace_id, binding_id, container_id, created_at)
-                VALUES (?, ?, 'SLACK_DM', ?, 7, 'DEFFECTS', now())
-                """, place, person, workspaceId);
-        owner.update("""
-                INSERT INTO mentor_message(id, account_id, place_id, kind, native_id, request_id, text, created_at)
-                VALUES (?, ?, ?, 'QUESTION', ?, ?, ?, now())
-                """, UUID.randomUUID(), person, place, "event-" + request, request, WORDS);
     }
 }

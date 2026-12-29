@@ -48,9 +48,7 @@ public final class ReviewStageTelemetry {
     @NamedInterface(name = "stage-telemetry", propagate = false)
     public enum Stage {
         /** The evidence capture and the inputs of the practices, before the sandbox. */
-        CAPTURE,
-        /** The composition of the feedback, from the claim of its run in the review's sandbox to the run's end. */
-        COMPOSITION;
+        CAPTURE;
 
         final String tag = name().toLowerCase(Locale.ROOT);
     }
@@ -59,8 +57,6 @@ public final class ReviewStageTelemetry {
     public enum Outcome {
         OK,
         FAILED,
-        /** The composition stopped for a passing cause, and another attempt continues it. */
-        HANDED_ON,
         /** The work could no longer go on while the stage ran, and a recheck stopped it (ADR 0134). */
         AUTHORITY_CHANGED;
 
@@ -86,18 +82,6 @@ public final class ReviewStageTelemetry {
             }
             timers.put(stage, byOutcome);
         }
-    }
-
-    /** Records a stage that spans requests, such as the run that composes a review, once it ended. */
-    public void record(Stage stage, Duration duration, Outcome outcome) {
-        Objects.requireNonNull(Objects.requireNonNull(timers.get(stage)).get(outcome))
-                .record(duration);
-        log.atInfo()
-                .addKeyValue("event.name", "practice_review.stage.ended")
-                .addKeyValue("review.stage.name", stage.tag)
-                .addKeyValue("review.stage.outcome", outcome.tag)
-                .addKeyValue("duration.ms", duration.toMillis())
-                .log("Review stage ended");
     }
 
     /** Starts a stage on this thread. End it on the same thread. */

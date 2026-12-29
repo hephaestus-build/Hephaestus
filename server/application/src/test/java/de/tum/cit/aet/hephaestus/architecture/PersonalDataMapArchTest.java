@@ -103,10 +103,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // The feedback written from a board's reviews and the rows that it rests on: no account.
             "board_feedback",
             "board_feedback_source",
-            // When the Mentor accepted a review's public composition, the digest of its package and when it prepared
-            // the private pieces: ids, a hash and times, no account and no text. The digest and private times go
-            // with the job. Only the time of acceptance stays with the review.
-            "composition_record",
             // A Mentoring Plan and its published versions: what the admins of a workspace wrote for everybody, no
             // account.
             // The people beside a plan are in the mentoring_plan_person store.
@@ -114,6 +110,12 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "mentoring_plan_version",
             // A board's mentor ordering lock: workspace and board IDs. Its board's or workspace's deletion removes it.
             "mentor_board_owner",
+            // Board review coordination and basis rows contain board and review references, codes, digests and times.
+            "mentor_event",
+            "mentor_request",
+            "mentor_attempt",
+            "mentor_attempt_basis",
+            "mentor_attempt_basis_edge",
             // A pending provider repair keeps this authorization reference. It names no person or provider resource.
             "provider_resource_operation_owner",
             // The provider hooks of a connection: provider ids, a URL fingerprint and an Outline route key. No person.
@@ -126,9 +128,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             // Slack locators of the replies that an erasure deletes, and each delete's outcome: team, DM channel and
             // message ids and a question entry id, no words. It goes with the request's completion.
             "person_data_reply_deletion",
-            // The mentor's Slack posts that an erasure removes, and each removal's outcome: team, channel and message
-            // ids and the post's effect id, no words. It goes with the request's completion.
-            "person_data_external_removal",
             // A sandbox's subject key, claim name and times: a pointer to its subject, like a run's, and no content.
             "agent_sandbox",
             "commit_pull_request",

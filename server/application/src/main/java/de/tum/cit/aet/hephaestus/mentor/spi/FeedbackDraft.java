@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -33,15 +32,7 @@ public record FeedbackDraft(
         @Nullable Page page,
         @Nullable String model,
         @Nullable List<PersonCopyIdentity> copiedPeople) {
-    /**
-     * @param occurrences the earlier results of the practice that the composition read, without the ones that the person
-     *     had answered; the card shows no other
-     */
-    public record Page(String title, String body, String nextStep, Set<UUID> occurrences) {
-        public Page {
-            occurrences = Set.copyOf(occurrences);
-        }
-    }
+    public record Page(String title, String body, String nextStep) {}
 
     public FeedbackDraft(
             UUID id,

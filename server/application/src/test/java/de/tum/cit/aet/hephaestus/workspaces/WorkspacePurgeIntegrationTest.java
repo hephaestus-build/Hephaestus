@@ -406,7 +406,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "llm_call_permit", // A closed call still counts against its pool's rate limit.
                         "llm_usage_event", // The instance keeps its usage totals.
                         "person_data_reply_deletion", // An erasure must still account for the external reply.
-                        "person_data_external_removal", // The same applies to a mentor post.
                         "review_settings", // The scope modes stay with the workspace and name no person.
                         "feedback_settings", // It stays with the row of the workspace and names no person.
                         "practice_settings", // It stays with the row of the workspace and names no person.
@@ -647,11 +646,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO person_data_reply_deletion(id, workspace_id, request_id, locator, created_at)
                 VALUES (?, ?, ?, 'reply', now())
                 """, UUID.randomUUID(), workspaceId, request);
-        jdbcTemplate.update("""
-                INSERT INTO person_data_external_removal(id, workspace_id, request_id, locator, created_at,
-                    enqueued_at, store, removal_id)
-                VALUES (?, ?, ?, 'post', now(), now(), 'mentor_effect', ?)
-                """, UUID.randomUUID(), workspaceId, request, UUID.randomUUID());
         jdbcTemplate.update("""
                 INSERT INTO restore_target_read(workspace_id, provider_target, barrier_held_since, read_at)
                 VALUES (?, 'gitlab:77!42', now(), now())

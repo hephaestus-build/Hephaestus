@@ -405,9 +405,8 @@ function RequestCard({
 	const storeCount = `${request.stores.length} ${request.stores.length === 1 ? "store" : "stores"}`;
 	const canErase = request.state === "PREVIEW" || request.state === "FAILED";
 	const waitingForWrites = request.state === "ERASING" && request.waitingFor === "OPEN_WRITES";
-	// The other waits are for Slack to delete Hephaestus's own messages: its replies, or the mentor's posts.
 	const waitingForSlack =
-		request.state === "ERASING" && request.waitingFor !== undefined && !waitingForWrites;
+		request.state === "ERASING" && request.waitingFor === "SLACK_REPLY_DELETION";
 	const adminCopies = request.externalDeliveries.filter(
 		(delivery) => delivery.handler !== "HEPHAESTUS",
 	);

@@ -28,32 +28,6 @@ erDiagram
         BOOLEAN cited "NOT NULL"
     }
 
-    ComposerTranscriptPart {
-        UUID id PK
-        BIGINT workspace_id FK "NOT NULL"
-        UUID run_id FK "NOT NULL"
-        INTEGER lease_epoch "NOT NULL"
-        VARCHAR(8) kind "NOT NULL"
-        VARCHAR(64) digest "NOT NULL"
-        VARCHAR(16) destination
-        VARCHAR(256) call_id
-        VARCHAR(64) tool
-        TIMESTAMPTZ created_at "NOT NULL"
-        TIMESTAMPTZ used_at
-        BYTEA answer
-    }
-
-    CompositionRecord {
-        UUID id PK
-        BIGINT workspace_id FK,UK "NOT NULL"
-        UUID review_id FK "NOT NULL"
-        UUID job_id FK,UK
-        TIMESTAMPTZ public_review_at
-        VARCHAR(64) public_review_digest
-        TIMESTAMPTZ practice_page_prepared_at
-        TIMESTAMPTZ conversation_prepared_at
-    }
-
     Conversation {
         UUID id PK,UK
         TIMESTAMPTZ created_at "NOT NULL"
@@ -235,9 +209,8 @@ erDiagram
 
     MentorAttempt {
         UUID id PK,UK
-        BIGINT account_id FK,UK
-        UUID request_id FK,UK "NOT NULL"
-        INTEGER request_version UK "NOT NULL"
+        UUID request_id FK "NOT NULL"
+        INTEGER request_version "NOT NULL"
         VARCHAR(16) work_class "NOT NULL"
         VARCHAR(16) state "NOT NULL"
         VARCHAR(32) end_reason
@@ -247,50 +220,33 @@ erDiagram
         TIMESTAMPTZ leased_until
         TIMESTAMPTZ due_at "NOT NULL"
         TIMESTAMPTZ deadline "NOT NULL"
-        UUID basis_id
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ ended_at
-        VARCHAR(16) route_payer
         BIGINT route_workspace_id
         BIGINT route_model_id
         BIGINT route_connection_id
-        BIGINT observed_epoch
-        TIMESTAMPTZ observed_at
-        BIGINT observed_reader_epoch
-        ARRAY observed_readers
-        VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK
-        VARCHAR(16) route_tier
-        BIGINT route_price_id
-        INTEGER route_context_window_tokens
-        INTEGER route_max_output_tokens
-        BIGINT work_place_id FK
+        BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(16) route_model_catalog
-        UUID run_id FK,UK
-        BIGINT board_id FK,UK
+        BIGINT board_id FK,UK "NOT NULL"
     }
 
     MentorAttemptBasi {
         UUID attempt_id PK,FK,UK
-        BIGINT account_id FK,UK
-        VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
         TIMESTAMPTZ oldest_edge_at
         TIMESTAMPTZ recorded_at "NOT NULL"
-        BIGINT board_id FK,UK
+        BIGINT board_id FK,UK "NOT NULL"
     }
 
     MentorAttemptBasisEdge {
         UUID attempt_id PK,FK
         INTEGER ordinal PK
-        BIGINT account_id FK
-        VARCHAR(16) owner_kind FK "NOT NULL"
-        BIGINT workspace_id FK
+        BIGINT workspace_id FK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
         VARCHAR(64) ref_id "NOT NULL"
         VARCHAR(64) ref_revision
         TIMESTAMPTZ ref_at
-        BIGINT board_id FK
+        BIGINT board_id FK "NOT NULL"
     }
 
     MentorBoardOwner {
@@ -322,130 +278,30 @@ erDiagram
         TIMESTAMPTZ updated_at "NOT NULL"
     }
 
-    MentorEffect {
-        UUID id PK,UK
-        BIGINT account_id FK,UK
-        VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        BIGINT workspace_id "NOT NULL"
-        UUID request_id FK
-        INTEGER request_version
-        VARCHAR(128) effect_key UK "NOT NULL"
-        VARCHAR(32) kind "NOT NULL"
-        VARCHAR(16) audience_transport "NOT NULL"
-        BIGINT audience_connection_id
-        VARCHAR(255) audience_container_id "NOT NULL"
-        VARCHAR(255) audience_thread_root
-        VARCHAR(16) transport "NOT NULL"
-        VARCHAR(255) route_team_id "NOT NULL"
-        VARCHAR(255) route_channel_id "NOT NULL"
-        VARCHAR(255) route_outbound_parent
-        VARCHAR(64) route_source_ts "NOT NULL"
-        BIGINT route_connection_id "NOT NULL"
-        BIGINT route_linked_account_id "NOT NULL"
-        VARCHAR(255) route_native_asker_id "NOT NULL"
-        VARCHAR(64) route_fingerprint "NOT NULL"
-        BIGINT scope_account_generation "NOT NULL"
-        BIGINT scope_reader_epoch "NOT NULL"
-        BIGINT scope_consent_epoch "NOT NULL"
-        VARCHAR(16) scope_authority "NOT NULL"
-        BIGINT scope_workspace_id
-        BIGINT scope_workspace_generation
-        BIGINT scope_binding_id
-        BIGINT scope_binding_generation
-        VARCHAR(255) scope_native_actor_id
-        UUID basis_id
-        TIMESTAMPTZ deadline "NOT NULL"
-        UUID action_id UK
-        BIGINT delivery_generation
-        VARCHAR(16) outcome
-        VARCHAR(255) outcome_provider_ref
-        VARCHAR(64) outcome_reason
-        TIMESTAMPTZ settled_at
-        TIMESTAMPTZ created_at "NOT NULL"
-        UUID retracts_effect_id FK
-        VARCHAR(16) retract_reason
-    }
-
     MentorEvent {
         UUID id PK
-        BIGINT account_id FK
-        BIGINT binding_id UK
-        VARCHAR(255) native_event_id UK
         VARCHAR(32) kind "NOT NULL"
-        UUID source_id FK
         UUID request_id FK
         VARCHAR(16) disposition "NOT NULL"
         VARCHAR(32) reason
-        VARCHAR(64) source_ref
         TIMESTAMPTZ occurred_at "NOT NULL"
         TIMESTAMPTZ received_at "NOT NULL"
-        BIGINT workspace_id FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
         UUID review_id FK,UK
         UUID job_id
         VARCHAR(64) admission_digest
-        VARCHAR(16) owner_kind FK "NOT NULL"
-        BIGINT work_place_id FK
-        BIGINT board_id FK
-    }
-
-    MentorMessage {
-        UUID id PK,UK
-        BIGINT account_id FK,UK "NOT NULL"
-        UUID place_id FK,UK "NOT NULL"
-        VARCHAR(16) owner_kind FK "NOT NULL"
-        VARCHAR(16) kind UK "NOT NULL"
-        VARCHAR(64) native_id UK "NOT NULL"
-        UUID request_id FK,UK "NOT NULL"
-        UUID parent_message_id FK
-        TEXT text "NOT NULL"
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    MentorOwner {
-        BIGINT account_id PK
-        TIMESTAMPTZ created_at "NOT NULL"
-    }
-
-    MentorPlace {
-        UUID id PK,UK
-        BIGINT account_id FK,UK "NOT NULL"
-        VARCHAR(16) kind UK "NOT NULL"
-        BIGINT workspace_id UK
-        BIGINT binding_id UK
-        VARCHAR(255) container_id UK
-        VARCHAR(64) thread_root UK
-        TIMESTAMPTZ created_at "NOT NULL"
+        BIGINT board_id FK "NOT NULL"
     }
 
     MentorRequest {
         UUID id PK,UK
-        BIGINT account_id FK,UK
-        UUID source_id FK,UK
         INTEGER version "NOT NULL"
         VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) audience_transport
-        BIGINT audience_connection_id
-        VARCHAR(255) audience_container_id
-        VARCHAR(255) audience_thread_root
-        BIGINT scope_account_generation
-        BIGINT scope_reader_epoch
-        BIGINT scope_consent_epoch
-        VARCHAR(16) scope_authority
-        BIGINT scope_workspace_id
-        BIGINT scope_workspace_generation
-        BIGINT scope_binding_id
-        BIGINT scope_binding_generation
-        VARCHAR(255) scope_native_actor_id
         TIMESTAMPTZ opened_at "NOT NULL"
         TIMESTAMPTZ deadline "NOT NULL"
-        VARCHAR(64) admitted_revision
-        VARCHAR(64) admitted_source_ref
-        BIGINT delivery_generation "NOT NULL"
-        VARCHAR(16) delivery_fence
         VARCHAR(32) end_reason
         TIMESTAMPTZ settled_at
-        VARCHAR(16) owner_kind FK,UK "NOT NULL"
-        BIGINT workspace_id FK,UK
+        BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(16) kind "NOT NULL"
         UUID event_id UK
         UUID review_id FK
@@ -453,22 +309,8 @@ erDiagram
         VARCHAR(32) advice_outcome
         VARCHAR(32) contact_outcome
         VARCHAR(32) post_outcome
-        BIGINT work_place_id UK
         VARCHAR(32) work_refusal
-        BIGINT board_id FK,UK
-    }
-
-    MentorSource {
-        UUID id PK,UK
-        BIGINT account_id UK "NOT NULL"
-        BIGINT binding_id UK "NOT NULL"
-        BIGINT workspace_id "NOT NULL"
-        VARCHAR(255) container_id UK "NOT NULL"
-        VARCHAR(255) native_message_id UK "NOT NULL"
-        VARCHAR(16) producer "NOT NULL"
-        VARCHAR(64) revision "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(16) owner_kind UK "NOT NULL"
+        BIGINT board_id FK,UK "NOT NULL"
     }
 
     MentoringPlan {
@@ -658,22 +500,17 @@ erDiagram
     Problem["Problem · Reviews"]
     Result["Result · Reviews"]
     Review["Review · Reviews"]
-    ReviewJob["ReviewJob · Reviews"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
     %% One-to-One relationships
     Review ||--|| BoardFeedback : has
-    ReviewJob ||--|| CompositionRecord : has
     ConversationEntry ||--|| Conversation : references
     AgentRun ||--|| ConversationTurn : has
     Workspace ||--|| FeedbackSetting : has
-    AgentRun ||--|| MentorAttempt : has
-    MentorAttempt ||--|| MentorAttemptBasi : account_id
-    MentorAttempt ||--|| MentorAttemptBasi : board_id
+    MentorAttempt ||--|| MentorAttemptBasi : references
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
-    MentorSource ||--|| MentorRequest : references
     MentoringPlanVersion ||--|| MentoringPlan : has
     Account ||--|| PersonalGoal : has
 
@@ -682,8 +519,6 @@ erDiagram
     BoardFeedback ||--o{ BoardFeedbackSource : has
     Result ||--o{ BoardFeedbackSource : has
     CapturedVersion ||--o{ BoardFeedbackSource : has
-    AgentRun ||--o{ ComposerTranscriptPart : has
-    Review ||--o{ CompositionRecord : has
     Account ||--o{ Conversation : has
     Conversation ||--o{ Conversation : has
     Workspace ||--o{ Conversation : has
@@ -711,23 +546,11 @@ erDiagram
     Workspace ||--o{ FeedbackResponse : has
     FeedbackCopy ||--o{ FeedbackThreadResolution : has
     CapturedWork ||--o{ MentorAttempt : references
-    MentorRequest ||--o{ MentorAttempt : account_id
-    MentorRequest ||--o{ MentorAttempt : board_id
-    MentorRequest ||--o{ MentorAttempt : work_place_id
-    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : account_id
-    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : board_id
+    MentorRequest ||--o{ MentorAttempt : references
+    MentorAttemptBasi ||--o{ MentorAttemptBasisEdge : references
     Account ||--o{ MentorCheckIn : has
-    MentorEffect ||--o{ MentorEffect : references
-    MentorRequest ||--o{ MentorEffect : references
     CapturedWork ||--o{ MentorEvent : references
-    MentorRequest ||--o{ MentorEvent : account_id
-    MentorRequest ||--o{ MentorEvent : board_id
-    MentorRequest ||--o{ MentorEvent : work_place_id
-    MentorSource ||--o{ MentorEvent : references
-    MentorMessage ||--o{ MentorMessage : references
-    MentorPlace ||--o{ MentorMessage : references
-    MentorRequest ||--o{ MentorMessage : references
-    Account ||--o{ MentorPlace : has
+    MentorRequest ||--o{ MentorEvent : references
     CapturedWork ||--o{ MentorRequest : references
     Review ||--o{ MentorRequest : has
     Workspace ||--o{ MentoringPlan : has
@@ -779,5 +602,4 @@ erDiagram
     class Problem referenceEntity
     class Result referenceEntity
     class Review referenceEntity
-    class ReviewJob referenceEntity
     class Workspace referenceEntity

@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
+import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -108,7 +109,7 @@ public class AnswerAdmission {
 
     private record OpenAnswer(ReviewJob job, ReviewAssignmentSnapshot assignment, UUID copy) {}
 
-    private record CheckedAnswer(PracticeEnd end, ReviewCompletion.AnswerInputs inputs) {}
+    private record CheckedAnswer(PracticeEnd end, CapturedTextProbe inputs) {}
 
     public void saveAnswer(
             AdmissionIdentity identity,
@@ -123,10 +124,9 @@ public class AnswerAdmission {
         if (first == null) return;
         CheckedAnswer checked;
         try {
-            var files = completion.answerFiles(first.job());
             checked = receipts.readLiveCopy(first.job(), () -> {
                 var result = check.apply(first.job(), first.assignment());
-                return new CheckedAnswer(result, completion.answerInputs(first.job(), result, files));
+                return new CheckedAnswer(result, completion.answerInputs(first.job(), result));
             });
         } catch (RuntimeException invalid) {
             // A correction may refer to this capture. Only the still-owning attempt may receive it.
@@ -136,8 +136,7 @@ public class AnswerAdmission {
         }
         transactions.executeWithoutResult(status -> {
             if (!recheckAnswer(identity, first, digest, requireAuthority)) return;
-            var nonResult = completion.save(
-                    first.job(), first.assignment(), digest, checked.end(), first.copy(), checked.inputs());
+            var nonResult = completion.save(first.job(), first.assignment(), digest, checked.end(), checked.inputs());
             requireAuthority.run();
             // PostgreSQL rewrites the JSON value when a key changes. Set the progress marker once.
             if (nonResult == null && first.job().progressed()) return;

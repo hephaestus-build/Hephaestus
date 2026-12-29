@@ -6,8 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.AccountGenerations;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ServerAnswerFixture;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -454,33 +452,26 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetireOrForgetAServerRunOnlyUnderItsOwnerLock() {
+    void shouldForgetAServerRunOnlyUnderItsOwnerLock() {
         Instant deadline = Instant.now().plus(Duration.ofMinutes(10));
-        AgentRunRef retired =
-                enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:retired", deadline);
         AgentRunRef forgotten =
                 enqueue(new RunScope.Workspace(workspace), AgentRunKind.ANSWER, "answer:forgotten", deadline);
         AgentRunRef sandbox = Objects.requireNonNull(transactions.execute(
                 status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:forgotten", null)));
-        transactions.executeWithoutResult(status -> runs.cancel(retired));
 
         handler.locked = false;
-        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> runs.retire(retired)))
-                .isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> transactions.executeWithoutResult(
                         status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id()))))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(column(retired.id(), "state")).isEqualTo("ENDED");
         assertThat(column(forgotten.id(), "state")).isEqualTo("QUEUED");
         assertThat(column(sandbox.id(), "state"))
                 .as("the erasure rolled back whole")
                 .isEqualTo("QUEUED");
 
         handler.locked = true;
-        transactions.executeWithoutResult(status -> runs.retire(retired));
         Integer deleted = transactions.execute(status -> runs.forget(workspace, List.of(sandbox.id(), forgotten.id())));
         assertThat(deleted).isEqualTo(2);
-        for (AgentRunRef run : List.of(retired, forgotten, sandbox))
+        for (AgentRunRef run : List.of(forgotten, sandbox))
             assertThat(column(run.id(), "state")).isNull();
     }
 
@@ -599,8 +590,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID personalCall(long account, AgentRunFence fence) {
-        UUID attempt = ServerAnswerFixture.mentorAttempt(
-                PostgreSQLTestContainer.ownerJdbc(), account, workspace, null, fence.runId());
+        UUID attempt = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO llm_usage_event(id, job_type, source_type, source_id, source_attempt, run_id, lease_epoch,

@@ -14383,6 +14383,60 @@ paths:
       summary: List the calls of a review
       tags:
       - my-review-steps
+  /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls/{callId}:
+    get:
+      operationId: getMyReviewCall
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: path
+        name: callId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: query
+        name: itemId
+        required: true
+        schema:
+          type: string
+          maxLength: 19
+          pattern: "^[1-9][0-9]*$"
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCallDetail"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Open a call that wrote your feedback
+      tags:
+      - my-review-steps
   /workspaces/{workspaceSlug}/notices:
     get:
       operationId: listWorkspaceNotices
@@ -23123,7 +23177,6 @@ components:
       - WORK_THREAD
       - SLACK_POST
       - SLACK_NOTICE
-      - MENTOR_EFFECT
       - SLACK_JOIN
       - SLACK_CONSENT
     ActivityAction:
@@ -32426,7 +32479,6 @@ components:
       type: string
       enum:
       - SLACK_REPLY_DELETION
-      - MENTOR_RETRACT
       - OPEN_WRITES
     PersonalAiModel:
       type: object
@@ -38151,11 +38203,11 @@ components:
       - PENDING
       - NO_FEEDBACK
       - NOT_WRITTEN
-      - NO_MODEL
       - REVIEW_NOT_FINISHED
       - NEWER_REVIEW
       - WORK_CHANGED
       - OBSERVATIONS_ONLY
+      - MODEL_UNAVAILABLE
       - WORK_ONLY
       - PERSON_ONLY
       - NOTHING_TO_SAY
@@ -38167,6 +38219,12 @@ components:
       enum:
       - NEWEST
       - OLDEST
+    ReviewFeedbackWriting:
+      type: string
+      enum:
+      - WRITTEN
+      - NOTHING_TO_SAY
+      - FAILED
     ReviewFileCoverage:
       type: object
       description: |-
@@ -38464,9 +38522,10 @@ components:
     ReviewLive:
       type: object
       description: "What a page shows of a review while it runs, for this reader only.\
-        \ Repeat the read to follow the review. Feedback that is written after the\
-        \ review ended does not change this part"
+        \ Repeat the read to follow the review and its feedback outcome."
       properties:
+        feedbackWriting:
+          $ref: "#/components/schemas/ReviewFeedbackWriting"
         practices:
           type: array
           description: The practices that the reader may see. A person sees those

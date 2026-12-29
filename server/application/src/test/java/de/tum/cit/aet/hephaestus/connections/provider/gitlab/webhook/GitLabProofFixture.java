@@ -51,8 +51,7 @@ public record GitLabProofFixture(ProviderEventProof proof, EventConnections hold
         var event = ProviderEvents.event(
                 GitLabWebhookRoute.subject(sender == null ? 1 : sender.connection(), "issue"),
                 body.getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(
-                        sender == null ? null : sender.origin(), webhook, List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(sender == null ? null : sender.origin(), webhook, List.of(), Map.of()));
         return proof.prove(workspace, event);
     }
 
@@ -72,7 +71,7 @@ public record GitLabProofFixture(ProviderEventProof proof, EventConnections hold
         var event = ProviderEvents.event(
                 GitLabWebhookRoute.subject(connectionId, "issue"),
                 "{}".getBytes(StandardCharsets.UTF_8),
-                new ProviderEvent.Details(origin, sender, List.of(), null, null, Map.of()));
+                new ProviderEvent.Details(origin, sender, List.of(), Map.of()));
         return Objects.requireNonNull(proof.prove(workspaceId, event));
     }
 
