@@ -34,6 +34,7 @@ public class SlackParticipantConsentService {
     private final SlackParticipantConsentGate gate;
 
     private final PrivacyJournal journal;
+    private final SlackChannelEvents channelEvents;
     private final SlackPersonErasureService erasure;
     private final Removals removals;
     private final SlackConversationIdentityResolver identities;
@@ -42,12 +43,14 @@ public class SlackParticipantConsentService {
             SlackParticipantConsentRepository participantConsentRepository,
             SlackParticipantConsentGate gate,
             PrivacyJournal journal,
+            SlackChannelEvents channelEvents,
             SlackPersonErasureService erasure,
             Removals removals,
             SlackConversationIdentityResolver identities) {
         this.participantConsentRepository = participantConsentRepository;
         this.gate = gate;
         this.journal = journal;
+        this.channelEvents = channelEvents;
         this.erasure = erasure;
         this.removals = removals;
         this.identities = identities;
@@ -108,8 +111,14 @@ public class SlackParticipantConsentService {
                                 "scope",
                                 "MONITORED_CHANNELS"));
             }
-            if (!recorded) continue;
+            if (recorded) withdrawn.add(slackUserId);
+        }
+        if (withdrawn.isEmpty()) return List.of();
 
+        // After every decision and before the messages, as a handler takes them: the erasure below then finds what an
+        // open step stored.
+        channelEvents.endWaiting(workspaceId, withdrawn);
+        for (String slackUserId : withdrawn) {
             // Ingestion may have linked the author's account before it released the consent lock. The erasure follows
             // the account that holds the Slack link, also after a disconnect disabled it.
             Long targetAccount = accountId == null
@@ -118,9 +127,7 @@ public class SlackParticipantConsentService {
                             .orElse(null)
                     : accountId;
             erasure.erasePerson(workspaceId, targetAccount, slackUserId);
-            withdrawn.add(slackUserId);
         }
-        if (withdrawn.isEmpty()) return List.of();
 
         Map<String, Object> references = Map.of(
                 "workspaceId", workspaceId,
