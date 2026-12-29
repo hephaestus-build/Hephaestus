@@ -1,22 +1,12 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Rule;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
-import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -28,8 +18,7 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
     private static final String SUMMARY_ONLY = "https://summary.example.org/";
 
     private final FeedbackTextPolicy policy = FeedbackTextPolicy.suppliedBy(List.of(
-            "Failures follow the [export guide](" + SUPPLIED + ").",
-            "Retries follow " + PROBLEM_SUPPLIED + "."));
+            "Failures follow the [export guide](" + SUPPLIED + ").", "Retries follow " + PROBLEM_SUPPLIED + "."));
 
     @ParameterizedTest
     @ValueSource(
@@ -158,5 +147,4 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
         assertThat(policy.broken("See https://en.wikipedia.org/wiki/Retry_(computing)/ for retries."))
                 .isEqualTo(Rule.LINK);
     }
-
 }
