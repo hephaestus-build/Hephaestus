@@ -1,15 +1,39 @@
-import { expect, fn } from "storybook/test";
+import { useState } from "react";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { story } from "#screenshot-story";
-import { reviewCalls } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
+import {
+	callDetails,
+	failedCall,
+	reviewCall,
+	reviewCalls,
+} from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
+import { ReviewCallDetail } from "@/areas/reviews/admin/practice-reviews/ReviewCallDetail";
+import { reviewCallReason } from "@/areas/reviews/vocabulary/review-call-defs";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { countReviewOutcomes } from "@/components/practice-vocabulary/review-outcome-counts";
+import { REVIEW_PRACTICE_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
 import { Button } from "@/components/ui/button";
-import { ItemGroup } from "@/components/ui/item";
+import { InlineLink } from "@/components/ui/inline-link";
+import {
+	Item,
+	ItemActions,
+	ItemContent,
+	ItemDescription,
+	ItemGroup,
+	ItemTitle,
+} from "@/components/ui/item";
+import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
 import { ReviewEvidenceSlot } from "./ReviewEvidenceSlot";
-import { ReviewPage, type ListedReviewResult, type ReviewPageProps } from "./ReviewPage";
+import {
+	ReviewPage,
+	type ListedReviewResult,
+	type ReviewPageProps,
+	type ReviewView,
+} from "./ReviewPage";
 import { ReviewTimeline } from "./ReviewTimeline";
 
 const item = { ...story.work.paging, id: "219", removedAt: undefined };
@@ -237,6 +261,162 @@ export const Normal = meta.story({
 	},
 });
 export const Running = meta.story({ args: wholeReview(2, "RUNNING") });
+
+const undecided = {
+	id: "delay",
+	practiceSlug: "bound-delay",
+	practiceName: "Limit the retry delay",
+	outcome: "COULD_NOT_DETERMINE",
+	summary: "The test checks the first delay. It leaves the maximum delay open.",
+} satisfies ListedReviewResult;
+const queue = { ...failedCall, label: "Read the retry queue", practiceSlugs: ["cancel-retries"] };
+const practiceNames = {
+	"cancel-retries": "Cancel retries after a timeout",
+	[undecided.practiceSlug]: undecided.practiceName,
+};
+const checks = [
+	callDetails(reviewCall("Check the change", { id: "workflow", kind: "WORKFLOW" })),
+	callDetails(
+		reviewCall("Read the test", { parentId: "workflow", practiceSlugs: [undecided.practiceSlug] }),
+	),
+	queue,
+];
+
+function PracticeDecisions(args: ReviewPageProps) {
+	const [view, setView] = useState<ReviewView>("evidence");
+	const [tab, setTab] = useState<"path" | "step">("path");
+	const [step, setStep] = useState<string>();
+	const selected = checks.find((call) => call.id === step);
+	function openStep(id: string | undefined) {
+		setStep(id);
+		setTab(id === undefined ? "path" : "step");
+		setView("workflow");
+	}
+	return (
+		<ReviewPage
+			{...args}
+			view={view}
+			onViewChange={setView}
+			workflowTab={tab}
+			onWorkflowTab={setTab}
+			timeline={
+				<ReviewTimeline
+					createdAt={queue.askedAt}
+					calls={checks}
+					practiceNames={practiceNames}
+					selected={step}
+					onSelect={openStep}
+				/>
+			}
+			workflow={selected && <ReviewCallDetail state={{ status: "ready", call: selected }} />}
+			admin={
+				<section aria-label="Practices without a result" className="space-y-3">
+					<h2 className="text-base font-semibold">Practices without a result</h2>
+					<ItemGroup render={<ul />} variant="outline">
+						{queue.failure && (
+							<Item render={<li />} variant="row">
+								<ItemContent>
+									<ItemTitle>{practiceNames["cancel-retries"]}</ItemTitle>
+									<ItemDescription>
+										{reviewCallReason(queue.failure.reason)} {queue.failure.message}{" "}
+										<InlineLink
+											href={`?view=workflow&workflowTab=step&step=${queue.id}`}
+											onClick={(event) => {
+												event.preventDefault();
+												openStep(queue.id);
+											}}
+										>
+											{queue.label}
+										</InlineLink>
+									</ItemDescription>
+								</ItemContent>
+								<ItemActions>
+									<StatusBadge def={REVIEW_PRACTICE_STATUS_DEFS.FAILED} />
+								</ItemActions>
+							</Item>
+						)}
+						<Item render={<li />} variant="row">
+							<ItemContent>
+								<ItemTitle>Test the database migration</ItemTitle>
+								<ItemDescription>No database migrations changed.</ItemDescription>
+							</ItemContent>
+							<ItemActions>
+								<span className="text-sm text-muted-foreground">Skipped</span>
+							</ItemActions>
+						</Item>
+					</ItemGroup>
+				</section>
+			}
+		/>
+	);
+}
+
+const partialReview = {
+	state: {
+		...ready,
+		item: timeout,
+		createdAt: queue.askedAt,
+		reviewStatus: "PARTIAL",
+		outcomes: countReviewOutcomes([undecided]),
+	},
+	work: <a href="/w/orbit/work/232" />,
+	results: [undecided],
+	practices: () => (
+		<ReviewEvidenceSlot
+			work={timeout}
+			summary={undecided.summary}
+			citations={[
+				{
+					commit: null,
+					startLine: 14,
+					endLine: 14,
+					path: "src/retry.test.ts",
+					side: "NEW",
+					sourcePath: null,
+					sourceKind: "scm.pull-request.diff",
+					quote: "expect(delay(1)).toBe(100);",
+					verification: null,
+				},
+			]}
+		/>
+	),
+} satisfies Partial<ReviewPageProps>;
+
+export const SkippedFailedAndUndecided = meta.story({
+	args: partialReview,
+	render: (args) => <PracticeDecisions {...args} />,
+	play: async ({ canvas, userEvent }) => {
+		const results = within(canvas.getByRole("region", { name: "Results" }));
+		await expect(results.getAllByRole("listitem")).toHaveLength(1);
+		const practices = within(canvas.getByRole("region", { name: "Practices without a result" }));
+		await expect(practices.getByText("Skipped")).toBeVisible();
+		await expect(practices.getByText("Failed")).toBeVisible();
+		await expect(
+			practices.getByText(/The call reached its time limit. The queue did not respond./u),
+		).toBeVisible();
+		await userEvent.click(results.getByRole("button", { name: /Could not determine/u }));
+		await expect(canvas.getByLabelText("src/retry.test.ts:14")).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: "All results" }));
+	},
+});
+
+export const FailedPracticeOnPhone = meta.story({
+	args: partialReview,
+	render: (args) => <PracticeDecisions {...args} />,
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	play: async ({ canvas, userEvent }) => {
+		await expectNoPageOverflow();
+		const link = canvas.getByRole("link", { name: "Read the retry queue" });
+		await expect(link).toHaveAttribute("href", "?view=workflow&workflowTab=step&step=queue");
+		await userEvent.click(link);
+		await expect(canvas.getByRole("tab", { name: "Step", selected: true })).toBeVisible();
+		await expect(canvas.getByText(/workflow\.ts:18:4/u)).toBeVisible();
+		await expectNoPageOverflow();
+		await userEvent.click(canvas.getByRole("tab", { name: "Path" }));
+		await expect(canvas.getByRole("row", { name: /Read the retry queue · Failed/u })).toBeVisible();
+	},
+});
+
 export const Failed = meta.story({
 	args: wholeReview(0, "FAILED"),
 	play: async ({ canvas }) => {
