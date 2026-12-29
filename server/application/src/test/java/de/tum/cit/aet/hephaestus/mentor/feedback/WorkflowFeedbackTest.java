@@ -95,6 +95,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                         attempt,
                         () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(elsewhere, answer))),
                         (reader, value) -> true,
+                        id -> null,
                         () -> {}))
                 .isInstanceOf(JobDeliveryException.class);
         assertThat(review.getFeedbackWriting()).isNull();
@@ -118,12 +119,14 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 attempt,
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> id.equals(reader.id()) && value.equals(answer),
+                id -> null,
                 () -> {});
 
         service.store(
                 attempt,
                 () -> new AfterReview.Failure("MODEL_FAILED", "The model stopped.", null),
                 (id, value) -> false,
+                id -> null,
                 () -> {});
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
         assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
@@ -149,6 +152,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                         () -> new AfterReview.Pieces(
                                 List.of(new AfterReview.Piece(reader.reader().id(), answer))),
                         (id, value) -> true,
+                        id -> null,
                         () -> {}))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessage("Choose results from this reader.");
@@ -171,8 +175,8 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var answer = workAnswer(result);
         var pieces = new AfterReview.Pieces(
                 List.of(new AfterReview.Piece(entry.reader().id(), answer)));
-        service.store(attempt, () -> pieces, (id, value) -> true, () -> {});
-        service.store(attempt, () -> pieces, (id, value) -> true, () -> {});
+        service.store(attempt, () -> pieces, (id, value) -> true, id -> null, () -> {});
+        service.store(attempt, () -> pieces, (id, value) -> true, id -> null, () -> {});
 
         verify(feedback)
                 .write(
@@ -201,7 +205,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var pieces = new AfterReview.Pieces(List.of(
                 new AfterReview.Piece(lost.reader().id(), answer),
                 new AfterReview.Piece(kept.reader().id(), answer)));
-        service.store(attempt, () -> pieces, (id, value) -> seen.add(id), () -> {});
+        service.store(attempt, () -> pieces, (id, value) -> seen.add(id), id -> null, () -> {});
 
         assertThat(seen).containsExactly(kept.reader().id());
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
@@ -232,7 +236,7 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.store(attempt, () -> response, (id, value) -> true, id -> "TIME", () -> {});
-            service.store(attempt, () -> response, (id, value) -> true, () -> {});
+            service.store(attempt, () -> response, (id, value) -> true, id -> null, () -> {});
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -290,11 +294,13 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                     attempt,
                     () -> new AfterReview.Failure(reason, "The feedback step stopped.", null),
                     (id, value) -> false,
+                    id -> null,
                     () -> {});
             service.store(
                     attempt,
                     () -> new AfterReview.Failure("TIME", "The review timed out.", null),
                     (id, value) -> false,
+                    id -> null,
                     () -> {});
             assertThat(counter.count()).isZero();
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);

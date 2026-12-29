@@ -792,6 +792,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         attempt,
                         () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                         (id, value) -> reader.id().equals(id) && answer.equals(value),
+                        id -> null,
                         () -> {});
 
                 var newFeedback = FeedbackIds.onWork(later.workspaceId(), later.reviewId(), later.developerId());
@@ -1420,6 +1421,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 attempt,
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
+                id -> null,
                 () -> {});
         assertThat(admission.sealIfComplete(attempt)).isTrue();
     }

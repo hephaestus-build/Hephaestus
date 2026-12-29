@@ -32,14 +32,6 @@ public interface AfterReview {
     /** Holds the earlier feedback that a journal call is about to record. */
     boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds);
 
-    default void store(
-            AdmissionIdentity attempt,
-            Supplier<Submission> submission,
-            BiPredicate<UUID, JsonNode> answered,
-            Runnable requireAuthority) {
-        store(attempt, submission, answered, reader -> null, requireAuthority);
-    }
-
     /** The earlier practice-page feedback whose words this reader may still read. */
     Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds);
 
