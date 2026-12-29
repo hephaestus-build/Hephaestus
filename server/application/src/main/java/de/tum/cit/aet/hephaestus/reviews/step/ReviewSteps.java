@@ -67,6 +67,7 @@ class ReviewSteps {
     private final Removals removals;
     private final AttemptCopyReceipts receipts;
     private final AfterReview feedback;
+    private final PrivateFeedbackCalls privateCalls;
     private final Practices practices;
     private final JsonMapper json;
     private final MeterRegistry meters;
@@ -81,6 +82,7 @@ class ReviewSteps {
             Removals removals,
             AttemptCopyReceipts receipts,
             AfterReview feedback,
+            PrivateFeedbackCalls privateCalls,
             Practices practices,
             JsonMapper json,
             MeterRegistry meters,
@@ -93,6 +95,7 @@ class ReviewSteps {
         this.removals = removals;
         this.receipts = receipts;
         this.feedback = feedback;
+        this.privateCalls = privateCalls;
         this.practices = practices;
         this.json = json;
         this.meters = meters;
@@ -152,7 +155,10 @@ class ReviewSteps {
             var plan = readerPlan(job, reader);
             var journalCall = reader == null ? call : call.forReader(reader, Objects.requireNonNull(plan));
             if (plan != null) {
-                requireRecipient(plan.path("person").asLong());
+                long person = plan.path("person").asLong();
+                requireRecipient(person);
+                if (!privateCalls.holdEarlierResults(workspace, person, plan))
+                    throw refused("The reader's earlier observations are no longer available.");
                 var earlier = ReviewStepContent.earlierFeedback(plan.path("history"));
                 if (!feedback.holdEarlierFeedback(workspace, earlier)
                         || !removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier)

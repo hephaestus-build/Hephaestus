@@ -84,6 +84,11 @@ public class ReviewSandboxRuns implements SandboxRunKind {
     }
 
     @Override
+    public void beforeWrite(AgentSandboxes.LiveSandbox sandbox) {
+        receipts.holdCopyAdmission();
+    }
+
+    @Override
     public boolean claimed(AgentSandboxes.LiveSandbox sandbox, AgentRunLease lease) {
         var claimed = claims.claimLeased(lease.fence()).orElse(null);
         if (claimed == null) return false;

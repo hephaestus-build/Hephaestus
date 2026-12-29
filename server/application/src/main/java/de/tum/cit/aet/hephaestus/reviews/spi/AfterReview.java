@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -20,14 +19,14 @@ public interface AfterReview {
     int MAX_READERS = 100;
 
     /** Decides whether the completed measurements need a sandbox for feedback. */
-    boolean wantsHandoff(ReviewJob job);
+    boolean wantsHandoff(Attempt attempt);
 
     /** Records when eligible feedback has no available model. The caller holds the review. */
-    void modelUnavailable(ReviewJob job);
+    void modelUnavailable(long workspaceId, UUID reviewId);
 
-    List<Reader> readers(AdmissionIdentity attempt, Runnable requireAuthority);
+    List<Reader> readers(Attempt attempt, Runnable requireAuthority);
 
-    void check(AdmissionIdentity attempt, UUID reader, JsonNode answer, Runnable requireAuthority);
+    void check(Attempt attempt, UUID reader, JsonNode answer, Runnable requireAuthority);
 
     /** Holds the earlier feedback that a journal call is about to record. */
     boolean holdEarlierFeedback(long workspaceId, Collection<UUID> feedbackIds);
@@ -36,11 +35,13 @@ public interface AfterReview {
     Set<UUID> readableEarlierFeedback(long workspaceId, long accountId, Collection<UUID> feedbackIds);
 
     void store(
-            AdmissionIdentity attempt,
+            Attempt attempt,
             Supplier<Submission> submission,
             BiPredicate<UUID, JsonNode> answered,
             Function<UUID, @Nullable String> failure,
             Runnable requireAuthority);
+
+    record Attempt(UUID jobId, long workspaceId, int attempt, UUID runId) {}
 
     static UUID readerId(UUID review, long person, Place place) {
         return UUID.nameUUIDFromBytes((review + "/" + person + "/" + place).getBytes(StandardCharsets.UTF_8));
@@ -53,7 +54,27 @@ public interface AfterReview {
     }
 
     @Schema(name = "FeedbackReader")
-    record Reader(UUID id, String person, Place place, List<StoredResult> results, List<Said> said) {}
+    record Reader(
+            UUID id,
+            String person,
+            Place place,
+            List<StoredResult> results,
+            List<Said> said,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            List<EarlierResult> earlier) {}
+
+    @Schema(name = "FeedbackEarlierResult")
+    record EarlierResult(
+            UUID id,
+            String practice,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            String work,
+
+            Instant at,
+            String reason,
+            List<Problem> problems) {}
 
     @Schema(name = "FeedbackSeenText")
     record Said(Instant at, String text) {}
@@ -68,7 +89,10 @@ public interface AfterReview {
             ResultOutcome outcome,
             String reason,
             List<Problem> problems,
-            @Nullable Example example) {}
+            @Nullable Example example,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            Boolean lineNotes) {}
 
     @Schema(name = "FeedbackStoredProblem")
     record Problem(String what, @Nullable String why, Severity severity, List<Evidence> evidence) {}

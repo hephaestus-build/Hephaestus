@@ -179,12 +179,6 @@ public class ReviewCompletion {
                 .collect(Collectors.toSet());
     }
 
-    /** Whether the review holds a result that a workflow gave, not only the decision that a practice does not apply. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean holdsAnswer(ReviewJob job) {
-        return judged(job).anyMatch(detail -> detail.has("answerDigest"));
-    }
-
     private Stream<JsonNode> judged(ReviewJob job) {
         return items
                 .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(

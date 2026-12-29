@@ -63,6 +63,7 @@ public class ReviewAttemptMeasurements {
     private final ReviewRunKind reviewRuns;
     private final AgentRuns runs;
     private final ClusterLock preparationLocks;
+    private final ReviewFeedbackHandoff handoff;
     /**
      * The measurement of each attempt this replica runs. Preparing one reads the providers and writes the attempt's
      * folder, so it loads outside the map's lock ({@link CacheLoads}).
@@ -82,7 +83,8 @@ public class ReviewAttemptMeasurements {
             ReviewAttemptResults results,
             ReviewRunKind reviewRuns,
             AgentRuns runs,
-            ClusterLock preparationLocks) {
+            ClusterLock preparationLocks,
+            ReviewFeedbackHandoff handoff) {
         this.preparation = preparation;
         this.custody = custody;
         this.jobs = jobs;
@@ -95,6 +97,7 @@ public class ReviewAttemptMeasurements {
         this.reviewRuns = reviewRuns;
         this.runs = runs;
         this.preparationLocks = preparationLocks;
+        this.handoff = handoff;
     }
 
     private static void close(SandboxGatewaySessions.Session session) {
@@ -144,7 +147,8 @@ public class ReviewAttemptMeasurements {
                 var stage = new AtomicReference<>(PreparationFailure.Stage.INPUTS);
                 ReviewAttemptPreparation.PreparedSandbox prepared;
                 try {
-                    prepared = preparation.prepare(job.getId(), job, run.fence(), model, stage);
+                    prepared = preparation.prepare(
+                            job.getId(), job, run.fence(), model, stage, held -> handoff.handOn(run, held));
                 } catch (ReviewAttemptPreparation.FreshEpochRequired incomplete) {
                     throw restart(run, job, attempt, incomplete);
                 } catch (AttemptFolderBusyException | PessimisticLockingFailureException busy) {
@@ -162,8 +166,9 @@ public class ReviewAttemptMeasurements {
                 try {
                     SandboxSpec spec = prepared.spec();
                     if (spec == null) {
-                        // Nothing is left to measure: the attempt completes without its sandbox.
-                        results.endUnmeasured(job.getId(), run.fence());
+                        // A handoff already ended this claim. Without one, complete the sealed attempt.
+                        if (runs.isCurrent(run.fence().run(), run.fence().epoch()))
+                            results.endUnmeasured(job.getId(), run.fence());
                         custody.release(attempt);
                         throw new StaleRunException(run.fence());
                     }

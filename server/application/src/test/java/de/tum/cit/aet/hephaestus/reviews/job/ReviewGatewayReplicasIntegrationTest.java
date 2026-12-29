@@ -459,7 +459,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                 evidenceCaptures,
                 beans.getBean(AttemptInputs.class));
         var admission = mock(ResultAdmissionService.class, invocation -> {
-            if (invocation.getMethod().getName().equals("sealUnmeasured")
+            if (invocation.getMethod().getName().equals("finishUnmeasured")
                     && publication == Publication.COMPLETION_FAILED) {
                 completions.incrementAndGet();
                 throw new DataIntegrityViolationException("Prepared input completion failed");
@@ -590,7 +590,8 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
                         results,
                         runKinds,
                         runs,
-                        beans.getBean(ClusterLock.class)),
+                        beans.getBean(ClusterLock.class),
+                        mock(ReviewFeedbackHandoff.class)),
                 beans.getBean(AgentRunAuthority.class),
                 beans.getBean(RunModelAdmission.class),
                 mock(ReviewSandboxBinding.class));

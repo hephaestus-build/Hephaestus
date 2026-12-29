@@ -1074,7 +1074,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
 
         var statistics = context.getBean(EntityManagerFactory.class)
                 .unwrap(SessionFactory.class)
@@ -1216,7 +1217,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
     }
 
     /** The claim; a job of it has saved results when {@code staged} says so. */
@@ -1238,7 +1240,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
     }
 
     private void boardReviews(boolean on) {
@@ -1350,7 +1353,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
         return new PoolScenario(pool.getId(), pool.getSlug(), selected, claims, pools);
     }
 
@@ -2391,7 +2395,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
         assertThat(claimLeased(job, claims)).isEmpty();
         assertThat(jobs.findById(job.getId()).orElseThrow().getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
         assertThat(jdbc.queryForObject(
@@ -2424,7 +2429,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
         assertThat(claimLeased(job, claims)).isEmpty();
         var held = jobs.findById(job.getId()).orElseThrow();
         assertThat(held.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
@@ -2492,7 +2498,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, mock(LlmCallPools.class)),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
 
         assertThat(claimLeased(job, claims)).isEmpty();
 
@@ -2533,7 +2540,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
         when(modelAdmission.withSessionLimit(any(), anyInt())).thenAnswer(call -> call.getArgument(0));
         assertThat(claimLeased(job, claims)).hasValueSatisfying(claimed -> {
             assertThat(claimed.job()
@@ -2570,7 +2578,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
 
         String subject = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT concurrency_key FROM agent_run WHERE id=?", String.class, job.getRunId()));
@@ -2884,7 +2893,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
 
         assertThat(claimLeased(job, claims)).isEmpty();
 
@@ -2911,7 +2921,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 new ReviewJobTelemetry(metrics, Tracer.NOOP),
                 SandboxReviewClaims.poolAdmission(context, idleCalls()),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
 
         assertThat(claimLeased(job, claims)).isEmpty();
 
@@ -3087,7 +3098,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
                         SandboxReviewClaims.poolAdmission(context, idleCalls()),
                         agentRuns,
-                        reviewRuns));
+                        reviewRuns,
+                        context.getBean(ReviewSavedObservations.class)));
     }
 
     private ModelRoute route(WorkspaceModelAssignment binding) {

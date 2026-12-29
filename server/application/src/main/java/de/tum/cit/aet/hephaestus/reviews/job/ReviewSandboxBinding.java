@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -22,16 +20,13 @@ public class ReviewSandboxBinding {
     private final ReviewJobRepository jobs;
     private final ReviewJobAssignments assignments;
     private final AgentSandboxes sandboxes;
-    private final AfterReview feedback;
 
     void bind(AgentSandboxes.LiveSandbox sandbox, ReviewJob job) {
         var config = (ObjectNode) job.getConfigSnapshot().deepCopy();
         config.put(SANDBOX, sandbox.id().toString());
-        var stop = config.path(ReviewJob.MEASUREMENT_STOP).asString("");
-        boolean ready = assignments.readyToSeal(job, assignments.load(job));
-        if (ready && ReviewStopReason.MODEL_UNAVAILABLE.name().equals(stop) && feedback.wantsHandoff(job))
-            feedback.modelUnavailable(job);
-        config.put(FEEDBACK, ready && stop.isEmpty());
+        config.put(
+                FEEDBACK,
+                !config.has(ReviewJob.MEASUREMENT_STOP) && assignments.readyToSeal(job, assignments.load(job)));
         job.setConfigSnapshot(config);
         jobs.saveAndFlush(job);
         // A claim marks the sandbox before it can serve work, even if it never sends the archive.

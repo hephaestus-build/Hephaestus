@@ -269,6 +269,8 @@ class WorkflowFeedbackPreparationTest {
         when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(
                         new PracticePageSupportReader.Selection(Optional.empty(), List.of(result(resultId, 3), older)));
+        when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId, olderId)))
+                .thenReturn(List.of(result(resultId, 3), older));
         var original = draft(List.of(resultId));
         var exact = new FeedbackDraft(
                 original.id(),
@@ -280,7 +282,7 @@ class WorkflowFeedbackPreparationTest {
                 original.state(),
                 null,
                 original.body(),
-                List.of(new FeedbackBasisInput(resultId, communicatedId, 0)),
+                List.of(new FeedbackBasisInput(resultId, communicatedId, 0), new FeedbackBasisInput(olderId, null, 1)),
                 List.of(),
                 Map.of(),
                 null,

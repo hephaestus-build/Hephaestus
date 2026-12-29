@@ -36,6 +36,7 @@ final class WorkflowFeedbackAnswers {
     static List<FeedbackDraft> drafts(
             ReviewJob job,
             WorkflowFeedbackReaders.Entry entry,
+            List<AfterReview.EarlierResult> earlier,
             JsonNode answer,
             @Nullable PinnedInlineAnchors placement) {
         if (answer.has("nothing")) {
@@ -48,7 +49,7 @@ final class WorkflowFeedbackAnswers {
                 .collect(Collectors.toMap(AfterReview.StoredResult::id, Function.identity()));
         return entry.reader().place() == AfterReview.Place.WORK
                 ? List.of(onWork(job, entry, shown, answer, placement))
-                : onPage(job, entry, shown, answer);
+                : onPage(job, entry, shown, earlier, answer);
     }
 
     private static FeedbackDraft onWork(
@@ -108,6 +109,7 @@ final class WorkflowFeedbackAnswers {
             ReviewJob job,
             WorkflowFeedbackReaders.Entry entry,
             Map<UUID, AfterReview.StoredResult> shown,
+            List<AfterReview.EarlierResult> earlier,
             JsonNode answer) {
         fields(answer, "answer", Set.of("cards"));
         var cards = array(answer.path("cards"), "cards", shown.size());
@@ -132,21 +134,28 @@ final class WorkflowFeedbackAnswers {
             var next = card.has("nextStep") ? text(card.path("nextStep"), field + ".nextStep", 2000) : "";
             if (PracticePageFeedbackBody.render(title, body, next).length() > PracticePageFeedbackBody.MAX_LENGTH)
                 throw refused("Use a shorter " + field + ".text.");
-            var quotes = entry.rows().stream()
+            var prior = earlier.stream()
+                    .filter(row -> row.practice().equals(practice))
+                    .toList();
+            var currentQuotes = entry.rows().stream()
                     .filter(row -> results.contains(row.id()))
                     .flatMap(row -> Stream.concat(
                             row.candidate().evidence().citations().stream(),
                             row.problems().stream().flatMap(problem -> problem.candidate().citations().stream())))
-                    .map(EvidenceCitation::quote)
-                    .toList();
-            if (PracticePageCards.copiesCurrentQuote(body, quotes))
-                throw refused("Describe the pattern in " + field + ".text without copying a quote from this work.");
+                    .map(EvidenceCitation::quote);
+            var priorQuotes = prior.stream()
+                    .flatMap(row -> row.problems().stream())
+                    .flatMap(problem -> problem.evidence().stream())
+                    .map(AfterReview.Evidence::quote);
+            var quotes = Stream.concat(currentQuotes, priorQuotes).toList();
+            if (PracticePageCards.copiesCurrentQuote(PracticePageFeedbackBody.render(title, body, next), quotes))
+                throw refused("Describe the pattern in " + field + " without copying a quote from the work.");
             var texts = new LinkedHashMap<String, String>();
             texts.put(field + ".title", title);
             texts.put(field + ".text", body);
             texts.put(field + ".nextStep", next);
             safe(shown, results, texts);
-            var support = results.stream()
+            var support = Stream.concat(results.stream(), prior.stream().map(AfterReview.EarlierResult::id))
                     .map(id -> new FeedbackCompositionTrace.Support(id, null))
                     .toList();
             var primary = results.getFirst();

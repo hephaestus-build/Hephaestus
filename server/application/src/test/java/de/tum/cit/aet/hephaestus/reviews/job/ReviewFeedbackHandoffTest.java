@@ -32,17 +32,23 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     private final AgentSandboxes owner = mock(AgentSandboxes.class);
     private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
     private final FrozenRunModelCheck models = mock(FrozenRunModelCheck.class);
+    private final ReviewEnd end = mock(ReviewEnd.class);
     private final ReviewFeedbackHandoff handoff = new ReviewFeedbackHandoff(
-            assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class), memberAi, models);
+            assignments, feedback, runs, owner, mock(ReviewSandboxBinding.class), memberAi, models, end);
     private final AgentRunFence fence = new AgentRunFence(UUID.randomUUID(), 1, 1);
     private final AgentSandboxes.LiveSandbox sandbox = new AgentSandboxes.LiveSandbox(
             UUID.randomUUID(), 1, "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
     private final SandboxRun request = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
     private final ReviewJob job = new ReviewJob();
 
+    private AfterReview.Attempt attempt() {
+        return new AfterReview.Attempt(job.getId(), job.getWorkspaceId(), job.getAttempt(), fence.runId());
+    }
+
     @BeforeEach
     void startMeasuring() {
         job.setId(UUID.randomUUID());
+        job.setReviewId(UUID.randomUUID());
         var config = new JsonMapper().createObjectNode().put(ReviewSandboxBinding.FEEDBACK, false);
         config.putObject("model");
         job.setConfigSnapshot(config);
@@ -58,7 +64,7 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     void shouldUseTheSameClaimToSealWhenThereIsNoReader() {
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
         assertThat(handoff.handOn(request, job)).isFalse();
-        verify(feedback).wantsHandoff(job);
+        verify(feedback).wantsHandoff(attempt());
         verifyNoInteractions(runs, owner);
     }
 
@@ -66,32 +72,32 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
     void shouldRecordWhenTheProgramHasNoFeedbackModel() {
         job.setConfigSnapshot(ReviewJob.programConfig());
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
-        when(feedback.wantsHandoff(job)).thenReturn(true);
+        when(feedback.wantsHandoff(attempt())).thenReturn(true);
 
         assertThat(handoff.handOn(request, job)).isFalse();
 
-        verify(feedback).modelUnavailable(job);
+        verify(feedback).modelUnavailable(job.getWorkspaceId(), job.getReviewId());
         verifyNoInteractions(runs, owner);
     }
 
     @Test
     void shouldKeepTheObservationsWhenThePinnedModelIsNoLongerAvailable() {
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
-        when(feedback.wantsHandoff(job)).thenReturn(true);
+        when(feedback.wantsHandoff(attempt())).thenReturn(true);
         var route = mock(ModelRoute.class);
         when(memberAi.route(job, List.of())).thenReturn(Optional.of(route));
 
         assertThat(handoff.handOn(request, job)).isFalse();
 
         verify(models).stillResolvesTo(route, job.getConfigSnapshot());
-        verify(feedback).modelUnavailable(job);
+        verify(feedback).modelUnavailable(job.getWorkspaceId(), job.getReviewId());
         verifyNoInteractions(runs, owner);
     }
 
     @Test
     void shouldRequeueOnlyOnceAndTakeBackTheMeasuringSandbox() {
         when(assignments.readyToSeal(job, List.of())).thenReturn(true);
-        when(feedback.wantsHandoff(job)).thenReturn(true);
+        when(feedback.wantsHandoff(attempt())).thenReturn(true);
         var route = mock(ModelRoute.class);
         when(memberAi.route(job, List.of())).thenReturn(Optional.of(route));
         when(models.stillResolvesTo(route, job.getConfigSnapshot())).thenReturn(true);
@@ -102,6 +108,7 @@ class ReviewFeedbackHandoffTest extends BaseUnitTest {
         assertThat(handoff.handOn(request, job)).isFalse();
 
         verify(runs).requeue(job.getId(), fence, AgentRuns.Charge.FREE, Duration.ZERO, AgentRunHold.SANDBOX_ROOM);
+        verify(end).recordExecution(job);
         verify(owner).revoke(sandbox, AgentSandboxes.Revocation.CARRIES_SOURCE);
         assertThat(ReviewSandboxBinding.feedback(job.getConfigSnapshot())).isTrue();
     }

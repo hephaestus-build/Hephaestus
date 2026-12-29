@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -134,8 +135,8 @@ public class ResultAdmissionService {
             if (!open.ended() && handOn.test(job)) return job;
             var sealed = seal(
                     open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
-            complete.accept(sealed.job());
-            return sealed.job();
+            complete.accept(sealed);
+            return sealed;
         });
     }
 
@@ -144,23 +145,18 @@ public class ResultAdmissionService {
      * the seal.
      */
     public ReviewJob seal(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withSeal(identity, open -> seal(open, identity, request)).job();
+        return withSeal(identity, open -> seal(open, identity, request));
     }
 
-    /**
-     * Seals an attempt that measured nothing, as {@link #seal} does, with no runtime to answer. The answer would read
-     * the attempt's copied evidence, which an attempt that captured nothing does not have.
-     *
-     * @return whether the seal admitted a result that an earlier attempt saved, whose feedback is then composed; false
-     *     when no workflow gave one, as when no practice applies. A repeated seal answers as the first one did, so a retry after a failed
-     *     hand-on still composes.
-     */
-    public boolean sealUnmeasured(AdmissionIdentity identity, SealResultsRequestDTO request) {
-        return withSeal(identity, open -> seal(open, identity, request)).hasResults();
+    /** Finishes an attempt that measured nothing. Its saved results can still need a separate writer. */
+    public void finishUnmeasured(AdmissionIdentity identity, Predicate<ReviewJob> handOn) {
+        withSeal(identity, open -> {
+            var job = open.job();
+            if (!isAdmitted(job) && !open.ended() && handOn.test(job)) return job;
+            return seal(
+                    open, identity, SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+        });
     }
-
-    /** @param hasResults whether the review holds a result that a workflow gave */
-    private record Sealed(ReviewJob job, boolean hasResults) {}
 
     /**
      * The locked attempt of a write, whether the submitted version that its review reads has ended, and what a seal
@@ -182,7 +178,7 @@ public class ResultAdmissionService {
         return new Opened(ownedJob(identity), ended, board);
     }
 
-    private Sealed seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
+    private ReviewJob seal(Opened open, AdmissionIdentity identity, SealResultsRequestDTO request) {
         String digest = ProvenanceDigest.sha256Hex(mapper.writeValueAsBytes(request));
         ReviewJob owned = open.job();
         requireIdentity(owned, request.reviewId(), request.jobId(), request.attempt());
@@ -190,14 +186,14 @@ public class ResultAdmissionService {
         if (isAdmitted(owned)) {
             if (isContinuation(owned) || !digest.equals(owned.getAdmissionDigest()))
                 throw new AdmissionConflictException();
-            return new Sealed(owned, completion.holdsAnswer(owned));
+            return owned;
         }
         receipts.adoptWriters(identity, completion.savedAttempts(owned));
         if (open.ended()) {
             completion.sealEnded(identity, owned, digest);
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
-            return new Sealed(owned, false);
+            return owned;
         }
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
@@ -228,7 +224,7 @@ public class ResultAdmissionService {
         completion.finishSeal(owned, digest, open.board());
         jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
         logWithheld(owned);
-        return new Sealed(owned, completion.holdsAnswer(owned));
+        return owned;
     }
 
     /**
@@ -296,7 +292,7 @@ public class ResultAdmissionService {
             if (isAdmitted(job)) return job;
             if (!open.ended()) completion.failOpen(job, reason);
             var request = SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt());
-            return seal(open, identity, request).job();
+            return seal(open, identity, request);
         });
     }
 
@@ -347,7 +343,11 @@ public class ResultAdmissionService {
     }
 
     @NamedInterface(name = "admission", propagate = false)
-    public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {}
+    public record AdmissionIdentity(UUID jobId, long workspaceId, int attempt, UUID runId) {
+        public AfterReview.Attempt feedback() {
+            return new AfterReview.Attempt(jobId, workspaceId, attempt, runId);
+        }
+    }
 
     /** A practice that an attempt's seal or completion withheld, as the job's capture keeps it for the answer. */
     public record Withheld(String practiceSlug, String itemId, String reason) {}

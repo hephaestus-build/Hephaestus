@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.practice.PracticePiAdapter;
-import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
@@ -40,6 +39,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Component;
@@ -102,7 +102,7 @@ public class ReviewAttemptPreparation {
         return row;
     }
 
-    /** A null spec means the attempt completed without its sandbox. */
+    /** A null spec means the attempt has nothing left for this sandbox. */
     record PreparedSandbox(@Nullable SandboxSpec spec, PreparedJobInputs stagedInputs) {}
 
     PreparedSandbox prepare(
@@ -110,7 +110,8 @@ public class ReviewAttemptPreparation {
             ReviewJob job,
             AgentRunFence fence,
             @Nullable FrozenRunModel model,
-            AtomicReference<PreparationFailure.Stage> stage) {
+            AtomicReference<PreparationFailure.Stage> stage,
+            Predicate<ReviewJob> handOn) {
         // The route's recheck can be minutes old once the preparation lock is held: every case rechecks before it
         // captures or restores anything.
         authority.check(fence, AuthorityBoundary.CONTEXT_READ);
@@ -128,7 +129,7 @@ public class ReviewAttemptPreparation {
         boolean ended = handler.endedEveryPractice(current);
         boolean feedbackOnly = ReviewSandboxBinding.feedback(current.getConfigSnapshot());
         if (ended && !feedbackOnly) {
-            completeWithoutExecution(current);
+            completeWithoutExecution(current, handOn);
             return new PreparedSandbox(null, new PreparedJobInputs(Map.of(), List.of(), List.of(), null, null));
         }
         int sessionLimit = model == null ? 0 : sessionLimit(job);
@@ -167,7 +168,7 @@ public class ReviewAttemptPreparation {
             if (!feedbackOnly && (report == null || report.decisions().stream().noneMatch(report::runs))) {
                 stage.set(PreparationFailure.Stage.PROVENANCE);
                 provenance.recordUnmeasured(owned(jobId, fence), fence, preparedInputs);
-                completeWithoutExecution(owned(jobId, fence));
+                completeWithoutExecution(owned(jobId, fence), handOn);
                 return new PreparedSandbox(null, preparedInputs);
             }
             stage.set(PreparationFailure.Stage.CREDENTIAL);
@@ -245,12 +246,12 @@ public class ReviewAttemptPreparation {
         }
     }
 
-    private void completeWithoutExecution(ReviewJob job) {
+    private void completeWithoutExecution(ReviewJob job, Predicate<ReviewJob> handOn) {
         try {
-            admission.sealUnmeasured(
+            admission.finishUnmeasured(
                     new ResultAdmissionService.AdmissionIdentity(
                             job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId()),
-                    SealResultsRequestDTO.ofServer(job.getReviewId(), job.getId(), job.getAttempt()));
+                    handOn);
         } catch (AuthorityRefusedException refused) {
             // The evidence folder's recheck refused: authority narrowed, and the preparation did not fail.
             throw refused;

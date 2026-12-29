@@ -8,6 +8,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.HashSet;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,6 +40,7 @@ public class PrivateFeedbackCalls {
     private final AfterReview feedback;
     private final Removals removals;
     private final JsonMapper json;
+    private final Results heldResults;
 
     // An account export already binds its transaction to the account. The journal requires a workspace binding.
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)
@@ -59,7 +63,9 @@ public class PrivateFeedbackCalls {
         if (calls.isEmpty()) return Set.of();
         var jobs = calls.stream().map(Binding::job).collect(Collectors.toSet());
         var heldJobs = removals.heldInSnapshot(Removals.Held.REVIEW_JOB, jobs);
-        var resultIds = calls.stream().flatMap(call -> call.results().stream()).collect(Collectors.toSet());
+        var resultIds = calls.stream()
+                .flatMap(call -> Stream.concat(call.results().stream(), call.priorResults().stream()))
+                .collect(Collectors.toSet());
         var heldResults = removals.heldInSnapshot(Removals.Held.RESULT, resultIds);
         var current = results.findAll(workspaceId, resultIds, accountId, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
         var practices = current.values().stream()
@@ -80,19 +86,40 @@ public class PrivateFeedbackCalls {
         return calls.stream()
                 .filter(call -> !heldJobs.contains(call.job())
                         && allowedResults.containsAll(call.results())
+                        && call.priorResults().stream()
+                                .allMatch(id -> allowedResults.contains(id)
+                                        && !current.get(id).activeMarks().contains(ResultMarkKind.INCORRECT))
                         && allowedEarlier.containsAll(call.earlier()))
                 .map(Binding::id)
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    private record Binding(UUID id, UUID job, Set<UUID> results, Set<UUID> earlier) {}
+    /** Holds what the private model will read while its journal call starts. */
+    boolean holdEarlierResults(long workspace, long account, JsonNode plan) {
+        var ids = priorResults(plan);
+        if (ids.isEmpty()) return true;
+        var held = heldResults.hold(workspace, ids);
+        return ids.stream().allMatch(id -> held.get(id) instanceof Results.Held.Stands)
+                && results.findAll(workspace, ids, account, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY)
+                        .keySet()
+                        .containsAll(ids);
+    }
+
+    private record Binding(UUID id, UUID job, Set<UUID> results, Set<UUID> earlier, Set<UUID> priorResults) {}
 
     private Optional<Binding> binding(ReviewStepRepository.PrivateFeedbackPlan row) {
         var plan = json.readTree(row.getBinding());
         return ids(plan.path("results"))
                 .filter(results -> !results.isEmpty())
                 .flatMap(results -> ids(plan.path("history"))
-                        .map(earlier -> new Binding(row.getId(), row.getJobId(), results, earlier)));
+                        .map(earlier ->
+                                new Binding(row.getId(), row.getJobId(), results, earlier, priorResults(plan))));
+    }
+
+    private static Set<UUID> priorResults(JsonNode plan) {
+        return plan.path("earlier").propertyNames().stream()
+                .map(UUID::fromString)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private static Optional<Set<UUID>> ids(JsonNode values) {

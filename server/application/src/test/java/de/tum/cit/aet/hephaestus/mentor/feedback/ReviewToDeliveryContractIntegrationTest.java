@@ -787,9 +787,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         "Describe the expected state after a retry.",
                         List.of(reader.results().getFirst().id()),
                         List.of()));
-                feedbackWriter.check(attempt, reader.id(), answer, () -> {});
+                feedbackWriter.check(attempt.feedback(), reader.id(), answer, () -> {});
                 feedbackWriter.store(
-                        attempt,
+                        attempt.feedback(),
                         () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                         (id, value) -> reader.id().equals(id) && answer.equals(value),
                         id -> null,
@@ -813,13 +813,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             var reader = workReader(own.identity());
             var outside = resultIds(other).getFirst();
             var foreignAnswer = mapper.valueToTree(new AfterReview.WorkText(SUMMARY, List.of(outside), List.of()));
-            assertThatThrownBy(() -> feedbackWriter.check(own.identity(), reader.id(), foreignAnswer, () -> {}))
+            assertThatThrownBy(
+                            () -> feedbackWriter.check(own.identity().feedback(), reader.id(), foreignAnswer, () -> {}))
                     .isInstanceOf(JobDeliveryException.class)
                     .hasMessage("Choose results from this reader.");
 
             var ownAnswer = mapper.valueToTree(new AfterReview.WorkText(
                     SUMMARY, List.of(reader.results().getFirst().id()), List.of()));
-            feedbackWriter.check(own.identity(), reader.id(), ownAnswer, () -> {});
+            feedbackWriter.check(own.identity().feedback(), reader.id(), ownAnswer, () -> {});
             assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(own.workspaceId(), own.reviewId()))
                     .isEmpty();
         }
@@ -1356,7 +1357,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     false)) {
                 var attempt = current.identity();
                 saveAnswers(attempt, request(current));
-                var plan = feedbackWriter.readers(attempt, () -> {});
+                var plan = feedbackWriter.readers(attempt.feedback(), () -> {});
                 assertThat(plan)
                         .extracting(AfterReview.Reader::place)
                         .containsExactlyInAnyOrder(AfterReview.Place.WORK, AfterReview.Place.PAGE);
@@ -1376,11 +1377,11 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                         QUOTE,
                         null,
                         List.of(page.results().getFirst().id())))));
-                assertThatThrownBy(() -> feedbackWriter.check(attempt, page.id(), copiedQuote, () -> {}))
+                assertThatThrownBy(() -> feedbackWriter.check(attempt.feedback(), page.id(), copiedQuote, () -> {}))
                         .hasMessageContaining("without copying a quote");
-                feedbackWriter.check(attempt, work.id(), workAnswer, () -> {});
+                feedbackWriter.check(attempt.feedback(), work.id(), workAnswer, () -> {});
                 feedbackWriter.store(
-                        attempt,
+                        attempt.feedback(),
                         () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(work.id(), workAnswer))),
                         (reader, answer) -> reader.equals(work.id()) && answer.equals(workAnswer),
                         id -> page.id().equals(id) ? "TIME" : null,
@@ -1410,15 +1411,15 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private void writeFeedback(ClaimedReview review) {
         var attempt = review.identity();
         saveAnswers(attempt, request(review));
-        var reader = feedbackWriter.readers(attempt, () -> {}).stream()
+        var reader = feedbackWriter.readers(attempt.feedback(), () -> {}).stream()
                 .filter(next -> next.place() == AfterReview.Place.WORK)
                 .findFirst()
                 .orElseThrow();
         var answer = mapper.valueToTree(new AfterReview.WorkText(
                 SUMMARY, List.of(reader.results().getFirst().id()), List.of()));
-        feedbackWriter.check(attempt, reader.id(), answer, () -> {});
+        feedbackWriter.check(attempt.feedback(), reader.id(), answer, () -> {});
         feedbackWriter.store(
-                attempt,
+                attempt.feedback(),
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
                 id -> null,
@@ -1427,7 +1428,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     private AfterReview.Reader workReader(ResultAdmissionService.AdmissionIdentity attempt) {
-        return feedbackWriter.readers(attempt, () -> {}).stream()
+        return feedbackWriter.readers(attempt.feedback(), () -> {}).stream()
                 .filter(next -> next.place() == AfterReview.Place.WORK)
                 .findFirst()
                 .orElseThrow();

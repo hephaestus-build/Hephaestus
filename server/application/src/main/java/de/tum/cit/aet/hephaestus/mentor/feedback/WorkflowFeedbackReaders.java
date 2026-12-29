@@ -23,8 +23,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Clock;
-import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,7 @@ class WorkflowFeedbackReaders {
     private final FeedbackGate gate;
     private final PracticePageAdmission page;
     private final PracticePageSupportReader pageSupport;
+    private final WorkflowFeedbackEarlier occurrences;
     private final FeedbackHistoryQuery history;
     private final Clock clock;
 
@@ -104,13 +106,40 @@ class WorkflowFeedbackReaders {
                     .filter(row -> canWrite(review, person, entities.get(row.id()), FeedbackDestination.ON_WORK))
                     .toList();
             if (!work.isEmpty())
-                entries.add(entry(job, person, AfterReview.Place.WORK, work, practice, answered, includeHistory));
+                entries.add(entry(job, person, AfterReview.Place.WORK, work, practice, answered, includeHistory, null));
+            var windows = new HashMap<UUID, PracticePageSupportReader.Selection>();
             var cards = fresh.stream()
                     .filter(row -> canWrite(review, person, entities.get(row.id()), FeedbackDestination.PRACTICE_PAGE))
-                    .filter(row -> canWritePage(job, person, Objects.requireNonNull(entities.get(row.id())), now))
+                    .filter(row -> {
+                        var entity = Objects.requireNonNull(entities.get(row.id()));
+                        var window =
+                                pageSupport.select(workspace, person, entity.getPracticeId(), review.id(), now, null);
+                        if (page.decide(entity, window.evidence(), window, now).decision()
+                                != PracticePageDecision.ADMIT) return false;
+                        windows.put(row.id(), window);
+                        return true;
+                    })
                     .toList();
-            if (!cards.isEmpty())
-                entries.add(entry(job, person, AfterReview.Place.PAGE, cards, practice, answered, includeHistory));
+            if (!cards.isEmpty()) {
+                var earlier = includeHistory
+                        ? cards.stream()
+                                .flatMap(row -> occurrences
+                                        .of(
+                                                Objects.requireNonNull(entities.get(row.id())),
+                                                Objects.requireNonNull(practice.get(
+                                                                row.candidate().practiceId()))
+                                                        .practiceSlug(),
+                                                Objects.requireNonNull(windows.get(row.id())))
+                                        .stream())
+                                .distinct()
+                                .sorted(Comparator.comparing(AfterReview.EarlierResult::at)
+                                        .thenComparing(AfterReview.EarlierResult::id)
+                                        .reversed())
+                                .toList()
+                        : List.<AfterReview.EarlierResult>of();
+                entries.add(
+                        entry(job, person, AfterReview.Place.PAGE, cards, practice, answered, includeHistory, earlier));
+            }
         });
         return List.copyOf(entries);
     }
@@ -122,12 +151,6 @@ class WorkflowFeedbackReaders {
                         .allowed();
     }
 
-    private boolean canWritePage(ReviewJob job, long person, Result row, Instant now) {
-        var window =
-                pageSupport.select(job.getWorkspaceId(), person, row.getPracticeId(), job.getReviewId(), now, null);
-        return page.decide(row, window.evidence(), window, now).decision() == PracticePageDecision.ADMIT;
-    }
-
     private Entry entry(
             ReviewJob job,
             long person,
@@ -135,7 +158,8 @@ class WorkflowFeedbackReaders {
             List<AdmittedResultSnapshot> rows,
             Map<Long, ReviewAssignmentSnapshot> practices,
             Set<UUID> answered,
-            boolean includeHistory) {
+            boolean includeHistory,
+            @Nullable List<AfterReview.EarlierResult> occurrences) {
         var practiceIds = rows.stream().map(row -> row.candidate().practiceId()).collect(Collectors.toSet());
         var slugs = practiceIds.stream()
                 .map(id -> Objects.requireNonNull(practices.get(id)).practiceSlug())
@@ -179,10 +203,16 @@ class WorkflowFeedbackReaders {
                 .map(row -> result(
                         row,
                         Objects.requireNonNull(practices.get(row.candidate().practiceId())),
-                        answered))
+                        answered,
+                        place))
                 .toList();
         var reader = new AfterReview.Reader(
-                AfterReview.readerId(job.getReviewId(), person, place), Long.toString(person), place, stored, said);
+                AfterReview.readerId(job.getReviewId(), person, place),
+                Long.toString(person),
+                place,
+                stored,
+                said,
+                occurrences);
         var lineNotes = rows.stream()
                 .filter(row -> Objects.requireNonNull(
                                 practices.get(row.candidate().practiceId()))
@@ -213,7 +243,10 @@ class WorkflowFeedbackReaders {
     }
 
     private static AfterReview.StoredResult result(
-            AdmittedResultSnapshot row, ReviewAssignmentSnapshot practice, Set<UUID> answered) {
+            AdmittedResultSnapshot row,
+            ReviewAssignmentSnapshot practice,
+            Set<UUID> answered,
+            AfterReview.Place place) {
         var candidate = row.candidate();
         var pinned = practice.practice();
         var named = new AfterReview.Practice(practice.practiceSlug(), pinned.name(), pinned.criteria());
@@ -241,10 +274,11 @@ class WorkflowFeedbackReaders {
                 candidate.outcome(),
                 reason,
                 problems,
-                example == null ? null : new AfterReview.Example(evidence(-1, example.citation()), example.note()));
+                example == null ? null : new AfterReview.Example(evidence(-1, example.citation()), example.note()),
+                place == AfterReview.Place.WORK ? pinned.lineNotes() : null);
     }
 
-    private static AfterReview.Evidence evidence(int index, EvidenceCitation citation) {
+    static AfterReview.Evidence evidence(int index, EvidenceCitation citation) {
         return new AfterReview.Evidence(
                 index, citation.path(), citation.startLine(), citation.endLine(), citation.shownQuote());
     }

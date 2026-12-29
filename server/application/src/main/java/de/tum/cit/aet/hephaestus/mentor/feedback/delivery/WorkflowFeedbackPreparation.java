@@ -89,7 +89,8 @@ public class WorkflowFeedbackPreparation {
         if (support.size() != ids.size()) throw conflict("A result that this feedback rests on does not exist.");
         if (support.stream()
                 .anyMatch(row -> !Objects.equals(row.getDeveloperId(), draft.developerId())
-                        || !row.getReviewId().equals(draft.reviewId())))
+                        || (draft.destination() == FeedbackDestination.ON_WORK
+                                && !row.getReviewId().equals(draft.reviewId()))))
             throw conflict("Composition must use this review's admitted results for one developer.");
         var primary = support.stream()
                 .filter(row -> row.getReviewId().equals(draft.reviewId()))
@@ -106,9 +107,6 @@ public class WorkflowFeedbackPreparation {
                 var card = proposal.card().orElseThrow();
                 var selection = card.selection();
                 var leftOut = card.leftOut();
-                if (leftOut.stream()
-                        .anyMatch(row -> !row.reviewId().equals(draft.reviewId()) && fall(held.get(row.id())) == null))
-                    throw conflict("Historical support must come from the selected practice-page window.");
                 support = selection.evidence();
                 var prior = selection.previous();
                 // The selection takes no result from before the previous card, whether it stands or not.
@@ -208,7 +206,7 @@ public class WorkflowFeedbackPreparation {
                         reason == null ? draft.state() : FeedbackState.WITHHELD,
                         reason,
                         body,
-                        withSupport(draft.basis(), ids, support),
+                        draft.basis(),
                         planned,
                         draft.checks(),
                         draft.composition(),
@@ -216,17 +214,6 @@ public class WorkflowFeedbackPreparation {
                         draft.model(),
                         draft.copiedPeople()),
                 replacesId);
-    }
-
-    private static List<FeedbackBasisInput> withSupport(
-            List<FeedbackBasisInput> basis, List<UUID> cited, List<Result> support) {
-        var known = new HashSet<>(cited);
-        var edges = new ArrayList<>(basis);
-        int ordinal = edges.stream().mapToInt(FeedbackBasisInput::ordinal).max().orElse(-1) + 1;
-        for (var result : support) {
-            if (known.add(result.getId())) edges.add(new FeedbackBasisInput(result.getId(), null, ordinal++));
-        }
-        return List.copyOf(edges);
     }
 
     /** What a mark or an end of a result gives as the reason, or null when the result has neither. */

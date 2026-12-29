@@ -1,0 +1,43 @@
+package de.tum.cit.aet.hephaestus.reviews.job;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.handler.AdmissionConflictException;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
+import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
+import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Ends the feedback phase when the observations are complete and writing is unavailable. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class ReviewSavedObservations {
+
+    private final AfterReview feedback;
+    private final ResultAdmissionService admission;
+    private final AttemptCopyReceipts copies;
+    private final ReviewEnd end;
+
+    void seal(ReviewJob job, AgentRunFence fence) {
+        var attempt = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), fence.runId());
+        feedback.modelUnavailable(job.getWorkspaceId(), job.getReviewId());
+        if (!admission.sealIfComplete(attempt)) throw new AdmissionConflictException();
+    }
+
+    /** Closes an active feedback claim when a captured writer withdraws permission. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void finish(AdmissionIdentity attempt, AgentRunFence fence) {
+        copies.holdCopyAdmission();
+        var job = admission.ownedJob(attempt);
+        if (!ReviewSandboxBinding.feedback(job.getConfigSnapshot()) || job.inputsErased())
+            throw new ResultAdmissionService.StaleAttemptException();
+        seal(job, fence);
+        end.recordExecution(job);
+        end.complete(job, fence);
+    }
+}

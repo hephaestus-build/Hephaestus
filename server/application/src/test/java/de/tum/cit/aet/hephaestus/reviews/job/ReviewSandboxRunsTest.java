@@ -115,7 +115,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 results,
                 reviewRuns,
                 mock(AgentRuns.class),
-                mock(ClusterLock.class));
+                mock(ClusterLock.class),
+                mock(ReviewFeedbackHandoff.class));
 
         assertThatThrownBy(() -> measurements.get(run)).isInstanceOf(StaleRunException.class);
 
@@ -233,7 +234,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewFeedbackHandoff.class)),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));
@@ -244,20 +246,21 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
         RuntimeException contention = lockTimeout
                 ? new CannotAcquireLockException("canceling statement due to lock timeout")
                 : new AttemptFolderBusyException("Another local request holds the folder");
-        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any())).thenThrow(contention);
+        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any(), any()))
+                .thenThrow(contention);
         assertThatThrownBy(() -> runtime.session(run)).isInstanceOfSatisfying(ErrorResponseException.class, busy -> {
             assertThat(busy.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
             assertThat(busy.getHeaders().getFirst("Retry-After")).isEqualTo("1");
         });
         verifyNoInteractions(results, reviewRuns, transactions, runs, workspaces);
-        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any()))
+        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any(), any()))
                 .thenReturn(new ReviewAttemptPreparation.PreparedSandbox(spec, inputs));
         runtime.session(run);
         var session = runtime.session(run);
         assertThat(archive).exists();
         assertThat(copiedPerson).exists();
         custody.releaseEnded();
-        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any()))
+        when(preparation.prepare(eq(jobId), eq(job), eq(fence), any(), any(), any()))
                 .thenThrow(new ResultAdmissionService.StaleAttemptException());
         assertThatThrownBy(() -> runtime.session(run)).isInstanceOf(StaleRunException.class);
 
@@ -325,14 +328,15 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         results,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewFeedbackHandoff.class)),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));
         var sandbox = new AgentSandboxes.LiveSandbox(
                 UUID.randomUUID(), 7, ReviewRunKind.subject(job.getReviewId()), AgentSandboxKind.REVIEW);
         var run = new SandboxRun(sandbox, fence, AgentRunKind.REVIEW, 0);
-        when(preparation.prepare(any(), any(), any(), any(), any())).thenAnswer(invocation -> {
+        when(preparation.prepare(any(), any(), any(), any(), any(), any())).thenAnswer(invocation -> {
             if (!unreadable) ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
             throw new JobPreparationException("The review inputs could not be captured");
         });
@@ -383,7 +387,7 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                 .toJson(mapper));
         when(jobs.findByRunIdAndWorkspaceId(fence.runId(), 7)).thenReturn(Optional.of(job));
         var preparation = mock(ReviewAttemptPreparation.class);
-        when(preparation.prepare(any(), any(), any(), any(), any()))
+        when(preparation.prepare(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new ReviewAttemptPreparation.FreshEpochRequired());
         var reviewRuns = mock(ReviewRunKind.class);
         when(reviewRuns.requeue(any(), any(), any(), any(), any())).thenReturn(true);
@@ -419,7 +423,8 @@ class ReviewSandboxRunsTest extends BaseUnitTest {
                         attemptResults,
                         reviewRuns,
                         runs,
-                        preparationLocks()),
+                        preparationLocks(),
+                        mock(ReviewFeedbackHandoff.class)),
                 mock(AgentRunAuthority.class),
                 RunModelPortFixtures.frozenModels(new JsonMapper()),
                 mock(ReviewSandboxBinding.class));

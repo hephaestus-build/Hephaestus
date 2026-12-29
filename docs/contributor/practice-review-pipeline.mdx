@@ -297,9 +297,10 @@ If the model becomes unavailable between files, the scan stops with a partial re
 A scheduled batch pauses as a whole if the review model is unavailable or the workspace has spent its AI budget.
 
 For programs in an item review, the job records the available review model for the feedback step.
-The feedback claim checks that this model can still read the work.
-If the job has no model or the claim refuses it, the review keeps its results.
-It records that feedback had no model and starts no second sandbox.
+Before it requests a feedback sandbox, the server checks that the model can still read the work.
+If this check fails, the review keeps its results and stops without requesting that sandbox.
+The feedback claim checks again. If it refuses the model, it keeps the results and ends without feedback.
+In both cases the review records that feedback had no model.
 
 The gateway refuses a model call that names a practice without models.
 For a measurement that uses no model, the gateway also refuses calls that name no practice.
@@ -494,11 +495,12 @@ Other people that the capture only names, and the people of the earlier results 
 A receipt that an older release wrote has no such list. The check then asks each person whom the receipt names.
 If a writer refuses AI, the model gateway sends nothing:
 
-- Before the review ends, the call ends its attempt, and the review goes back to the queue.
+- During measurement, the call ends its attempt, and the review goes back to the queue.
   The gateway counts the call as `inputs_outdated`.
   The return spends a retry, so a review whose captures all fail this check ends at its retry limit.
-  The workspace pays for the calls that the attempt sent before.
   The next attempt captures again, because it does not use a copy with a writer who chose No AI.
+- During feedback, the review keeps its observations and records that feedback had no model.
+  The workspace pays for the calls that the attempt already sent.
 - After the review ends, nothing captures again.
   A request to the mentor ends with `AUTHORIZATION_CHANGED`.
   The results stay.

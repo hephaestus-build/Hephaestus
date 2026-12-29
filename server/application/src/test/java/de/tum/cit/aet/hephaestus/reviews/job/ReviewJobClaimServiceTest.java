@@ -57,6 +57,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
     private final ReviewPoolAdmission pools = mock(ReviewPoolAdmission.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final ReviewRunKind reviewRuns = mock(ReviewRunKind.class);
+    private final ReviewSavedObservations observations = mock(ReviewSavedObservations.class);
     private final ReviewJob job = RuntimeReviewTestData.job();
     private final AgentRunFence fence = new AgentRunFence(job.getRunId(), job.getWorkspaceId(), 2);
     private final ReviewJobClaimService claims = new ReviewJobClaimService(
@@ -71,7 +72,8 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
             mock(ReviewJobTelemetry.class),
             pools,
             runs,
-            reviewRuns);
+            reviewRuns,
+            observations);
 
     @BeforeEach
     void readyToStart() {
@@ -81,7 +83,7 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         lenient().when(runs.requireFacts(job.run())).thenReturn(RuntimeJobTestData.facts(job, 0));
         when(jobs.lockParentForQueuedClaim(job.getRunId())).thenReturn(Optional.of(job.getReviewId()));
         when(jobs.lockQueuedByRun(fence)).thenReturn(Optional.of(job));
-        when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        lenient().when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
         lenient().when(policy.route(eq(job), any())).thenReturn(Optional.of(mock(ModelRoute.class)));
         lenient().when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var model = mock(FrozenRunModel.class);
@@ -173,6 +175,48 @@ class ReviewJobClaimServiceTest extends BaseUnitTest {
         assertThat(claims.claimLeased(fence)).isEmpty();
 
         assertWaits();
+    }
+
+    @Test
+    void shouldSealSavedObservationsIfTheAiChoiceChangedBeforeFeedback() {
+        when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+        when(permission.askBeforeClaim(job.run())).thenReturn(new Never(Why.AI_CHOICE, null));
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        assertThat(job.getCancellationReason()).isNull();
+        verify(observations).seal(job, fence);
+        verify(runs).end(fence, AgentRunStopReason.COMPLETED);
+        verifyNoInteractions(budgets, pools, models);
+    }
+
+    @Test
+    void shouldSealSavedObservationsIfTheBudgetWasSpentBeforeFeedback() {
+        when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+        when(assignments.hasSavedResults(job)).thenReturn(true);
+        when(assignments.nothingOpen(eq(job), any())).thenReturn(true);
+        when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.EXHAUSTED);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.COMPLETED);
+        verify(observations).seal(job, fence);
+        verify(runs).end(fence, AgentRunStopReason.COMPLETED);
+        verifyNoInteractions(pools, models);
+    }
+
+    @Test
+    void shouldCancelOnErasureEvenIfTheMeasurementsWereSaved() {
+        when(policy.isJobSuppressed(job)).thenReturn(true);
+        lenient().when(assignments.load(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(null, null)));
+        lenient().when(assignments.readyToSeal(eq(job), any())).thenReturn(true);
+
+        assertThat(claims.claimLeased(fence)).isEmpty();
+
+        assertThat(job.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(job.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.PERSON_DATA_ERASED);
+        verifyNoInteractions(observations, budgets, pools, models);
     }
 
     private void assertWaits() {

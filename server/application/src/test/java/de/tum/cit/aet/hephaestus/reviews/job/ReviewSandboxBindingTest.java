@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.StaleRunException;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
@@ -25,8 +24,7 @@ class ReviewSandboxBindingTest extends BaseUnitTest {
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobAssignments assignments = mock(ReviewJobAssignments.class);
     private final AgentSandboxes owner = mock(AgentSandboxes.class);
-    private final ReviewSandboxBinding binding =
-            new ReviewSandboxBinding(jobs, assignments, owner, mock(AfterReview.class));
+    private final ReviewSandboxBinding binding = new ReviewSandboxBinding(jobs, assignments, owner);
     private final UUID run = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
     private final ReviewJob job = new ReviewJob();

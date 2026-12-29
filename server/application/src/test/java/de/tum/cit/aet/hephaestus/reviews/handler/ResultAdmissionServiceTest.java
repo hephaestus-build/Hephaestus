@@ -248,7 +248,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"sealUnmeasured", "sealIfComplete", "finishInterrupted"})
+    @ValueSource(strings = {"finishUnmeasured", "sealIfComplete", "finishInterrupted"})
     void shouldRecordTheWithheldPracticesWhenTheSubmittedVersionEnded(String seal) {
         var assignment = RuntimeReviewTestData.assignment(5L, null);
         when(assignments.load(job)).thenReturn(List.of(assignment));
@@ -258,8 +258,7 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
                         assignment.id().practiceId(), assignment.id().itemId(), "VERSION_UNAVAILABLE")));
 
         switch (seal) {
-            case "sealUnmeasured" ->
-                assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+            case "finishUnmeasured" -> service.finishUnmeasured(identity(), ignored -> false);
             case "sealIfComplete" ->
                 assertThat(service.sealIfComplete(identity())).isTrue();
             default -> service.finishInterrupted(identity(), ReviewStopReason.TIMED_OUT);
@@ -277,14 +276,14 @@ class ResultAdmissionServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldAnswerARepeatedSealAsBeforeWhenTheSubmittedVersionEndedSince() {
+    void shouldKeepARepeatedSealWhenTheSubmittedVersionEndedSince() {
         sealable();
         when(completion.receipt(job)).thenReturn(new AdmissionReceipt(List.of(), List.of()));
-        service.sealUnmeasured(identity(), sealRequest());
+        service.finishUnmeasured(identity(), ignored -> false);
         var admitted = Objects.requireNonNull(job.getCapture()).deepCopy();
         submittedVersionEnded();
 
-        assertThat(service.sealUnmeasured(identity(), sealRequest())).isFalse();
+        service.finishUnmeasured(identity(), ignored -> false);
 
         assertThat(job.getCapture()).isEqualTo(admitted);
         verify(assignments, never()).withholdEndedVersion(any());

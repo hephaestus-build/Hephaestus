@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackWriting;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -74,6 +75,8 @@ class WorkflowFeedbackTest extends BaseUnitTest {
             mock(FeedbackRepository.class),
             feedback,
             JSON,
+            mock(WorkflowFeedbackEarlier.class),
+            mock(Results.class),
             new ReviewFeedbackWriting(meters, Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @BeforeEach
@@ -89,10 +92,10 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var elsewhere = AfterReview.readerId(UUID.randomUUID(), 3L, AfterReview.Place.PAGE);
         var answer = JSON.createObjectNode().put("nothing", true);
 
-        assertThatThrownBy(() -> service.check(attempt, elsewhere, answer, () -> {}))
+        assertThatThrownBy(() -> service.check(attempt.feedback(), elsewhere, answer, () -> {}))
                 .isInstanceOf(JobDeliveryException.class);
         assertThatThrownBy(() -> service.store(
-                        attempt,
+                        attempt.feedback(),
                         () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(elsewhere, answer))),
                         (reader, value) -> true,
                         id -> null,
@@ -109,28 +112,29 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 "3",
                 AfterReview.Place.WORK,
                 List.of(),
-                List.of());
+                List.of(),
+                null);
         var entry = new WorkflowFeedbackReaders.Entry(3, reader, List.of(), Set.of(), List.of(), null);
         when(readers.read(job, true)).thenReturn(List.of(entry));
         when(readers.read(job, false)).thenReturn(List.of(entry));
-        assertThat(service.readers(attempt, () -> {})).containsExactly(reader);
+        assertThat(service.readers(attempt.feedback(), () -> {})).containsExactly(reader);
         var answer = JSON.createObjectNode().put("nothing", true);
         service.store(
-                attempt,
+                attempt.feedback(),
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> id.equals(reader.id()) && value.equals(answer),
                 id -> null,
                 () -> {});
 
         service.store(
-                attempt,
+                attempt.feedback(),
                 () -> new AfterReview.Failure("MODEL_FAILED", "The model stopped.", null),
                 (id, value) -> false,
                 id -> null,
                 () -> {});
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
         assertThat(review.getWorkFeedbackAt()).isEqualTo(NOW);
-        assertThat(service.readers(attempt, () -> {})).isEmpty();
+        assertThat(service.readers(attempt.feedback(), () -> {})).isEmpty();
         verifyNoInteractions(feedback);
     }
 
@@ -141,14 +145,15 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         var reader = workReader(3, ownResult);
         when(readers.read(job, true)).thenReturn(List.of(reader, workReader(4, peerResult)));
         when(readers.read(job, false)).thenReturn(List.of(reader));
-        service.readers(attempt, () -> {});
+        service.readers(attempt.feedback(), () -> {});
 
         var answer = workAnswer(peerResult);
-        assertThatThrownBy(() -> service.check(attempt, reader.reader().id(), answer, () -> {}))
+        assertThatThrownBy(
+                        () -> service.check(attempt.feedback(), reader.reader().id(), answer, () -> {}))
                 .isInstanceOf(JobDeliveryException.class)
                 .hasMessage("Choose results from this reader.");
         assertThatThrownBy(() -> service.store(
-                        attempt,
+                        attempt.feedback(),
                         () -> new AfterReview.Pieces(
                                 List.of(new AfterReview.Piece(reader.reader().id(), answer))),
                         (id, value) -> true,
@@ -170,13 +175,13 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         when(admitted.copiedIdentities()).thenReturn(List.of());
         when(results.findAll(attempt.workspaceId(), List.of(result), 3L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Map.of(result, admitted));
-        service.readers(attempt, () -> {});
+        service.readers(attempt.feedback(), () -> {});
 
         var answer = workAnswer(result);
         var pieces = new AfterReview.Pieces(
                 List.of(new AfterReview.Piece(entry.reader().id(), answer)));
-        service.store(attempt, () -> pieces, (id, value) -> true, id -> null, () -> {});
-        service.store(attempt, () -> pieces, (id, value) -> true, id -> null, () -> {});
+        service.store(attempt.feedback(), () -> pieces, (id, value) -> true, id -> null, () -> {});
+        service.store(attempt.feedback(), () -> pieces, (id, value) -> true, id -> null, () -> {});
 
         verify(feedback)
                 .write(
@@ -198,14 +203,14 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         when(admitted.copiedIdentities()).thenReturn(List.of());
         when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Map.of(result, admitted));
-        service.readers(attempt, () -> {});
+        service.readers(attempt.feedback(), () -> {});
 
         var seen = new ArrayList<UUID>();
         var answer = JSON.createObjectNode().put("nothing", true);
         var pieces = new AfterReview.Pieces(List.of(
                 new AfterReview.Piece(lost.reader().id(), answer),
                 new AfterReview.Piece(kept.reader().id(), answer)));
-        service.store(attempt, () -> pieces, (id, value) -> seen.add(id), id -> null, () -> {});
+        service.store(attempt.feedback(), () -> pieces, (id, value) -> seen.add(id), id -> null, () -> {});
 
         assertThat(seen).containsExactly(kept.reader().id());
         assertThat(review.getFeedbackWriting()).isEqualTo(FeedbackWriting.NOTHING_TO_SAY);
@@ -230,13 +235,13 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         when(admitted.copiedIdentities()).thenReturn(List.of());
         when(results.findAll(attempt.workspaceId(), List.of(result), 4L, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .thenReturn(Map.of(result, admitted));
-        service.readers(attempt, () -> {});
+        service.readers(attempt.feedback(), () -> {});
         var response = new AfterReview.Pieces(
                 List.of(new AfterReview.Piece(kept.reader().id(), workAnswer(result))));
         TransactionSynchronizationManager.initSynchronization();
         try {
-            service.store(attempt, () -> response, (id, value) -> true, id -> "TIME", () -> {});
-            service.store(attempt, () -> response, (id, value) -> true, id -> null, () -> {});
+            service.store(attempt.feedback(), () -> response, (id, value) -> true, id -> "TIME", () -> {});
+            service.store(attempt.feedback(), () -> response, (id, value) -> true, id -> null, () -> {});
             TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -263,13 +268,15 @@ class WorkflowFeedbackTest extends BaseUnitTest {
                 ResultOutcome.NOT_MET,
                 "The change needs a clearer description.",
                 List.of(),
-                null);
+                null,
+                false);
         var reader = new AfterReview.Reader(
                 AfterReview.readerId(reviewId, person, AfterReview.Place.WORK),
                 Long.toString(person),
                 AfterReview.Place.WORK,
                 List.of(result),
-                List.of());
+                List.of(),
+                null);
         return new WorkflowFeedbackReaders.Entry(person, reader, List.of(), Set.of(), List.of(), null);
     }
 
@@ -291,13 +298,13 @@ class WorkflowFeedbackTest extends BaseUnitTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             service.store(
-                    attempt,
+                    attempt.feedback(),
                     () -> new AfterReview.Failure(reason, "The feedback step stopped.", null),
                     (id, value) -> false,
                     id -> null,
                     () -> {});
             service.store(
-                    attempt,
+                    attempt.feedback(),
                     () -> new AfterReview.Failure("TIME", "The review timed out.", null),
                     (id, value) -> false,
                     id -> null,

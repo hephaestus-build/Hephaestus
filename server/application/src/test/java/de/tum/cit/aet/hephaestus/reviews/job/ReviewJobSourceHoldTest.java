@@ -60,7 +60,8 @@ class ReviewJobSourceHoldTest extends BaseUnitTest {
             mock(ReviewJobTelemetry.class),
             pools,
             runs,
-            reviewRuns);
+            reviewRuns,
+            mock(ReviewSavedObservations.class));
 
     @BeforeEach
     void readyToStart() {

@@ -857,7 +857,8 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewJobTelemetry.class),
                 SandboxReviewClaims.poolAdmission(context, pools),
                 agentRuns,
-                reviewRuns);
+                reviewRuns,
+                context.getBean(ReviewSavedObservations.class));
     }
 
     private ReviewAttemptResults results() {

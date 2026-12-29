@@ -113,6 +113,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 gate,
                 page,
                 support,
+                mock(WorkflowFeedbackEarlier.class),
                 history,
                 Clock.fixed(NOW, ZoneOffset.UTC));
         var entries = readers.read(job, true);
@@ -120,6 +121,8 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 .containsExactly(AfterReview.Place.WORK, AfterReview.Place.PAGE);
         assertThat(entries.getFirst().reader().results().stream().map(AfterReview.StoredResult::id))
                 .containsExactly(publicResult.id());
+        assertThat(entries.getFirst().reader().earlier()).isNull();
+        assertThat(entries.getFirst().reader().results().getFirst().lineNotes()).isEqualTo(pin.lineNotes());
         assertThat(entries.getFirst().reader().said().stream().map(AfterReview.Said::text))
                 .containsExactly("Earlier public text");
         assertThat(entries.getLast().reader().results().stream().map(AfterReview.StoredResult::id))
