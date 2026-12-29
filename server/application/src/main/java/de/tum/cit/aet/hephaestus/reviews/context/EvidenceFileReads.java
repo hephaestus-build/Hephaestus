@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.director
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.requireDigest;
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.safePath;
 
+import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
@@ -104,8 +105,12 @@ public class EvidenceFileReads {
     }
 
     private void requireFolder(ReviewJob job, boolean localOnly) {
-        if (localOnly) folders.requireLocalAttemptFolder(job);
-        else folders.requireAttemptFolder(job);
+        if (!localOnly) {
+            folders.requireAttemptFolder(job);
+        } else if (!Files.exists(directory(layout.jobsRoot(), job), LinkOption.NOFOLLOW_LINKS)) {
+            // Rebuilding waits until the caller releases the copy fence.
+            throw new AttemptFolderBusyException("The evidence folder is not on this server");
+        }
     }
 
     private Path sourceFile(ReviewJob job, String filePath) throws IOException {
