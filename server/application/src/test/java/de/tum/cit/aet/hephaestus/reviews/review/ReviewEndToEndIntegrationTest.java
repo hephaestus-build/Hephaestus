@@ -884,6 +884,71 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .containsExactly("MET");
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldShowEachPracticeCardOnlyToItsReader(boolean programOnly) {
+        var provider = ensureGitHubProvider();
+        var earlier = work(provider, true);
+        var assignee = member(earlier, "card-reader", Membership.WorkspaceRole.MEMBER);
+        var authorPractice = practice(earlier.workspace(), Reads.THE_WORK);
+        var assignedPractice = practice(
+                earlier.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        for (var practice : List.of(authorPractice, assignedPractice)) {
+            practice.setFeedbackMode(FeedbackMode.AUTOMATIC);
+            practices.saveAndFlush(practice);
+        }
+        var workspace = earlier.workspace();
+        if (programOnly) {
+            runtime.useProgram(workspace.getId(), authorPractice);
+            runtime.useProgram(workspace.getId(), assignedPractice);
+        }
+        var repository = repositories
+                .findByNameWithOwnerAndProviderId(workspace.getAccountLogin() + "/quiet", provider.getId())
+                .orElseThrow();
+        var next = pullRequest(repository, earlier.developer(), 41);
+        var nextItem = itemWriter.upsert(new ItemRegistration(
+                workspace.getId(),
+                earlier.item().kind(),
+                next.getId(),
+                earlier.item().parentId(),
+                null));
+        var current = new Work(workspace, nextItem, next, earlier.developer());
+        for (var work : List.of(earlier, current))
+            jdbc.update(
+                    "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                    work.pull().getId(),
+                    assignee.getId());
+
+        sandbox.prepare(() -> {});
+        sandbox.pointOutTitle("The title gives no purpose", "Name the purpose of the change in its title.");
+        runtime.settle(requested(earlier, authorPractice, assignedPractice));
+        var review = requested(current, authorPractice, assignedPractice);
+        long author = accountId(earlier.developer());
+        long assigned = accountId(assignee);
+        String authorCard = "Describe the reason for the next export change.";
+        String assignedCard = "Ask for a clear purpose before you start the retry work.";
+        sandbox.writeCards(review, Map.of(author, authorCard, assigned, assignedCard));
+        int before = runtime.modelRequests();
+        runtime.settle(review);
+        assertThat(runtime.modelRequests() - before).isEqualTo(programOnly ? 2 : 4);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT person_account_id FROM feedback WHERE workspace_id=? AND review_id=?"
+                                + " AND destination='PRACTICE_PAGE'",
+                        Long.class,
+                        workspace.getId(),
+                        review))
+                .containsExactlyInAnyOrder(author, assigned);
+        String detail = "/workspaces/{slug}/practices/feedback/practice-page";
+        var slug = workspace.getWorkspaceSlug();
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + author).toString())
+                .contains(authorCard)
+                .doesNotContain(assignedCard);
+        assertThat(colleagueRead(detail, slug, "mock-jwt-user-sub-" + assigned).toString())
+                .contains(assignedCard)
+                .doesNotContain(authorCard);
+    }
+
     private void assertColleagueReads(Work work, User colleague, UUID review, String standing, boolean words) {
         var token = "mock-jwt-user-sub-" + accountId(colleague);
         var slug = work.workspace().getWorkspaceSlug();
@@ -2788,16 +2853,20 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private PullRequest pullRequest(Repository repository, User author) {
+        return pullRequest(repository, author, 31);
+    }
+
+    private PullRequest pullRequest(Repository repository, User author, int issueNumber) {
         var issue = new Issue();
         issue.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         issue.setProviderId(repository.getProviderId());
         issue.setRepository(repository);
-        issue.setNumber(31);
+        issue.setNumber(issueNumber);
         issue.setTitle("A linked issue");
         issue.setBody("What the change resolves.");
         issue.setState(Issue.State.OPEN);
         issue.setAuthor(author);
-        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/31");
+        issue.setHtmlUrl(repository.getHtmlUrl() + "/issues/" + issueNumber);
         issue.setCreatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue.setUpdatedAt(Instant.parse("2026-10-01T09:00:00Z"));
         issue = issues.saveAndFlush(issue);
@@ -2805,12 +2874,12 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
         pull.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         pull.setProviderId(repository.getProviderId());
         pull.setRepository(repository);
-        pull.setNumber(32);
+        pull.setNumber(issueNumber + 1);
         pull.setTitle("A quiet change");
         pull.setBody("Nothing happens on this pull request after its review starts.");
         pull.setState(Issue.State.OPEN);
         pull.setAuthor(author);
-        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/32");
+        pull.setHtmlUrl(repository.getHtmlUrl() + "/pull/" + (issueNumber + 1));
         pull.setCreatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setUpdatedAt(Instant.parse("2026-10-01T10:00:00Z"));
         pull.setHeadRefOid("e".repeat(40));
