@@ -2432,8 +2432,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 d.reviewOn(),
                 d.appliesWhen(),
                 d.about(),
-                new PracticeReads(
-                        List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
+                new PracticeReads(List.of(new PracticeReadSource(LinkedWorkItemContentSource.KIND, ReadNeed.REQUIRED))),
                 d.reviewedBy(),
                 d.criteria(),
                 d.script(),

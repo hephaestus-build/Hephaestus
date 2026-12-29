@@ -22,8 +22,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
@@ -40,9 +43,9 @@ class PracticeReadsMigrationTest {
     private static final String HISTORY = """
             SELECT jsonb_build_array('version', to_jsonb(v) - 'review_digest' - 'definition',
                 v.definition #- '{reads,contract}' #- '{scan,reads,contract}')::text
-            FROM practice_version v WHERE workspace_id IN (992101, 978860)
-            UNION ALL SELECT jsonb_build_array('use', u)::text FROM practice_version_use u WHERE workspace_id IN (992101, 978860)
-            UNION ALL SELECT jsonb_build_array('publication', p)::text FROM practice_version_publication p WHERE workspace_id IN (992101, 978860)
+            FROM practice_version v WHERE workspace_id IN (992101, 978860, 978870)
+            UNION ALL SELECT jsonb_build_array('use', u)::text FROM practice_version_use u WHERE workspace_id IN (992101, 978860, 978870)
+            UNION ALL SELECT jsonb_build_array('publication', p)::text FROM practice_version_publication p WHERE workspace_id IN (992101, 978860, 978870)
             UNION ALL SELECT jsonb_build_array('result', r)::text FROM result r WHERE workspace_id = 992101
             ORDER BY 1
             """;
@@ -65,7 +68,16 @@ class PracticeReadsMigrationTest {
         var database = PracticeMigrationFixture.historyBefore("prod", CHANGELOG);
         execute(database, resource("seed"));
         var jdbc = new JdbcTemplate(PracticeMigrationFixture.dataSource(database));
-        var shipped = adoptShippedPractice(jdbc);
+        var shipped = new TreeMap<String, CatalogPracticeDocument>();
+        ShippedCatalogFixture.LOADER
+                .catalog()
+                .practices()
+                .forEach(entry -> shipped.put(entry.slug(), entry.definition()));
+        var example = shipped.entrySet().stream()
+                .filter(entry -> entry.getValue().definition().scan() != null)
+                .findFirst()
+                .orElseThrow();
+        adoptShippedPractices(jdbc, shipped, example.getKey());
         var expect = resource("expect");
         // Give three released results different contexts. Only the fixture setup bypasses the version guard.
         execute(database, """
@@ -94,7 +106,7 @@ class PracticeReadsMigrationTest {
         var migration = "BEGIN;\n" + PracticeMigrationFixture.statement(CHANGELOG, 1) + "\nCOMMIT;";
         execute(database, migration);
         execute(database, expect);
-        assertCatalogCopies(jdbc, shipped);
+        assertCatalogCopies(jdbc, shipped, example.getValue());
         assertThat(standings(database)).isEqualTo(standings);
         assertThat(column(database, HISTORY)).isEqualTo(before);
         assertThat(column(database, """
@@ -112,9 +124,9 @@ class PracticeReadsMigrationTest {
                 .isEqualTo(current.reads().sources());
 
         var rows = """
-                SELECT xmin::text FROM practice_version WHERE workspace_id IN (978860, 992101)
-                UNION ALL SELECT xmin::text FROM practice WHERE workspace_id = 978860
-                UNION ALL SELECT xmin::text FROM catalog_entry WHERE slug IN ('read-document', 'local-document')
+                SELECT xmin::text FROM practice_version WHERE workspace_id IN (978860, 992101, 978870)
+                UNION ALL SELECT xmin::text FROM practice WHERE workspace_id IN (978860, 978870)
+                UNION ALL SELECT xmin::text FROM catalog_entry WHERE entry_type = 'PRACTICE'
                 ORDER BY 1
                 """;
         var first = column(database, rows);
@@ -127,72 +139,89 @@ class PracticeReadsMigrationTest {
                 """)).hasStackTraceContaining("practice versions are immutable");
     }
 
-    private static CatalogPracticeDocument adoptShippedPractice(JdbcTemplate jdbc) {
-        var entry = ShippedCatalogFixture.LOADER.catalog().practices().stream()
-                .filter(item -> item.definition().definition().scan() != null
-                        && item.definition().workflow() == null)
-                .findFirst()
-                .orElseThrow();
+    private static void adoptShippedPractices(
+            JdbcTemplate jdbc, Map<String, CatalogPracticeDocument> shipped, String example) {
+        var mapper = JsonMapper.builder().build();
         jdbc.update("""
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (978870, 'adoptions', 'Adoptions', 'adoptions', 'ORG', 'ACTIVE')
                 """);
+        var workflows = new ArrayList<Object[]>();
+        for (var document : shipped.values()) {
+            var workflow = document.workflow();
+            if (workflow != null)
+                workflows.add(
+                        new Object[] {workflow.key(), workflow.digest(), mapper.writeValueAsString(workflow.files())});
+        }
+        jdbc.batchUpdate("""
+                INSERT INTO workflow_version(workspace_id, workflow_key, version, digest, files, created_at)
+                VALUES (978870, ?, 1, ?, ?::jsonb, now())
+                """, workflows);
         jdbc.update("""
-                INSERT INTO catalog_entry(entry_type, slug, kind, definition, base)
-                SELECT 'PRACTICE', ?, doc->>'kind', doc - 'kind', doc
-                FROM (SELECT jsonb_set(jsonb_set(?::jsonb, '{definition,reads,contract}', '"3.0.0"'),
-                    '{definition,scan,reads,contract}', '"3.0.0"') AS doc) shipped
-                """, entry.slug(), JsonMapper.builder().build().writeValueAsString(entry.definition()));
-        jdbc.update("""
-                WITH copies AS (
+                WITH pinned AS (
+                    SELECT slug, jsonb_set(doc, '{definition,reads,contract}', '"3.0.0"') AS doc
+                    FROM jsonb_each(?::jsonb) AS shipped(slug, doc)
+                ), offers AS (
+                    INSERT INTO catalog_entry(entry_type, slug, kind, definition, base)
+                    SELECT 'PRACTICE', slug, base->>'kind', base - 'kind', base
+                    FROM (SELECT slug, CASE WHEN doc #> '{definition,scan}' = 'null' THEN doc
+                          ELSE jsonb_set(doc, '{definition,scan,reads,contract}', '"3.0.0"') END AS base FROM pinned) old
+                    RETURNING slug, kind, base
+                ), cases AS (
+                    SELECT 978870 + row_number() OVER (ORDER BY slug) AS id, slug, slug AS source FROM offers
+                    UNION ALL VALUES (978868, 'edited', ?), (978869, 'behind', ?)
+                ), copies AS (
                     INSERT INTO practice(id, workspace_id, slug, kind, current_version_id, catalog_slug, catalog_base)
-                    SELECT n, 978870, scenario, e.kind, n, e.slug,
-                        CASE WHEN scenario = 'behind' THEN jsonb_set(e.base, '{definition,criteria}', '"Earlier criteria."')
+                    SELECT c.id, 978870, c.slug, e.kind, c.id, e.slug,
+                        CASE WHEN c.slug = 'behind' THEN jsonb_set(e.base, '{definition,criteria}', '"Earlier criteria."')
                              ELSE e.base END
-                    FROM catalog_entry e CROSS JOIN (VALUES (978871,'unchanged'), (978872,'edited'), (978873,'behind')) AS cases(n,scenario)
-                    WHERE e.entry_type = 'PRACTICE' AND e.slug = ?
+                    FROM cases c JOIN offers e ON e.slug = c.source
                     RETURNING id, workspace_id, slug, catalog_base
                 )
-                INSERT INTO practice_version(id, workspace_id, practice_id, number, definition)
-                SELECT id, workspace_id, id, 1, CASE WHEN slug = 'edited'
-                    THEN jsonb_set(catalog_base->'definition', '{criteria}', '"Local criteria."')
-                    ELSE catalog_base->'definition' END FROM copies
-                """, entry.slug());
-        return entry.definition();
+                INSERT INTO practice_version(id, workspace_id, practice_id, number, definition, workflow_version_id, workflow_practice_key)
+                SELECT c.id, c.workspace_id, c.id, 1, CASE WHEN c.slug = 'edited'
+                    THEN jsonb_set(c.catalog_base->'definition', '{criteria}', '"Local criteria."')
+                    ELSE c.catalog_base->'definition' END, w.id, c.catalog_base #>> '{workflow,practiceKey}'
+                FROM copies c LEFT JOIN workflow_version w ON w.workspace_id = c.workspace_id
+                    AND w.workflow_key = c.catalog_base #>> '{workflow,key}'
+                """, mapper.writeValueAsString(shipped), example, example);
     }
 
     private record Adoption(String slug, PracticeDefinition current, CatalogPracticeDocument base) {}
 
-    private static void assertCatalogCopies(JdbcTemplate jdbc, CatalogPracticeDocument shipped) {
+    private static void assertCatalogCopies(
+            JdbcTemplate jdbc, Map<String, CatalogPracticeDocument> shipped, CatalogPracticeDocument example) {
         var mapper = JsonMapper.builder().build();
-        var offered = shipped.definition();
-        var earlier = offered.withCriteria("Earlier criteria.");
         var copies = jdbc.query(
                 """
                 SELECT p.slug, v.definition, p.catalog_base
                 FROM practice p JOIN practice_version v ON v.workspace_id = p.workspace_id AND v.id = p.current_version_id
                 JOIN catalog_entry e ON e.entry_type = 'PRACTICE' AND e.slug = p.catalog_slug
-                CROSS JOIN (SELECT ?::jsonb AS doc) shipped
+                JOIN jsonb_each(?::jsonb) AS shipped(slug, doc) ON shipped.slug = e.slug
+                LEFT JOIN workflow_version w ON w.workspace_id = v.workspace_id AND w.id = v.workflow_version_id
                 WHERE p.workspace_id = 978870 AND e.base = doc AND e.definition = doc - 'kind'
+                  AND w.workflow_key IS NOT DISTINCT FROM doc #>> '{workflow,key}'
+                  AND v.workflow_practice_key IS NOT DISTINCT FROM doc #>> '{workflow,practiceKey}'
+                  AND w.files IS NOT DISTINCT FROM doc #> '{workflow,files}'
                   AND v.review_digest = public.practice_review_digest(v.definition)
-                  AND (v.review_digest = public.practice_review_digest(doc->'definition')) = (p.slug = 'unchanged')
+                  AND (v.review_digest = public.practice_review_digest(doc->'definition')) = (p.slug = e.slug)
                   AND (public.practice_review_digest(p.catalog_base->'definition') =
                        public.practice_review_digest(e.definition->'definition')) = (p.slug <> 'behind')
-                ORDER BY p.id
                 """,
                 (row, index) -> new Adoption(
                         row.getString("slug"),
                         mapper.readValue(row.getString("definition"), PracticeDefinition.class),
                         mapper.readValue(row.getString("catalog_base"), CatalogPracticeDocument.class)),
                 mapper.writeValueAsString(shipped));
-        assertThat(copies)
-                .containsExactly(
-                        new Adoption("unchanged", offered, shipped),
-                        new Adoption("edited", offered.withCriteria("Local criteria."), shipped),
-                        new Adoption(
-                                "behind",
-                                earlier,
-                                new CatalogPracticeDocument(shipped.kind(), shipped.groupSlug(), earlier)));
+        var expected = new ArrayList<Adoption>();
+        shipped.forEach((slug, doc) -> expected.add(new Adoption(slug, doc.definition(), doc)));
+        expected.add(new Adoption("edited", example.definition().withCriteria("Local criteria."), example));
+        var earlier = example.definition().withCriteria("Earlier criteria.");
+        expected.add(new Adoption(
+                "behind",
+                earlier,
+                new CatalogPracticeDocument(example.kind(), example.groupSlug(), earlier, example.workflow())));
+        assertThat(copies).containsExactlyInAnyOrderElementsOf(expected);
     }
 
     private record Reading(
