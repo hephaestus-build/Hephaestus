@@ -1751,8 +1751,8 @@ function PracticeTestsPanel({
 						workspaceSlug={workspaceSlug}
 						comparison={{
 							id: search.comparisonId,
-							onChange: (comparisonId) => {
-								void go("tests", {
+							onChange: async (comparisonId) => {
+								await go("tests", {
 									startTest: true,
 									compare: search.compare,
 									comparisonId,

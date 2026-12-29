@@ -14,7 +14,7 @@ import {
 	startPracticeComparison,
 	cancelReview,
 } from "@/api/sdk.gen";
-import type { ComparisonPlan, ComparisonStarted, ComparisonTest } from "@/api/types.gen";
+import type { ComparisonPlan, ComparisonTest } from "@/api/types.gen";
 import type { VersionTest } from "@/areas/practices/admin/practices/calibration";
 import { PracticeTestMatrix } from "@/areas/practices/admin/practices/PracticeTestMatrix";
 import { useCalibrationClock } from "@/areas/practices/admin/practices/use-calibration-clock";
@@ -87,7 +87,7 @@ function unavailable(error: unknown) {
 }
 interface CalibrationAddress {
 	id?: string;
-	onChange: (id: string | undefined) => void;
+	onChange: (id: string | undefined) => Promise<void>;
 }
 
 export function Calibration({
@@ -103,7 +103,7 @@ export function Calibration({
 	practiceId: string;
 	versions: WorkspaceSavedCasesProps["versions"];
 	path?: LevelPath;
-	comparison?: CalibrationAddress;
+	comparison: CalibrationAddress;
 	work?: WorkspaceSavedCasesProps["work"];
 	workPicker?: WorkspaceCalibrationLevelProps["workPicker"];
 }) {
@@ -134,15 +134,14 @@ function casePending(pending: Pending): WorkspaceSavedCasesProps["pending"] {
 function useCalibration(
 	workspaceSlug: string,
 	versions: WorkspaceSavedCasesProps["versions"],
-	address: CalibrationAddress | undefined,
+	address: CalibrationAddress,
 	work: WorkspaceSavedCasesProps["work"],
 	practiceId: string,
 ): State {
 	const path = { workspaceSlug };
 	const practiceVersionIds = versions.map((version) => version.versionId);
 	const [chosen, setChosen] = useState<Chosen>();
-	const [started, show] = useState<ComparisonStarted>();
-	const comparisonId = address?.id ?? started?.comparisonId;
+	const comparisonId = address.id;
 	const options = listPracticeCasesInfiniteOptions({ path });
 	const list = useInfiniteQuery({
 		...options,
@@ -189,8 +188,7 @@ function useCalibration(
 	const pending = change.isPending ? change.variables.pending : undefined;
 	function choose() {
 		setChosen(undefined);
-		show(undefined);
-		address?.onChange(undefined);
+		void address.onChange(undefined);
 		change.reset();
 	}
 	const missing: State = {
@@ -350,8 +348,7 @@ function useCalibration(
 								headers: { "Idempotency-Key": chosen.key },
 								throwOnError: true,
 							});
-							show(data);
-							address?.onChange(data.comparisonId);
+							await address.onChange(data.comparisonId);
 						},
 					}),
 			},
