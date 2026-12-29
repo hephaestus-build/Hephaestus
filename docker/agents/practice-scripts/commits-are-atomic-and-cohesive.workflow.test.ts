@@ -16,7 +16,10 @@ const run = fixture("commits-are-atomic-and-cohesive");
 const records = {
 	"commits.json": {
 		commits: [
-			commit("b", { files: [{ path: "Invoice.swift", status: "added" }] }),
+			commit("b", {
+				message: "Merge invoice totals",
+				files: [{ path: "Invoice.swift", status: "added" }],
+			}),
 			commit("c", { files: [{ path: "Guide.md", status: "added" }] }),
 		],
 	},

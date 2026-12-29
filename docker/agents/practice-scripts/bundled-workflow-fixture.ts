@@ -56,7 +56,7 @@ interface Fixture {
 	by?: Record<string, string>;
 	metadata?: Record<string, unknown>;
 	records?: Record<string, unknown>;
-	diff?: string;
+	diff?: string | null;
 	parts?: Part[];
 	reply?: Reply;
 }
@@ -108,7 +108,7 @@ export function fixture(slug: string) {
 					...metadata,
 				}),
 				item: { author: "nori" },
-				diff: { path: "diff.patch", text: diff ?? "" },
+				diff: diff === null ? null : { path: "diff.patch", text: diff ?? "" },
 				markChange: () => {
 					/* empty */
 				},

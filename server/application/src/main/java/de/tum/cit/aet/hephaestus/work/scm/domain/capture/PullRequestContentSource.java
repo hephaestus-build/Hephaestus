@@ -391,7 +391,7 @@ public class PullRequestContentSource {
         if (!NAME_THAT_IS_AN_ADDRESS.matcher(name.strip()).matches()) record.put(field, name);
     }
 
-    private static String withoutTrailerAddresses(String message) {
+    static String withoutTrailerAddresses(String message) {
         return TRAILER.matcher(message)
                 .replaceAll(trailer -> Matcher.quoteReplacement(trailer.group("key")
                         + ADDRESS.matcher(trailer.group("people")).replaceAll("")));

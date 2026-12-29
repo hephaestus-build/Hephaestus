@@ -2,43 +2,66 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { z } from "zod";
 
-import { dataOf, fixture, met } from "./bundled-workflow-fixture.ts";
+import { commit, dataOf, fixture, met, sha } from "./bundled-workflow-fixture.ts";
 
 const run = fixture("links-the-change-to-its-issue");
 
-void test("same issue number in two repositories maps to two different captured issues", async () => {
+void test("each occurrence quotes its own field and keeps the captured target even without a URL", async () => {
+	const marker = "A message that Hephaestus may not read.";
+	const local = { number: 42, local: true, target: 1 };
+	const body = "other/app#42 and #42";
 	await run({
-		metadata: {
-			body: "Compare other/app#42. Fixes #42. See https://forge.example/other/app/-/issues/42.",
-		},
+		metadata: { title: "Fix #42", body, source_branch: "42-change" },
 		records: {
-			"commits.json": { commits: [] },
+			"commits.json": { commits: [commit("a"), commit("b", { message: "See #42" })] },
 			"linked_work_items.json": {
 				workItems: [
 					{
 						number: 42,
-						title: "Foreign issue",
-						url: "https://forge.example/other/app/-/issues/42",
+						title: "Other issue",
 						body: "",
+						url: "https://forge.example/other/app/issues/42",
 					},
-					{
-						number: 42,
-						title: "Local issue",
-						url: "https://forge.example/team/app/issues/42",
-						body: "",
-					},
+					{ number: 42, title: marker, body: marker },
+				],
+				references: [
+					{ ...local, field: "title", start: 4, end: 7 },
+					{ number: 42, local: false, field: "body", start: 0, end: 12 },
+					{ ...local, field: "body", start: 17, end: 20 },
+					{ ...local, field: "source_branch", start: 0, end: 3 },
+					{ ...local, field: "message", commit: sha("b"), start: 4, end: 7 },
 				],
 			},
 		},
 		reply(options) {
 			const schema = z.object({
-				references: z.array(z.object({ text: z.string(), target: z.number() })),
+				items: z.array(z.object({ leftOut: z.boolean().optional() })),
+				references: z.array(
+					z.object({
+						text: z.string(),
+						target: z.number().optional(),
+						evidence: z.object({ path: z.string(), line: z.number(), quote: z.string() }),
+					}),
+				),
 			});
-			assert.deepEqual(dataOf(options, schema).references, [
-				{ text: "other/app#42", target: 0 },
-				{ text: "#42", target: 1 },
-				{ text: "https://forge.example/other/app/-/issues/42", target: 0 },
-			]);
+			const { items, references } = dataOf(options, schema);
+			assert.equal(items[1]?.leftOut, true);
+			assert.deepEqual(
+				references.map(({ text, target, evidence }) => [
+					text,
+					target,
+					evidence.path,
+					evidence.line,
+					evidence.quote,
+				]),
+				[
+					["#42", 1, "context/metadata.json", 11, "#42"],
+					["other/app#42", undefined, "context/metadata.json", 12, "other/app#42"],
+					["#42", 1, "context/metadata.json", 12, "#42"],
+					["42-", 1, "context/metadata.json", 8, "42-"],
+					["#42", 1, "context/commits.json", 16, "#42"],
+				],
+			);
 			return met;
 		},
 	});

@@ -14,79 +14,25 @@ export const meta = {
 	phases: [{ title: "Match issue references to targets" }],
 };
 
-function targetKey(origin: string, repository: string, number: number) {
-	return `${origin.toLowerCase()}/${repository.toLowerCase()}#${number}`;
-}
-
-function issueTarget(url: string) {
-	const match =
-		/^(?<origin>https?:\/\/[^/]+)\/(?<repository>.+?)\/(?:-\/)?(?:issues|work_items)\/(?<number>\d+)(?:[?#].*)?$/iu.exec(
-			url,
-		);
-	const { origin, repository, number } = match?.groups ?? {};
-	if (origin === undefined || repository === undefined || number === undefined) {
-		return null;
-	}
-	return targetKey(origin, repository, Number(number));
-}
-
 async function check(practice: Practice, person: Person | null) {
 	const pr = work.as("scm.pull_request");
 	const change = pr.record;
 	const linked = await pr.linkedIssues();
-	const commits = await pr.commits();
-
-	const origin = /^https?:\/\/[^/]+/iu.exec(change.pr_url)?.[0] ?? "";
-	const refs = [
-		{ text: change.title ?? "", evidence: pr.evidence("title") },
-		{ text: change.body ?? "", evidence: pr.evidence("body") },
-		...(commits ?? []).map(({ message, evidence }) => ({ text: message, evidence })),
-	];
-	const named = refs.flatMap(({ text, evidence }) =>
-		[
-			...text
-				.replaceAll(/<!--[\s\S]*?-->/gu, " ")
-				.matchAll(
-					/https?:\/\/[^\s<>()[\],]+\/(?:issues|work_items)\/\d+|(?<![\w/.-])(?:(?<repo>[\w.-]+(?:\/[\w.-]+)+))?#(?<number>[1-9]\d*)(?![\w]|\.\d)/gu,
-				),
-		].map((match) => ({
-			text: match[0],
-			key:
-				match.groups?.number === undefined
-					? issueTarget(match[0])
-					: targetKey(
-							origin,
-							match.groups.repo ?? change.repository_full_name,
-							Number(match.groups.number),
-						),
-			evidence,
-		})),
-	);
-	const branch = /(?:^|\/)(?<number>[1-9]\d*)-/u.exec(change.source_branch);
-	if (branch) {
-		named.push({
-			text: branch[0],
-			key: targetKey(origin, change.repository_full_name, Number(branch.groups?.number)),
-			evidence: pr.evidence("source_branch"),
-		});
-	}
-	const items = (linked?.items ?? []).map((item) => ({
-		...item,
-		key: item.url === undefined ? null : issueTarget(item.url),
-	}));
-	const references = named.map((ref) => ({
-		...ref,
-		target: items.findIndex((item) => item.key !== null && item.key === ref.key),
-	}));
-	const data = {
-		change,
-		references,
-		items,
-		unresolved: linked?.unresolved,
-		otherRepositories: linked?.otherRepositories,
-	};
+	const series = await pr.commits();
+	const commits = new Map(series?.map((commit) => [commit.sha, commit]));
+	const references = linked?.references.map((ref) => {
+		const source = ref.field === "message" ? commits.get(ref.commit) : undefined;
+		const value = ref.field === "message" ? source?.message : change[ref.field];
+		const place = ref.field === "message" ? source?.evidence : pr.evidence(ref.field);
+		if (value === undefined || value === null || ref.end > value.length || place === undefined) {
+			throw new Error("The captured issue reference has no source text.");
+		}
+		const text = value.slice(ref.start, ref.end);
+		return { ...ref, text, evidence: { ...place, quote: text } };
+	});
+	const data = { change, ...linked, references };
 	return agent(
-		`${judge(practice, person)}\nVerify each plausible reference against its own issue. A target index of -1 means no captured match.`,
+		`${judge(practice, person)}\nVerify each plausible reference against its own issue. The target is an index into items. If the target is absent, the capture did not match the reference. If leftOut is true, the issue text is unavailable.`,
 		{
 			phase: "Match issue references to targets",
 			data,

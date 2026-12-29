@@ -27,9 +27,7 @@ const commitsRecordSchema = z.object({
 });
 
 export type ChangedFile = z.infer<typeof changedFileSchema>;
-export type ChangeCommit = z.infer<typeof commitsRecordSchema>["commits"][number] & {
-	line: number;
-};
+export type ChangeCommit = z.infer<typeof commitsRecordSchema>["commits"][number];
 
 /**
  * The commits from base to head, in no promised order, as the server staged them in the context
@@ -51,9 +49,5 @@ export async function readCapturedCommits(evidence: RecordReader): Promise<Chang
 	if (!parsed.success) {
 		throw captureFailure("commits.json has an invalid record shape");
 	}
-	const lines = record.text.split("\n");
-	return parsed.data.commits.map((commit) => ({
-		...commit,
-		line: lines.findIndex((line) => line.includes(commit.sha)) + 1,
-	}));
+	return parsed.data.commits;
 }
