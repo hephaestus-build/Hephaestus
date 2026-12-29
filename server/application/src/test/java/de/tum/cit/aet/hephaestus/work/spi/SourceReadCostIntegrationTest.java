@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
-import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.ArrayList;
 import java.util.List;

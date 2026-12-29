@@ -18,9 +18,7 @@ import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineDocumentPermission;
 import de.tum.cit.aet.hephaestus.work.outline.item.DocumentItemSource;
-import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkSource;
-import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamItemSource;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionFacts;
 import java.time.Clock;
 import java.util.List;
@@ -32,8 +30,6 @@ class SourceReadConditionsTest extends BaseUnitTest {
     private static final SourceUsePurpose PURPOSE = SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW;
     private static final SourceReadAudience HUMAN = SourceReadAudience.HUMAN_RECORDED_STANDING;
     private final CapturedVersionFacts captured = mock();
-    private final TeamItemVersionRepository versions = mock();
-    private final TeamItemSource team = new TeamItemSource(versions, List.of(), mock(), Clock.systemUTC());
     private final CapturedWorkSource board = new CapturedWorkSource(captured, mock(), mock(), Clock.systemUTC());
     private final SlackThreadRepository threads = mock();
     private final SlackMessageRepository messages = mock();
@@ -45,27 +41,24 @@ class SourceReadConditionsTest extends BaseUnitTest {
     void shouldReadNothingWhenTheKindOrSourceIsWrong() {
         OutlineDocumentPermission permission = mock();
         var document = new DocumentItemSource(mock(), mock(), mock(), mock(), mock(), permission);
-        for (ItemSourceAccess source : List.<ItemSourceAccess>of(board, team, document, thread)) {
+        for (ItemSourceAccess source : List.<ItemSourceAccess>of(board, document, thread)) {
             var kind = source.kinds().iterator().next();
             assertThat(source.permits(new ItemRef(7, 1, new ItemKind("other.kind"), 2L, null, null), PURPOSE))
                     .isFalse();
             assertThat(source.permits(new ItemRef(7, 1, kind, null, 3L, "a.txt"), PURPOSE))
                     .isFalse();
         }
-        verifyNoInteractions(permission, captured, versions, threads);
+        verifyNoInteractions(permission, captured, threads);
     }
 
     @Test
     void shouldReadOnlyStandingRootBoardsForProcessing() {
-        for (ItemSourceAccess source : List.of(board, team)) {
-            var kind = source.kinds().iterator().next();
-            assertThat(source.permits(new ItemRef(7, 1, kind, 2L, 3L, null), PURPOSE))
-                    .isFalse();
-            assertThat(source.permits(new ItemRef(7, 1, kind, 2L, null, null), PURPOSE, HUMAN))
-                    .isFalse();
-        }
-        verifyNoInteractions(captured, versions);
-        var item = new ItemRef(7, 1, new ItemKind(ItemKind.CAPTURED_BOARD), 2L, null, null);
+        var kind = new ItemKind(ItemKind.CAPTURED_BOARD);
+        var item = new ItemRef(7, 1, kind, 2L, null, null);
+        assertThat(board.permits(new ItemRef(7, 1, kind, 2L, 3L, null), PURPOSE))
+                .isFalse();
+        assertThat(board.permits(item, PURPOSE, HUMAN)).isFalse();
+        verifyNoInteractions(captured);
         when(captured.ofWorks(7, List.of(2L)))
                 .thenReturn(List.of(new CapturedVersionFacts.Fact(2, "other.kind", 4, UUID.randomUUID(), 1, true)));
         assertThat(board.permits(item, PURPOSE)).isFalse();

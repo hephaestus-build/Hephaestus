@@ -100,6 +100,7 @@ class RepositoryReaderProofTest extends BaseUnitTest {
         when(providers.findById(9L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(
                         9L, IdentityProviderType.OUTLINE, "https://wiki.example.com")));
+        when(providers.findById(10L)).thenReturn(Optional.empty());
         when(providers.findById(4L))
                 .thenReturn(Optional.of(
                         new IdentityProviderLookup.Provider(4L, IdentityProviderType.GITHUB, "https://github.com")));
