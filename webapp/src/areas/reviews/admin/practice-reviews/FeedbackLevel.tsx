@@ -72,6 +72,7 @@ import {
 	ERASED_ACCOUNT,
 	type SheetEvent,
 	SheetHistory,
+	SheetSection,
 	SHEET_SECTIONS,
 	SheetStatusLine,
 	SheetTechnical,
@@ -87,6 +88,7 @@ import { ReviewPackage } from "./ReviewPackage";
 import { FeedbackPerson } from "./ReviewPerson";
 
 import { FEEDBACK_RESOLUTION_DEFS } from "@/components/practice-vocabulary/feedback-resolution-defs";
+import { isEmptyFeedbackResponse } from "@/components/practice-vocabulary/feedback-response";
 import { FEEDBACK_USEFULNESS_DEFS } from "@/components/practice-vocabulary/feedback-usefulness-defs";
 
 type FeedbackRecord = ReviewFeedbackDetail & { response?: FeedbackResponse | null };
@@ -215,14 +217,16 @@ export function FeedbackLevel({
 							<p className="text-sm text-muted-foreground">{BASIS_NOT_LISTED}</p>
 						)}
 					</Section>
-					<Section level={3} size="sm" title="What it says">
+					<SheetSection part="details" size="sm" title="What it says">
 						{record.copies.length > 0 ? (
 							<ReviewPackage feedback={record} />
 						) : (
 							<FeedbackBody feedback={record} />
 						)}
-					</Section>
-					{record.response && <FeedbackAnswer feedback={record} response={record.response} />}
+					</SheetSection>
+					{record.response && !isEmptyFeedbackResponse(record.response) && (
+						<FeedbackAnswer feedback={record} response={record.response} />
+					)}
 					{record.deliveredAt && record.basis.length > 0 && (
 						<LaterWork basis={record.basis} renderEvidence={renderEvidence} />
 					)}

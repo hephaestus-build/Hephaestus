@@ -88,6 +88,11 @@ assert(itemReview);
 const itemReviewLevels = itemTraceOf(itemReview).reviews.map((review) => `review:${review.id}`);
 const [fixtureResult] = reviewResults;
 const [fixtureFeedback] = reviewFeedback;
+const servedFeedback = feedbackDetail(String(fixtureFeedback?.id));
+const feedbackRelatives = [
+	`review:${servedFeedback.reviewId}`,
+	...servedFeedback.basis.map(({ result }) => `practice:${result.practiceSlug}`),
+];
 
 /** The answer of the item routes for a board, and for work that does not exist. */
 function unknownItem() {
@@ -142,7 +147,7 @@ beforeEach(() => {
 		...feedbackCountHandlers(),
 		http.get("*/workspaces/:workspaceSlug/practices/reviews/feedback/:feedbackId", ({ params }) =>
 			HttpResponse.json({
-				...feedbackDetail(String(fixtureFeedback?.id)),
+				...servedFeedback,
 				id: String(params.feedbackId),
 			}),
 		),
@@ -549,7 +554,7 @@ describe("a record's sheet", () => {
 		for (const [level, relatedLevels] of [
 			[`review:${REVIEW}`, reviewRelatives],
 			[`result:${RESULT_ROW}`, resultRelatives],
-			[`feedback:${FEEDBACK_ROW}`, []],
+			[`feedback:${FEEDBACK_ROW}`, feedbackRelatives],
 			[ITEM, [...itemReviewLevels, `review:${REVIEW}`]],
 			[`practice:${String(practiceCounts[0]?.practiceSlug)}`, []],
 		] as const) {

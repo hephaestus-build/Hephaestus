@@ -73,6 +73,7 @@ export const SHEET_SECTIONS = {
 /** One of the fixed sections of a sheet, named as every sheet names it. */
 export function SheetSection({
 	part,
+	size = "lg",
 	title,
 	description,
 	actions,
@@ -80,6 +81,7 @@ export function SheetSection({
 	children,
 }: {
 	part: Exclude<keyof typeof SHEET_SECTIONS, "technical">;
+	size?: "sm" | "lg";
 	/** A name for the details, where "Details" says less than what they are: "Every practice". */
 	title?: string;
 	description?: ReactNode;
@@ -91,7 +93,7 @@ export function SheetSection({
 	return (
 		<Section
 			level={3}
-			size="lg"
+			size={size}
 			title={title ?? SHEET_SECTIONS[part]}
 			description={description}
 			actions={actions}

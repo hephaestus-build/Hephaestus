@@ -850,6 +850,23 @@ const firstAssessment = {
 	reviewId: deliveredFeedbackDetail.reviewId,
 	summary: "The new token check has no test for an empty token.",
 };
+export const ClearedAnswer = meta.story({
+	args: {
+		feedback: {
+			status: "ready",
+			feedback: {
+				...deliveredFeedbackDetail,
+				response: { createdAt: new Date("2026-10-19T10:00:00Z") },
+			},
+		},
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByRole("heading", { name: "What it says" })).toBeVisible();
+		await expect(panel.queryByRole("heading", { name: "Answer" })).toBeNull();
+	},
+});
+
 export const AnswerAndLaterReview = meta.story({
 	args: {
 		renderEvidence: (resultId: string) => (
