@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.DriverManager;
@@ -91,6 +92,10 @@ class PersonalQuestionInboxMigrationTest {
                   AND waiting_for IS NULL AND waiting_since IS NULL AND next_check_at IS NULL
                 """))
                 .containsExactlyInAnyOrder("PREVIEW", "ERASING", "FAILED");
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, """
+                UPDATE person_data_request SET waiting_for = 'MENTOR_RETRACT' WHERE state = 'ERASING'
+                """))
+                .hasStackTraceContaining("ck_person_data_request_waiting_for");
         assertThat(PracticeMigrationFixture.column(
                         database,
                         "SELECT to_jsonb(request)::text FROM person_data_request request WHERE state = 'COMPLETE'"))

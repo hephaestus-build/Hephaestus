@@ -34,6 +34,9 @@ UPDATE public.person_data_request
 UPDATE public.person_data_request
     SET waiting_for = NULL, waiting_since = NULL, next_check_at = NULL
     WHERE state = 'ERASING' AND waiting_for = 'MENTOR_RETRACT';
+ALTER TABLE public.person_data_request
+    DROP CONSTRAINT ck_person_data_request_waiting_for,
+    ADD CONSTRAINT ck_person_data_request_waiting_for CHECK (waiting_for IN ('SLACK_REPLY_DELETION', 'OPEN_WRITES'));
 ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
 
 DROP FUNCTION public.mentor_effect_action_owner(uuid);
