@@ -222,7 +222,9 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldKeepTheStoredNoticeWithoutARepairWhenTheToolIsOff() {
         var source = new Connection(
-                workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://wiki.example.test", null));
+                workspace.getId(),
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://wiki.example.test", "wiki-team"));
         ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
         ConnectionFixtures.report(source, CREDENTIAL_REFUSED, Instant.now());
         connections.saveAndFlush(source);
