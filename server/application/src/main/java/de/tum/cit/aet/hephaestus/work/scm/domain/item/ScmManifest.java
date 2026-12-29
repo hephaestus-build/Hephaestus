@@ -27,6 +27,8 @@ public interface ScmManifest extends IntegrationManifest {
         return new ItemDescriptor.Words("team", "teams");
     }
 
+    boolean isReviewAnchor(String fragment);
+
     String reviewPrefix();
 
     default Optional<Integer> reviewNumber(String ref) {

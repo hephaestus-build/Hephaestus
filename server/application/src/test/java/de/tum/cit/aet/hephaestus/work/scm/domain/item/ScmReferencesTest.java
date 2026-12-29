@@ -84,6 +84,39 @@ class ScmReferencesTest extends BaseUnitTest {
         assertThat(withheld.url()).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "GITHUB,atlas/web,/pull/7,/issues/7,#pullrequestreview-123,#discussion",
+        "GITLAB,atlas/tools/web,/-/merge_requests/7,/-/issues/7,#discussion,#pullrequestreview-123"
+    })
+    void shouldKeepReviewLinksOnlyOnTheParentRequest(
+            IntegrationKind kind, String path, String route, String issue, String anchor, String otherAnchor) {
+        connect(kind);
+        var page = references.page(4L);
+        var repository = page.repository(7L, 9L, path);
+        var review = ScmItemEvents.PULL_REQUEST_REVIEW;
+        var root = SERVER + "/" + path;
+        var parent = root + route;
+        for (String url : List.of(parent, parent + anchor)) {
+            var item = (Visible) page.work(7L, 11L, review, 7, null, url, false, repository);
+            assertThat(item.kind()).isEqualTo(review.value());
+            assertThat(item.url()).isEqualTo(url);
+        }
+        for (String bad : List.of(
+                "https://wrong.example/" + path + route + anchor,
+                root + "other" + route + anchor,
+                root + issue + anchor,
+                parent + "0" + anchor,
+                parent + "?query" + anchor,
+                parent + otherAnchor,
+                parent + anchor + "extra",
+                parent + "#pullrequestreview-0",
+                parent + "#")) {
+            assertThat(((Visible) page.work(7L, 11L, review, 7, null, bad, false, repository)).url())
+                    .isNull();
+        }
+    }
+
     @Test
     void shouldRejectMissingAndAmbiguousConnections() {
         connect(IntegrationKind.GITHUB);

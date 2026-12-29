@@ -27,6 +27,11 @@ public class GitHubManifest implements ScmManifest {
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
     @Override
+    public boolean isReviewAnchor(String fragment) {
+        return fragment.matches("pullrequestreview-[1-9][0-9]{0,18}");
+    }
+
+    @Override
     public String reviewPrefix() {
         return "pull";
     }

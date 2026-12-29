@@ -112,16 +112,19 @@ public class ScmReferences {
                             && visible.kind().equals(ScmItemEvents.REPOSITORY.value())
                     ? visible.asPlace()
                     : ProviderReference.UNAVAILABLE;
+            boolean review = kind.equals(ScmItemEvents.PULL_REQUEST_REVIEW);
+            var parent = review ? ScmItemEvents.PULL_REQUEST : kind;
             String address = null;
             if (place instanceof ProviderReference.VisiblePlace location
                     && url != null
                     && !url.contains("?")
-                    && !url.contains("#")
+                    && (!url.contains("#")
+                            || (review && source.manifest().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest()::workAddress)
                             .filter(found -> found.repositoryName().equals(location.path())
-                                    && found.kind().equals(kind)
+                                    && found.kind().equals(parent)
                                     && found.number() == number)
                             .isPresent()) address = url;
             return new Visible(

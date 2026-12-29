@@ -32,6 +32,11 @@ public class GitLabManifest implements ScmManifest {
     }
 
     @Override
+    public boolean isReviewAnchor(String fragment) {
+        return fragment.equals("discussion");
+    }
+
+    @Override
     public String reviewPrefix() {
         return "merge-request";
     }
