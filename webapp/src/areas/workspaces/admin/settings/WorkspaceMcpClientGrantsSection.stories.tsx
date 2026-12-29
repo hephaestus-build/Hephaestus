@@ -1,7 +1,7 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { daysAfter, daysBefore, hoursBefore } from "@/stories/story-clock";
+import { daysAfter, daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceMcpClientGrantsSection } from "./WorkspaceMcpClientGrantsSection";
 
@@ -13,8 +13,8 @@ const grant = {
 	scopes: ["practices:read"],
 	approvedAt: daysBefore(3),
 	passkeyBacked: false,
-	lastUsedAt: hoursBefore(2),
-	expiresAt: daysAfter(4),
+	lastUsedAt: daysBefore(1),
+	expiresAt: daysAfter(89),
 };
 
 const meta = preview.meta({
@@ -24,11 +24,9 @@ const meta = preview.meta({
 
 export const Connected = meta.story({
 	play: async ({ canvas, args, userEvent }) => {
-		await expect(
-			canvas.getByText(/A client can ask for more permissions while it stays connected/u),
-		).toBeVisible();
-		await expect(canvas.getByText("Reads the practice configuration")).toBeVisible();
-		await expect(canvas.getByText(/Last used .*Lapses on .* if unused/u)).toBeVisible();
+		await expect(canvas.getByText(/Clients can request more permissions/u)).toBeVisible();
+		await expect(canvas.getByText("Read practices and reviews")).toBeVisible();
+		await expect(canvas.getByText(/Last used .*Access expires on .* if unused/u)).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect claude.ai" }));
 		await expect(args.onRevoke).toHaveBeenCalledWith(grant.id);
 	},
@@ -38,7 +36,7 @@ export const Connected = meta.story({
 export const MayChange = meta.story({
 	args: { grants: [{ ...grant, scopes: ["practices:read", "practices:write"] }] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Reads and changes the practice configuration")).toBeVisible();
+		await expect(canvas.getByText("Read practices and reviews, Change practices")).toBeVisible();
 	},
 });
 
@@ -47,7 +45,7 @@ export const MayPublish = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				"Reads and changes the practice configuration. Publishes and uses practice versions",
+				"Read practices and reviews, Change practices, Publish and use practice versions",
 			),
 		).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Disconnect/u })).toBeEnabled();
@@ -63,13 +61,11 @@ export const ConfirmedWithPasskey = meta.story({
 				scopes: ["practices:read", "practices:write"],
 				approvedAt: daysBefore(40),
 				passkeyBacked: true,
-				lastUsedAt: hoursBefore(1),
-				expiresAt: daysAfter(89),
 			},
 		],
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText(/Confirmed with a passkey/u)).toBeVisible();
+		await expect(canvas.getByText(/Verified with a passkey/u)).toBeVisible();
 	},
 });
 
@@ -78,14 +74,14 @@ export const LastUseUnknown = meta.story({
 	args: { grants: [{ ...grant, lastUsedAt: undefined }] },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/Last used/u)).toBeNull();
-		await expect(canvas.getByText(/Lapses on .* if unused/u)).toBeVisible();
+		await expect(canvas.getByText(/Access expires on .* if unused/u)).toBeVisible();
 	},
 });
 
 export const Empty = meta.story({
 	args: { grants: [] },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No client is connected.")).toBeVisible();
+		await expect(canvas.getByText("No connected clients")).toBeVisible();
 	},
 });
 
@@ -97,7 +93,7 @@ export const Error = meta.story({
 		state: { status: "error", error: { status: 503 }, pending: false, onRetry: fn() },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load the connected clients")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load the connected clients")).toBeVisible();
 	},
 });
 
@@ -110,7 +106,7 @@ export const RefreshFailed = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not refresh the connected clients")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t refresh the connected clients")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });
@@ -119,7 +115,7 @@ export const RefreshFailed = meta.story({
 export const DisconnectFailed = meta.story({
 	args: { revokeError: { status: 503 } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not disconnect the client")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t disconnect the client")).toBeVisible();
 		await expect(canvas.getByText("claude.ai")).toBeVisible();
 	},
 });

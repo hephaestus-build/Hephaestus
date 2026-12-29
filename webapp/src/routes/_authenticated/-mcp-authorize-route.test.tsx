@@ -162,7 +162,7 @@ describe("the MCP consent route", () => {
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
 	});
 
-	it("shows existing permissions without copying them to the new connection", async () => {
+	it("marks a new permission without copying an unrequested one to the new connection", async () => {
 		serveRequest(false, { scopes: ["practices:publish"], currentScopes: ["practices:read"] });
 		const received: unknown[] = [];
 		server.use(
@@ -173,14 +173,14 @@ describe("the MCP consent route", () => {
 		);
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole("button", { name: "Allow" }, ROUTE_RENDER_WAIT);
-		expect(screen.getByText("Current permissions")).not.toBeNull();
+		expect(screen.getByText("New")).not.toBeNull();
 		expect(
-			screen.getByText(/The new connection gets only the permissions you select below/u),
+			screen.getByText(/Only the permissions you select apply to this connection/u),
 		).not.toBeNull();
-		expect(screen.getByText("Read practices")).not.toBeNull();
+		expect(screen.queryByRole("checkbox", { name: /Read practices/u })).toBeNull();
 		expect(
 			screen
-				.getByRole("checkbox", { name: "Publish and use practice versions (new)" })
+				.getByRole("checkbox", { name: "Publish and use practice versions New" })
 				.getAttribute("aria-checked"),
 		).toBe("true");
 		const assigned = captureNavigation();
@@ -274,7 +274,9 @@ describe("the MCP consent route", () => {
 		);
 		expect(change.getAttribute("aria-checked")).toBe("false");
 		expect(
-			screen.getByRole("checkbox", { name: "Read practices" }).getAttribute("aria-checked"),
+			screen
+				.getByRole("checkbox", { name: "Read practices and reviews" })
+				.getAttribute("aria-checked"),
 		).toBe("true");
 	});
 
@@ -302,7 +304,7 @@ describe("the MCP consent route", () => {
 
 		const ask = await screen.findByRole("dialog", { name: "Confirm access" }, ROUTE_RENDER_WAIT);
 		await within(ask).findByText(/within 5 minutes/u);
-		expect(screen.queryByText("We could not load this request")).toBeNull();
+		expect(screen.queryByText("Hephaestus could not load this request")).toBeNull();
 		expect(assigned).toStrictEqual([]);
 	});
 	it("never sends the browser to an address that is not HTTP or HTTPS", async () => {
@@ -330,7 +332,7 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole(
 			"button",
-			{ name: "Confirm with passkey and allow" },
+			{ name: "Allow with passkey" },
 			ROUTE_RENDER_WAIT,
 		);
 		fireEvent.click(screen.getByRole("checkbox", { name: "Change practices" }));
@@ -357,7 +359,7 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole(
 			"button",
-			{ name: "Confirm with passkey and allow" },
+			{ name: "Allow with passkey" },
 			ROUTE_RENDER_WAIT,
 		);
 		const assigned = captureNavigation();
@@ -377,7 +379,7 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`, queryClient);
 		const allow = await screen.findByRole(
 			"button",
-			{ name: "Confirm with passkey and allow" },
+			{ name: "Allow with passkey" },
 			ROUTE_RENDER_WAIT,
 		);
 		allow.focus();
@@ -413,7 +415,7 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 		const allow = await screen.findByRole(
 			"button",
-			{ name: "Confirm with passkey and allow" },
+			{ name: "Allow with passkey" },
 			ROUTE_RENDER_WAIT,
 		);
 		const assigned = captureNavigation();
@@ -436,7 +438,7 @@ describe("the MCP consent route", () => {
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
 
 		await screen.findByRole("button", { name: "Add a passkey" }, ROUTE_RENDER_WAIT);
-		const allow = screen.getByRole("button", { name: "Confirm with passkey and allow" });
+		const allow = screen.getByRole("button", { name: "Allow with passkey" });
 		expect(allow.hasAttribute("disabled")).toBe(true);
 		expect(received).toStrictEqual([]);
 	});

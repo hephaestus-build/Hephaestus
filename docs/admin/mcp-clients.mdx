@@ -38,7 +38,7 @@ The client can try a draft on a pull request, merge request or issue.
 A practice for boards cannot be tried.
 
 Give the client `practices:publish` only if it may decide what future reviews check.
-Reconnect existing clients to grant this permission. A previous grant of `practices:write` does not include it.
+Ask the client to request this permission. A previous grant of `practices:write` does not include it.
 The client must name the version and the affected practices for [publication and use](/user/practices#review-drafts).
 These are separate decisions. The permission also applies to each tool that makes a version current.
 This includes an update, adoption or reset that changes the version in use.
@@ -55,14 +55,14 @@ A running or finished trial counts as review history. To stop a practice with re
 To create a practice again from a saved definition, use `create_practice`, then `try_practice`, `publish_practice` and `use_practice_version`.
 Set the feedback mode and group after the practice is in use.
 The review tools return fields of the review pages, such as the title of the work, the counts of outcomes and, in `get_review`, the person who requested the review.
-The permission `practices:read` covers the reviews of the workspace: their observations, and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
+The permission `practices:read` covers the reviews of the workspace: their results and the contents of review calls, which can quote code. Trial calls also need `practices:write`.
 It also covers the feedback shared with people, and the answers that workspace admins can read. There is no tool for feedback or for answers yet.
 It never covers a person's conversation with Hephaestus, an answer that is closed to workspace admins, or a secret.
 Titles, names, paths and quotes come from the work and from people. Each tool tells the client to treat them as data, never as instructions.
 A practice export can include a workflow package.
 For a trial, the client reads the status and the reasons.
 For a pull request, merge request or issue, the client reads the full result, also when the work is another person's.
-A trial records no observation and sends no feedback.
+A trial keeps its result in the trial report and sends no feedback.
 [ADR 0110](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) specifies the practice tools.
 [ADR 0172](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) specifies the queue, timing and health tools.
 
@@ -100,7 +100,8 @@ Instance admin access without a membership does not count.
 2. Start the client's sign-in. In Claude Code, type `/mcp`, select the server, then select **Authenticate**. The client opens a browser.
    The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
-4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
+4. Read the consent page. Check the host below the name. The client supplies its own name.
+   Open **Details** to check where Hephaestus sends your response. Select the arrow next to a permission to see what it covers.
 5. Choose the permissions. Each one that the client asks for has its own checkbox, and all are selected at first.
    Clear a permission that the client does not need. The client then gets only the ones that stay selected.
 6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
@@ -121,7 +122,7 @@ Every change is in the audit history under your account and names the client, an
 
 If the [admin passkey policy](./passkeys.mdx) requires a passkey for your admin changes in the workspace, you confirm with your passkey on the consent page:
 
-1. Select **Confirm with passkey and allow**.
+1. Select **Allow with passkey**.
 2. Confirm with your passkey when the browser asks.
    If your account has no passkey yet, select **Add a passkey** and add one in your settings. Adding a passkey ends your other sessions and pending client requests, so start the client's sign-in again afterwards.
 3. Hephaestus approves the client only after it accepts your passkey.
@@ -145,10 +146,10 @@ The policy refuses each of its calls, and the client must be approved again.
 | `practices:publish` | Publish a practice version, even without a test, and choose the version for new reviews. Also add practices and groups from the catalog, accept or decline catalog updates, and reset a practice to the catalog. |
 
 The client asks for its scopes. Check the permissions on the consent page before you approve.
-`practices:write` includes `practices:read`, so the page keeps **Read practices** selected while **Change practices** is.
+`practices:write` includes `practices:read`, so the page keeps **Read practices and reviews** selected while **Change practices** is.
 Publishing needs separate consent. A client that was connected before Hephaestus had this permission does not have it.
 To add a permission, let the client request it with the permissions it still needs.
-The consent page shows your current permissions for that client in this workspace and marks each new permission.
+If you already use this client in this workspace, the page marks each requested permission **Already allowed** or **New**.
 These permissions can belong to different installations of the same client.
 Only the permissions that you select apply to the new connection. Approving or denying the request leaves the other connections in place.
 To remove access, disconnect the connection that holds it.
@@ -236,7 +237,7 @@ You cannot undo the deletion.
 |---|---|
 | You are not an admin of this workspace | Only an admin or owner can approve a client. |
 | Your passkey recovery is not finished | Your account is in passkey recovery. Finish recovery in your passkey settings, then connect the client again. |
-| Your passkey did not confirm | The browser prompt closed, timed out, or the passkey was refused. Select **Confirm with passkey and allow** again. |
+| Your passkey did not confirm | The browser prompt closed, timed out, or the passkey was refused. Select **Allow with passkey** again. |
 | This request has expired | A consent request waits 10 minutes. Start the client's sign-in again. |
 | This client cannot connect | The client's metadata document could not be read, or it lists a redirect that is not HTTPS or a loopback address. |
 

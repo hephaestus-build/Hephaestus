@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatDate, formatDateTime } from "@/lib/dates";
+import { MCP_PERMISSIONS } from "@/lib/mcp-permissions";
 
 /** One connected MCP client, as the workspace's admins see it. */
 export interface McpClientGrantView {
@@ -41,18 +42,13 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	onRevoke: (grantId: string) => void;
 }
 
-/** What the scopes let a client do. Changing practices includes reading them; drafting plans does not. */
+/** A write grant includes read access even when the client asked only for write access. */
 function allowedWords(scopes: string[]) {
-	const words = [];
-	if (scopes.includes("practices:write")) {
-		words.push("Reads and changes the practice configuration");
-	} else if (scopes.includes("practices:read")) {
-		words.push("Reads the practice configuration");
-	}
-	if (scopes.includes("practices:publish")) {
-		words.push("Publishes and uses practice versions");
-	}
-	return words.join(". ");
+	const included =
+		scopes.includes("practices:write") && !scopes.includes("practices:read")
+			? ["practices:read", ...scopes]
+			: scopes;
+	return included.map((scope) => MCP_PERMISSIONS[scope]?.label ?? scope).join(", ");
 }
 
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
@@ -67,7 +63,7 @@ export function WorkspaceMcpClientGrantsSection({
 		<Section
 			size="lg"
 			title="Connected MCP clients"
-			description="A client can ask for more permissions while it stays connected. Disconnect one connection to end its access immediately. Other connections stay active."
+			description="Clients can request more permissions. Disconnecting ends access immediately for that connection only."
 		>
 			{state.status === "loading" && (
 				<ItemGroup variant="outline" render={<ul />} aria-busy="true" aria-hidden="true">
@@ -85,22 +81,19 @@ export function WorkspaceMcpClientGrantsSection({
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load the connected clients"
+					title="Couldn’t load the connected clients"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
 			)}
 			{revokeError !== undefined && (
-				<QueryErrorAlert error={revokeError} title="We could not disconnect the client" />
+				<QueryErrorAlert error={revokeError} title="Couldn’t disconnect the client" />
 			)}
 			{state.status === "ready" && state.refreshFailure && (
-				<QueryErrorAlert
-					title="We could not refresh the connected clients"
-					{...state.refreshFailure}
-				/>
+				<QueryErrorAlert title="Couldn’t refresh the connected clients" {...state.refreshFailure} />
 			)}
 			{state.status === "ready" && grants.length === 0 && (
-				<p className="text-sm text-muted-foreground">No client is connected.</p>
+				<p className="text-sm text-muted-foreground">No connected clients</p>
 			)}
 			{state.status === "ready" && grants.length > 0 && (
 				<ItemGroup variant="outline" render={<ul />}>
@@ -111,15 +104,16 @@ export function WorkspaceMcpClientGrantsSection({
 								{/* Outside the clamped description, so a long name never hides what the client may do. */}
 								<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
 								<ItemDescription>
-									Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
+									<bdi>{grant.clientName}</bdi> (name supplied by the client). Approved by{" "}
+									<bdi>{grant.approvedBy}</bdi>
 									{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.
 								</ItemDescription>
 								{/* Outside the clamped description, so a long name never hides when the access ends. */}
 								<p className="text-sm text-muted-foreground">
 									{grant.lastUsedAt !== undefined &&
 										`Last used ${formatDateTime(grant.lastUsedAt)}. `}
-									Lapses on {formatDate(grant.expiresAt)} if unused.
-									{grant.passkeyBacked && " Confirmed with a passkey."}
+									Access expires on {formatDate(grant.expiresAt)} if unused.
+									{grant.passkeyBacked && " Verified with a passkey."}
 								</p>
 							</ItemContent>
 							<ItemActions>
