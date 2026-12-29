@@ -78,6 +78,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewSettingsFixtures;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.JobDeliveryException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
@@ -272,6 +273,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private FeedbackCopiedIdentities copiedIdentities;
 
     @BeforeEach
     void deliverPublicCopies() {
@@ -742,6 +746,81 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.workspaceId(), review.reviewId()))
                     .extracting(Feedback::getStopReason)
                     .containsOnly(FeedbackStopReason.WORK_COPY_OFF);
+        }
+    }
+
+    @Test
+    void shouldCarryPeopleFromEarlierFeedbackIntoTheNewFeedbackCopyRecord() {
+        var thirdPerson = new PersonCopyIdentity(
+                "GITHUB",
+                "https://github.com",
+                Long.toString(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE)),
+                null);
+        try (var earlier =
+                claimedReview(FeedbackMode.AUTOMATIC, DefinitionTestFixtures.definition(), List.of(thirdPerson))) {
+            writeFeedback(earlier);
+            ActionTestSupport.drain(executor, jdbc);
+            var oldFeedback = FeedbackIds.onWork(earlier.workspaceId(), earlier.reviewId(), earlier.developerId());
+            assertThat(feedback.findByIdAndWorkspaceId(oldFeedback, earlier.workspaceId()))
+                    .hasValueSatisfying(row -> assertThat(row.getState()).isEqualTo(FeedbackState.DELIVERED));
+            assertThat(copiedIdentities
+                            .recorded(earlier.workspaceId(), List.of(oldFeedback))
+                            .get(oldFeedback))
+                    .contains(thirdPerson);
+
+            try (var later = claim(earlier.work(), List.of(), false)) {
+                var attempt = later.identity();
+                var original = request(later).getFirst();
+                var result = original.result().deepCopy();
+                var cite = (ObjectNode)
+                        result.path("problems").get(0).path("evidence").get(0);
+                cite.put("quote", "# Retry the invoice export").put("line", 1);
+                saveAnswers(attempt, List.of(original.withResult(result)));
+
+                var reader = workReader(attempt);
+                assertThat(reader.said()).extracting(AfterReview.Said::text).contains(SUMMARY);
+                assertThat(custody.findEach(later.workspaceId(), List.of(attempt.jobId()))
+                                .get(attempt.jobId())
+                                .copiedIdentities())
+                        .doesNotContain(thirdPerson);
+                var answer = mapper.valueToTree(new AfterReview.WorkText(
+                        "Describe the expected state after a retry.",
+                        List.of(reader.results().getFirst().id()),
+                        List.of()));
+                feedbackWriter.check(attempt, reader.id(), answer, () -> {});
+                feedbackWriter.store(
+                        attempt,
+                        () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
+                        (id, value) -> reader.id().equals(id) && answer.equals(value),
+                        () -> {});
+
+                var newFeedback = FeedbackIds.onWork(later.workspaceId(), later.reviewId(), later.developerId());
+                assertThat(copiedIdentities
+                                .recorded(later.workspaceId(), List.of(newFeedback))
+                                .get(newFeedback))
+                        .contains(thirdPerson);
+            }
+        }
+    }
+
+    @Test
+    void shouldRefuseAFeedbackBasisFromAnotherWorkspace() {
+        try (var own = claimedReview(FeedbackMode.AUTOMATIC);
+                var other = claimedReview(FeedbackMode.AUTOMATIC)) {
+            saveAnswers(own.identity(), request(own));
+            saveAnswers(other.identity(), request(other));
+            var reader = workReader(own.identity());
+            var outside = resultIds(other).getFirst();
+            var foreignAnswer = mapper.valueToTree(new AfterReview.WorkText(SUMMARY, List.of(outside), List.of()));
+            assertThatThrownBy(() -> feedbackWriter.check(own.identity(), reader.id(), foreignAnswer, () -> {}))
+                    .isInstanceOf(JobDeliveryException.class)
+                    .hasMessage("Choose results from this reader.");
+
+            var ownAnswer = mapper.valueToTree(new AfterReview.WorkText(
+                    SUMMARY, List.of(reader.results().getFirst().id()), List.of()));
+            feedbackWriter.check(own.identity(), reader.id(), ownAnswer, () -> {});
+            assertThat(feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(own.workspaceId(), own.reviewId()))
+                    .isEmpty();
         }
     }
 
@@ -1267,6 +1346,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 () -> new AfterReview.Pieces(List.of(new AfterReview.Piece(reader.id(), answer))),
                 (id, value) -> reader.id().equals(id) && answer.equals(value),
                 () -> {});
+    }
+
+    private AfterReview.Reader workReader(ResultAdmissionService.AdmissionIdentity attempt) {
+        return feedbackWriter.readers(attempt, () -> {}).stream()
+                .filter(next -> next.place() == AfterReview.Place.WORK)
+                .findFirst()
+                .orElseThrow();
     }
 
     private void saveAnswers(ResultAdmissionService.AdmissionIdentity identity, List<PracticeAnswer> answers) {
