@@ -64,28 +64,14 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long other = workspace();
         long board = BoardRows.board(workspace);
 
-        refused(table, () -> insert(table, "BOARD", null, workspace), "ck_" + table + "_board");
-        refused(table, () -> insert(table, "PERSONAL", board, workspace), "ck_" + table + "_board");
-        refused(table, () -> insert(table, "OTHER", null, workspace), "ck_" + table + "_owner_kind");
+        refused(table, () -> insert(table, null, workspace), "board_id");
         // A child row in another workspace also misses its parent's board key, and either refusal can report first.
-        assertThatThrownBy(() -> insert(table, "BOARD", board, other))
+        assertThatThrownBy(() -> insert(table, board, other))
                 .as("%s refuses a board of another workspace", table)
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageMatching("(?s).*\"sfk_" + table + "_(?:request_)?board\".*");
-        refused(table, () -> insert(table, "BOARD", board, null), "ck_" + table + "_board_workspace");
-        assertThat(count(table, insert(table, "BOARD", board, workspace)))
-                .as(table)
-                .isOne();
-        assertThat(count(table, insert(table, "PERSONAL", null, workspace)))
-                .as(table)
-                .isOne();
-    }
-
-    @Test
-    void shouldRefuseASourceThatABoardOwns() {
-        long workspace = workspace();
-
-        refused("mentor_source", () -> source(workspace, "BOARD"), "ck_mentor_source_personal");
+        refused(table, () -> insert(table, board, null), "workspace_id");
+        assertThat(count(table, insert(table, board, workspace))).as(table).isOne();
     }
 
     /**
@@ -98,25 +84,13 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long board = BoardRows.board(workspace);
         long otherBoard = BoardRows.board(workspace);
         // Every parent is new, so a row's own unique keys cannot refuse it before its owner keys do.
-        UUID personalRequest = personalRequest(workspace);
         UUID otherBoardRequest = boardRequest(otherBoard, workspace);
-        UUID boardRequest = boardRequest(board, workspace);
-        UUID boardEventRequest = boardRequest(board, workspace);
         UUID otherBoardEventRequest = boardRequest(otherBoard, workspace);
-        UUID eventSource = source(workspace, "PERSONAL");
 
-        crossesOwners(
-                "a board attempt of a person's request", () -> attempt(personalRequest, "BOARD", board, workspace));
-        crossesOwners(
-                "a board attempt of another board's request",
-                () -> attempt(otherBoardRequest, "BOARD", board, workspace));
-        crossesOwners("a person's attempt of a board request", () -> attempt(boardRequest, "PERSONAL", null, null));
+        crossesOwners("a board attempt of another board's request", () -> attempt(otherBoardRequest, board, workspace));
         crossesOwners(
                 "a board event of another board's request",
                 () -> openedEvent(workspace, board, otherBoardEventRequest));
-        crossesOwners(
-                "a person's event of a board request",
-                () -> messageEvent(eventSource, boardEventRequest, "PERSONAL", null));
     }
 
     @Test
@@ -124,16 +98,12 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long purged = workspace();
         long kept = workspace();
         Rows boardRows = rows(purged, BoardRows.board(purged));
-        Rows personalRows = rows(purged, null);
-        Rows keptRows = rows(kept, null);
+        Rows keptRows = rows(kept, BoardRows.board(kept));
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> cleanup.deleteWorkspaceData(purged));
 
         for (String table : TABLES) {
             assertThat(count(table, boardRows.get(table))).as("board " + table).isZero();
-            assertThat(count(table, personalRows.get(table)))
-                    .as("personal " + table)
-                    .isZero();
             assertThat(count(table, keptRows.get(table))).as("kept " + table).isOne();
         }
     }
@@ -145,7 +115,6 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long kept = BoardRows.board(workspace);
         Rows deletedRows = rows(workspace, deleted);
         Rows keptRows = rows(workspace, kept);
-        Rows personalRows = rows(workspace, null);
         as(() -> owners.ofBoardJob(workspace, deleted), () -> boardOwners.upsert(workspace, deleted));
 
         owner.update("DELETE FROM captured_work WHERE id = ?", deleted);
@@ -156,9 +125,6 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
                     .isZero();
             assertThat(count(table, keptRows.get(table)))
                     .as("kept board " + table)
-                    .isOne();
-            assertThat(count(table, personalRows.get(table)))
-                    .as("personal " + table)
                     .isOne();
         }
         assertThat(owner.queryForObject(
@@ -178,11 +144,7 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long board = BoardRows.board(workspace);
         long other = BoardRows.board(workspace);
         UUID row = rows(workspace, board).get(table);
-        UUID personal = rows(workspace, null).get(table);
 
-        assertThat(visible(() -> owners.ofBoardJob(workspace, board), table, personal))
-                .as("a person's row")
-                .isZero();
         assertThat(visible(() -> owners.ofJob(member), table, row))
                 .as("the member")
                 .isZero();
@@ -205,19 +167,17 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         long workspace = workspace();
         long board = BoardRows.board(workspace);
         long other = BoardRows.board(workspace);
-        UUID source = source(workspace, "PERSONAL");
         UUID review = review(workspace);
         UUID otherReview = review(workspace);
 
         assertThat(as(() -> owners.ofBoardJob(workspace, board), () -> boardRequest(jdbc, board, workspace, review)))
                 .isNotNull();
-        for (Supplier<UUID> write : List.<Supplier<UUID>>of(
-                () -> boardRequest(jdbc, other, workspace, otherReview), () -> personalRequest(jdbc, source))) {
-            assertThatThrownBy(() -> as(() -> owners.ofBoardJob(workspace, board), write))
-                    .isInstanceOf(DataAccessException.class)
-                    .rootCause()
-                    .hasMessageContaining("row-level security");
-        }
+        assertThatThrownBy(() -> as(
+                        () -> owners.ofBoardJob(workspace, board),
+                        () -> boardRequest(jdbc, other, workspace, otherReview)))
+                .isInstanceOf(DataAccessException.class)
+                .rootCause()
+                .hasMessageContaining("row-level security");
         assertThatThrownBy(
                         () -> as(() -> owners.ofJob(member), () -> boardRequest(jdbc, board, workspace, otherReview)))
                 .as("the member's own binding")
@@ -297,33 +257,26 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A person's rows when the board is null, and otherwise the board's review. */
-    private Rows rows(long workspace, @Nullable Long board) {
-        String ownerKind = board == null ? "PERSONAL" : "BOARD";
-        Long boardWorkspace = board == null ? null : workspace;
-        UUID request = board == null ? personalRequest(workspace) : boardRequest(board, workspace);
-        return new Rows(
-                request, attempt(request, ownerKind, board, boardWorkspace), event(workspace, ownerKind, board));
+    /** The rows of one board review. */
+    private Rows rows(long workspace, long board) {
+        UUID request = boardRequest(board, workspace);
+        return new Rows(request, attempt(request, board, workspace), event(workspace, board));
     }
 
     /**
-     * One row of the table, with the given owner columns; every other column is valid. A board row's parent is the
-     * board's, and every other row's parent is a person's, so only the row's own owner columns can refuse it.
+     * One row of the table with the given board and workspace. Its parent belongs to the board.
      */
-    private UUID insert(String table, String ownerKind, @Nullable Long board, @Nullable Long workspace) {
+    private UUID insert(String table, @Nullable Long board, @Nullable Long workspace) {
         long home = workspace == null ? workspace() : workspace;
-        boolean asBoard = ownerKind.equals("BOARD");
         return switch (table) {
-            case "mentor_request" ->
-                asBoard
-                        ? request(owner, null, "REVIEW", ownerKind, board, workspace, review(home))
-                        : request(owner, source(home, "PERSONAL"), "MESSAGE", ownerKind, board, workspace, null);
+            case "mentor_request" -> request(owner, board, workspace, review(home));
             case "mentor_attempt" -> {
-                UUID parent =
-                        asBoard && board != null ? boardRequest(board, boardWorkspace(board)) : personalRequest(home);
-                yield attempt(parent, ownerKind, board, workspace);
+                UUID parent = board != null
+                        ? boardRequest(board, boardWorkspace(board))
+                        : boardRequest(BoardRows.board(home), home);
+                yield attempt(parent, board, workspace);
             }
-            case "mentor_event" -> event(home, workspace, ownerKind, board);
+            case "mentor_event" -> event(home, workspace, board);
             default -> throw new IllegalArgumentException(table);
         };
     }
@@ -333,94 +286,47 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
                 owner.queryForObject("SELECT workspace_id FROM captured_work WHERE id = ?", Long.class, board));
     }
 
-    /** A person's Slack message. Every argument is a column, so a test can name another owner kind. */
-    private UUID source(long workspace, String ownerKind) {
-        UUID source = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_source(id, account_id, binding_id, workspace_id, container_id, native_message_id,
-                    producer, revision, state, owner_kind)
-                VALUES (?, ?, 7, ?, 'D1', ?, 'MENTOR', '1700000000.000100', 'LIVE', ?)
-                """, source, member, workspace, UUID.randomUUID().toString(), ownerKind);
-        return source;
-    }
-
     private UUID boardRequest(long board, long workspace) {
         return boardRequest(owner, board, workspace, review(workspace));
     }
 
     private UUID boardRequest(JdbcTemplate as, long board, long workspace, UUID review) {
-        return request(as, null, "REVIEW", "BOARD", board, workspace, review);
+        return request(as, board, workspace, review);
     }
 
-    private UUID personalRequest(long workspace) {
-        return personalRequest(owner, source(workspace, "PERSONAL"));
-    }
-
-    private UUID personalRequest(JdbcTemplate as, UUID source) {
-        return request(as, source, "MESSAGE", "PERSONAL", null, null, null);
-    }
-
-    /** A message request has a source and an audience; a review request has a review and an event instead. */
-    private UUID request(
-            JdbcTemplate as,
-            @Nullable UUID source,
-            String kind,
-            String ownerKind,
-            @Nullable Long board,
-            @Nullable Long workspace,
-            @Nullable UUID review) {
-        UUID request = UUID.randomUUID();
-        if (kind.equals("REVIEW")) {
-            as.update("""
-                    INSERT INTO mentor_request(id, account_id, kind, event_id, review_id, workspace_id, version, state,
-                        opened_at, deadline, owner_kind, board_id)
-                    VALUES (?, NULL, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '1 hour', ?, ?)
-                    """, request, UUID.randomUUID(), review, workspace, ownerKind, board);
-            return request;
-        }
+    private UUID request(JdbcTemplate as, @Nullable Long board, @Nullable Long workspace, UUID review) {
+        var request = UUID.randomUUID();
         as.update("""
-                INSERT INTO mentor_request(id, account_id, source_id, version, state, audience_transport,
-                    audience_container_id, scope_account_generation, scope_reader_epoch, scope_consent_epoch,
-                    scope_authority, opened_at, deadline, admitted_revision, admitted_source_ref, delivery_generation,
-                    owner_kind, board_id, workspace_id)
-                VALUES (?, ?, ?, 1, 'OPEN', 'SLACK', 'D1', 1, 1, 1, 'PERSONAL', now(), now() + interval '1 hour',
-                    '1700000000.000100', 'slack-message:1', 0, ?, ?, ?)
-                """, request, member, source, ownerKind, board, workspace);
+                INSERT INTO mentor_request(id, kind, event_id, review_id, workspace_id, version, state,
+                    opened_at, deadline, board_id)
+                VALUES (?, 'REVIEW', ?, ?, ?, 1, 'OPEN', now(), now() + interval '1 hour', ?)
+                """, request, UUID.randomUUID(), review, workspace, board);
         return request;
     }
 
-    private UUID attempt(UUID request, String ownerKind, @Nullable Long board, @Nullable Long workspace) {
+    private UUID attempt(UUID request, @Nullable Long board, @Nullable Long workspace) {
         UUID attempt = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_attempt(id, account_id, request_id, request_version, work_class, state, claims,
-                    lease_epoch, due_at, deadline, created_at, owner_kind, board_id, workspace_id)
-                SELECT ?, ?, id, 1, 'INTERACTIVE', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
-                    ?, ?, ? FROM mentor_request WHERE id = ?
-                """, attempt, ownerKind.equals("BOARD") ? null : member, ownerKind, board, workspace, request);
+                INSERT INTO mentor_attempt(id, request_id, request_version, work_class, state, claims,
+                    lease_epoch, due_at, deadline, created_at, board_id, workspace_id)
+                SELECT ?, id, 1, 'BACKGROUND', 'QUEUED', 0, 0, now(), now() + interval '1 hour', now(),
+                    ?, ? FROM mentor_request WHERE id = ?
+                """, attempt, board, workspace, request);
         return attempt;
     }
 
     /** A sealed review's event, the only event that a board owns. A board's event names no person. */
-    private UUID event(long workspace, String ownerKind, @Nullable Long board) {
-        return event(workspace, workspace, ownerKind, board);
+    private UUID event(long workspace, @Nullable Long board) {
+        return event(workspace, workspace, board);
     }
 
-    private UUID event(long home, @Nullable Long workspace, String ownerKind, @Nullable Long board) {
+    private UUID event(long home, @Nullable Long workspace, @Nullable Long board) {
         UUID event = UUID.randomUUID();
-        owner.update(
-                """
-                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
-                    admission_digest, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, ?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?, ?)
-                """,
-                event,
-                ownerKind.equals("BOARD") ? null : member,
-                workspace,
-                review(home),
-                UUID.randomUUID(),
-                "a".repeat(64),
-                ownerKind,
-                board);
+        owner.update("""
+                INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
+                    admission_digest, occurred_at, received_at, board_id)
+                VALUES (?, 'REVIEW_SEALED', 'PENDING', ?, ?, ?, ?, now(), now(), ?)
+                """, event, workspace, review(home), UUID.randomUUID(), "a".repeat(64), board);
         return event;
     }
 
@@ -428,21 +334,10 @@ class MentorBoardOwnerIntegrationTest extends BaseIntegrationTest {
     private UUID openedEvent(long workspace, long board, UUID request) {
         UUID event = UUID.randomUUID();
         owner.update("""
-                INSERT INTO mentor_event(id, account_id, kind, disposition, workspace_id, review_id, job_id,
-                    admission_digest, occurred_at, received_at, owner_kind, board_id, request_id)
-                VALUES (?, NULL, 'REVIEW_SEALED', 'OPENED', ?, ?, ?, ?, now(), now(), 'BOARD', ?, ?)
+                INSERT INTO mentor_event(id, kind, disposition, workspace_id, review_id, job_id,
+                    admission_digest, occurred_at, received_at, board_id, request_id)
+                VALUES (?, 'REVIEW_SEALED', 'OPENED', ?, ?, ?, ?, now(), now(), ?, ?)
                 """, event, workspace, review(workspace), UUID.randomUUID(), "a".repeat(64), board, request);
-        return event;
-    }
-
-    /** A provider event of the source, linked to the request when one is given. */
-    private UUID messageEvent(UUID source, @Nullable UUID request, String ownerKind, @Nullable Long board) {
-        UUID event = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO mentor_event(id, account_id, binding_id, native_event_id, kind, source_id, request_id,
-                    disposition, source_ref, occurred_at, received_at, owner_kind, board_id)
-                VALUES (?, ?, 7, ?, 'MESSAGE', ?, ?, 'RECORDED', 'provider-event:1', now(), now(), ?, ?)
-                """, event, member, event.toString(), source, request, ownerKind, board);
         return event;
     }
 

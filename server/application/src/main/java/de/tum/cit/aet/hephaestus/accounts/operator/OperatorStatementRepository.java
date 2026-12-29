@@ -13,7 +13,7 @@ import org.springframework.data.repository.query.Param;
 interface OperatorStatementRepository extends Repository<OperatorStatement, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.accounts.operator.OperatorStatementState(
-                s.name, s.statementUrl, s.notEmployer, s.supportResources, s.revision)
+                s.name, s.statementUrl, s.supportResources, s.revision)
             FROM OperatorStatement s WHERE s.id = 1
             """)
     Optional<OperatorStatementState> findState();
@@ -21,7 +21,7 @@ interface OperatorStatementRepository extends Repository<OperatorStatement, Long
     /** Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
-            UPDATE operator_statement SET name = :name, statement_url = :statementUrl, not_employer = :notEmployer,
+            UPDATE operator_statement SET name = :name, statement_url = :statementUrl,
                 support_resources = :supportResources, revision = gen_random_uuid()
             WHERE id = 1 AND revision = :expected
             """, nativeQuery = true)
@@ -29,18 +29,16 @@ interface OperatorStatementRepository extends Repository<OperatorStatement, Long
             @Param("expected") UUID expected,
             @Param("name") @Nullable String name,
             @Param("statementUrl") @Nullable String statementUrl,
-            @Param("notEmployer") boolean notEmployer,
             @Param("supportResources") @Nullable String supportResources);
 
     /** The first statement of an instance. Returns 0 when another change came first. */
     @Modifying
     @Query(value = """
-            INSERT INTO operator_statement (id, name, statement_url, not_employer, support_resources)
-            VALUES (1, :name, :statementUrl, :notEmployer, :supportResources) ON CONFLICT (id) DO NOTHING
+            INSERT INTO operator_statement (id, name, statement_url, support_resources)
+            VALUES (1, :name, :statementUrl, :supportResources) ON CONFLICT (id) DO NOTHING
             """, nativeQuery = true)
     int insert(
             @Param("name") @Nullable String name,
             @Param("statementUrl") @Nullable String statementUrl,
-            @Param("notEmployer") boolean notEmployer,
             @Param("supportResources") @Nullable String supportResources);
 }

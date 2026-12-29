@@ -17,7 +17,6 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDetailDTO;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -29,6 +28,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entries;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Part;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Text;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -38,12 +43,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient.PageReader;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineApiClient.OutlineIdentity;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.OutlineApiKeyClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient.Subscription;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookSigningSecret;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -104,6 +108,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Proof for {@link OutlineConnectionAdminController}: the secret-adjacent
@@ -147,7 +152,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     private OutlineApiKeyClient outlineApiClient;
 
     @Autowired
-    private OutlineContentClient outlineContentClient;
+    private OutlineContent outlineContentClient;
 
     @Autowired
     private OutlineWebhookClient outlineWebhookClient;
@@ -219,14 +224,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .when(outlineApiClient.describeToken(SERVER_URL, "outline-token"))
                 .thenReturn(Optional.empty());
         lenient()
-                .when(outlineContentClient.listCollections(any(), any(PageReader.class)))
-                .thenReturn(List.of());
+                .when(outlineContentClient.catalog(any(), any(OutlineContent.CatalogMode.class)))
+                .thenReturn(new Entries(List.of()));
         lenient()
-                .when(outlineContentClient.listDocuments(any(), anyString(), any()))
-                .thenReturn(List.of());
+                .when(outlineContentClient.text(any(), eq(Part.DOCUMENTS), anyString(), any()))
+                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
         lenient()
-                .when(outlineContentClient.listCollectionDocuments(any(), anyString()))
-                .thenReturn(List.of());
+                .when(outlineContentClient.text(any(), eq(Part.TREE), anyString(), any()))
+                .thenReturn(new Text(JsonMapper.shared().writeValueAsString(List.of())));
     }
 
     @Test
@@ -510,7 +515,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .map(BearerToken::token)
                 .contains("team-1-key");
         // Neither address sees the key of the other one, and no read goes to the old address.
-        verify(outlineContentClient, never()).listCollections(at(SERVER_URL), any(PageReader.class));
+        verify(outlineContentClient, never()).catalog(at(SERVER_URL), any(OutlineContent.CatalogMode.class));
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(SERVER_URL, "team-1-key");
         verify(outlineWebhookClient, never()).listWebhookSubscriptions(NEW_SERVER_URL, "outline-token");
         assertThat(jdbc.queryForList(
@@ -556,8 +561,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-token"))
-                .thenReturn(List.of(OutlineClientModels.webhookSubscription(
-                        "late-subscription", "Hephaestus", url, true, List.of())));
+                .thenReturn(List.of(new Subscription("late-subscription", "Hephaestus", url, true)));
         lenient()
                 .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-token", "late-subscription"))
                 .thenReturn(true);
@@ -701,8 +705,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(removalsAtTheOldAddress()).containsExactly("subscription-1 AWAITING_CONFIRMATION");
         lenient()
                 .when(outlineWebhookClient.listWebhookSubscriptions(SERVER_URL, "outline-new-token"))
-                .thenReturn(List.of(
-                        OutlineClientModels.webhookSubscription("subscription-1", "Hephaestus", url, true, List.of())));
+                .thenReturn(List.of(new Subscription("subscription-1", "Hephaestus", url, true)));
         lenient()
                 .when(outlineWebhookClient.deleteWebhookSubscription(SERVER_URL, "outline-new-token", "subscription-1"))
                 .thenReturn(true);
@@ -1038,7 +1041,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     /** The client reads the key of the grant itself, so the address tells the connections apart. */
-    private static DocumentGrant at(String serverUrl) {
+    private static Access at(String serverUrl) {
         return argThat(grant -> grant != null && serverUrl.equals(grant.serverUrl()));
     }
 
@@ -1046,29 +1049,33 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         Instant changed = Instant.parse("2026-02-01T00:00:00Z");
         var author = OutlineClientModels.user("user-1", "Ada Lovelace");
         lenient()
-                .when(outlineContentClient.listCollections(at(NEW_SERVER_URL), any(PageReader.class)))
-                .thenReturn(List.of(OutlineClientModels.collection(COLLECTION, "Design", "col1", null, null, null)));
+                .when(outlineContentClient.catalog(at(NEW_SERVER_URL), any(OutlineContent.CatalogMode.class)))
+                .thenReturn(new Entries(List.of(
+                        new Entry(COLLECTION, NEW_SERVER_URL, "Design", "col1", null, null, null, null, null, null))));
         lenient()
-                .when(outlineContentClient.listCollectionDocuments(at(NEW_SERVER_URL), eq(COLLECTION)))
-                .thenReturn(List.of(OutlineClientModels.node(DOCUMENT, "New", "/doc/" + DOCUMENT, List.of())));
+                .when(outlineContentClient.text(at(NEW_SERVER_URL), eq(Part.TREE), eq(COLLECTION), any()))
+                .thenReturn(new Text(JsonMapper.shared()
+                        .writeValueAsString(
+                                List.of(OutlineClientModels.node(DOCUMENT, "New", "/doc/" + DOCUMENT, List.of())))));
         lenient()
-                .when(outlineContentClient.listDocuments(at(NEW_SERVER_URL), eq(COLLECTION), any()))
-                .thenReturn(List.of(OutlineClientModels.document(
-                        DOCUMENT,
-                        "/doc/" + DOCUMENT,
-                        "New",
-                        changed,
-                        changed,
-                        DOCUMENT,
-                        null,
-                        COLLECTION,
-                        author,
-                        author,
-                        List.of("user-1"),
-                        null)));
+                .when(outlineContentClient.text(at(NEW_SERVER_URL), eq(Part.DOCUMENTS), eq(COLLECTION), any()))
+                .thenReturn(new Text(JsonMapper.shared()
+                        .writeValueAsString(List.of(OutlineClientModels.document(
+                                DOCUMENT,
+                                "/doc/" + DOCUMENT,
+                                "New",
+                                changed,
+                                changed,
+                                DOCUMENT,
+                                null,
+                                COLLECTION,
+                                author,
+                                author,
+                                List.of("user-1"),
+                                null)))));
         lenient()
-                .when(outlineContentClient.exportDocument(at(NEW_SERVER_URL), eq(DOCUMENT)))
-                .thenReturn("# New address");
+                .when(outlineContentClient.text(at(NEW_SERVER_URL), eq(Part.MARKDOWN), eq(DOCUMENT), any()))
+                .thenReturn(new Text("# New address"));
     }
 
     private void registerCollection() {

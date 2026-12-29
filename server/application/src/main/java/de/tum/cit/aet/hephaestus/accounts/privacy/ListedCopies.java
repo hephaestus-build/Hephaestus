@@ -2,15 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService.ListedCopy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalDelivery;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemoval;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -41,9 +37,8 @@ final class ListedCopies {
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
-            @Nullable PersonScope scope) {
-        return listed(registry, replies, selected, request, scope, refusal -> {
+            @Nullable UUID request) {
+        return listed(registry, replies, selected, request, refusal -> {
             if (refusal.settles()) throw refusal;
             return withAnswer(refusal);
         });
@@ -68,9 +63,8 @@ final class ListedCopies {
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
-            @Nullable UUID request,
-            @Nullable PersonScope scope) {
-        return listed(registry, replies, selected, request, scope, PersonDataCopyUnresolved::copies);
+            @Nullable UUID request) {
+        return listed(registry, replies, selected, request, PersonDataCopyUnresolved::copies);
     }
 
     /**
@@ -84,7 +78,7 @@ final class ListedCopies {
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected) {
         return mapper.writeValueAsString(
-                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, null, null)));
+                PersonDataService.Snapshot.deliveries(shown(registry, replies, selected, null)));
     }
 
     /**
@@ -102,13 +96,12 @@ final class ListedCopies {
             PersonDataRegistry registry,
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> frozen,
-            PersonDataRequest request,
-            PersonScope scope) {
+            PersonDataRequest request) {
         if (request.getSelectedAgainAt() == null)
             return Objects.requireNonNullElse(recorded(mapper, request), List.of());
         var lines = frozenLines(frozen);
         return PersonDataService.Snapshot.deliveries(
-                        listed(registry, replies, frozen, request.getId(), scope, ListedCopies::withAnswer))
+                        listed(registry, replies, frozen, request.getId(), ListedCopies::withAnswer))
                 .stream()
                 .filter(copy -> SlackReplyDeletion.unconfirmedDm(copy.locator()) == null || lines.contains(copy))
                 .toList();
@@ -160,9 +153,8 @@ final class ListedCopies {
             PersonDataReplyDeletions replies,
             List<ExternalDelivery> confirmed,
             Map<String, PersonDataSelection> selected,
-            PersonDataRequest request,
-            PersonScope scope) {
-        var now = listed(registry, replies, selected, request.getId(), scope, ListedCopies::withAnswer);
+            PersonDataRequest request) {
+        var now = listed(registry, replies, selected, request.getId(), ListedCopies::withAnswer);
         var replyRows = selected.get(SlackReplyDeletion.STORE);
         // The rebuild takes the receipt of a step whose selection grew, and then names the added rows as unerased.
         boolean repliesPassed =
@@ -186,25 +178,9 @@ final class ListedCopies {
             PersonDataReplyDeletions replies,
             Map<String, PersonDataSelection> selected,
             @Nullable UUID request,
-            @Nullable PersonScope scope,
             Function<PersonDataCopyUnresolved, List<ExternalDelivery>> unresolved) {
-        var copies = new ArrayList<>(replies.listed(
-                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request));
-        // The copies that a store removes itself exist only on a request's record; a preview has none.
-        if (request != null) copies.addAll(replies.listedRemovals(request, live(registry, selected, scope)));
-        return copies;
-    }
-
-    /** How each store's removals stand now, so a listing shows a removal that ended late without writing it. */
-    private static Map<UUID, ExternalRemoval> live(
-            PersonDataRegistry registry, Map<String, PersonDataSelection> selected, @Nullable PersonScope scope) {
-        if (scope == null) return Map.of();
-        var live = new HashMap<UUID, ExternalRemoval>();
-        for (var store : registry.stores())
-            if (store.policy().removesOutside() && selected.containsKey(store.store()))
-                for (var removal : store.externalRemovals(Objects.requireNonNull(selected.get(store.store())), scope))
-                    live.put(removal.removalId(), removal);
-        return live;
+        return replies.listed(
+                deliveries(registry, selected, unresolved), selected.get(SlackReplyDeletion.STORE), request);
     }
 
     private static List<ExternalDelivery> deliveries(

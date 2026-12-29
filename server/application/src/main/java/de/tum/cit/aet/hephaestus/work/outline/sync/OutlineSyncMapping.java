@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
+import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Document;
+import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Node;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import java.nio.charset.StandardCharsets;
@@ -11,17 +11,7 @@ import java.util.HexFormat;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/**
- * Pure wire→mirror mapping for {@link OutlineDocumentSyncService}: tree flattening, slug derivation,
- * authorship transfer, hashing, clamping. No state, no I/O, no decision — every method is a function of
- * its arguments, which is exactly why it lives beside the service rather than inside it: none of it is
- * business logic, and folding it in only inflates the class the reconcile's real decisions live in.
- *
- * <p>The wire types are the generated Outline models: {@link OutlineNavigationNode} for the collection tree
- * and {@link OutlineDocumentModel} for per-document metadata. The generated model carries the {@code Model}
- * suffix to disambiguate it from the mirror entity ({@link OutlineDocument}), letting
- * {@link #applyAuthorship} take both by their plain imported simple names.
- */
+/** Maps a document and its position in the tree to the mirror. */
 final class OutlineSyncMapping {
 
     private OutlineSyncMapping() {}
@@ -34,16 +24,16 @@ final class OutlineSyncMapping {
             @Nullable String parentId) {}
 
     /** Depth-first flatten of the document tree, carrying each node's parent id down the recursion. */
-    static void flatten(@Nullable List<OutlineNavigationNode> nodes, @Nullable String parentId, List<FlatNode> out) {
+    static void flatten(@Nullable List<Node> nodes, @Nullable String parentId, List<FlatNode> out) {
         if (nodes == null) {
             return;
         }
-        for (OutlineNavigationNode node : nodes) {
-            if (node.getId() == null) {
+        for (Node node : nodes) {
+            if (node.id() == null) {
                 continue;
             }
-            out.add(new FlatNode(node.getId(), node.getTitle(), slugFromUrl(node.getUrl()), parentId));
-            flatten(node.getChildren(), node.getId(), out);
+            out.add(new FlatNode(node.id(), node.title(), slugFromUrl(node.url()), parentId));
+            flatten(node.children(), node.id(), out);
         }
     }
 
@@ -55,15 +45,15 @@ final class OutlineSyncMapping {
      * Keeping both paths' slug shape identical is what lets a reference extracted from a full Outline URL
      * (e.g. {@code setup-guide-psUl8qCles}) resolve a document regardless of which path last wrote the row.
      */
-    static @Nullable String resolveSlug(@Nullable FlatNode node, @Nullable OutlineDocumentModel meta) {
+    static @Nullable String resolveSlug(@Nullable FlatNode node, @Nullable Document meta) {
         if (node != null && node.slug() != null) {
             return node.slug();
         }
         if (meta == null) {
             return null;
         }
-        String fromUrl = slugFromUrl(meta.getUrl());
-        return fromUrl != null ? fromUrl : meta.getUrlId();
+        String fromUrl = slugFromUrl(meta.url());
+        return fromUrl != null ? fromUrl : meta.urlId();
     }
 
     /** The document slug is the last path segment of its Outline {@code url} (e.g. {@code /doc/<slug>}). */
@@ -87,20 +77,18 @@ final class OutlineSyncMapping {
      * the creator/last-editor pair misses. Only ever applied alongside a body — a metadata-only refresh
      * must not rewrite these columns.
      */
-    static void applyAuthorship(OutlineDocument doc, OutlineDocumentModel meta) {
-        doc.setOutlineCreatedAt(meta.getCreatedAt());
+    static void applyAuthorship(OutlineDocument doc, Document meta) {
+        doc.setOutlineCreatedAt(meta.createdAt());
         doc.setCreatedBySubject(
-                meta.getCreatedBy() == null ? null : meta.getCreatedBy().getId());
-        doc.setCreatedByName(
-                meta.getCreatedBy() == null ? null : meta.getCreatedBy().getName());
+                meta.createdBy() == null ? null : meta.createdBy().id());
+        doc.setCreatedByName(meta.createdBy() == null ? null : meta.createdBy().name());
         doc.setUpdatedBySubject(
-                meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getId());
-        doc.setUpdatedByName(
-                meta.getUpdatedBy() == null ? null : meta.getUpdatedBy().getName());
+                meta.updatedBy() == null ? null : meta.updatedBy().id());
+        doc.setUpdatedByName(meta.updatedBy() == null ? null : meta.updatedBy().name());
         doc.setCollaboratorSubjects(
-                meta.getCollaboratorIds() == null || meta.getCollaboratorIds().isEmpty()
+                meta.collaboratorIds() == null || meta.collaboratorIds().isEmpty()
                         ? null
-                        : List.copyOf(meta.getCollaboratorIds()));
+                        : List.copyOf(meta.collaboratorIds()));
     }
 
     /** Truncates a value to at most {@code maxLen} characters; {@code null} passes through unchanged. */

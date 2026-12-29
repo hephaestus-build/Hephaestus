@@ -55,21 +55,21 @@ public interface OutlineCollectionRepository extends JpaRepository<OutlineCollec
     List<Long> lockWorkspaceForRemoval(@Param("workspaceId") long workspaceId);
 
     /**
-     * Shares the registration of the collection a mirror write puts a document in, after the write fence and before the
-     * document. Empty when the collection is not registered or Outline deleted it, also when that was stored while this
-     * waited. The query does not flush: the caller has changed the document, and a flush now would lock its row before the registration.
+     * Share the registration before the document. Cleanup needs the deletion mark. A write needs its absence.
+     * Do not flush the modified document before this lock, or the removal can wait for it in the opposite order.
      */
     @QueryHints(@QueryHint(name = HibernateHints.HINT_FLUSH_MODE, value = "COMMIT"))
     @Query(value = """
             SELECT id FROM outline_collection
             WHERE workspace_id = :workspaceId AND connection_id = :connectionId AND collection_id = :collectionId
-              AND state <> 'DELETED'
+              AND (state = 'DELETED') = :deleted
             FOR SHARE
             """, nativeQuery = true)
     Optional<Long> shareForWrite(
             @Param("workspaceId") long workspaceId,
             @Param("connectionId") long connectionId,
-            @Param("collectionId") String collectionId);
+            @Param("collectionId") String collectionId,
+            @Param("deleted") boolean deleted);
 
     /**
      * The collections one sync pass walks: ENABLED rows for the workspace's install, stalest

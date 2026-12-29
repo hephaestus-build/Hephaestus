@@ -7,10 +7,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobHandle;
@@ -23,15 +24,16 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mock;
 
 class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
-    private static final DocumentGrant GRANT = new DocumentGrant(
+    private static final Access GRANT = OutlineClientFixture.access(
             7L,
             "team-1",
             "https://wiki.example.test",
             new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 6L));
-    private static final WorkspaceConnectionRef REF = GRANT.ref();
+    private static final WorkspaceConnectionRef REF =
+            new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, "team-1", 71L);
 
     @Mock
-    private DocumentRequests access;
+    private Outline access;
 
     @Mock
     private OutlineDocumentSyncService syncService;
@@ -46,7 +48,7 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        when(access.find(REF)).thenReturn(Optional.of(GRANT));
+        when(access.access(REF.workspaceId())).thenReturn(Optional.of(GRANT));
         runner = new OutlineIntegrationSyncRunner(access, syncService, collections, "0 0 3 * * *");
     }
 
@@ -61,6 +63,13 @@ class OutlineIntegrationSyncRunnerTest extends BaseUnitTest {
 
         verify(syncService).syncWorkspace(eq(GRANT), eq(handle), eq(type), any());
         verify(handle, never()).reportCancelled();
+    }
+
+    @Test
+    void shouldRefuseAJobForAnotherToolOrTeam() {
+        runner.readWaiting(new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, "team-1", 71L), handle);
+        runner.readWaiting(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, "other", 71L), handle);
+        verify(syncService, never()).syncPendingCollections(any(), any());
     }
 
     @Test

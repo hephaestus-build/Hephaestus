@@ -10,11 +10,9 @@ const { reads } = catalogPracticeDefinition();
 const scan = { include: ["**/*.ts"], exclude: [], context: [], itemKind: "scm.file", reads };
 const appliesWhen = { anyOf: [{ changedPath: ["**/*.ts"] }], otherwise: "No code changed" };
 const base = catalogPracticeDefinition({ scan, appliesWhen });
-const changedReads = { ...reads, contract: "other" };
 const changes = {
 	merged: { appliesWhen: { ...appliesWhen, anyOf: [...appliesWhen.anyOf, { merged: true }] } },
-	contract: { reads: changedReads },
-	scanContract: { scan: { ...scan, reads: changedReads } },
+	sources: { reads: { sources: [] } },
 	scanSources: { scan: { ...scan, reads: { ...reads, sources: [] } } },
 	scanKind: { scan: { ...scan, itemKind: "scm.repository" } },
 } satisfies Record<string, Partial<PracticeDefinition>>;

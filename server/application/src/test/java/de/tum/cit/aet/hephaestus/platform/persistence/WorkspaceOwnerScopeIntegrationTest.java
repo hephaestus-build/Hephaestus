@@ -37,12 +37,11 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> owners.ofWorkspaceJob(12)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofJob(13)).isInstanceOf(IllegalStateException.class);
             assertThatThrownBy(() -> owners.ofBoardJob(11, 15)).isInstanceOf(IllegalStateException.class);
-            assertThatThrownBy(() -> owners.ofWorkPlaceJob(11, 14)).isInstanceOf(IllegalStateException.class);
         });
     }
 
     @Test
-    void shouldRefuseAWorkspaceAfterAnAccountBoardOrWorkPlace() {
+    void shouldRefuseAWorkspaceAfterAnAccountOrBoard() {
         var transaction = new TransactionTemplate(transactions);
         transaction.executeWithoutResult(status -> {
             owners.ofJob(13);
@@ -50,10 +49,6 @@ class WorkspaceOwnerScopeIntegrationTest extends BaseIntegrationTest {
         });
         transaction.executeWithoutResult(status -> {
             owners.ofBoardJob(11, 15);
-            assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
-        });
-        transaction.executeWithoutResult(status -> {
-            owners.ofWorkPlaceJob(11, 14);
             assertThatThrownBy(() -> owners.ofWorkspaceJob(11)).isInstanceOf(IllegalStateException.class);
         });
     }

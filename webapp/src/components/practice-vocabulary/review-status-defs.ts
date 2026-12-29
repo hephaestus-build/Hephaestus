@@ -243,7 +243,6 @@ const CANDIDATE_REFUSAL_SENTENCE =
 const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...REVIEW_STOP_REASON_SENTENCES,
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
-	// On a personal review the server gives this in place of the refusal.
 	RESULT_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
 	EXECUTION_FAILED: "The review gave no usable answer for this practice.",
 	BUDGET: "A budget limit stopped the review of this practice.",
@@ -251,7 +250,9 @@ const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	EARLIER_RESULT: "An earlier review of this work has the result.",
 	ROLE_UNAVAILABLE:
-		"Not reviewed. Hephaestus does not show the reason here. It says nothing about the work.",
+		"Not reviewed: nobody whom Hephaestus may review here holds the role that this practice is about.",
+	CONSENT_WITHHELD:
+		"Not reviewed: consent to read this work is missing. It says nothing about the work.",
 	OUTSIDE_REVIEW_SCOPE: "This work or this person is outside the workspace’s review scope.",
 	CHECKS_PENDING:
 		"Not reviewed yet: this practice needs the checks of this commit, and they had not finished.",

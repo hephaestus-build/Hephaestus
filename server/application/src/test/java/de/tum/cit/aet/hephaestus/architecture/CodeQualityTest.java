@@ -492,8 +492,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
-                    "MentorSlackEffectAdapter", // Slack transport and links are optional. A build without the
-                    // runtime proof must leave these actions for a replica that can settle them.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself
                     "HistoricalBackfillScheduler", // Optional GitLab backfill service gated by @ConditionalOnProperty
@@ -514,12 +512,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // waits for authorization.
                     "TurnContextLoads", // Context loaders are optional beans of each integration; a server
                     // without one, or with Git mirrors off, still serves the folder's documents
-                    "MentorEffectProofs", // MentorEvidenceBasis has no implementation yet; an absent port proves no
-                    // answer
-                    "MessageKindRules", // MentorEvidenceBasis has no implementation yet, and a build without
-                    // the Mentor lacks PersonalModelAdmission; an absent port admits no route and commits no answer
-                    "PersonalTurnCommitments", // PersonalCommitments has no implementation until MENTOR-B's typed
-                    // read is wired; an absent reader leaves the commitments section empty
                     "PersonalDispatchGrant", // PersonalAttemptLeases is server-only; an absent port grants no personal
                     // call
                     "PersonalCallChecks", // The same server-only lease port; an absent port sends no personal call

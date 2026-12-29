@@ -4,8 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RunningActions;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
 import java.util.Collection;
-import java.util.Set;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.SqlArrayValue;
@@ -16,15 +14,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class RunningActionsAdapter implements RunningActions {
     private final JdbcTemplate jdbc;
-
-    @Override
-    public Set<UUID> running(Collection<UUID> actionIds) {
-        if (actionIds.isEmpty()) return Set.of();
-        return Set.copyOf(jdbc.queryForList(
-                "SELECT id FROM agent_action WHERE id = ANY (?) AND ended_at IS NULL",
-                UUID.class,
-                new SqlArrayValue("uuid", actionIds.toArray())));
-    }
 
     @Override
     public boolean anyRunningByKey(Collection<String> idempotencyKeys) {

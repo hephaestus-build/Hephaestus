@@ -8,7 +8,6 @@ final class AnonymousEndpointAllowlist {
             "PublicActivityController.getPublicActivityPerson",
             "PublicActivityController.getPublicActivityPersonWork",
             "PublicUsageController.getPublicUsage",
-            "PublicUsageController.getPublicUsagePeriod",
             "BrowserFaultsController.report",
             "ContributorController.listGlobalContributors",
             "WorkspaceCreationController.getProviders",

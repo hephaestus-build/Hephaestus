@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.practices.version;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import java.io.Serial;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -8,6 +10,19 @@ import tools.jackson.databind.JsonNode;
 public interface ClosedPracticeInput {
     @JsonAnySetter
     default void rejectUnknownField(String field, @Nullable JsonNode value) {
-        throw new IllegalArgumentException("Unknown field: " + field);
+        throw new UnknownField(field);
+    }
+
+    final class UnknownField extends InvalidInputException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        UnknownField(String field) {
+            super(messageFor(field));
+        }
+
+        static String messageFor(String field) {
+            return "contract".equals(field) ? "Remove the contract line from reads." : "Remove the key " + field + ".";
+        }
     }
 }

@@ -5,15 +5,9 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsagePolicy;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.PublicUsageState;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.ReleaseGate;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.UsageFigure;
-import de.tum.cit.aet.hephaestus.operations.settings.spi.UsagePeriod;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicUsageLink;
-import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -22,12 +16,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The switch of the public usage page and its withdrawals (ADR 0153 decisions 13 to 16). Each change and its audit
- * event commit together, or neither does.
+ * The switch of the public usage page. A change and its audit event commit together, or neither does.
  */
 @Service
 @WorkspaceAgnostic("Instance publication policy applies to every workspace")
@@ -54,8 +46,10 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
 
     @Override
     @Transactional(readOnly = true)
-    public PublicUsageState state() {
-        return read(choices.findById(PublicUsageChoice.SINGLETON_ID));
+    public boolean allowed() {
+        return choices.findById(PublicUsageChoice.SINGLETON_ID)
+                .map(PublicUsageChoice::getPublicUsageAllowed)
+                .orElse(configuredDefault);
     }
 
     @Override
@@ -74,57 +68,18 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
         }
     }
 
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public ReleaseGate lockForRelease() {
-        choices.lockPublicUsage();
-        // The row exists from here on, so the gate has a revision to compare at the end.
-        choices.insertSingletonIfMissing();
-        var row = choices.readPublicUsageSwitch().orElseThrow();
-        return new ReleaseGate(allowed(row), row.getVersion());
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
-    public boolean unchangedUntilCommit(ReleaseGate gate) {
-        var row = choices.readPublicUsageSwitchForShare().orElseThrow();
-        return gate.allowed() && allowed(row) && row.getVersion() == gate.revision();
-    }
-
-    private boolean allowed(PublicUsageChoiceRepository.PublicUsageSwitch row) {
-        return Optional.ofNullable(row.getPublicUsageAllowed()).orElse(configuredDefault);
-    }
-
     @Transactional
-    public PublicUsageState update(boolean allowed) {
+    public boolean update(boolean allowed) {
         lockActingAdmin();
-        var row = lockedRow();
+        choices.insertSingletonIfMissing();
+        var row = choices.lockById(PublicUsageChoice.SINGLETON_ID).orElseThrow();
         row.setPublicUsageAllowed(allowed);
         choices.saveAndFlush(row);
-        record(new AdminAction.PublicUsageChanged(CurrentAccount.requireId(), allowed));
-        return read(Optional.of(row));
-    }
-
-    @Override
-    @Transactional
-    public PublicUsageState withdraw(UsagePeriod period, @Nullable UsageFigure figure) {
-        lockActingAdmin();
-        var row = lockedRow();
-        var entry = PublicUsageState.entry(period, figure);
-        if (!row.getPublicUsageWithdrawn().contains(entry)) {
-            row.getPublicUsageWithdrawn().add(entry);
-            choices.saveAndFlush(row);
-            record(new AdminAction.PublicUsageWithdrawn(
-                    CurrentAccount.requireId(), period.key(), figure == null ? null : figure.name()));
+        // A change that cannot be audited does not commit.
+        if (!audit.adminAction(new AdminAction.PublicUsageChanged(CurrentAccount.requireId(), allowed))) {
+            throw new IllegalStateException("The audit event of a public usage change could not be recorded");
         }
-        return read(Optional.of(row));
-    }
-
-    private PublicUsageState read(Optional<PublicUsageChoice> row) {
-        return row.map(found -> PublicUsageState.of(
-                        Optional.ofNullable(found.getPublicUsageAllowed()).orElse(configuredDefault),
-                        found.getPublicUsageWithdrawn()))
-                .orElseGet(() -> PublicUsageState.of(configuredDefault, List.of()));
+        return allowed;
     }
 
     /**
@@ -135,22 +90,6 @@ class PublicUsagePolicyService implements PublicUsagePolicy, PublicUsageLink {
     private void lockActingAdmin() {
         if (!accounts.holdActiveAccount(CurrentAccount.requireId())) {
             throw new AccessDeniedException("The acting account is no longer active");
-        }
-    }
-
-    /**
-     * The row of the choice under its own short write lock. A release share-locks the row only from its final check to its
-     * commit, after its count and its inserts, so an admin waits at most for that commit.
-     */
-    private PublicUsageChoice lockedRow() {
-        choices.insertSingletonIfMissing();
-        return choices.lockById(PublicUsageChoice.SINGLETON_ID).orElseThrow();
-    }
-
-    /** Stages the audit event in this transaction; a change that cannot be audited does not commit. */
-    private void record(AdminAction action) {
-        if (!audit.adminAction(action)) {
-            throw new IllegalStateException("The audit event of a public usage change could not be recorded");
         }
     }
 }

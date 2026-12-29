@@ -202,7 +202,7 @@ export function YourActivity() {
 	);
 }
 
-// Activity uses this workspace provider's identity, including in user view; the sign-in identity can differ.
+// Activity uses this workspace provider's identity; the sign-in identity can differ.
 function providerLogin(
 	membership: WorkspaceMembership,
 	providerType: ProviderType,
@@ -213,10 +213,7 @@ function providerLogin(
 	return hasText(identityLogin) ? identityLogin : undefined;
 }
 
-/**
- * Whose activity the page reads. The link to connect an account is offered only to the account's own
- * reader: in a user view, the settings it would open are the viewer's.
- */
+/** Whose activity the page reads. */
 function accountOf(
 	membership: UseQueryResult<WorkspaceMembership, unknown>,
 	login: string | undefined,

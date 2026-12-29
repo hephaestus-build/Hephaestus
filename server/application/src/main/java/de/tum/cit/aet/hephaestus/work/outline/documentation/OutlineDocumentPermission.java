@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.people.People;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.DocumentHistory;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
@@ -23,6 +22,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,37 +31,18 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 @ConditionalOnServerRole
 @Transactional(readOnly = true)
+@RequiredArgsConstructor
 public class OutlineDocumentPermission {
     public static final ItemReadRule READS =
             new ItemReadRule(Map.of(DocumentEvents.DOCUMENT, ItemReadRule.Kind.DOCUMENT));
 
     private final OutlineDocumentRepository documents;
-    private final DocumentServers activeServers;
-    private final DocumentHistory connections;
+    private final Outline connections;
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
     private final People accounts;
     private final Removals removals;
     private final OutlineOriginPolicy origins;
-
-    public OutlineDocumentPermission(
-            OutlineDocumentRepository documents,
-            DocumentServers activeServers,
-            DocumentHistory connections,
-            GitProviderRegistry providers,
-            PersonIdentityResolver identities,
-            People accounts,
-            Removals removals,
-            OutlineOriginPolicy origins) {
-        this.documents = documents;
-        this.activeServers = activeServers;
-        this.connections = connections;
-        this.providers = providers;
-        this.identities = identities;
-        this.accounts = accounts;
-        this.removals = removals;
-        this.origins = origins;
-    }
 
     /** The check for every read by or for AI: capture, context and delivery. */
     public boolean permits(long workspaceId, long documentId) {
@@ -120,7 +101,7 @@ public class OutlineDocumentPermission {
     }
 
     public boolean workspaceReadable(long workspaceId) {
-        return activeServers.findActive(workspaceId).stream()
+        return connections.active(workspaceId).stream()
                 .anyMatch(config -> config.serverUrl() != null && origins.allows(config.serverUrl()));
     }
 
@@ -135,7 +116,7 @@ public class OutlineDocumentPermission {
         var access = stored.get();
         var header = new ItemReadRule.Header(workspaceId, documentId, access.workspaceId(), access.id());
         if (ItemReadRule.headerRefusal(header).isPresent()) return Optional.empty();
-        return connections.find(workspaceId, access.connectionId()).flatMap(connection -> {
+        return connections.recorded(workspaceId, access.connectionId()).flatMap(connection -> {
             var url = connection.serverUrl();
             if (ItemReadRule.serverRefusal(url).isPresent()) return Optional.empty();
             return providers
@@ -149,5 +130,5 @@ public class OutlineDocumentPermission {
         });
     }
 
-    private record Context(ItemReadRule.Header header, DocumentServer connection, List<PersonIdentity> people) {}
+    private record Context(ItemReadRule.Header header, Server connection, List<PersonIdentity> people) {}
 }

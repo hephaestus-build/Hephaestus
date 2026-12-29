@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Clock;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -61,7 +60,7 @@ final class PracticeCriteriaCaseFixtures {
     private PracticeCriteriaCaseFixtures() {}
 
     static BundledPracticeCatalog catalog() {
-        var sources = new ClasspathSourceCatalogRegistry(MAPPER, Clock.systemUTC());
+        var sources = new ClasspathSourceCatalogRegistry(MAPPER);
         var items = new ItemDescriptorRegistry(List.of(
                 new PullRequestItemDescriptor(),
                 new PullRequestReviewItemDescriptor(),

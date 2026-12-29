@@ -48,4 +48,4 @@ Remove a selector that names only these values:
 | `agent_job_feedback_producer_total` | `producer` | `mentor`, `work_place` |
 | `agent_job_feedback_producer_total` | `reason` | `not_selected`, `owner_bound`, `unsupported_route`, `no_linked_author`, `several_authors`, `author_inactive`, `author_not_member`, `author_not_consenting`, `owner_refused` |
 
-The log records `review.producer.chosen` and `mentoring.review.event.taken` carry the same producer and reason values.
+The log record `mentoring.review.event.taken` carries the same reason values.

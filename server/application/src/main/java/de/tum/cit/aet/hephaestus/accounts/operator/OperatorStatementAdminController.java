@@ -14,7 +14,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
@@ -47,17 +46,12 @@ public class OperatorStatementAdminController {
     public record OperatorStatementSettingsDTO(
             @Nullable String name,
             @Nullable String statementUrl,
-
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            boolean notEmployer,
-
             @Nullable String supportResources,
             @NonNull String etag) {
         static OperatorStatementSettingsDTO from(OperatorStatementState state) {
             return new OperatorStatementSettingsDTO(
                     state.name(),
                     state.statementUrl(),
-                    state.notEmployer(),
                     state.supportResources(),
                     EntityTagPrecondition.format(state.tag()));
         }
@@ -65,7 +59,7 @@ public class OperatorStatementAdminController {
 
     /**
      * The whole statement. Every key is required, also as null: a form that leaves one out is refused, and never clears
-     * or keeps a value by accident. {@code notEmployer} is boxed for the same reason.
+     * or keeps a value by accident.
      */
     public record UpdateOperatorStatementRequestDTO(
             @JsonProperty(required = true)
@@ -79,8 +73,6 @@ public class OperatorStatementAdminController {
             @Nullable
             @Size(max = 2000)
             String statementUrl,
-
-            @JsonProperty(required = true) @NonNull @NotNull Boolean notEmployer,
 
             @JsonProperty(required = true)
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true)
@@ -123,8 +115,7 @@ public class OperatorStatementAdminController {
                     String ifMatch,
             @Valid @RequestBody UpdateOperatorStatementRequestDTO body) {
         return response(statements.update(
-                new OperatorStatementService.Change(
-                        body.name(), body.statementUrl(), body.notEmployer(), body.supportResources()),
+                new OperatorStatementService.Change(body.name(), body.statementUrl(), body.supportResources()),
                 ifMatch == null ? null : EntityTagPrecondition.parse(ifMatch)));
     }
 

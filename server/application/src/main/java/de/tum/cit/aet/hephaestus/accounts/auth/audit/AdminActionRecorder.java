@@ -170,20 +170,11 @@ public class AdminActionRecorder {
             case AdminAction.PublicActivityChanged(var actor, var allowed) ->
                 event(AuthEvent.EventType.PUBLIC_ACTIVITY_CHANGED, actor, fields().put("allowed", allowed))
                         .recordInCurrentTransaction();
-            case AdminAction.OperatorStatementChanged(var actor, var previous, var value) ->
-                event(
-                                AuthEvent.EventType.OPERATOR_STATEMENT_CHANGED,
-                                actor,
-                                fields().put("previousNotEmployer", previous).put("notEmployer", value))
+            case AdminAction.OperatorStatementChanged(var actor) ->
+                event(AuthEvent.EventType.OPERATOR_STATEMENT_CHANGED, actor, fields())
                         .recordInCurrentTransaction();
             case AdminAction.PublicUsageChanged(var actor, var allowed) ->
                 event(AuthEvent.EventType.PUBLIC_USAGE_CHANGED, actor, fields().put("allowed", allowed))
-                        .recordInCurrentTransaction();
-            case AdminAction.PublicUsageWithdrawn(var actor, var period, var figure) ->
-                event(
-                                AuthEvent.EventType.PUBLIC_USAGE_WITHDRAWN,
-                                actor,
-                                fields().put("period", period).put("figure", figure))
                         .recordInCurrentTransaction();
             case AdminAction.PublicAddressConfirmed(var actor, var address, var previous, var state) ->
                 event(

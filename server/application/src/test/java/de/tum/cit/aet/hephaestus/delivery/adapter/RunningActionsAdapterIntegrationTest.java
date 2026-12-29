@@ -28,9 +28,7 @@ class RunningActionsAdapterIntegrationTest extends BaseIntegrationTest {
                 JsonNodeFactory.instance.objectNode().put("n", 1),
                 new ActionRequest.Options(null, 3, null, null, RestoreScope.NotNeeded.INSTANCE)));
 
-        assertThat(running.running(List.of())).isEmpty();
         assertThat(running.anyRunningByKey(List.of())).isFalse();
-        assertThat(running.running(List.of(UUID.randomUUID(), id))).containsExactly(id);
         assertThat(running.anyRunningByKey(List.of(key + "-unknown"))).isFalse();
         assertThat(running.anyRunningByKey(List.of(key))).isTrue();
 
@@ -38,7 +36,6 @@ class RunningActionsAdapterIntegrationTest extends BaseIntegrationTest {
                 UPDATE agent_action SET state='CANCELLED',stop_reason='WITHDRAWN',payload=NULL,ended_at=now()
                 WHERE id=?
                 """, id);
-        assertThat(running.running(List.of(id))).isEmpty();
         assertThat(running.anyRunningByKey(List.of(key))).isFalse();
     }
 }

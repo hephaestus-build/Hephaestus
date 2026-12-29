@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentServers;
-import de.tum.cit.aet.hephaestus.connections.connection.DocumentServer;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -22,7 +22,7 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     private OutlineDocumentRepository documentRepository;
 
     @Mock
-    private DocumentServers sources;
+    private Outline sources;
 
     private OutlineDocumentSelector selector;
 
@@ -47,9 +47,9 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
     @Test
     void delegatesTrimmedQueryAndClampsTheLimit() {
         OutlineDocument hit = new OutlineDocument();
-        var source = new DocumentServer(
+        var source = OutlineClientFixture.server(
                 7L, WORKSPACE_ID, true, "https://wiki.example.com", "https://wiki.example.com", "team");
-        when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of(source));
+        when(sources.active(WORKSPACE_ID)).thenReturn(List.of(source));
         when(documentRepository.searchByRelevance(
                         WORKSPACE_ID, source, "deploy OR rollback", OutlineDocumentSelector.MAX_LIMIT))
                 .thenReturn(List.of(hit));
@@ -61,7 +61,7 @@ class OutlineDocumentSelectorTest extends BaseUnitTest {
 
     @Test
     void shouldReadNoDocumentWithoutAConnectedOutline() {
-        when(sources.findActive(WORKSPACE_ID)).thenReturn(List.of());
+        when(sources.active(WORKSPACE_ID)).thenReturn(List.of());
 
         assertThat(selector.select(WORKSPACE_ID, "deploy OR rollback", 10)).isEmpty();
         verifyNoInteractions(documentRepository);

@@ -80,7 +80,6 @@ appliesWhen:
   otherwise: the change touches no file that can declare a dependency
 about: AUTHOR
 reads:
-  contract: 3.0.0
   sources:
     - source: scm.pull-request.core
       need: COMPLETE

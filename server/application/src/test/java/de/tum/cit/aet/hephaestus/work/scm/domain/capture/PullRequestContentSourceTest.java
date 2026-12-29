@@ -801,8 +801,8 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                             "reviews-respectfully-asks-rather-than-demands",
                             "reviews-substantively-with-understanding");
             var mapper = JsonMapper.builder().build();
-            var exporter = new JobFolderIndexBuilder(
-                    new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC()), mapper, Clock.systemUTC());
+            var exporter =
+                    new JobFolderIndexBuilder(new ClasspathSourceCatalogRegistry(mapper), mapper, Clock.systemUTC());
             assertThat(provider.sourceKinds()).contains(COMMENTS);
             for (var entry : reviewerPractices) {
                 var practice = entry.getValue();
@@ -1164,7 +1164,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(
-                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.3.0", 3, null, Set.of(CORE, DIFF));
+                UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE), "3.4.0", 3, null, Set.of(CORE, DIFF));
         return new ScmCaptureContext(
                 original.pinned(), plan, original.work(), ScmCaptureFixtures.fetched(), original.capturedAt());
     }
@@ -1196,10 +1196,10 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                 return provider.capture(context, selected.sources());
             });
             var mapper = new JsonMapper();
-            var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var registry = new ClasspathSourceCatalogRegistry(mapper);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.4.0", 3);
             try (var captured = builder.prepare(pinned, plan)) {
                 assertThat(captured.files()).containsKey(PullRequestContentSource.COMMITS_FILE);
                 var commits = objectMapper
@@ -1276,7 +1276,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         selected.sources());
             });
             var mapper = new JsonMapper();
-            var catalog = new ClasspathSourceCatalogRegistry(mapper, Clock.systemUTC());
+            var catalog = new ClasspathSourceCatalogRegistry(mapper);
             var registry = mock(ClasspathSourceCatalogRegistry.class);
             when(registry.current()).thenReturn(catalog.current());
             when(registry.catalogDigest()).thenReturn(catalog.catalogDigest());
@@ -1286,7 +1286,7 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     .thenReturn(true);
             var builder = new ItemEvidenceCapture(
                     List.of(owner), registry, new JobFolderIndexBuilder(registry, mapper, Clock.systemUTC()));
-            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.3.0", 3);
+            var plan = new CaptureRequest(UUID.randomUUID(), UUID.randomUUID(), 0, Set.of(CORE, DIFF), "3.4.0", 3);
             try (var captured = builder.prepare(original.pinned(), plan)) {
                 assertThat(captured.files())
                         .containsKey("context/metadata.json")

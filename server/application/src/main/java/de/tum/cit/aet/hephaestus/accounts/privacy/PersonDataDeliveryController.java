@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The records that an instance admin delivered for the signed-in person's access request (ADR 0164). Only that person
+ * The records that an instance admin delivered for the signed-in person's access request. Only that person
  * lists and downloads them: a request that delivers nothing to the caller answers 404, never 403.
  */
 @ConditionalOnServerRole

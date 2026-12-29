@@ -70,7 +70,7 @@ class MentorBoardAttemptsBasisTest {
     }
 
     private void held(boolean holds) {
-        var held = mock(MentorAttemptRepository.Held.class);
+        var held = mock(MentorBoardAttemptRepository.Held.class);
         when(held.getHeld()).thenReturn(holds);
         when(held.getLive()).thenReturn(true);
         when(held.getCurrent()).thenReturn(true);

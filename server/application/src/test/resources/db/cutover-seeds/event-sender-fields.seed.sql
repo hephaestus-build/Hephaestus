@@ -20,8 +20,8 @@ BEGIN
     IF EXISTS (SELECT FROM information_schema.columns WHERE table_schema = 'public'
                AND table_name = 'provider_event' AND column_name = 'headers') THEN
         UPDATE provider_event SET headers = CASE id
-            WHEN 974801 THEN '{"Hephaestus-Source-Server-Url":"https://slack.com","Hephaestus-Producer":"MENTOR",
-                "Hephaestus-Slack-Source":"D9/100.1","Hephaestus-Slack-Source-Author":"U1","traceparent":"parent"}'::jsonb
+            WHEN 974801 THEN '{"Hephaestus-Source-Server-Url":"https://slack.com",
+                "Hephaestus-Slack-Source":"D9/100.1","traceparent":"parent"}'::jsonb
             WHEN 974802 THEN '{"Hephaestus-GitHub-Installation-Id":"7","Hephaestus-GitHub-Items":"issue:1,repository:2"}'::jsonb
             WHEN 974803 THEN '{"Hephaestus-Route":"key/route","Hephaestus-Outline-Document":"d","Hephaestus-Outline-Collection":"c"}'::jsonb
             WHEN 974804 THEN '{"Hephaestus-Route-Workspace":"974801","Hephaestus-Route-Origin":"https://gitlab.com",
@@ -29,7 +29,7 @@ BEGIN
             ELSE '{}'::jsonb END
         WHERE id BETWEEN 974801 AND 974805;
     ELSE
-        UPDATE provider_event SET source_server_url = 'https://slack.com', producer = 'MENTOR', author = 'U1',
+        UPDATE provider_event SET source_server_url = 'https://slack.com',
             about = ARRAY['message:D9/100.1'], trace_context = '{"traceparent":"parent"}' WHERE id = 974801;
         UPDATE provider_event SET about = ARRAY['issue:1','repository:2'] WHERE id = 974802;
         UPDATE provider_event SET sender = '{"type":"SUBSCRIPTION","route":"key/route"}',

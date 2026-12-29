@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticePublications;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReviewDigest;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeVersionDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -61,7 +60,6 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         catalog,
                         mock(PracticeReviewDigest.class),
                         mock(PracticeVersionService.class),
-                        mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
                         mock(AccountReferenceService.class),
@@ -106,7 +104,6 @@ class CatalogOriginPresentationTest extends BaseUnitTest {
                         mock(CatalogService.class),
                         mock(PracticeReviewDigest.class),
                         versions,
-                        mock(SourceContractPins.class),
                         defaults,
                         mock(PracticeVersionRepository.class),
                         mock(AccountReferenceService.class),

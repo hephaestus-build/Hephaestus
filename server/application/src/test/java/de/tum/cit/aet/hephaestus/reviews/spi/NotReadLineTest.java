@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescr
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedBoardDescriptor;
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -97,7 +96,7 @@ class NotReadLineTest extends BaseUnitTest {
 
     /** Each source of the catalog, with each kind of item that it can be captured for. */
     private static Stream<Arguments> sources() {
-        return new ClasspathSourceCatalogRegistry(new JsonMapper(), Clock.systemUTC())
+        return new ClasspathSourceCatalogRegistry(new JsonMapper())
                 .current().sources().stream()
                         .flatMap(source -> source.itemKinds().stream()
                                 .map(item -> Arguments.of(item, source.kind().value())));

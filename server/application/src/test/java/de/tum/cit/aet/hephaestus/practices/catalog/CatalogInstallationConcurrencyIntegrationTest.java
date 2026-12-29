@@ -28,6 +28,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -83,19 +85,25 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
                 .containsExactlyInAnyOrderElementsOf(ids);
     }
 
-    /** The upgrade gave this workspace its row, and no copy of the catalog. */
-    @Test
-    void shouldInstallIntoTheStoredRowWhenTheWorkspaceNeverGotACopy() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldInstallWithoutTurningOnCopiesForAnExistingWorkspace(boolean missingSettings) {
         var owner = persistUser("no-copy-owner");
-        var workspace = createWorkspace("no-copy", "No copy", "no-copy-org", AccountType.ORG, owner);
+        String slug = missingSettings ? "missing-settings" : "no-copy";
+        var workspace = createWorkspace(slug, "No copy", slug, AccountType.ORG, owner);
         assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
                 .containsOnlyNulls();
+        if (missingSettings) {
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update("DELETE FROM practice_settings WHERE workspace_id = ?", workspace.getId());
+        }
 
         installer.install(workspace.getId());
 
         assertThat(PracticeSettingsFixtures.catalogInstallations(workspace.getId()))
                 .singleElement()
                 .isNotNull();
+        assertWorkCopyOff(workspace.getId());
         assertThat(practices.findByWorkspaceId(workspace.getId())).isNotEmpty();
     }
 
@@ -138,12 +146,22 @@ class CatalogInstallationConcurrencyIntegrationTest extends AbstractWorkspaceInt
         assertThat(PracticeSettingsFixtures.catalogInstallations(space))
                 .singleElement()
                 .isNotNull();
+        assertWorkCopyOff(space);
         assertThat(PostgreSQLTestContainer.ownerJdbc()
                         .queryForList(
                                 "SELECT version, review_scope_repositories, review_scope_people FROM review_settings WHERE workspace_id = ?",
                                 space))
                 .containsExactly(
                         Map.of("version", 0L, "review_scope_repositories", "ALL", "review_scope_people", "ALL"));
+    }
+
+    private static void assertWorkCopyOff(long workspaceId) {
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForMap(
+                                "SELECT default_feedback_mode, work_copy_enabled FROM practice_settings WHERE workspace_id = ?",
+                                workspaceId))
+                .containsEntry("default_feedback_mode", null)
+                .containsEntry("work_copy_enabled", false);
     }
 
     @Test

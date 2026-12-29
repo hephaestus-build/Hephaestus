@@ -127,7 +127,7 @@ final class PlainCode {
 
     /** Why this type is no part of a contract. */
     static List<String> contractProblems(JavaClass type) {
-        var problems = new ArrayList<>(foreign(type, other -> false));
+        var problems = new ArrayList<>(foreign(type, other -> carries(type.getPackageName(), other.getPackageName())));
         problems.addAll(hiddenInputs(type));
         // The compiler makes such a class for a constant with a body, and for a switch over an enum.
         if (type.isAnonymousClass())
@@ -165,7 +165,15 @@ final class PlainCode {
     }
 
     private static boolean isValue(JavaClass value, JavaClass contract) {
-        return VALUES.contains(value.getName()) || value.getPackageName().equals(contract.getPackageName());
+        return VALUES.contains(value.getName()) || carries(contract.getPackageName(), value.getPackageName());
+    }
+
+    /** A tool can use the values of its module, but the module and its other tools cannot depend on that tool. */
+    static boolean carries(String contract, String value) {
+        return contract.equals(value)
+                || (value.matches(Pattern.quote(BASE_PACKAGE) + "\\.\\w+\\.contract")
+                        && contract.startsWith(value + ".")
+                        && contract.lastIndexOf('.') == value.length());
     }
 
     /** Why this type is no plain rule. It may take the values of any contract, but a call can load rows. */

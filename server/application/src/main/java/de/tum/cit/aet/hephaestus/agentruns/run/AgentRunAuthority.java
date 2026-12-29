@@ -175,13 +175,12 @@ public class AgentRunAuthority {
         };
     }
 
-    /** The authority that the answer says is gone; empty while the run goes on. It tells nothing of an AI choice. */
+    /** The authority that the answer says is gone; empty while the run goes on. */
     private static Optional<AuthorityRefusal.Reason> narrowed(ServingAnswer answer) {
         return switch (answer) {
             case ServingAnswer.Go _ -> Optional.empty();
             case ServingAnswer.Wait(var reason) -> narrowed(reason);
             case ServingAnswer.Ended(var reason) -> Optional.of(narrowed(reason));
-            case ServingAnswer.PrivateEnd _ -> Optional.of(AuthorityRefusal.Reason.WORKSPACE_AUTHORITY_NARROWED);
         };
     }
 

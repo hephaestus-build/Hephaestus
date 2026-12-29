@@ -19,7 +19,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @PersonDataStores({"provider_event", "provider_event_replay"})
-@ErasesColumns({"provider_event.subject", "provider_event.author"})
+@ErasesColumns("provider_event.subject")
 public class ProviderEventPersonDataCatalog implements PersonDataCatalog.ConnectionStores {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;

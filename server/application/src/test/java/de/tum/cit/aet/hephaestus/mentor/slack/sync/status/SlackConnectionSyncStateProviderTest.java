@@ -1,12 +1,14 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.sync.status;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -47,6 +49,9 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     private SlackMonitoredChannelRepository monitoredChannelRepository;
 
     @Mock
+    private SlackMessageRepository messageRepository;
+
+    @Mock
     private SlackCalls calls;
 
     private SlackConnectionSyncStateProvider provider;
@@ -54,6 +59,7 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
     private SlackConnectionSyncStateProvider providerWith(String cron, Clock clock) {
         return new SlackConnectionSyncStateProvider(
                 monitoredChannelRepository,
+                messageRepository,
                 new SlackSyncProperties(cron, 10, 15, Duration.ZERO, true, 5, true, 10),
                 calls,
                 clock);
@@ -126,6 +132,10 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
 
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(channel));
+        var messages = mock(SlackMessageRepository.ChannelMessages.class);
+        when(messages.getChannelId()).thenReturn("C1");
+        when(messages.getMessages()).thenReturn(12L);
+        when(messageRepository.countByChannel(WS, "T123")).thenReturn(List.of(messages));
 
         List<SyncResourceState> resources = provider.resources(REF, CONNECTION_ID);
 
@@ -137,9 +147,10 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
         assertThat(resource.type()).isEqualTo(SyncResourceState.Type.CHANNEL);
         assertThat(resource.state()).isEqualTo("ACTIVE");
         assertThat(resource.lastSyncedAt()).isEqualTo(syncedAt);
-        // A falling message count would tell an admin who opted out, so no count leaves.
-        assertThat(resource.itemCount()).isNull();
-        assertThat(resource.counts()).isEmpty();
+        assertThat(resource.itemCount()).isEqualTo(12L);
+        assertThat(resource.counts())
+                .singleElement()
+                .satisfies(count -> assertThat(count.count()).isEqualTo(12L));
         assertThat(resource.upstreamCount()).isNull();
         assertThat(resource.lastError()).isEqualTo("History sync failed (SlackApiException)");
     }
@@ -161,6 +172,6 @@ class SlackConnectionSyncStateProviderTest extends BaseUnitTest {
         assertThat(resources.get(0).name()).isEqualTo("C2");
         assertThat(resources.get(0).state()).isEqualTo("PENDING");
         assertThat(resources.get(0).lastSyncedAt()).isNull();
-        assertThat(resources.get(0).itemCount()).isNull();
+        assertThat(resources.get(0).itemCount()).isZero();
     }
 }

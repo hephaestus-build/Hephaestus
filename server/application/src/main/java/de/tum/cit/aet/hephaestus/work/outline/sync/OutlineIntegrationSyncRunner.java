@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentGrant;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.DocumentRequests;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline;
+import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Access;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
@@ -23,13 +23,13 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true", matchIfMissing = false)
 public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
 
-    private final DocumentRequests access;
+    private final Outline access;
     private final OutlineDocumentSyncService syncService;
     private final OutlineCollectionRepository collectionRepository;
     private final String cron;
 
     public OutlineIntegrationSyncRunner(
-            DocumentRequests access,
+            Outline access,
             OutlineDocumentSyncService syncService,
             OutlineCollectionRepository collectionRepository,
             @Value("${hephaestus.integration.outline.sync.cron}") String cron) {
@@ -54,6 +54,7 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
         return collectionRepository.existsWaiting(workspaceId, connectionId);
     }
 
+    /** Only reconciliation can remove vanished documents. An initial run still builds the mirror. */
     @Override
     public void reconcile(WorkspaceConnectionRef ref, SyncExecutionHandle handle) {
         read(
@@ -71,9 +72,12 @@ public class OutlineIntegrationSyncRunner implements IntegrationSyncRunner {
         read(ref, handle, grant -> syncService.syncPendingCollections(grant, handle));
     }
 
-    private void read(WorkspaceConnectionRef ref, SyncExecutionHandle handle, Consumer<DocumentGrant> body) {
+    private void read(WorkspaceConnectionRef ref, SyncExecutionHandle handle, Consumer<Access> body) {
         // A job names the row it was requested for. Admit it against that exact row when it reaches Outline.
-        access.find(ref)
+        access.access(ref.workspaceId())
+                .filter(grant -> ref.kind() == kind() && grant.connectionId() == ref.connectionId())
+                .filter(grant -> ref.providerAccountId() == null
+                        || ref.providerAccountId().equals(grant.teamId()))
                 .ifPresentOrElse(
                         body,
                         () -> handle.reportWarnings(SyncProgress.ofResource(

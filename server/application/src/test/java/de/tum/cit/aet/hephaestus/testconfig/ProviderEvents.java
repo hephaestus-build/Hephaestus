@@ -23,10 +23,10 @@ public final class ProviderEvents {
     }
 
     public static ProviderEvent.Details details(String... resources) {
-        return new ProviderEvent.Details(null, null, List.of(resources), null, null, Map.of());
+        return new ProviderEvent.Details(null, null, List.of(resources), Map.of());
     }
 
     public static ProviderEvent.Details from(String server) {
-        return new ProviderEvent.Details(server, null, List.of(), null, null, Map.of());
+        return new ProviderEvent.Details(server, null, List.of(), Map.of());
     }
 }

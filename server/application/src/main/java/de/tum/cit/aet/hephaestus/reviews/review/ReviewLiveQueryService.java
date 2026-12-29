@@ -11,8 +11,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLiveDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
@@ -182,7 +184,7 @@ public class ReviewLiveQueryService {
                         .filter(Objects::nonNull)
                         .collect(Collectors.toSet()));
         var ids = List.of(review.getId());
-        // Staff see only RESULT_WITHHELD for a personal refusal. The person's own route stays scoped to their work.
+        // A refusal can belong to another person's part of the work, so the person's own route names none.
         Map<Long, String> refusals = grant.scope() == Scope.OWN && review.getAudience() == ReviewAudience.PERSONAL
                 ? Map.of()
                 : items.candidateRefusals(workspaceId, ids, null).getOrDefault(review.getId(), Map.of());
@@ -193,6 +195,8 @@ public class ReviewLiveQueryService {
                 .map(row -> {
                     var count = counts.get(row.getPracticeId());
                     boolean counted = grant.scope() == Scope.PRACTICES_AND_COUNTS;
+                    var stored = row.shownReason(refusals.get(row.getPracticeId()));
+                    var reason = grant.scope() == Scope.OWN ? ownReason(stored) : stored;
                     long listed = count == null ? 0 : count.getListed();
                     var stage = ReviewPracticeSummaries.stage(review, row, count);
                     long pending = count == null ? 0 : count.getPending();
@@ -201,12 +205,21 @@ public class ReviewLiveQueryService {
                                     .slug(),
                             name(row, versions),
                             stage,
-                            ReviewWithholdings.shownToStaff(
-                                    review.getAudience(), row.shownReason(refusals.get(row.getPracticeId()))),
+                            reason,
                             counted ? Math.toIntExact(listed) : null,
                             counted ? Math.toIntExact(listed - pending) : null);
                 })
                 .toList();
+    }
+
+    /**
+     * The reason on a person's own page. It can come from another person's part of the work, so it names neither a missing
+     * consent nor what a refused candidate tried to record.
+     */
+    private static @Nullable String ownReason(@Nullable String stored) {
+        return CandidateRefusal.isWireValue(stored)
+                ? ReviewStopReason.RESULT_WITHHELD.name()
+                : ReviewWithholdings.outsideAdministration(stored);
     }
 
     /** The name in the version that the review reads, as the read beside it names the practice. */

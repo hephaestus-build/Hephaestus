@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestReviewItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.RepositoryItemDescriptor;
-import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -25,8 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class BundledPracticeReadRequirementsTest extends BaseUnitTest {
 
     private final JsonMapper objectMapper = JsonMapper.builder().build();
-    private final ClasspathSourceCatalogRegistry registry =
-            new ClasspathSourceCatalogRegistry(objectMapper, Clock.systemUTC());
+    private final ClasspathSourceCatalogRegistry registry = new ClasspathSourceCatalogRegistry(objectMapper);
     private final ItemDescriptorRegistry itemOptions = new ItemDescriptorRegistry(List.of(
             new PullRequestItemDescriptor(),
             new PullRequestReviewItemDescriptor(),
@@ -87,7 +85,6 @@ class BundledPracticeReadRequirementsTest extends BaseUnitTest {
                 .map(Objects::requireNonNull)
                 .toList();
         assertThat(scans).hasSize(13).allSatisfy(scan -> {
-            assertThat(scan.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
             assertThat(scan.reads().sources())
                     .extracting(source -> source.source().value())
                     .containsExactly("scm.repository.tree");

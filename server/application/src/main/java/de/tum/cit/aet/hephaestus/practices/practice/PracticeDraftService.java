@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersion;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionRepository;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
-import de.tum.cit.aet.hephaestus.practices.version.SourceContractPins;
 import de.tum.cit.aet.hephaestus.practices.version.dto.PracticeFileProblemDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -52,7 +51,6 @@ public class PracticeDraftService {
     private final JsonMapper mapper;
     private final PracticeService practices;
     private final PracticeVersionService versions;
-    private final SourceContractPins pins;
     private final PracticeDraftRequests requests;
     private final PracticeChanges changes;
     private final AuditLog audit;
@@ -126,7 +124,7 @@ public class PracticeDraftService {
                 // A draft that somebody deleted since the first read has no answer, and is no proposal any more.
                 .flatMap(
                         row -> Optional.ofNullable(tried.get(row.getVersionId()))
-                                .flatMap(answer -> proposal(row, answer, histories))
+                                .map(answer -> proposal(row, answer, histories))
                                 .stream())
                 .toList();
     }
@@ -135,20 +133,11 @@ public class PracticeDraftService {
         return trials.tried(ctx.id(), versionIds);
     }
 
-    /**
-     * An admin publishes and uses the stored version itself, with its package. Empty when it differs from the current
-     * version only in accepted pins: nothing is left to decide.
-     */
-    private Optional<PracticeProposalDTO> proposal(
+    private PracticeProposalDTO proposal(
             PracticeVersionRepository.Proposal row, PracticeTrials.Tried tried, Map<Long, String> histories) {
         var state = PracticeState.valueOf(row.getState());
         var definition = mapper.readValue(row.getDefinition(), PracticeDefinition.class);
-        if (state != PracticeState.DRAFT) {
-            var current = mapper.readTree(row.getCurrentDefinition());
-            var edited = pins.forEdit(mapper.treeToValue(current, PracticeDefinition.class), definition);
-            if (row.getSameWorkflow() && current.equals(mapper.valueToTree(edited))) return Optional.empty();
-        }
-        return Optional.of(new PracticeProposalDTO(
+        return new PracticeProposalDTO(
                 EntityTagPrecondition.format(
                         tags.practice(row.getPracticeId(), row.getCurrentId(), state, row.getUpdatedAt(), histories)),
                 row.getSlug(),
@@ -160,7 +149,7 @@ public class PracticeDraftService {
                 row.getNumber(),
                 Long.toString(row.getCurrentId()),
                 tried.state(),
-                tried.trialId()));
+                tried.trialId());
     }
 
     /**

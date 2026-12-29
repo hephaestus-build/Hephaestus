@@ -158,7 +158,7 @@ export const workspaceMembers: WorkspaceMembership[] = Object.entries(reviewAcco
 		inReviewScope: true,
 		eligibleForPracticeReview: true,
 		roleSource: "PROVIDER",
-		publicActivityAnswered: null,
+		publicActivity: null,
 	}),
 );
 
@@ -916,7 +916,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "The description could say what was slow before the cache went in.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOT_SENT_AGAIN",
+				stopReason: "REACTED_DISAGREE",
 				composedAt: "2026-07-28T13:41:00Z",
 				from: ["88888888-8888-8888-8888-888888888888"],
 			},
@@ -1375,7 +1375,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				body: "Each retry test is named for the rule it pins down, so a red build points at which of the four broke.",
 				destination: "ON_WORK",
 				state: "WITHHELD",
-				stopReason: "NOT_SENT_AGAIN",
+				stopReason: "REACTED_DISAGREE",
 				composedAt: "2026-07-29T08:19:00Z",
 				from: ["55555555-7777-7777-7777-777777777777"],
 			},
@@ -2040,6 +2040,8 @@ export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
 
 const ALLOWED_FACTS: FeedbackCheckFacts = {
 	inScope: true,
+	modelAllowed: true,
+	deliveryEnabled: true,
 	evidenceAllowed: true,
 	incorrectBasis: false,
 	currentVersion: true,
@@ -2048,10 +2050,6 @@ const ALLOWED_FACTS: FeedbackCheckFacts = {
 };
 
 function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
-	// The server lists no checks for feedback whose reason staff do not read.
-	if (spec.stopReason === "NOT_SENT_AGAIN") {
-		return [];
-	}
 	const composed = new Date(spec.composedAt);
 	const check = (
 		stage: FeedbackCheck["stage"],

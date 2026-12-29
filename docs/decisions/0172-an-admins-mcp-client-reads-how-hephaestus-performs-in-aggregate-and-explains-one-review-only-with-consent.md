@@ -106,6 +106,9 @@ Every problem is about Hephaestus's operation or the workspace's configuration, 
 | `FEEDBACK_OFF` | every practice in use has the effective feedback mode Off | `PracticeService` (each practice's effective mode) |
 | `NOTHING_IN_SCOPE` | the review scope selects no repository or no person | `ReviewSettingsService` (`scopeSummary`) |
 
+**Update of 2026-12-29.** A practice no longer specifies a source contract version.
+`UNCAPTURABLE_READS` now applies only if the catalog cannot supply a source for the item kind.
+
 Five codes tell an admin what stops the reviews of a practice: `REVIEWS_OFF`, `AUTOMATIC_REVIEWS_OFF`, `NO_MODEL`, `UNOFFERED_CAPABILITIES` and `UNCAPTURABLE_READS`.
 Their evidence counts the practices that the problem stops and names the first 20 by slug.
 `StoppedPractices` asks the gate and the model binding of review planning, and it states no rule of its own.

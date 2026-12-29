@@ -25,7 +25,7 @@ public interface PracticeSettingsRepository extends JpaRepository<PracticeSettin
     Optional<StoredDefaults> storedDefaults(@Param("workspaceId") long workspaceId);
 
     interface StoredDefaults {
-        /** Null when nobody chose a mode. */
+        /** Null when the workspace has no stored mode. */
         @Nullable
         String getMode();
 
