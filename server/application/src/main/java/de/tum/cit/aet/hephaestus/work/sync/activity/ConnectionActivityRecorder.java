@@ -78,7 +78,7 @@ public class ConnectionActivityRecorder {
     @EventListener
     public void recordEventProcessed(Event.Processed event) {
         try {
-            var kind = IntegrationKind.valueOf(event.tool().toUpperCase(Locale.ROOT));
+            var kind = IntegrationKind.fromName(event.tool().toUpperCase(Locale.ROOT));
             transactionTemplate.executeWithoutResult(status -> doRecord(event.workspaceId(), kind, event.name()));
         } catch (Exception e) {
             log.warn(

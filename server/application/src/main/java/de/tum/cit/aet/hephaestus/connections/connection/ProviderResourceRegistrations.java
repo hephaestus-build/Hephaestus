@@ -226,7 +226,7 @@ public class ProviderResourceRegistrations {
 
     /** A created webhook keeps the origin, parent and ownership of its registration, whatever the connection is now. */
     private static void requireCreatedBy(ProviderResource registration, ProviderResource created) {
-        if (registration.kind() != created.kind()
+        if (!registration.kind().equals(created.kind())
                 || !registration.origin().equals(created.origin())
                 || !registration.parentId().equals(created.parentId())
                 || !Objects.equals(registration.ownershipHash(), created.ownershipHash())) {

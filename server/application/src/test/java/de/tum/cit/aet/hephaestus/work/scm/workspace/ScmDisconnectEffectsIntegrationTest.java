@@ -86,7 +86,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     @ParameterizedTest
     @EnumSource(names = {"GITHUB", "GITLAB"})
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsTheSource(IntegrationKind kind) {
-        boolean github = kind == IntegrationKind.GITHUB;
+        boolean github = IntegrationKind.GITHUB.equals(kind);
         IdentityProvider provider = github ? ensureGitHubProvider() : ensureGitLabProvider();
         Workspace workspace = github
                 ? WorkspaceTestFixtures.persistInstallationWorkspace(
@@ -184,7 +184,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         kept.put(Kept.SHARED_WORK, "SELECT count(*) FROM issue WHERE title = 'Shared issue'");
 
         ConnectionStrategy strategy = strategies.stream()
-                .filter(candidate -> candidate.kind() == kind)
+                .filter(candidate -> candidate.kind().equals(kind))
                 .findFirst()
                 .orElseThrow();
         check.verify(connection, strategy, github, person, tables, kept);

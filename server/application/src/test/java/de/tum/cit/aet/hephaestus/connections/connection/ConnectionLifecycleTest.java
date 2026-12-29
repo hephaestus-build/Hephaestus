@@ -14,14 +14,14 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class ConnectionLifecycleTest extends BaseUnitTest {
     private static final Instant FIRST = Instant.ofEpochSecond(1_800_000_000);
     private static final Instant LATER = FIRST.plusSeconds(1);
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldRaiseTheGenerationWithEachStartAndEnd(IntegrationKind kind) {
         var connection = connection(kind);
 
@@ -57,12 +57,13 @@ class ConnectionLifecycleTest extends BaseUnitTest {
     }
 
     private static Connection connection(IntegrationKind kind) {
-        ConnectionConfig config = switch (kind) {
-            case GITHUB -> new GitHubAppConfig(100L, null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig("T1", "Course", null);
-            case FIGMA -> new TestTool.Settings(null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.test", null);
+        ConnectionConfig config = switch (kind.name()) {
+            case "GITHUB" -> new GitHubAppConfig(100L, null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case "SLACK" -> new SlackConfig("T1", "Course", null);
+            case "FIGMA" -> new TestTool.Settings(null);
+            case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         return new Connection(1L, kind, config);
     }

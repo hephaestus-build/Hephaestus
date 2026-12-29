@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import jakarta.persistence.EntityManager;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -50,8 +49,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -101,7 +100,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldGiveTheLockedActiveConnectionWithItsServer(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
 
@@ -125,17 +124,17 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private static Stream<Arguments> inactiveConnections() {
-        return Stream.of(IntegrationKind.values())
+        return IntegrationKind.linked()
                 .flatMap(kind -> Stream.of(ConnectionState.values())
                         .filter(state -> state != ConnectionState.ACTIVE)
                         .map(state -> Arguments.of(kind, state)));
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldLeaveOutAConnectionThatChangedItsProviderBeforeTheLock(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
-        var other = kind == IntegrationKind.SLACK ? IntegrationKind.OUTLINE : IntegrationKind.SLACK;
+        var other = IntegrationKind.SLACK.equals(kind) ? IntegrationKind.OUTLINE : IntegrationKind.SLACK;
         changesBeforeTheLock(connection, "kind", other);
 
         assertRefused(kind, sender(kind), "connection-not-active");
@@ -153,9 +152,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"SLACK", "GITLAB", "OUTLINE"})
+    @ValueSource(strings = {"SLACK", "GITLAB", "OUTLINE"})
     void shouldLeaveOutAConnectionThatWasDeletedBeforeTheLock(IntegrationKind kind) {
         var connection = connected(kind, config(kind), ConnectionState.ACTIVE);
         when(connections.findAndLockLifecycleConnection(CONNECTION, WORKSPACE)).thenReturn(Optional.empty());
@@ -289,7 +286,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldReachNoWorkspaceThatTheScopeDoesNotAdmit(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.empty());
@@ -345,7 +342,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldReachNobodyWhileTheToolIsTurnedOff(IntegrationKind kind) {
         connected(kind, config(kind), ConnectionState.ACTIVE);
         lookup = lookup(other -> other != kind);
@@ -354,7 +351,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private LockedConnectionLookup lookup(Predicate<IntegrationKind> turnedOn) {
-        var tools = Arrays.stream(IntegrationKind.values())
+        var tools = IntegrationKind.linked()
                 .map(kind -> new ConnectableTool(kind, turnedOn.test(kind)))
                 .toList();
         var built = new LockedConnectionLookup(workspaces, repositories, connections, webhooks, tools);
@@ -394,7 +391,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         lenient()
                 .when(connections.findAndLockLifecycleConnection(anyLong(), eq(WORKSPACE)))
                 .thenAnswer(call -> Optional.of(call.<Long>getArgument(0)));
-        boolean another = kind == IntegrationKind.GITHUB && !config.equals(config(kind));
+        boolean another = IntegrationKind.GITHUB.equals(kind) && !config.equals(config(kind));
         withProviderAccount(
                 kind, another ? connection(SENDER, kind, config(kind), ConnectionState.ACTIVE) : connection);
         return connection;
@@ -433,34 +430,37 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     }
 
     private static ConnectionConfig config(IntegrationKind kind) {
-        return switch (kind) {
-            case FIGMA -> new TestTool.Settings("17");
-            case GITHUB -> new GitHubAppConfig(17L, null);
-            case GITLAB -> new GitLabConfig("https://gitlab.example.test", 31L, null);
-            case SLACK -> new SlackConfig("17", null, null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.test", null);
+        return switch (kind.name()) {
+            case "FIGMA" -> new TestTool.Settings("17");
+            case "GITHUB" -> new GitHubAppConfig(17L, null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.example.test", 31L, null);
+            case "SLACK" -> new SlackConfig("17", null, null);
+            case "OUTLINE" -> new OutlineConfig("https://outline.example.test", null);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }
 
     private static String serverUrl(IntegrationKind kind) {
-        return switch (kind) {
-            case FIGMA -> "https://files.example.test";
-            case GITHUB -> "https://github.com";
-            case GITLAB -> "https://gitlab.example.test";
-            case SLACK -> "https://slack.com";
-            case OUTLINE -> "https://outline.example.test";
+        return switch (kind.name()) {
+            case "FIGMA" -> "https://files.example.test";
+            case "GITHUB" -> "https://github.com";
+            case "GITLAB" -> "https://gitlab.example.test";
+            case "SLACK" -> "https://slack.com";
+            case "OUTLINE" -> "https://outline.example.test";
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }
 
     /** What the adapter of each tool names. Figma has none today: it stands for a tool that no shared code names. */
     private static Sender sender(IntegrationKind kind) {
-        return switch (kind) {
-            case FIGMA -> new Team("https://files.example.test", "17");
-            case GITHUB -> installation(REPOSITORY);
-            case GITLAB ->
+        return switch (kind.name()) {
+            case "FIGMA" -> new Team("https://files.example.test", "17");
+            case "GITHUB" -> installation(REPOSITORY);
+            case "GITLAB" ->
                 new Webhook("https://gitlab.example.test", WORKSPACE, CONNECTION, 31, REGISTRATION, HOOK, null);
-            case SLACK -> new Team("https://slack.com", "17");
-            case OUTLINE -> new Subscription("sub", "key/route");
+            case "SLACK" -> new Team("https://slack.com", "17");
+            case "OUTLINE" -> new Subscription("sub", "key/route");
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }
 

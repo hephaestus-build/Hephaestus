@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
@@ -38,6 +39,7 @@ class SyncRunsTest extends BaseUnitTest {
                 mock(TransactionTemplate.class),
                 mock(AsyncTaskExecutor.class),
                 List.of(runner),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                new IntegrationManifestRegistry(List.of()));
     }
 }

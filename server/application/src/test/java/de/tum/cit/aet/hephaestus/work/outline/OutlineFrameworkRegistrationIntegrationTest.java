@@ -51,7 +51,7 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void outlineIsRegisteredWithTheRequiredFrameworkBeans() {
-        assertThat(manifests).anyMatch(m -> m.kind() == IntegrationKind.OUTLINE);
+        assertThat(manifests).anyMatch(m -> IntegrationKind.OUTLINE.equals(m.kind()));
     }
 
     @Autowired

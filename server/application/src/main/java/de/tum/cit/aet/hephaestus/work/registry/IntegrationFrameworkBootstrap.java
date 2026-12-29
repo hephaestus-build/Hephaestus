@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.registry;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -49,12 +50,25 @@ public class IntegrationFrameworkBootstrap {
         // Descriptor rules first: they hold regardless of which vendors are enabled, so reporting
         // them ahead of the per-vendor ones puts the root cause on top.
         violations.addAll(reviewContract.validateDescriptors());
-        var enabledTools = connections.enabledTools();
+        violations.addAll(reviewContract.undeclaredHandlers(manifests.registeredKinds()));
+        var tools = connections.tools();
+        for (var tool : tools.keySet()) {
+            var manifest = manifests.manifestFor(tool);
+            if (manifest.isEmpty()) violations.add(tool + " has no IntegrationManifest");
+            else tool.requireSameDeclaration(manifest.get().kind());
+        }
+        for (var implementation : implementations) {
+            if (manifests.manifestFor(implementation.kind()).isEmpty())
+                violations.add(implementation.kind() + " implements a capability without a manifest");
+        }
         for (IntegrationKind kind : manifests.registeredKinds()) {
             IntegrationManifest manifest = manifests.manifestFor(kind).orElseThrow();
             var declared = manifest.capabilities().declared();
             checkUndeclared(kind, declared, violations);
-            if (!enabledTools.contains(kind.path())) {
+            if (!tools.containsKey(kind) && kind.family() != IntegrationFamily.SUBMISSION) {
+                violations.add(kind + " has no ConnectableTool");
+            }
+            if (!tools.getOrDefault(kind, false)) {
                 // A tool that is off can leave out its beans, so these checks would only report the switch.
                 log.info("Integration {} is not turned on; skipping its capability and provenance checks", kind);
                 continue;
@@ -73,7 +87,7 @@ public class IntegrationFrameworkBootstrap {
 
     private void checkUndeclared(IntegrationKind kind, Set<Capability> declared, List<String> violations) {
         for (var implementation : implementations) {
-            if (implementation.kind() == kind && !declared.contains(implementation.capability())) {
+            if (implementation.kind().equals(kind) && !declared.contains(implementation.capability())) {
                 violations.add(kind + " does not declare " + implementation.capability() + ", but "
                         + implementation.getClass().getSimpleName() + " implements it");
             }
@@ -84,7 +98,7 @@ public class IntegrationFrameworkBootstrap {
         for (Capability capability : declared) {
             // Delivery refuses to choose between two writers, so a second bean stops an action as a missing one does.
             long beans = implementations.stream()
-                    .filter(i -> i.kind() == kind && i.capability() == capability)
+                    .filter(i -> i.kind().equals(kind) && i.capability() == capability)
                     .count();
             if (beans != 1) {
                 violations.add(kind + " declares " + capability + ", but " + beans + " beans implement it, not one");

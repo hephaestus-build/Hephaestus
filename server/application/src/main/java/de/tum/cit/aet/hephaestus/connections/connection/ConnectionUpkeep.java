@@ -56,11 +56,13 @@ public class ConnectionUpkeep {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onActivated(ConnectionLifecycleEvent.Activated event) {
         for (TokenRenewal renewal : renewals) {
-            if (renewal.kind() != event.kind()) continue;
+            if (!renewal.kind().equals(event.kind())) continue;
             guarded(event.kind(), event.workspaceId(), workspaceId -> tokens.check(workspaceId, renewal));
         }
         for (WebhookSetup setup : setups) {
-            if (setup.kind() != event.kind() || !setup.isConfigured() || !instanceWebhooks.providerChangesAllowed()) {
+            if (!setup.kind().equals(event.kind())
+                    || !setup.isConfigured()
+                    || !instanceWebhooks.providerChangesAllowed()) {
                 continue;
             }
             guarded(event.kind(), event.workspaceId(), workspaceId -> check(workspaceId, setup, false, START_WAIT));
@@ -95,7 +97,7 @@ public class ConnectionUpkeep {
         long workspaceId = event.workspaceId();
         try {
             for (WebhookSetup setup : setups) {
-                if (setup.kind() == event.kind()
+                if (setup.kind().equals(event.kind())
                         && setup.isConfigured()
                         && (undecided || registrar.isDueAgain(workspaceId, setup))) {
                     warnUnlessComplete(

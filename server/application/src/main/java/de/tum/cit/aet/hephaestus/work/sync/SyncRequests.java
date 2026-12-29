@@ -50,7 +50,7 @@ public class SyncRequests {
                 var connection = holdActiveSource(workspaceId, connectionId);
                 if (event != null
                         && (event.generation() != connection.generation()
-                                || event.kind() != connection.kind()
+                                || !event.kind().equals(connection.kind())
                                 || event.readAfter() == null
                                 || jobs.hasReadSince(
                                         workspaceId,

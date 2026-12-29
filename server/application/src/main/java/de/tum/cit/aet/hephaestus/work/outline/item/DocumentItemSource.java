@@ -238,7 +238,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         var integration = pinned.integration();
         if (!supports(pinned.item())
                 || integration == null
-                || integration.kind() != IntegrationKind.OUTLINE
+                || !IntegrationKind.OUTLINE.equals(integration.kind())
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Captured document source does not match the pinned item");
@@ -265,7 +265,7 @@ public class DocumentItemSource implements ItemWriterSource, ItemSourceAccess {
         var integration = pinned.integration();
         if (!DocumentEvents.DOCUMENT.equals(pinned.item().kind())
                 || integration == null
-                || integration.kind() != IntegrationKind.OUTLINE
+                || !IntegrationKind.OUTLINE.equals(integration.kind())
                 || pinned.item().workspaceId() != integration.workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Document source does not match the pinned item");

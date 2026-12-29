@@ -28,7 +28,8 @@ import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -65,21 +66,24 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     private AccountIdentityQuery links;
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldGrantAccessOnlyToTheVerifiedOwnerWhenLinkingAgainOrReconnecting(IntegrationKind kind) {
-        var primary = register(kind == IntegrationKind.GITHUB ? IntegrationKind.GITLAB : IntegrationKind.GITHUB);
+        var primary = register(IntegrationKind.GITHUB.equals(kind) ? IntegrationKind.GITLAB : IntegrationKind.GITHUB);
         long owner = signIn(primary, user("71"));
         long other = signIn(primary, user("42"));
         var provider = register(kind);
-        OAuth2User principal = switch (kind) {
-            case GITHUB, GITLAB -> user("42");
-            case FIGMA -> new LinkedAccountPrincipal("42", "Member");
-            case SLACK, OUTLINE -> teamMember(kind, "T1");
+        OAuth2User principal = switch (kind.name()) {
+            case "GITHUB", "GITLAB" -> user("42");
+            case "FIGMA" -> new LinkedAccountPrincipal("42", "Member");
+            case "SLACK", "OUTLINE" -> teamMember(kind, "T1");
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         var key = identity(
-                provider, principal, kind == IntegrationKind.SLACK || kind == IntegrationKind.OUTLINE ? "T1" : null);
+                provider,
+                principal,
+                IntegrationKind.SLACK.equals(kind) || IntegrationKind.OUTLINE.equals(kind) ? "T1" : null);
 
-        if (kind != IntegrationKind.FIGMA) {
+        if (!IntegrationKind.FIGMA.equals(kind)) {
             long unclaimed = people.ensureHuman(key, "Member").requireAccountId();
             assertThat(links.resolveAccountId(key.providerId(), key.subject(), key.teamId()))
                     .contains(unclaimed);
@@ -88,7 +92,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .isEmpty();
         assertThatThrownBy(() -> callback(provider, principal, AuthIntentCookie.Intent.link(null, null)))
                 .isInstanceOf(
-                        kind == IntegrationKind.FIGMA
+                        IntegrationKind.FIGMA.equals(kind)
                                 ? LinkOnlyProviderLoginException.class
                                 : IllegalStateException.class);
 
@@ -101,12 +105,13 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
                 .isInstanceOf(AccountLinkConflictException.class);
         assertThat(links.resolveActiveAccountId(key.providerId(), key.subject(), key.teamId()))
                 .contains(owner);
-        switch (kind) {
-            case SLACK, OUTLINE ->
+        switch (kind.name()) {
+            case "SLACK", "OUTLINE" ->
                 assertThatThrownBy(() -> signIn(provider, principal))
                         .isInstanceOf(LinkOnlyProviderLoginException.class);
-            case GITHUB, GITLAB, FIGMA ->
+            case "GITHUB", "GITLAB", "FIGMA" ->
                 assertThat(signIn(provider, principal)).isEqualTo(owner);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         }
 
         accounts.unlinkIdentity(owner, linkId);
@@ -115,7 +120,7 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
         assertThat(links.resolveHolderAccountId(key.providerId(), key.subject(), key.providerTeamId()))
                 .contains(owner);
         assertThat(links.resolveActiveAccountId(namespace(primary), "42", null)).contains(other);
-        if (kind == IntegrationKind.FIGMA) {
+        if (IntegrationKind.FIGMA.equals(kind)) {
             assertThatThrownBy(() -> signIn(provider, principal))
                     .isInstanceOfSatisfying(
                             OAuth2AuthenticationException.class,
@@ -130,16 +135,14 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"SLACK", "OUTLINE"})
+    @ValueSource(strings = {"SLACK", "OUTLINE"})
     void shouldRequireTheExactTeamWhenTwoTeamsUseTheSameSubject(IntegrationKind kind) {
         var primary = register(IntegrationKind.GITHUB);
         long first = signIn(primary, user("71"));
         long second = signIn(primary, user("72"));
         var provider = register(kind);
         var intent = AuthIntentCookie.Intent.link(first, null);
-        var missingTeam = kind == IntegrationKind.SLACK
+        var missingTeam = IntegrationKind.SLACK.equals(kind)
                 ? new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("OAUTH2_USER")), Map.of("sub", "U1"), "sub")
                 : user("U1");
         assertThatThrownBy(() -> callback(provider, missingTeam, intent))
@@ -211,21 +214,22 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
 
     private static OAuth2User teamMember(IntegrationKind kind, String team) {
         var authorities = List.of(new SimpleGrantedAuthority("OAUTH2_USER"));
-        return kind == IntegrationKind.SLACK
+        return IntegrationKind.SLACK.equals(kind)
                 ? new DefaultOAuth2User(authorities, Map.of("sub", "U1", "https://slack.com/team_id", team), "sub")
                 : new DefaultOAuth2User(authorities, Map.of("id", "U1", "team_id", team), "id");
     }
 
     private LoginProvider register(IntegrationKind kind) {
-        return switch (kind) {
-            case GITHUB -> register(kind, "github", "https://github.com", "read:user user:email");
-            case GITLAB -> register(kind, "gitlab", "https://gitlab.com", "read_user");
-            case SLACK -> register(kind, "slack", "https://slack.com", "openid profile email");
-            case OUTLINE -> register(kind, "outline", "https://wiki.example.test", "read");
-            case FIGMA -> {
+        return switch (kind.name()) {
+            case "GITHUB" -> register(kind, "github", "https://github.com", "read:user user:email");
+            case "GITLAB" -> register(kind, "gitlab", "https://gitlab.com", "read_user");
+            case "SLACK" -> register(kind, "slack", "https://slack.com", "openid profile email");
+            case "OUTLINE" -> register(kind, "outline", "https://wiki.example.test", "read");
+            case "FIGMA" -> {
                 var app = figma.registration("https://www.figma.com");
                 yield register(kind, app.id(), app.origin(), app.scopes());
             }
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
     }
 

@@ -2713,7 +2713,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(named.title()).isEqualTo("Explain the change");
         assertThat(named.url()).isEqualTo(pull.getHtmlUrl());
         assertThat(named.container()).isEqualTo(fixture.repository().getNameWithOwner());
-        assertThat(named.provider()).isEqualTo(IntegrationKind.valueOf(type.name()));
+        assertThat(named.provider()).isEqualTo(IntegrationKind.fromName(type.name()));
         assertThat(named.removedAt()).isNull();
 
         // Another workspace learns nothing about this one's work, not even that it exists.
@@ -2747,7 +2747,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 Timestamp.from(Instant.now())));
         var unavailable = Objects.requireNonNull(
                 productReferences.items(workspaceId, List.of(unavailableId)).get(unavailableId));
-        assertThat(unavailable.label()).isEqualTo("Pull or merge request");
+        assertThat(unavailable.label()).isEqualTo("Work");
         assertThat(unavailable.provider()).isNull();
         assertThat(unavailable.title()).isNull();
         assertThat(unavailable.url()).isNull();

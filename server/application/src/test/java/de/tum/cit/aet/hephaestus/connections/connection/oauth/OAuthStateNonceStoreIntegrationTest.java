@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -88,9 +88,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "SLACK"})
+    @ValueSource(strings = {"GITHUB", "SLACK"})
     void shouldLeaveNoConnectionWhenNobodyFinishesTheAttempt(IntegrationKind kind) {
         var first = attempt(kind);
         var second = attempt(kind);
@@ -102,9 +100,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "SLACK"})
+    @ValueSource(strings = {"GITHUB", "SLACK"})
     void shouldRefuseTheOldAttemptWhenStartingAgainAfterUninstall(IntegrationKind kind) {
         long connected = activeConnection(kind);
         var original = attempt(kind);
@@ -119,9 +115,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "SLACK"})
+    @ValueSource(strings = {"GITHUB", "SLACK"})
     void shouldRefuseTheOldAttemptEvenAfterTheSameConnectionIsBack(IntegrationKind kind) {
         long connected = activeConnection(kind);
         var original = attempt(kind);
@@ -132,9 +126,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "SLACK"})
+    @ValueSource(strings = {"GITHUB", "SLACK"})
     void shouldRefuseAFirstAttemptOnceAnotherConnectionHasEnded(IntegrationKind kind) {
         var first = attempt(kind);
         long connected = activeConnection(kind);
@@ -154,7 +146,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private long activeConnection(IntegrationKind kind) {
-        ConnectionConfig config = kind == IntegrationKind.GITHUB
+        ConnectionConfig config = IntegrationKind.GITHUB.equals(kind)
                 ? new GitHubAppConfig(null, null)
                 : new SlackConfig("instance-" + fixtureWorkspaceId, null, null);
         var connection = new Connection(fixtureWorkspaceId, kind, config);

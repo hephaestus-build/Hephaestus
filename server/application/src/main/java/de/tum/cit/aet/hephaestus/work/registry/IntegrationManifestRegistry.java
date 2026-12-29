@@ -21,6 +21,7 @@ public class IntegrationManifestRegistry {
     private final Map<IntegrationKind, IntegrationManifest> byKind;
 
     public IntegrationManifestRegistry(List<IntegrationManifest> manifests) {
+        for (var manifest : manifests) manifest.kind().requireDeclared();
         this.byKind = manifests.stream()
                 .collect(Collectors.toUnmodifiableMap(IntegrationManifest::kind, m -> m, (a, b) -> {
                     throw new IllegalStateException("Duplicate IntegrationManifest for kind=" + a.kind()

@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.work.spi.BoardReviewChoices;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
-import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -32,7 +32,7 @@ class MemberWorkSources {
 
     /** Only vocabulary crosses this boundary. A link to the same team does not grant access to any item. */
     public Set<IntegrationKind> visible(long workspaceId, long accountId) {
-        var kinds = EnumSet.noneOf(IntegrationKind.class);
+        var kinds = new HashSet<IntegrationKind>();
         scm.findActive(workspaceId)
                 .filter(source -> !access.confirmedFor(workspaceId, accountId).isEmpty())
                 .ifPresent(source -> kinds.add(source.kind()));
@@ -50,7 +50,7 @@ class MemberWorkSources {
                 if (links.stream().anyMatch(link -> {
                     var provider = byId.get(link.providerId());
                     return provider != null
-                            && IntegrationKind.of(provider.type()) == connection.kind()
+                            && connection.kind().equals(IntegrationKind.of(provider.type()))
                             && ScmOrigin.same(provider.serverUrl(), connection.serverUrl())
                             && team.equals(link.providerTeamId());
                 })) kinds.add(connection.kind());

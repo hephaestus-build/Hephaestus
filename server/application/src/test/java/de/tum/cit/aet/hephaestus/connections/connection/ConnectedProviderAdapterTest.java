@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,7 +42,7 @@ import org.mockito.Mock;
 class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     private static final long WORKSPACE = 5L;
-    private static final Set<IntegrationKind> KINDS = Set.of(IntegrationKind.values());
+    private static final Set<IntegrationKind> KINDS = IntegrationKind.linked().collect(Collectors.toSet());
     private static final String SELF_HOSTED_GITLAB = "https://gitlab.example.org";
 
     @Mock

@@ -11,13 +11,12 @@ import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
@@ -28,7 +27,7 @@ class HeldResourcesTest extends BaseUnitTest {
     private static final PublicApiUrls URLS = new PublicApiUrls(AuthPropertiesFixture.defaults());
 
     @ParameterizedTest
-    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
+    @MethodSource("de.tum.cit.aet.hephaestus.connections.TestTool#connectable")
     void shouldRefuseToStartWhenAKindHasNoAnswer(IntegrationKind missing) {
         List<HeldResources> others = HeldResourcesFixture.ofEachKind(URLS).stream()
                 .filter(answers -> answers.kind() != missing)
@@ -63,7 +62,7 @@ class HeldResourcesTest extends BaseUnitTest {
 
         var off = Stream.concat(
                         Stream.of(RuntimeRole.SERVER_PROPERTY),
-                        Arrays.stream(IntegrationKind.values())
+                        IntegrationKind.linked()
                                 .map(kind ->
                                         "hephaestus.integration." + kind.name().toLowerCase(Locale.ROOT) + ".enabled"))
                 .map(property -> property + "=false")

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
@@ -121,6 +122,20 @@ class ConnectionErasuresTest extends BaseUnitTest {
                                 Kept.CONNECTION_HISTORY,
                                 Kept.SHARED_WORK),
                         List.of(ProviderStep.REVOKE_API_KEY)));
+    }
+
+    @Test
+    void shouldMatchTheStoredKeyToTheDisconnectStrategyAndOwners() {
+        var declared = new IntegrationKind("QUILLROOM", IntegrationFamily.DOCUMENTATION, "Quillroom");
+        var erasures = erasures(
+                List.of(declared),
+                new Owner("results", ConnectionDataErasure.Rows.DERIVED, declared),
+                new Owner("documents", ConnectionDataErasure.Rows.SOURCE, declared));
+
+        assertThat(erasures.effects(IntegrationKind.fromName("QUILLROOM"), false, false, false)
+                        .orElseThrow()
+                        .atProvider())
+                .containsExactly(ProviderStep.REVOKE_ACCESS_TOKEN);
     }
 
     @Test
@@ -357,7 +372,7 @@ class ConnectionErasuresTest extends BaseUnitTest {
 
         @Override
         public boolean covers(IntegrationKind candidate) {
-            return candidate == kind;
+            return candidate.equals(kind);
         }
 
         @Override

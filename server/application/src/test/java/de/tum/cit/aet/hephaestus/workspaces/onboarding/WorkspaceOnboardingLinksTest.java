@@ -15,7 +15,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 
 class WorkspaceOnboardingLinksTest extends BaseUnitTest {
@@ -90,7 +90,7 @@ class WorkspaceOnboardingLinksTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(IntegrationKind.class)
+    @MethodSource("de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind#linked")
     void shouldNameALinkWithoutANameAfterItsTool(IntegrationKind kind) {
         when(connected.findLinkable(1L))
                 .thenReturn(List.of(new LinkableConnection(9L, kind, true, "https://example.org", "team", null, " ")));

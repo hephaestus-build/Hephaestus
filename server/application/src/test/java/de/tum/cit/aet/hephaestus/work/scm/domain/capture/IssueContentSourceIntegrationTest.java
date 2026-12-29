@@ -197,8 +197,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private void connect(Workspace workspace, IdentityProviderType providerType, String serverUrl) {
-        IntegrationKind kind = IntegrationKind.valueOf(providerType.name());
-        ConnectionConfig config = kind == IntegrationKind.GITHUB
+        IntegrationKind kind = IntegrationKind.fromName(providerType.name());
+        ConnectionConfig config = IntegrationKind.GITHUB.equals(kind)
                 ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE), serverUrl)
                 : new GitLabConfig(serverUrl, 42L, null);
         var connection = new Connection(workspace.getId(), kind, config);
@@ -241,8 +241,8 @@ class IssueContentSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = ScmCaptureFixtures.context(metadata, workspaceId, true);
         var pinned = ItemFixtures.snapshot(fixture.pinned().item(), Map.of())
                 .version(revisions.of(ScmEventPayload.IssueData.from(issue)))
-                .integration(
-                        new WorkspaceConnectionRef(IntegrationKind.valueOf(providerType.name()), workspaceId, null, 1L))
+                .integration(new WorkspaceConnectionRef(
+                        IntegrationKind.fromName(providerType.name()), workspaceId, null, 1L))
                 .build();
         return source.capture(
                 new ScmCaptureContext(

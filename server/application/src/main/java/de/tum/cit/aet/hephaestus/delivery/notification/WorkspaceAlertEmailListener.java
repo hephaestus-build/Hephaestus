@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.EndedConnections;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationS
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +45,8 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
     private final Emails emails;
     private final EmailUnsubscribeLinks unsubscribeLinks;
     private final Clock clock;
+    private final List<Tool> tools;
+    private final Connections connections;
 
     // Keep the account lock until the outbox write commits, so erasure sees both rows.
     @ApplicationModuleListener
@@ -97,7 +101,17 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         if (action == null) {
             return Prepared.withhold(Outcome.EXPIRED);
         }
-        var tool = Tool.of(change.kind());
+        var tool = tools.stream()
+                .filter(candidate -> candidate.kind().equals(change.kind()))
+                .findFirst()
+                .orElseGet(() -> {
+                    // The outbox stores only the key. An installed tool can use the standard alert wording.
+                    var declared = connections.tools().keySet().stream()
+                            .filter(change.kind()::equals)
+                            .findFirst()
+                            .orElse(change.kind());
+                    return Tool.syncing(declared, "", "token", "", "");
+                });
         var ended = findEnd(change, tool);
         var rendered = renderer.render(
                 EmailKind.WORKSPACE_ALERT,
@@ -111,7 +125,7 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
                         "path",
                         path(tool),
                         "providerUrl",
-                        providerUrl(change, action),
+                        restoresAtProvider(change, action) ? tool.providerUrl() : "",
                         "workspaceSlug",
                         workspace.get().workspaceSlug(),
                         "workspaceName",
@@ -234,11 +248,6 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
         return "/admin/integrations" + tool.page();
     }
 
-    /** Where someone unsuspends the app. */
-    private static String providerUrl(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
-        return restoresAtProvider(change, action) ? "https://github.com/settings/installations" : "";
-    }
-
     private static boolean restoresAtProvider(ConnectionProblemChangedEvent change, ConnectionProblemAction action) {
         return !change.recovered() && action == ConnectionProblemAction.RESTORE_AT_PROVIDER;
     }
@@ -252,8 +261,9 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
      * @param erased the same once that data no longer waits
      * @param afterReconnect what a new connection does not bring back after the old one ended, or empty
      */
-    private record Tool(
-            String name,
+    public record Tool(
+            IntegrationKind kind,
+            String providerUrl,
             String page,
             String credential,
             String webhookAccess,
@@ -261,42 +271,15 @@ public class WorkspaceAlertEmailListener implements EmailNotice<WorkspaceAlertEm
             String ended,
             String erased,
             String afterReconnect) {
-        static Tool of(IntegrationKind kind) {
-            return switch (kind) {
-                case GITHUB -> syncing(kind, "/scm", "token", "");
-                case GITLAB ->
-                    syncing(
-                            kind,
-                            "/scm",
-                            "token",
-                            "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.");
-                case SLACK ->
-                    new Tool(
-                            kind.displayName(),
-                            "/slack",
-                            "token",
-                            "",
-                            "Slack did not confirm the token that Hephaestus uses. Until Slack accepts a token again, Hephaestus does not use the Slack data of this workspace. This alone erases nothing. Messages are still deleted when their retention period ends. If someone removed the app in Slack, select Disconnect Slack, which erases the data now. If the app is still installed, allow the IP address of the Hephaestus server in the settings of the Slack app, or replace the token.",
-                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus no longer uses the messages, channels and conversations that it stored from Slack for this workspace. It deletes them, and the practice results and feedback that came from them, on the date that Integrations → Slack shows. To keep them, connect the same Slack workspace before that date. Hephaestus cannot use Slack until you connect it again.",
-                            "Slack ended the access of the Hephaestus app, for example because someone removed the app. Hephaestus deletes the messages, channels and conversations that it stored from Slack for this workspace, and the practice results and feedback that came from them. To use Slack again, connect it, add each channel that you want, then select Activate monitoring in its menu.",
-                            " If Hephaestus had already deleted the Slack data, add each channel that you want again, then select Activate monitoring in its menu.");
-                case OUTLINE ->
-                    new Tool(
-                            kind.displayName(),
-                            "/outline",
-                            "API key",
-                            "Check that the owner of the API key can manage webhooks in Outline. If they can, ask your instance operator to check the server log.",
-                            "Outline refuses the API key that Hephaestus uses, for example because the key was deleted or has expired, or because Outline suspended its owner.",
-                            "",
-                            "",
-                            "");
-                case FIGMA -> syncing(kind, "", "token", "");
-            };
+        String name() {
+            return kind.displayName();
         }
 
-        private static Tool syncing(IntegrationKind kind, String page, String credential, String webhookAccess) {
+        public static Tool syncing(
+                IntegrationKind kind, String page, String credential, String webhookAccess, String providerUrl) {
             return new Tool(
-                    kind.displayName(),
+                    kind,
+                    providerUrl,
                     page,
                     credential,
                     webhookAccess,

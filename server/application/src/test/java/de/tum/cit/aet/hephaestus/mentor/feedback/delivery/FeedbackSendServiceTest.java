@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -120,7 +121,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -180,7 +181,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 editor,
                 gate,
                 mock(SilentModeQuery.class),
@@ -408,7 +409,7 @@ class FeedbackSendServiceTest {
                 targets,
                 writers,
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -601,7 +602,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(notes),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -628,7 +629,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -677,7 +678,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(notes),
                 corrector,
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -702,7 +703,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(notes),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 silent,
@@ -751,7 +752,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(staging),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),
@@ -805,7 +806,7 @@ class FeedbackSendServiceTest {
                 targets,
                 List.of(new StagingWriter(new ArrayList<>())),
                 mock(PostedCopyCorrector.class),
-                new FeedbackReadbackMeters(meters),
+                new FeedbackReadbackMeters(meters, TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),

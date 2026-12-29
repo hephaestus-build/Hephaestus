@@ -21,10 +21,15 @@ import org.springframework.stereotype.Component;
 @Component
 public class EventTraceContext {
 
+    private final ProviderEventSubjects subjects;
     private final @Nullable Tracer tracer;
     private final @Nullable Propagator propagator;
 
-    public EventTraceContext(ObjectProvider<Tracer> tracerProvider, ObjectProvider<Propagator> propagatorProvider) {
+    public EventTraceContext(
+            ObjectProvider<Tracer> tracerProvider,
+            ObjectProvider<Propagator> propagatorProvider,
+            ProviderEventSubjects subjects) {
+        this.subjects = subjects;
         this.tracer = tracerProvider.getIfAvailable();
         this.propagator = propagatorProvider.getIfAvailable();
     }
@@ -57,7 +62,7 @@ public class EventTraceContext {
         }
         Span span = propagator
                 .extract(event.details().traceContext(), Map::get)
-                .name("process " + ProviderEventErrorHandler.kindTag(event.subject()))
+                .name("process " + subjects.kindTag(event.subject()))
                 .kind(Span.Kind.CONSUMER)
                 .tag("messaging.system", "postgresql")
                 .tag("messaging.operation.type", "process")
@@ -77,8 +82,8 @@ public class EventTraceContext {
      * The provider and the event, such as {@code github.pull_request}. The subject also names the repository and its
      * owner, which can be a person, and a span stays technical.
      */
-    static String destination(String subject) {
+    private String destination(String subject) {
         int event = subject.lastIndexOf('.');
-        return ProviderEventErrorHandler.kindTag(subject) + (event < 0 ? "" : subject.substring(event));
+        return subjects.kindTag(subject) + (event < 0 ? "" : subject.substring(event));
     }
 }

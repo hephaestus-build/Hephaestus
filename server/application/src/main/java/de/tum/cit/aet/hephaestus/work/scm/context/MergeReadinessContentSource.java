@@ -343,7 +343,7 @@ public class MergeReadinessContentSource implements ContentSource {
 
         List<PullRequestReview> recent = reviewRepository.findRecentByPullRequestIdWithAuthor(
                 pr.getId(),
-                kind == IntegrationKind.GITLAB,
+                IntegrationKind.GITLAB.equals(kind),
                 Set.of(PullRequestReview.State.PENDING),
                 PageRequest.of(0, MAX_REVIEWS_READ));
         ArrayNode reviews = node.putArray("latestReviews");
@@ -527,7 +527,7 @@ public class MergeReadinessContentSource implements ContentSource {
                     entry.put("login", request.getUser().getLogin());
                     entry.put(
                             "awaitingVerdict",
-                            (kind != IntegrationKind.GITLAB && request.getReviewState() == null)
+                            (!IntegrationKind.GITLAB.equals(kind) && request.getReviewState() == null)
                                     || awaiting.contains(request.getUser().getId()));
                     RequestedReviewer.ReviewState state = request.getReviewState();
                     if (state != null) {

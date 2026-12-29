@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
@@ -39,7 +39,7 @@ public class ManualMonitorGrants {
         this.monitorSources = monitorSources;
         this.connections = connections;
         this.eventPublisher = eventPublisher;
-        Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new EnumMap<>(IntegrationKind.class);
+        Map<IntegrationKind, RepositoryIdentityLookup> identityLookupMap = new HashMap<>();
         for (RepositoryIdentityLookup lookup : repositoryIdentityLookupList) {
             identityLookupMap.put(lookup.kind(), lookup);
         }

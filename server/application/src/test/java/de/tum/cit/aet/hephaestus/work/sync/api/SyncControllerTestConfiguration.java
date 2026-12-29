@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationSyncRunner;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
@@ -57,7 +58,8 @@ public class SyncControllerTestConfiguration {
                 transactions,
                 new TaskExecutorAdapter(Runnable::run),
                 List.of(driver.runner()),
-                new SimpleMeterRegistry());
+                new SimpleMeterRegistry(),
+                new IntegrationManifestRegistry(List.of()));
         return new SyncStatusService(
                 syncConnections,
                 syncJobService,

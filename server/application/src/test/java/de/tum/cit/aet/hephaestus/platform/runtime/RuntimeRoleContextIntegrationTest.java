@@ -31,10 +31,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
 import de.tum.cit.aet.hephaestus.connections.connection.InstalledAccounts;
 import de.tum.cit.aet.hephaestus.connections.contract.EventAdmission;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationReconciler;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.webhook.SlackEventsApiSignatureVerifier;
@@ -57,6 +60,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmRepositoryItemLifecycle;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
@@ -169,8 +175,35 @@ class RuntimeRoleContextIntegrationTest {
             // Resolve the real agent runtime graph; this test has no cluster and starts no sandbox.
             runner = runner.withPropertyValues("hephaestus.sandbox.kubernetes.namespace=role-test-sandboxes");
         }
+        var key = IntegrationKind.fromName("QUILLROOM");
+        var document = "quillroom.document";
+        runner.withUserConfiguration(QuillroomConnection.class, QuillroomWork.class)
+                .run(application -> {
+                    assertThat(application).hasNotFailed();
+                    assertThat(application
+                                    .getBean(ConnectionStrategies.class)
+                                    .require(key)
+                                    .kind())
+                            .isEqualTo(QuillroomWork.KIND)
+                            .isNotSameAs(QuillroomWork.KIND);
+                    var manifest = application
+                            .getBean(IntegrationManifestRegistry.class)
+                            .manifestFor(key)
+                            .orElseThrow();
+                    assertThat(manifest.reviewContribution().observes()).containsExactly(DocumentEvents.DOCUMENT);
+                    assertThat(application
+                                    .getBean(ProviderEventHandlerResolver.class)
+                                    .dispatch(document))
+                            .isPresent();
+                });
         runner.run(application -> {
             assertThat(application).hasNotFailed();
+            assertThat(application.getBean(ConnectionStrategies.class).find(key))
+                    .isEmpty();
+            assertThat(application.getBean(IntegrationManifestRegistry.class).manifestFor(key))
+                    .isEmpty();
+            assertThat(application.getBean(ProviderEventHandlerResolver.class).dispatch(document))
+                    .isEmpty();
             assertThat(RuntimeRole.enabled(application.getEnvironment())).containsExactly(RuntimeRole.SERVER);
             assertPrivacyJobsStartAtZero(application.getBean(MeterRegistry.class));
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);

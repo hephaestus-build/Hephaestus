@@ -258,7 +258,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @MethodSource("providerReplies")
     void shouldApplyProviderRepliesToTheQueue(ReplyCase reply, Instant tableTime) throws Exception {
         Repository project;
-        if (reply.kind() == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(reply.kind())) {
             connectGitLab();
             project = repository(provider(IdentityProviderType.GITLAB, GITLAB));
         } else {
@@ -364,7 +364,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 for (var error : signal.errors()) {
                     var entry = errors.addObject().put("message", error.message());
                     if (error.type() != null) {
-                        if (reply.kind() == IntegrationKind.GITLAB)
+                        if (IntegrationKind.GITLAB.equals(reply.kind()))
                             entry.putObject("extensions").put("code", error.type());
                         else entry.put("type", error.type());
                     }
@@ -385,7 +385,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private CommitIdentityProvider providerAt(IntegrationKind kind, String endpoint) {
         var removals = mock(Removals.class);
-        if (kind == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(kind)) {
             var socket = ExchangeFunctions.create(new ReactorClientHttpConnector());
             return gitLabIdentities(
                     request -> socket.exchange(ClientRequest.from(request)

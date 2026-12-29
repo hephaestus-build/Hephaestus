@@ -383,7 +383,7 @@ public class SyncJobService implements SmartLifecycle {
      * @return number of jobs reaped
      */
     public int reapAbandonedJobs(Set<IntegrationKind> kinds) {
-        var names = kinds.stream().map(Enum::name).toList();
+        var names = kinds.stream().map(IntegrationKind::name).toList();
         Integer reaped = transactionTemplate.execute(
                 status -> reapAbandoned(syncJobRepository.findAbandoned(names, ABANDON_THRESHOLD.toSeconds())));
         return reaped == null ? 0 : reaped;

@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQuery;
@@ -40,11 +41,11 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
     void shouldRecognizeOnlyTheConfiguredOriginOfTheActiveSource() {
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
-        var query = new ConnectionQuery(rows);
+        var query = new ConnectionQuery(rows, TestTool.catalog());
         var row = new StoredConnection(WORKSPACE, activeConnection(11L).fencingToken(), true, config(), true, null);
         when(rows.findStored(WORKSPACE, kind, ConnectionState.ACTIVE)).thenReturn(List.of(row));
 
-        // The two enums name each integration alike.
+        // This suite covers tools with linked accounts.
         var type = IdentityProviderType.valueOf(kind.name());
         assertThat(query.hasActiveSourceInstance(WORKSPACE, type, origin())).isTrue();
         assertThat(query.hasActiveSourceInstance(WORKSPACE, type, "https://other.example"))

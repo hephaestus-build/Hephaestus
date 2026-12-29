@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.time.Clock;
@@ -32,6 +33,6 @@ public final class CredentialReaders {
     /** The real credentials of these connections, for a test of another package. */
     public static StoredCredentials storedCredentials(
             ConnectionRepository connections, CredentialBundleConverter converter, Workspaces workspaces) {
-        return new StoredCredentials(connections, forTests(converter), workspaces);
+        return new StoredCredentials(connections, TestTool.catalog(), forTests(converter), workspaces);
     }
 }

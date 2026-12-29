@@ -183,9 +183,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "GITHUB"})
+    @ValueSource(strings = {"GITLAB", "GITHUB"})
     void shouldSettleARecheckWhenTheFeedbackHasARetractedCopyFromAnEarlierWrite(IntegrationKind kind) {
         long workspaceId = workspace.getId();
         var uncertain = leaveRestoredNoteUncertain(kind);
@@ -209,9 +207,7 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "GITHUB"})
+    @ValueSource(strings = {"GITLAB", "GITHUB"})
     void shouldRecordTheWriteAbsentWhenItsOwnNoteIsAbsentBesideAnEarlierWritesReceipts(IntegrationKind kind) {
         long workspaceId = workspace.getId();
         var uncertain = leaveRestoredNoteUncertain(kind);

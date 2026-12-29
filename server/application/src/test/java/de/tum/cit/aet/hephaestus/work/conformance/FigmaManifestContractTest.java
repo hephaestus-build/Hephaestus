@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class FigmaManifestContractTest extends IntegrationManifestContractTest {
@@ -38,7 +38,7 @@ class FigmaManifestContractTest extends IntegrationManifestContractTest {
         assertThat(figma.reviewContribution()).isEqualTo(IntegrationManifest.ReviewContribution.none());
         new IntegrationFrameworkBootstrap(
                         registry,
-                        Set::of,
+                        Map::of,
                         List.of(),
                         new ReviewContractValidator(new ItemDescriptorRegistry(descriptors()), List.of()))
                 .validate();

@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
-import java.util.Set;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.Map;
 
 public interface Connections {
-    /** The names of the tools this instance turns on, as they appear in webhook paths. */
-    Set<String> enabledTools();
+    /** Each connection adapter and whether this instance turns it on. */
+    Map<IntegrationKind, Boolean> tools();
 }

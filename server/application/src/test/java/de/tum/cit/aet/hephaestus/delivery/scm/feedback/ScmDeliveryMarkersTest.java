@@ -24,7 +24,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
 class ScmDeliveryMarkersTest {
@@ -92,12 +92,10 @@ class ScmDeliveryMarkersTest {
     }
 
     @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITHUB", "GITLAB"})
+    @ValueSource(strings = {"GITHUB", "GITLAB"})
     void requiresVerifiedAuthorshipForMarkersOnTheBoundProvider(IntegrationKind kind) {
-        String origin = kind == IntegrationKind.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        var connection = kind == IntegrationKind.GITHUB ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
+        String origin = IntegrationKind.GITHUB.equals(kind) ? "https://github.com" : "https://gitlab.example.com";
+        var connection = IntegrationKind.GITHUB.equals(kind) ? gitHubApp(1L, 1L) : gitLab(1L, 41L, origin);
         var connections = mock(ActiveConnections.class);
         when(connections.findForRequests(42L)).thenReturn(Optional.of(connection));
         when(connections.isCurrent(42L, connection.fencingToken())).thenReturn(true);
@@ -126,7 +124,7 @@ class ScmDeliveryMarkersTest {
                         any());
         var reader = new ScmDeliveryMarkers(connections, List.of(adapter));
 
-        String provider = kind == IntegrationKind.GITHUB ? "github" : "gitlab";
+        String provider = IntegrationKind.GITHUB.equals(kind) ? "github" : "gitlab";
         var target = new DeliveryMarkers.WorkItem(provider + ":123#31", origin, "group/project");
         assertThat(reader.read(42L, target))
                 .isEqualTo(new DeliveryMarkers.Complete(List.of(new DeliveryMarkers.Marker(

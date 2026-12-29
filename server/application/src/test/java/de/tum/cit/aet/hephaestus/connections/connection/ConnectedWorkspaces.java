@@ -66,18 +66,18 @@ public final class ConnectedWorkspaces extends StoredCredentials {
                 .when(connections.findActive(anyLong(), any()))
                 .thenAnswer(call -> stored(call.getArgument(0))
                         .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                        .filter(connection -> connection.getKind() == call.getArgument(1)));
+                        .filter(connection -> connection.getKind().equals(call.getArgument(1))));
         lenient()
                 .when(connections.findStored(anyLong(), any()))
                 .thenAnswer(call -> stored(call.getArgument(0))
-                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .filter(connection -> connection.getKind().equals(call.getArgument(1)))
                         .map(StoredConnection::of)
                         .stream()
                         .toList());
         lenient()
                 .when(connections.findStored(anyLong(), any(), any(ConnectionState.class)))
                 .thenAnswer(call -> stored(call.getArgument(0))
-                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .filter(connection -> connection.getKind().equals(call.getArgument(1)))
                         .filter(connection -> connection.getState() == call.getArgument(2))
                         .map(StoredConnection::of)
                         .stream()
@@ -85,7 +85,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
         lenient()
                 .when(connections.findStored(anyLong(), any(), anyLong()))
                 .thenAnswer(call -> stored(call.getArgument(0))
-                        .filter(connection -> connection.getKind() == call.getArgument(1))
+                        .filter(connection -> connection.getKind().equals(call.getArgument(1)))
                         .filter(connection -> call.getArgument(2).equals(connection.getId()))
                         .map(StoredConnection::of));
         lenient()
@@ -203,7 +203,7 @@ public final class ConnectedWorkspaces extends StoredCredentials {
     }
 
     private static ConnectionConfig configOf(ActiveConnection source) {
-        if (source.kind() == IntegrationKind.GITLAB) {
+        if (IntegrationKind.GITLAB.equals(source.kind())) {
             return new GitLabConfig(
                     source.serverUrl(), GroupFacts.groupOf(source).orElseThrow(), null);
         }

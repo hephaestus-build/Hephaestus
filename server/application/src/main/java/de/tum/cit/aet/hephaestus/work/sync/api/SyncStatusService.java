@@ -87,7 +87,7 @@ public class SyncStatusService {
             List<T> beans, Function<T, IntegrationKind> kindOf, IntegrationKind kind) {
         T match = null;
         for (T bean : beans) {
-            if (kindOf.apply(bean) == kind) {
+            if (kindOf.apply(bean).equals(kind)) {
                 if (match != null) {
                     rejectDuplicate(match, bean);
                 }
@@ -257,18 +257,20 @@ public class SyncStatusService {
      */
     void syncAfterConnection(ConnectionAccessRestoredEvent event) {
         if (event.readAfter() == null) return;
-        // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
-        if (event.initial() && event.kind().family() == IntegrationFamily.MESSAGING) return;
         var runner = runnerFor(event.kind());
         if (runner == null) return;
+        // A replay carries only the key. The installed runner declares its family.
+        var kind = runner.kind();
+        // A channel starts at its consent announcement. Connecting the workspace gives no such consent.
+        if (event.initial() && kind.family() == IntegrationFamily.MESSAGING) return;
         var source = syncConnections
                 .findForSync(event.workspaceId(), event.connectionId())
                 .orElse(null);
         if (source == null || source.generation() != event.generation()) return;
         var type = event.initial() ? SyncJobType.INITIAL : SyncJobType.RECONCILIATION;
         var request = new SyncJobRequest(
-                event.workspaceId(), event.connectionId(), event.kind(), type, SyncJobTrigger.LIFECYCLE, null);
-        if (syncRuns.continues(event.kind())) {
+                event.workspaceId(), event.connectionId(), kind, type, SyncJobTrigger.LIFECYCLE, null);
+        if (syncRuns.continues(kind)) {
             syncRuns.request(request, event);
             return;
         }

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -54,8 +55,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
             mock(WorkspaceTeamRepositorySettingsRepository.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
     private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
-    private final ScmContextLoader loader =
-            new ScmContextLoader(checkouts, preparer, settings, pullRequests, work, authored, access);
+    private final ScmContextLoader loader = new ScmContextLoader(
+            checkouts, preparer, settings, pullRequests, work, authored, access, ScmLabelFixtures.manifests());
 
     private Repository repository(long id, String name, String defaultBranch) {
         var repository = new Repository();

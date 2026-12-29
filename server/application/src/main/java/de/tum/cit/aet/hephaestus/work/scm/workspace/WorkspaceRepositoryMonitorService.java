@@ -42,7 +42,7 @@ import io.micrometer.common.util.StringUtils;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -141,7 +141,7 @@ public class WorkspaceRepositoryMonitorService {
                 Objects.requireNonNull(transactionTemplate.getTransactionManager()), transactionTemplate);
         this.readTransactionTemplate.setReadOnly(true);
 
-        Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new EnumMap<>(IntegrationKind.class);
+        Map<IntegrationKind, WorkspaceDataSyncTrigger> triggerMap = new HashMap<>();
         for (WorkspaceDataSyncTrigger t : dataSyncTriggerList) {
             triggerMap.put(t.kind(), t);
         }
@@ -352,7 +352,7 @@ public class WorkspaceRepositoryMonitorService {
     private boolean isExcludedAtSource(long workspaceId, long nativeId) {
         return workspaceScopeFilter.exclusionsOf(nativeId).stream()
                 .anyMatch(excluded -> recorded.findLastActive(workspaceId)
-                        .filter(source -> source.kind() == excluded.kind() && source.isAt(excluded.serverUrl()))
+                        .filter(source -> source.kind().equals(excluded.kind()) && source.isAt(excluded.serverUrl()))
                         .isPresent());
     }
 

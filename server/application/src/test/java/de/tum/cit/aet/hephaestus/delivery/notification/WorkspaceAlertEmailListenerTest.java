@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailMessage;
@@ -32,6 +33,10 @@ import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailUnsubscribeLin
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
+import de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubAlerts;
+import de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabAlerts;
+import de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineAlerts;
+import de.tum.cit.aet.hephaestus.delivery.provider.slack.SlackAlerts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -42,6 +47,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -73,7 +79,13 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
             renderer,
             emails,
             links,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            List.of(
+                    GitHubAlerts.githubAlertText(),
+                    GitLabAlerts.gitlabAlertText(),
+                    SlackAlerts.slackAlertText(),
+                    OutlineAlerts.outlineAlertText()),
+            () -> Map.of(QuillroomConnection.KIND, true));
     private final ConnectionProblemChangedEvent change = new ConnectionProblemChangedEvent(
             3L, 7L, IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false, 1L, NOW);
 
@@ -131,7 +143,7 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     /** Every alert that an email tells of, so a new tool or problem needs a page that exists. */
     static Stream<Arguments> alerts() {
-        return Arrays.stream(IntegrationKind.values())
+        return IntegrationKind.linked()
                 .flatMap(kind -> Arrays.stream(ConnectionProblemType.values())
                         .filter(WorkspaceAlertEmailListener::announces)
                         .flatMap(problem ->
@@ -278,6 +290,14 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
                 .doesNotContain("connect it again");
     }
 
+    @Test
+    void shouldNameTheInstalledToolForAStoredAlertWithoutCustomWording() {
+        var key = IntegrationKind.fromName(QuillroomConnection.KIND.name());
+        assertThat(alert(key, ConnectionProblemType.CREDENTIAL_REFUSED, false, ConnectionProblemAction.RECONNECT)
+                        .text())
+                .contains(QuillroomConnection.KIND.displayName());
+    }
+
     private void slackEnded(@Nullable Instant eraseAfter) {
         when(endedConnections.find(7L, 3L)).thenReturn(Optional.of(new EndedConnection(2L, eraseAfter)));
     }
@@ -304,15 +324,16 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
 
     /** The action that the server offers for the connection which can report the problem. */
     private static ConnectionProblemAction actionOf(IntegrationKind kind, ConnectionProblemType problem) {
-        ConnectionConfig config = switch (kind) {
-            case GITHUB ->
+        ConnectionConfig config = switch (kind.name()) {
+            case "GITHUB" ->
                 problem == ConnectionProblemType.PROVIDER_SUSPENDED || problem == ConnectionProblemType.PROVIDER_REFUSED
                         ? new GitHubAppConfig(100L, null)
                         : new GitHubPatConfig(null);
-            case GITLAB -> new GitLabConfig("https://gitlab.com", 42L, null);
-            case SLACK -> new SlackConfig("T1", "Acme", null);
-            case OUTLINE -> new OutlineConfig("https://wiki.example.com", null);
-            case FIGMA -> new TestTool.Settings(null);
+            case "GITLAB" -> new GitLabConfig("https://gitlab.com", 42L, null);
+            case "SLACK" -> new SlackConfig("T1", "Acme", null);
+            case "OUTLINE" -> new OutlineConfig("https://wiki.example.com", null);
+            case "FIGMA" -> new TestTool.Settings(null);
+            default -> throw new IllegalArgumentException("No fixture for " + kind);
         };
         return ConnectionFixtures.actionOf(problem, config);
     }

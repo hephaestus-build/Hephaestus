@@ -112,7 +112,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
         OutlineWebhookEventHandler handler = handler();
         // The handler registers under the single collapsed document key the parser folds every event onto.
         assertThat(new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()))
                 .isEqualTo(OutlineEventType.KEY);
 
         deliver(handler, message("sub-1", "documents.update", "doc-9"));

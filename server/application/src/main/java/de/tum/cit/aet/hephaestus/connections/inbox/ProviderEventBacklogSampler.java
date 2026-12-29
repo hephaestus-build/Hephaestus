@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventRepository.BacklogRow;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.Tags;
@@ -20,9 +21,9 @@ public class ProviderEventBacklogSampler {
     private static final List<ProviderEventState> STATES =
             List.of(ProviderEventState.QUEUED, ProviderEventState.LEASED, ProviderEventState.DEAD);
 
-    ProviderEventBacklogSampler(ProviderEventRepository events, StoredGauges gauges) {
+    ProviderEventBacklogSampler(ProviderEventRepository events, StoredGauges gauges, List<ConnectableTool> tools) {
         var read = gauges.read(InboxMetricNames.BACKLOG, events::backlog);
-        for (IntegrationKind kind : IntegrationKind.values()) {
+        for (IntegrationKind kind : tools.stream().map(ConnectableTool::kind).toList()) {
             String provider = kind.path();
             for (ProviderEventState state : STATES) {
                 read.gauge(

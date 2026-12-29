@@ -69,7 +69,7 @@ public class ThreadCaptureSource {
         var integration = pinned.integration();
         if (!ThreadEvents.THREAD.equals(pinned.item().kind())
                 || integration == null
-                || integration.kind() != IntegrationKind.SLACK
+                || !IntegrationKind.SLACK.equals(integration.kind())
                 || integration.workspaceId() != pinned.item().workspaceId())
             throw new ItemCaptureException(
                     ItemCaptureCode.ITEM_NOT_VISIBLE, "Thread source does not match the pinned item");

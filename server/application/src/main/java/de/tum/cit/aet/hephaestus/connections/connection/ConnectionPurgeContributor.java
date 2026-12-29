@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -73,7 +74,8 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             }
         }
         int unknown = connectionRepository.endOtherTools(
-                workspaceId, tools.readableKinds().stream().map(Enum::name).toList());
+                workspaceId,
+                tools.readableKinds().stream().map(IntegrationKind::name).toList());
         if (unknown > 0) {
             log.warn(
                     "Workspace purge ended connections of a tool that this server does not have."

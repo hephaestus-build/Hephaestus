@@ -259,7 +259,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
                 connection,
                 new Cause("DISCONNECT", "SYSTEM", "test", UUID.randomUUID().toString(), null),
                 strategies.stream()
-                        .filter(strategy -> strategy.kind() == connection.getKind())
+                        .filter(strategy -> strategy.kind().equals(connection.getKind()))
                         .findFirst()
                         .orElseThrow());
         var ended = connection(IntegrationKind.GITLAB);
@@ -269,7 +269,7 @@ class ConnectionEndErasureIntegrationTest extends BaseIntegrationTest {
 
     private Connection connection(IntegrationKind kind) {
         return connections.findByWorkspaceId(workspace.getId()).stream()
-                .filter(candidate -> candidate.getKind() == kind)
+                .filter(candidate -> candidate.getKind().equals(kind))
                 .findFirst()
                 .orElseThrow();
     }

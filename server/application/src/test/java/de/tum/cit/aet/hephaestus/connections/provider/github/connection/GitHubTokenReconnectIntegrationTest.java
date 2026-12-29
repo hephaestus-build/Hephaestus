@@ -267,7 +267,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(catalog).stream()
-                .filter(entry -> entry.kind() == IntegrationKind.GITHUB)
+                .filter(entry -> IntegrationKind.GITHUB.equals(entry.kind()))
                 .findFirst()
                 .orElseThrow();
     }

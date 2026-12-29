@@ -81,7 +81,7 @@ class ProviderEventHandlerResolverTest extends BaseUnitTest {
         assertThat(resolved).contains(handler);
         assertThat(resolver.claimableKeys())
                 .containsExactly(new EventTypeKey(
-                        IntegrationKind.valueOf(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
+                        IntegrationKind.fromName(handler.tool().toUpperCase(Locale.ROOT)), handler.eventName()));
         assertThat(new ProviderEventHandlerResolver(
                                 new ProviderEventHandlerRegistry(List.of(handler)),
                                 new ProviderEventSubjects(List.of()))

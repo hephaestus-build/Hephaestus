@@ -129,7 +129,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(problem.repair()).isNotBlank();
         // The overview and the list serve the same decision.
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
-                .filteredOn(entry -> entry.kind() == connection.getKind())
+                .filteredOn(entry -> entry.kind().equals(connection.getKind()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(problem);
         assertThat(get("/connections", ConnectionSummaryDTO[].class))
@@ -162,7 +162,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(found.repair()).contains("Maintainer role").doesNotContain("acme/", "other/");
         assertThat(found.projects()).containsExactly("acme/api", "acme/web");
         assertThat(get("/connections/catalog", IntegrationCatalogEntryDTO[].class))
-                .filteredOn(entry -> entry.kind() == IntegrationKind.GITLAB)
+                .filteredOn(entry -> IntegrationKind.GITLAB.equals(entry.kind()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(found);
         assertThat(get("/connections", ConnectionSummaryDTO[].class))
@@ -200,7 +200,7 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                         "/connections/" + connection.getId() + "/token",
                         Map.of("token", "replacement"));
                 // No GitLab answers here, so the server reports 502 after it accepted the action. A refusal is a 409.
-                if (connection.getKind() == IntegrationKind.GITLAB) {
+                if (IntegrationKind.GITLAB.equals(connection.getKind())) {
                     answer.isEqualTo(HttpStatus.BAD_GATEWAY).expectBody(Void.class);
                     return;
                 }

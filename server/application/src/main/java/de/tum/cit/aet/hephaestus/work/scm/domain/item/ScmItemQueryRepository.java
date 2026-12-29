@@ -104,11 +104,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         WITH selected AS (SELECT * FROM item WHERE workspace_id=:workspaceId AND id IN (:ids))
         SELECT idx.id,
           CASE idx.kind WHEN :#{#kinds.repository()} THEN repository.name_with_owner
-            WHEN :#{#kinds.file()} THEN idx.path WHEN :#{#kinds.review()} THEN 'Review of '||work.title
+            WHEN :#{#kinds.file()} THEN idx.path
             ELSE work.title END AS title,
-          CASE idx.kind WHEN :#{#kinds.repository()} THEN 'repository' WHEN :#{#kinds.file()} THEN 'file'
-            WHEN :#{#kinds.review()} THEN 'review' WHEN :#{#kinds.issue()} THEN 'issue'
-            ELSE CASE provider.type WHEN 'GITLAB' THEN 'merge request' ELSE 'pull request' END END AS noun,
+          idx.kind,
           work.number, repository.name_with_owner AS container, provider.type AS provider_type,
           CASE WHEN idx.removed_at IS NOT NULL OR work.deleted_at IS NOT NULL THEN NULL
             WHEN idx.kind=:#{#kinds.repository()} THEN repository.html_url
@@ -123,14 +121,17 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
         JOIN repository ON repository.id=CASE idx.kind WHEN :#{#kinds.repository()} THEN idx.source_id
           WHEN :#{#kinds.file()} THEN holder.source_id ELSE work.repository_id END
         JOIN identity_provider_view provider ON provider.id=repository.provider_id
-        WHERE provider.type IN ('GITHUB','GITLAB') AND (
+        WHERE provider.type IN (:providers) AND (
           (idx.kind=:#{#kinds.issue()} AND work.issue_type='ISSUE')
           OR (idx.kind=:#{#kinds.pullRequest()} AND work.issue_type='PULL_REQUEST')
           OR (idx.kind=:#{#kinds.review()} AND holder.kind=:#{#kinds.pullRequest()} AND holder.source_id=review.pull_request_id)
           OR idx.kind=:#{#kinds.repository()} OR (idx.kind=:#{#kinds.file()} AND holder.kind=:#{#kinds.repository()}))
         """, nativeQuery = true)
     List<LabelRow> labels(
-            @Param("workspaceId") long workspaceId, @Param("ids") List<Long> ids, @Param("kinds") KindNames kinds);
+            @Param("workspaceId") long workspaceId,
+            @Param("ids") List<Long> ids,
+            @Param("kinds") KindNames kinds,
+            @Param("providers") List<String> providers);
 
     record KindNames(String repository, String file, String review, String pullRequest, String issue) {}
 
@@ -262,7 +263,7 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
         String getTitle();
 
-        String getNoun();
+        String getKind();
 
         @Nullable
         Integer getNumber();

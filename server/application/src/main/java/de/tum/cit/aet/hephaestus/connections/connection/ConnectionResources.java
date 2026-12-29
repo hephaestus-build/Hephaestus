@@ -106,7 +106,7 @@ public class ConnectionResources implements RemovalCredentials {
                 .flatMap(target -> webhooks.holders(target, hook.resourceId()).stream())
                 .flatMap(holder ->
                         connections.findByIdAndWorkspaceId(holder.connectionId(), holder.workspaceId()).stream()
-                                .filter(owner -> owner.getKind() == hook.kind())
+                                .filter(owner -> owner.getKind().equals(hook.kind()))
                                 .filter(owner -> hookResource(
                                                 owner.getKind(), owner.getConfig(), WebhookSet.NONE, holder.hook())
                                         .identity()
@@ -117,7 +117,7 @@ public class ConnectionResources implements RemovalCredentials {
     /** Whether a removal of {@code target} can take {@code owned} away. */
     boolean overlaps(ProviderResource owned, ProviderResource target) {
         return owned.identity().equals(target.identity())
-                || (owned.kind() == target.kind() && held(owned.kind()).overlaps(owned, target));
+                || (owned.kind().equals(target.kind()) && held(owned.kind()).overlaps(owned, target));
     }
 
     List<ProviderResource> withLessExact(List<ProviderResource> resources) {

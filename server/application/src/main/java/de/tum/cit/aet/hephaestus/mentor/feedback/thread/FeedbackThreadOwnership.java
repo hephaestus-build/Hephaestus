@@ -44,7 +44,7 @@ public class FeedbackThreadOwnership {
         // It fails toward people: if the writing account and the event's actor never match, every own change would
         // read as a person's and Hephaestus would stop. Count it, so a mismatch shows before it silences the feature.
         if (event.mismatchProvider() != null) {
-            meters.actorMismatch(IntegrationKind.valueOf(event.mismatchProvider()));
+            meters.actorMismatch(IntegrationKind.fromName(event.mismatchProvider()));
             log.warn(
                     "Thread event resembles Hephaestus's own write but names another actor: workspaceId={}, provider={}, eventActor={}",
                     workspaceId,

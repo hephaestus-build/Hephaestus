@@ -23,11 +23,14 @@ class ConnectionStrategyCheck {
     void validate() {
         List<String> gaps = new ArrayList<>();
         strategies.kinds().stream()
-                .filter(kind -> tools.stream().noneMatch(tool -> tool.kind() == kind))
+                .filter(kind -> tools.stream().noneMatch(tool -> tool.kind().equals(kind)))
                 .forEach(kind -> gaps.add(kind + " has a ConnectionStrategy bean, but no ConnectableTool bean"));
         tools.stream()
                 .filter(tool -> tool.turnedOn() && strategies.find(tool.kind()).isEmpty())
                 .forEach(tool -> gaps.add(tool.kind() + " has no ConnectionStrategy bean"));
+        for (var tool : tools) {
+            strategies.find(tool.kind()).ifPresent(strategy -> tool.kind().requireSameDeclaration(strategy.kind()));
+        }
         if (!gaps.isEmpty()) {
             throw new IllegalStateException("A tool is not complete:\n  - " + String.join("\n  - ", gaps));
         }

@@ -102,7 +102,7 @@ public class CommandAnswers {
 
     private static String text(NotStarted reason, IntegrationKind kind) {
         String work = work(kind);
-        String provider = kind == IntegrationKind.GITHUB ? "GitHub" : "GitLab";
+        String provider = IntegrationKind.GITHUB.equals(kind) ? "GitHub" : "GitLab";
         return switch (reason) {
             case NOT_ALLOWED ->
                 "only the author or an assignee of this " + work
@@ -147,6 +147,6 @@ public class CommandAnswers {
 
     /** The provider's own word for the work that a command comment is on. */
     private static String work(IntegrationKind kind) {
-        return kind == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        return IntegrationKind.GITHUB.equals(kind) ? "pull request" : "merge request";
     }
 }

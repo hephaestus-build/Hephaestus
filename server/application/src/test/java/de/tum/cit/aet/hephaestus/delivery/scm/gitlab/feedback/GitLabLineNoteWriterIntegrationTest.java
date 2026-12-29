@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
@@ -156,7 +157,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                 resolution,
                 List.of(writer),
                 corrector,
-                new FeedbackReadbackMeters(new SimpleMeterRegistry()),
+                new FeedbackReadbackMeters(new SimpleMeterRegistry(), TestTool.catalog()),
                 mock(FeedbackOwnCopyEditor.class),
                 gate,
                 mock(SilentModeQuery.class),

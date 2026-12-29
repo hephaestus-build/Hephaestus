@@ -101,7 +101,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
         MeterRegistry meters = gauge();
 
         assertThat(meters.get(ConnectionMetricNames.CONNECTION_PROBLEMS).gauges())
-                .hasSize(IntegrationKind.values().length * ConnectionProblemType.values().length)
+                .hasSize(tools.readableKinds().size() * ConnectionProblemType.values().length)
                 .allSatisfy(series -> assertThat(series.getId().getTags())
                         .extracting(Tag::getKey)
                         .containsExactly("kind", "problem"));

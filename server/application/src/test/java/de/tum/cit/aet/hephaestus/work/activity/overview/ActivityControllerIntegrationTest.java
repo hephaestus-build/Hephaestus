@@ -5366,8 +5366,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     private void retireScmSources() {
         var sources = connections.findByWorkspaceId(workspace.getId()).stream()
-                .filter(source ->
-                        source.getKind() == IntegrationKind.GITHUB || source.getKind() == IntegrationKind.GITLAB)
+                .filter(source -> IntegrationKind.GITHUB.equals(source.getKind())
+                        || IntegrationKind.GITLAB.equals(source.getKind()))
                 .filter(source -> source.getState() == ConnectionState.ACTIVE)
                 .toList();
         sources.forEach(source -> ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED));

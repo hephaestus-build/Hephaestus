@@ -94,7 +94,7 @@ public class ProviderResourceCleanupList {
             ProviderResourceOperationView removal, Collection<Long> workspaceIds, List<Held> held) {
         return held.stream()
                 .filter(active -> workspaceIds.contains(active.connection().workspaceId()))
-                .filter(active -> active.connection().kind() == removal.kind())
+                .filter(active -> active.connection().kind().equals(removal.kind()))
                 .anyMatch(active -> resources.replaces(active.resources(), removal.resource()));
     }
 }

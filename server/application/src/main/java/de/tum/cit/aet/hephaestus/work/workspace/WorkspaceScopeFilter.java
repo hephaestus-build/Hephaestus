@@ -70,7 +70,7 @@ public class WorkspaceScopeFilter {
     /** The same question for a workspace whose source is {@code source}. Without a source, every exclusion counts. */
     private boolean isExcluded(String nameWithOwner, @Nullable Long nativeId, @Nullable IntegrationKind source) {
         return excluded()
-                .filter(excluded -> source == null || excluded.kind() == source)
+                .filter(excluded -> source == null || excluded.kind().equals(source))
                 .anyMatch(excluded -> (nativeId == null || excluded.nativeId() == null)
                         ? excluded.hasName(nameWithOwner)
                         : excluded.hasId(nativeId));

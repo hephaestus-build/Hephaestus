@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongFunction;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -29,6 +28,7 @@ public class ScmItemAccess {
             ScmItemEvents.PULL_REQUEST.value(),
             ScmItemEvents.ISSUE.value());
     private final ScmItemQueryRepository queries;
+    private final ScmLabels names;
 
     public void requireAll(long workspaceId, Collection<ItemRef> refs) {
         if (refs.isEmpty()) return;
@@ -114,23 +114,20 @@ public class ScmItemAccess {
 
     public Map<Long, ItemLabel> labels(long workspaceId, Collection<Long> ids) {
         if (ids.isEmpty()) return Map.of();
+        var providers = names.providers();
+        if (providers.isEmpty()) return Map.of();
         Map<Long, ItemLabel> labels = new HashMap<>();
-        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS)) {
+        for (var row : queries.labels(workspaceId, List.copyOf(ids), KINDS, providers)) {
             labels.put(
                     row.getId(),
-                    new ItemLabel(
+                    names.label(
                             row.getId(),
-                            nativeLabel(
-                                    IntegrationKind.valueOf(row.getProviderType()),
-                                    row.getNoun(),
-                                    row.getNumber(),
-                                    row.getTitle()),
-                            row.getTitle(),
-                            row.getNoun(),
+                            IntegrationKind.fromName(row.getProviderType()),
+                            new ItemKind(row.getKind()),
                             row.getNumber(),
+                            row.getTitle(),
                             row.getContainer(),
-                            row.getUrl(),
-                            IntegrationKind.valueOf(row.getProviderType())));
+                            row.getUrl()));
         }
         return Map.copyOf(labels);
     }
@@ -138,15 +135,5 @@ public class ScmItemAccess {
     static ItemCaptureException invisible() {
         return new ItemCaptureException(
                 ItemCaptureCode.ITEM_NOT_VISIBLE, "SCM item does not belong to this workspace reference");
-    }
-
-    static String nativeLabel(IntegrationKind provider, String noun, @Nullable Integer number, String title) {
-        if (number == null) return title;
-        return (noun.equals("review") ? "Review of " : "") + nativeNumber(provider, noun, number);
-    }
-
-    /** The number as the provider writes it: GitLab writes a merge request as {@code !12}. */
-    public static String nativeNumber(IntegrationKind provider, String noun, int number) {
-        return (provider == IntegrationKind.GITLAB && !noun.equals("issue") ? "!" : "#") + number;
     }
 }
