@@ -9,7 +9,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -337,25 +336,25 @@ public class ConnectionProblemService implements ConnectionProblemRecorder, Conn
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, Map<ConnectionProblemType, String>> repairs(long workspaceId) {
+    public Map<Long, Map<Report, String>> repairs(long workspaceId) {
         var rows = connections.findSummaryRows(workspaceId, tools.readableKinds());
         var active = EnumSet.noneOf(IntegrationKind.class);
         for (var row : rows) {
             if (row.state() == ConnectionState.ACTIVE) active.add(row.kind());
         }
-        var result = new HashMap<Long, Map<ConnectionProblemType, String>>();
+        var result = new HashMap<Long, Map<Report, String>>();
         Instant now = clock.instant();
         for (var row : rows) {
             if (!tools.turnedOn(row.kind())) continue;
             boolean ended = row.state() == ConnectionState.DISCONNECTED;
             if (ended && (row.eraseAfter() == null || !row.eraseAfter().isAfter(now))) continue;
-            var instructions = new EnumMap<ConnectionProblemType, String>(ConnectionProblemType.class);
+            var instructions = new HashMap<Report, String>();
             for (var report : ConnectionProblems.announced(row)) {
                 if (!offersOperation(row.state(), report.type(), false, () -> active.contains(row.kind()))) continue;
                 var repair = ended
                         ? report.action().repairAfterEnd(row.kind(), report.type())
                         : report.action().repair(row.kind(), report.type());
-                if (repair != null) instructions.put(report.type(), repair);
+                if (repair != null) instructions.put(report.repairKey(), repair);
             }
             if (!instructions.isEmpty()) result.put(row.id(), Map.copyOf(instructions));
         }

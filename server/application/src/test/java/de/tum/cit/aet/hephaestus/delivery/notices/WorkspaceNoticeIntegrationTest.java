@@ -293,6 +293,32 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldMatchTheReportedActionAndRevisionEvenWhenTheOpeningTimeDiffers() {
+        report(slack, CREDENTIAL_REFUSED, false);
+        var current = Objects.requireNonNull(transactions.execute(tx -> problems.holdAnnounced(workspace.getId())
+                .orElseThrow()
+                .getFirst()
+                .reports()
+                .getFirst()));
+        Instant earlier = list().getFirst().openedAt().minusSeconds(1);
+        replaceNotice(current, earlier);
+        assertThat(list().getFirst().repair()).isNotBlank();
+        replaceNotice(
+                new Report(current.type(), ConnectionProblemAction.REPLACE_TOKEN, current.revision(), current.since()),
+                earlier);
+        assertThat(list().getFirst().repair()).isNull();
+        replaceNotice(new Report(current.type(), current.action(), current.revision() - 1, current.since()), earlier);
+        assertThat(list().getFirst().repair()).isNull();
+    }
+
+    private void replaceNotice(Report report, Instant openedAt) {
+        transactions.executeWithoutResult(tx -> {
+            notices.deleteBoundRows(workspace.getId());
+            rows.open(workspace.getId(), slack.getKind().name(), slack.getId(), report, openedAt);
+        });
+    }
+
+    @Test
     void shouldUseTheUnreadableTimeUntilANewTokenRestoresAccess() {
         ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "first");
         var first = Instant.parse("2026-01-03T11:00:00Z");
@@ -305,8 +331,12 @@ class WorkspaceNoticeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(list()).containsExactly(opened);
         var next = first.plusSeconds(60);
         markUnreadable(next);
+        assertThat(list()).containsExactly(withoutRepair(opened));
         updates.refresh(workspace.getId());
-        assertThat(list().getFirst().openedAt()).isEqualTo(next);
+        assertThat(list()).singleElement().satisfies(row -> {
+            assertThat(row.openedAt()).isEqualTo(next);
+            assertThat(row.repair()).isNotBlank();
+        });
 
         ConnectionFixtures.storeToken(tokens, connections, workspace.getId(), IntegrationKind.SLACK, "second");
         assertThat(list().getFirst().closedAt()).isNotNull();

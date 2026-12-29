@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.notices;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemQuery.Report;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceBoundPurge;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +23,7 @@ class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge {
     public List<WorkspaceNoticeDTO> list(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
         var rows = notices.list(workspaceId);
-        Map<Long, Map<ConnectionProblemType, String>> repairs =
+        Map<Long, Map<Report, String>> repairs =
                 rows.stream().anyMatch(row -> row.closedAt() == null) ? problems.repairs(workspaceId) : Map.of();
         return rows.stream()
                 .map(row -> new WorkspaceNoticeDTO(
@@ -34,7 +34,7 @@ class WorkspaceNoticesPurgeContributor implements WorkspaceBoundPurge {
                         row.closedAt(),
                         row.closedAt() == null
                                 ? repairs.getOrDefault(row.connectionId(), Map.of())
-                                        .get(row.cause())
+                                        .get(row.repairKey())
                                 : null))
                 .toList();
     }

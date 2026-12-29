@@ -20,12 +20,17 @@ interface NoticeRepository extends Repository<Notice, Notice.Key> {
             IntegrationKind tool,
             ConnectionProblemType cause,
             ConnectionProblemAction action,
+            long revision,
             Instant openedAt,
-            @Nullable Instant closedAt) {}
+            @Nullable Instant closedAt) {
+        Report repairKey() {
+            return new Report(cause, action, revision, openedAt).repairKey();
+        }
+    }
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.delivery.notices.NoticeRepository$Row(
-            n.connectionId, n.tool, n.cause, n.action, n.openedAt, n.closedAt)
+            n.connectionId, n.tool, n.cause, n.action, n.revision, n.openedAt, n.closedAt)
         FROM Notice n WHERE n.workspaceId = :workspaceId
         ORDER BY n.closedAt DESC NULLS FIRST, n.openedAt DESC, n.tool, n.cause
         """)
