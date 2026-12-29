@@ -1,82 +1,178 @@
 {
 	"accepted": [
 		{
-			"load": "src/routes/_authenticated/admin.feedback.destinations.tsx?tsr-split=component",
-			"growthBytes": 61942,
+			"load": "entry",
+			"growthBytes": 5012,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Moves destination settings and their existing delivery checks to their own page."
+			"reason": "The router registers the server pages, validates their filters and redirects old admin links. The page components load separately."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.catalog.manage.tsx?tsr-split=component",
+			"growthBytes": 225223,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Catalog editing, comparison and ordering load when an admin opens Manage."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.feedback.destinations.tsx?tsr-split=component",
+			"growthBytes": 62401,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Destination checks and repository controls load separately from the reports."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.feedback.index.tsx?tsr-split=component",
-			"growthBytes": 71747,
+			"growthBytes": 72962,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps report counts, filters, details, retry and release controls together."
+			"reason": "Operators can read reports, check delivery and resolve or reopen each report in the list."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.index.tsx?tsr-split=component",
-			"growthBytes": 177248,
+			"growthBytes": 73895,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Shows the activity comparison, repair links, review queue and review timing to instance admins."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.models.index.tsx?tsr-split=component",
-			"growthBytes": 120812,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps provider settings, model prices and capability checks on the AI models page."
-		},
-		{
-			"load": "src/routes/_authenticated/admin.models.usage.tsx?tsr-split=component",
-			"growthBytes": 61410,
-			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps instance limits and the monthly workspace spending comparison on their own page."
+			"reason": "Operators can compare review queues, stage times, model usage and release dates across workspaces."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.people.index.tsx?tsr-split=component",
-			"growthBytes": 26179,
+			"growthBytes": 47080,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Moves the existing account search and access controls under People."
+			"reason": "The account directory lists roles and access without loading the editing tools."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.people.manage.tsx?tsr-split=component",
+			"growthBytes": 58218,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Role changes, account blocks and session controls load on the Manage page."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.people.requests.tsx?tsr-split=component",
-			"growthBytes": 60969,
+			"growthBytes": 61017,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Moves data requests, their previews and their confirmation steps under People."
+			"reason": "The request page includes identity selection, the data preview and erasure confirmation."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.audit.tsx?tsr-split=component",
-			"growthBytes": 83235,
+			"growthBytes": 84742,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps sign-in and settings audit filters, details and export under Settings."
+			"reason": "The audit log keeps sign-in and configuration filters, details and export under Settings."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.index.tsx?tsr-split=component",
-			"growthBytes": 46042,
+			"growthBytes": 59564,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps public activity, email, the operator statement and restore controls in General settings."
+			"reason": "General settings keep the operator statement, delivery controls, email checks and public activity together."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.models.tsx?tsr-split=component",
+			"growthBytes": 120640,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Provider settings, sharing, model rates and capability checks load on the AI models page."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.settings.sign-in.tsx?tsr-split=component",
-			"growthBytes": 62728,
+			"growthBytes": 62771,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps sign-in providers and their access checks on their own Settings page."
+			"reason": "Sign-in provider setup includes callback addresses and checks for accounts that depend on the provider."
+		},
+		{
+			"load": "src/routes/_authenticated/admin.settings.usage.tsx?tsr-split=component",
+			"growthBytes": 70275,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Operators can compare spending across workspaces and see which budget is likely to run out first."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.workspaces.$workspaceId.tsx?tsr-split=component",
-			"growthBytes": 234666,
+			"growthBytes": 265516,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Adds a workspace detail with its budget, daily spend, connection state and audit history."
+			"reason": "The workspace page combines the review queue, connections, budget, daily spend, owner and recent audit events."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.workspaces.access.tsx?tsr-split=component",
-			"growthBytes": 53790,
+			"growthBytes": 53549,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Keeps installation decisions, event replay and provider resource cleanup together."
+			"reason": "The service access page groups installation decisions, event replay and resource cleanup."
 		},
 		{
 			"load": "src/routes/_authenticated/admin.workspaces.index.tsx?tsr-split=component",
-			"growthBytes": 46088,
+			"growthBytes": 46365,
 			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
-			"reason": "Shows each workspace’s connection state, last successful sync and shared-model budget."
+			"reason": "The workspace directory compares review activity, ownership, connection problems and shared spending."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
+			"growthBytes": 14793,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
+			"growthBytes": 14819,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/outline.tsx?tsr-split=component",
+			"growthBytes": 1277,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
+			"growthBytes": 1184,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/slack.tsx?tsr-split=component",
+			"growthBytes": 1033,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/feedback.tsx?tsr-split=component",
+			"growthBytes": 1183,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/problems.tsx?tsr-split=component",
+			"growthBytes": 1159,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/results.tsx?tsr-split=component",
+			"growthBytes": 1274,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/usage.tsx?tsr-split=component",
+			"growthBytes": 1338,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "Both admin consoles use the same spending and budget calculations."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/example.tsx?tsr-split=component",
+			"growthBytes": 1060,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/overview.tsx?tsr-split=component",
+			"growthBytes": 135451,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
+		},
+		{
+			"load": "src/routes/example.tsx?tsr-split=component",
+			"growthBytes": 1062,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The new server pages reuse existing controls. The build groups shared code into different chunks for this route."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 14808,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/8266",
+			"reason": "The activity views and both overviews share interactive date bars, keyboard controls and date details."
 		}
 	]
 }
