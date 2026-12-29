@@ -132,18 +132,6 @@ public class PracticeVersion {
     private @Nullable String sourceCommit;
 
     /**
-     * The domain-qualified key of the practice (ADR 0130): {@code <domain>/<key>} from the catalog, or
-     * {@code local/<workspace>/<practice>}. Every write sets it; the column stays nullable only so that the upgrade can fill
-     * the versions that exist before it.
-     */
-    @Column(name = "identity_key", length = 160, updatable = false)
-    private @Nullable String identityKey;
-
-    /** What this version judges: versions of one key and one class judge the same thing. Set with the key. */
-    @Column(name = "comparability_class", length = 96, updatable = false)
-    private @Nullable String comparabilityClass;
-
-    /**
      * What this version expects: versions of one practice with the same key expect the same. The value is the id of the
      * first of them, which can be gone by now. The database gives a new version the key of a version with its review
      * digest and package: the current one, or else the one that was in use last. Without one it gets its own id. Its
@@ -207,26 +195,11 @@ public class PracticeVersion {
             JsonNode definition,
             @Nullable Long createdByAccountId,
             boolean proposed,
-            String identityKey,
-            String comparabilityClass,
             @Nullable WorkflowPin workflow) {
-        this(practice, number, definition, createdByAccountId, proposed, identityKey, comparabilityClass);
         if (workflow != null) {
             this.workflowVersionId = workflow.workflowVersionId();
             this.workflowPracticeKey = workflow.practiceKey();
         }
-    }
-
-    public PracticeVersion(
-            Practice practice,
-            int number,
-            JsonNode definition,
-            @Nullable Long createdByAccountId,
-            boolean proposed,
-            String identityKey,
-            String comparabilityClass) {
-        this.identityKey = Objects.requireNonNull(identityKey);
-        this.comparabilityClass = Objects.requireNonNull(comparabilityClass);
         this.proposed = proposed;
         this.practice = Objects.requireNonNull(practice);
         this.workspaceId = practice.getWorkspaceId();

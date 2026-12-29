@@ -85,6 +85,7 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldCountOnlyTheWorkspaceAndSelectedUtcDaysWhenReadingModelUsage() {
         var workspace = setupWorkspaceWithAdmin("period-usage");
         var measured = seedEvent(workspace, "PRACTICE_REVIEW", "1.25", PREVIOUS, 3);
+        measured.setOccurredAt(Instant.parse(PREVIOUS.atDay(3) + "T13:42:00Z"));
         measured.setCacheReadTokens(25);
         measured.setCacheWriteTokens(15);
         measured.setReasoningTokens(7);
@@ -127,6 +128,20 @@ class LlmUsageControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .exists()
                 .jsonPath("$.models[0].funding")
                 .isEqualTo("INSTANCE");
+        webTestClient
+                .get()
+                .uri(
+                        "/workspaces/{slug}/llm/usage/period?hourly=true&from={from}&to={to}",
+                        workspace.getWorkspaceSlug(),
+                        PREVIOUS.atDay(3) + "T00:00:00Z",
+                        PREVIOUS.atDay(4) + "T00:00:00Z")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.models[0].day")
+                .isEqualTo(PREVIOUS.atDay(3) + "T13:00:00Z");
         webTestClient
                 .get()
                 .uri(

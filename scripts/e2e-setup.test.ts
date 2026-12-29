@@ -61,6 +61,13 @@ void test("E2E setup replaces the token of the active connection to its own prov
 	]);
 });
 
+void test("E2E setup leaves a GitHub App credential in place", async () => {
+	await replaceScmToken(
+		async () => assert.fail("GitHub setup must not replace the connection credential"),
+		{ workspaceSlug: "test", provider: "github", pat: "example" },
+	);
+});
+
 void test("E2E setup chooses no limit only for an unchosen provider cap", async () => {
 	for (const choice of ["NOT_CHOSEN", "LIMIT", "NO_LIMIT", "NO_LIMIT_NOT_CHOSEN_BY_PERSON"]) {
 		const writes: unknown[] = [];

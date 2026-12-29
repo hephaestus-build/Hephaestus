@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -179,6 +181,64 @@ class WorkspaceOverviewIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .jsonPath("$.totalElements")
                     .isEqualTo(0);
         }
+        jdbc.update(
+                "UPDATE agent_run SET created_at='2026-03-10T12:15:00Z' WHERE workspace_id=? AND kind='TURN'",
+                target.getId());
+        client.get()
+                .uri(
+                        "/workspaces/turn-target/overview/mentoring?hourly=true&from=2026-03-10T00:00:00Z&to=2026-03-11T00:00:00Z")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(owner)))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.days[0].day")
+                .isEqualTo("2026-03-10T12:00:00Z")
+                .jsonPath("$.days[0].amount")
+                .isEqualTo(2);
+    }
+
+    @Test
+    void preparingFeedbackCountsAsOneRunningReviewAndNoMentoringRun() {
+        var scenario = reviews.scenario();
+        var result =
+                reviews.result(scenario, ResultOutcome.MET, clock.instant().minusSeconds(60), ReviewStatus.RUNNING);
+        RuntimeJobTestData.composition(jdbc, result.getWorkspaceId(), result.getReviewId());
+        var workspace = "/workspaces/" + scenario.workspace().getWorkspaceSlug();
+        var token = ReviewIntegrationData.memberToken(scenario);
+        client.get()
+                .uri(workspace + "/practices/reviews/queue?profile=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.running")
+                .isEqualTo(1);
+        client.get()
+                .uri(workspace + "/practices/reviews/overview?allTime=true&liveOnly=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.reviews.running")
+                .isEqualTo(1);
+        client.get()
+                .uri(workspace + "/overview/mentoring?allTime=true")
+                .headers(headers -> headers.setBearerAuth(token))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.active")
+                .isEmpty()
+                .jsonPath("$.days.length()")
+                .isEqualTo(1)
+                .jsonPath("$.days[0].state")
+                .isEqualTo("LEASED")
+                .jsonPath("$.days[0].operation")
+                .isEqualTo("REVIEW");
     }
 
     @Test

@@ -761,9 +761,6 @@ import type {
 	GetStoppedGitLabProjectsData,
 	GetStoppedGitLabProjectsErrors,
 	GetStoppedGitLabProjectsResponses,
-	GetUserFeaturesData,
-	GetUserFeaturesErrors,
-	GetUserFeaturesResponses,
 	GetUserSettingsData,
 	GetUserSettingsErrors,
 	GetUserSettingsResponses,
@@ -5302,26 +5299,6 @@ export const downloadDataExport = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/exports/{id}/download",
-		...options,
-	});
-
-/**
- * Get feature flags for the current user
- *
- * Returns the operational feature flags from the server configuration.
- */
-export const getUserFeatures = <ThrowOnError extends boolean = false>(
-	options?: Options<GetUserFeaturesData, ThrowOnError>,
-): RequestResult<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<GetUserFeaturesResponses, GetUserFeaturesErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/features",
 		...options,
 	});
 
@@ -11033,7 +11010,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results exclude board reviews and Calibration. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a board review by the UTC day of it, results by when they were recorded and feedback by when it was created. By default the range is split into UTC days, weeks or months, by its length. Review and result counts are exact. Results exclude board reviews and Calibration. Feedback counts include only readable pieces. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,

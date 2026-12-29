@@ -39,7 +39,6 @@ INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version%
 VALUES('00000000-0000-0000-0000-000000976811',976801,976804,976806,'native-v1'%s)
 $seed$, CASE WHEN has_kind THEN ', item_kind' ELSE '' END,
         CASE WHEN has_kind THEN ', ''scm.pull_request''' ELSE '' END);
-UPDATE practice_version SET identity_key='local/976801/976804', comparability_class=review_digest WHERE id=976805;
 has_kind := EXISTS (SELECT FROM information_schema.columns
                     WHERE table_schema='public' AND table_name='result' AND column_name='item_kind');
 EXECUTE format($seed$

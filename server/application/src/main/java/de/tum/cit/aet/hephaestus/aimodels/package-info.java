@@ -27,6 +27,7 @@
             "platform::http",
             "platform::logging",
             "platform::persistence",
+            "platform::time",
             "platform::runtime",
             "platform::security",
             "platform::tenancy",

@@ -551,10 +551,11 @@ public interface ReviewRepository
         SELECT state,operation,count(*) AS amount,min(since) AS oldest,
                count(*) FILTER(WHERE since>:minute) AS fresh,
                count(*) FILTER(WHERE since<=:minute AND since>:five) AS waiting,
-               count(*) FILTER(WHERE since<=:five) AS older
+               count(*) FILTER(WHERE since<=:five) AS older,
+               count(*) FILTER(WHERE since<:usualStart) AS longer
         FROM active GROUP BY state,operation ORDER BY state,operation
         """, nativeQuery = true)
-    List<QueueGroup> queueGroups(long ws, UUID[] ids, Instant now, Instant minute, Instant five);
+    List<QueueGroup> queueGroups(long ws, UUID[] ids, Instant now, Instant minute, Instant five, Instant usualStart);
 
     interface QueueGroup {
         Instant getOldest();
@@ -570,6 +571,8 @@ public interface ReviewRepository
         long getWaiting();
 
         long getOlder();
+
+        long getLonger();
     }
 
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */

@@ -330,10 +330,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A kind with no writer has no step, and a fact of it stops recovery before any step runs. */
+    /** An unsupported fact stops recovery before any step runs. */
     @ParameterizedTest
     @ValueSource(strings = {"SCOPE_ERASED", "GROWTH_DELETED"})
-    void shouldStopBeforeAnyStepWhenAReplayedFactHasNoStep(String kind, CapturedOutput output) throws Exception {
+    void shouldStopBeforeAnyStepWhenTheManifestNamesAnUnsupportedKind(String kind, CapturedOutput output)
+            throws Exception {
         Workspace purged = workspace("recovery-step-missing");
         String refs = kind.equals("SCOPE_ERASED")
                 ? "{\"workspaceId\":%d,\"scopeId\":7}".formatted(purged.getId())
@@ -343,9 +344,9 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                  {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}},
                  {"kind":"%s","refs":%s}]}
                 """.formatted(purged.getId(), kind, refs)));
-        assertThat(output).contains("JOURNAL_STEP_MISSING");
+        assertThat(output).contains("MANIFEST_INVALID");
         assertThat(beans.getBean(WorkspaceRepository.class).findById(Objects.requireNonNull(purged.getId())))
-                .as("no step ran before the missing one was found")
+                .as("no step ran before the unsupported kind was found")
                 .isPresent();
     }
 
@@ -1296,15 +1297,16 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
      * #5979: a newer release can write a fact of a kind that this release does not know. Recovery refuses the manifest
      * before any step, so it never replays part of what the journal says.
      */
-    @Test
-    void shouldRefuseAFactOfAKindThatThisReleaseDoesNotKnowBeforeAnyStep(CapturedOutput output) throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"\"A_KIND_FROM_A_NEWER_RELEASE\"", "0", "\"0\""})
+    void shouldRefuseAFactWithoutAKnownKindNameBeforeAnyStep(String kind, CapturedOutput output) throws Exception {
         long person = account("Person named next to a fact of an unknown kind");
 
         assertBlocked(manifest("""
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"kind":"ACCOUNT_ERASED","refs":{"accountId":%d}},
-                 {"kind":"A_KIND_FROM_A_NEWER_RELEASE","refs":{"accountId":%d}}]}
-                """.formatted(person, person)));
+                 {"kind":%s,"refs":{"accountId":%d}}]}
+                """.formatted(person, kind, person)));
 
         assertThat(output).contains("MANIFEST_INVALID");
         assertThat(accounts.findById(person).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);

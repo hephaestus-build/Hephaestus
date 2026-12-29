@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.mentor.contract.CommentDeliveryChecks;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.dto.FeedbackDecisionDTO;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCheckDTO;
@@ -43,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class FeedbackReadService {
+public class FeedbackReadService implements CommentDeliveryChecks {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basisRead;
     private final FeedbackSendQueue sends;
@@ -133,7 +134,17 @@ public class FeedbackReadService {
         return listRead.count(workspaceId, filter);
     }
 
-    public boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
+    @Override
+    public boolean hasFailedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.FAILED, since, until);
+    }
+
+    @Override
+    public boolean hasUnconfirmedComments(long workspaceId, Instant since, Instant until) {
+        return hasCommentDeliveryState(workspaceId, FeedbackState.UNCONFIRMED, since, until);
+    }
+
+    private boolean hasCommentDeliveryState(long workspaceId, FeedbackState state, Instant since, Instant until) {
         return count(
                         workspaceId,
                         new FeedbackQueryFilter(

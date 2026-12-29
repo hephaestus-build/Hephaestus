@@ -39,8 +39,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -53,106 +51,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @NamedInterface(name = "runs", propagate = false)
 public class AgentRuns {
-
-    @Transactional(readOnly = true)
-    public boolean hasOverviewRuns(long workspaceId) {
-        return runs.hasOverviewRuns(workspaceId);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<MentoringRunDTO> mentoringRuns(
-            long workspaceId,
-            Instant start,
-            Instant end,
-            MentoringRunDTO.@Nullable Source source,
-            MentoringRunDTO.@Nullable Status status,
-            Pageable page) {
-        return runs.mentoringRuns(
-                        workspaceId,
-                        start,
-                        end,
-                        source == null ? "ALL" : source.name(),
-                        status == null ? "ALL" : status.name(),
-                        page)
-                .map(row -> new MentoringRunDTO(
-                        row.getId(),
-                        row.getReviewId(),
-                        MentoringRunDTO.Source.valueOf(row.getSource()),
-                        MentoringRunDTO.Status.valueOf(row.getStatus()),
-                        row.getCreatedAt(),
-                        row.getStartedAt(),
-                        row.getEndedAt(),
-                        row.getParticipant(),
-                        row.getModels(),
-                        row.getCost()));
-    }
-
-    @Transactional(readOnly = true)
-    public MentoringActivityDTO mentoring(long workspaceId, Instant start, Instant end) {
-        var active = runs.activeMentoring(workspaceId).stream()
-                .map(row -> new MentoringActivityDTO.Active(
-                        row.getOperation(),
-                        row.getState(),
-                        row.getSince(),
-                        row.getHold(),
-                        row.getAttempt(),
-                        row.getModels(),
-                        row.getTokens(),
-                        row.getParticipant(),
-                        row.getCost()))
-                .toList();
-        var days = runs.runDays(workspaceId, start, end).stream()
-                .map(row -> new MentoringActivityDTO.RunDay(
-                        row.getDay(),
-                        row.getOperation(),
-                        row.getOutcome(),
-                        row.getState(),
-                        row.getAmount(),
-                        row.getRetried(),
-                        row.getWaiting(),
-                        row.getElapsed(),
-                        row.getCompletionSeconds()))
-                .toList();
-        long turns = days.stream()
-                .filter(day -> day.operation().equals("TURN"))
-                .mapToLong(MentoringActivityDTO.RunDay::amount)
-                .sum();
-        var tests = runs.practiceTests(workspaceId, start, end);
-        return new MentoringActivityDTO(
-                runs.databaseClock(),
-                turns,
-                active,
-                days,
-                capacity.turns(),
-                turns == 0 ? 0L : runs.knownParticipants(workspaceId, start, end),
-                tests.stream()
-                        .filter(row -> row.getDay() == null && row.getAmount() > 0)
-                        .map(row -> new MentoringActivityDTO.Calibration(
-                                row.getPractices(),
-                                row.getVersions(),
-                                row.getSavedCases(),
-                                row.getComparisons(),
-                                row.getQueued(),
-                                row.getRunning(),
-                                row.getComplete(),
-                                row.getPartial(),
-                                row.getFailed(),
-                                row.getCancelled()))
-                        .findFirst()
-                        .orElse(null),
-                tests.stream()
-                        .filter(row -> row.getDay() != null)
-                        .map(row -> new MentoringActivityDTO.TestDay(
-                                row.getDay(),
-                                row.getAmount(),
-                                row.getQueued(),
-                                row.getRunning(),
-                                row.getComplete(),
-                                row.getFailed(),
-                                row.getCancelled(),
-                                row.getPartial()))
-                        .toList());
-    }
 
     private static final Logger log = LoggerFactory.getLogger(AgentRuns.class);
 

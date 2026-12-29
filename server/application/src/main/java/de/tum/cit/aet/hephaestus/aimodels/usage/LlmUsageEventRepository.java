@@ -743,21 +743,22 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("workspaceId") Long workspaceId, @Param("from") Instant from, @Param("to") Instant to);
 
     @Query(
-            value =
-                    "SELECT e.funding_source AS funding, e.model AS model, date_trunc('day', e.occurred_at, 'UTC') AS day,"
-                            + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind IN ('REVIEW_COMPOSE','TURN','ANSWER','FEEDBACK')"
-                            + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
-                            + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation, COALESCE(SUM("
-                            + CONFIRMED
-                            + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
-                            + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"
-                            + " SUM(e.cache_read_tokens) AS cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
-                            + " SUM(e.reasoning_tokens) AS reasoningTokens FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id"
-                            + " LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id"
-                            + " WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
-                            + " AND e.occurred_at<:to GROUP BY 1,2,3,4 ORDER BY 3,4,1,2",
+            value = "SELECT e.funding_source AS funding, e.model AS model, date_trunc("
+                    + "CASE WHEN q.audience='BOARD' THEN 'day' ELSE :unit END, e.occurred_at, 'UTC') AS day,"
+                    + " CASE WHEN q.kind='TRIAL' THEN 'CALIBRATION' WHEN a.kind='REVIEW_COMPOSE' THEN 'REVIEW'"
+                    + " WHEN a.kind IN ('TURN','ANSWER','FEEDBACK')"
+                    + " OR e.source_type IN ('CONVERSATION_TURN','MENTOR_ATTEMPT') THEN 'MENTORING'"
+                    + " WHEN q.kind IS NOT NULL THEN 'REVIEW' ELSE 'OTHER' END AS operation, COALESCE(SUM("
+                    + CONFIRMED
+                    + "), 0) AS confirmedUsd, COUNT(*) FILTER (WHERE " + UNKNOWN + " OR " + BOUNDED
+                    + ") AS unmeasured, SUM(e.input_tokens) AS inputTokens, SUM(e.output_tokens) AS outputTokens,"
+                    + " SUM(e.cache_read_tokens) AS cacheReadTokens, SUM(e.cache_write_tokens) AS cacheWriteTokens,"
+                    + " SUM(e.reasoning_tokens) AS reasoningTokens FROM llm_usage_event e LEFT JOIN review q ON q.workspace_id=e.workspace_id AND q.id=e.review_id"
+                    + " LEFT JOIN agent_run a ON a.workspace_id=e.workspace_id AND a.id=e.run_id"
+                    + " WHERE e.workspace_id=:workspaceId AND e.occurred_at>=:from"
+                    + " AND e.occurred_at<:to GROUP BY 1,2,3,4 ORDER BY 3,4,1,2",
             nativeQuery = true)
-    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to);
+    List<PeriodModel> periodModels(long workspaceId, Instant from, Instant to, String unit);
 
     interface PeriodModel {
         Instant getDay();

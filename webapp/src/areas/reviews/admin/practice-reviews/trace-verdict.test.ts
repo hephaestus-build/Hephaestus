@@ -79,7 +79,7 @@ describe("traceVerdict on a review", () => {
 			"This review failed after 9 min and recorded 1 observation, with no feedback listed here.",
 		);
 		expect(verdictOf("cancelled")).toMatchObject({
-			sentence: "This review was cancelled after 1 min with nothing recorded.",
+			sentence: "This review was canceled after 1 min with nothing recorded.",
 			end: { kind: "lost" },
 		});
 	});
@@ -224,7 +224,7 @@ describe("traceVerdict on a piece of feedback", () => {
 
 	it("says an admin withdrew a piece, before or after it reached the developer", () => {
 		expect(verdictOf("withdrawn", piece).sentence).toBe(
-			"This feedback reached the developer on the practice page, then an admin withdrew it.",
+			"This feedback reached the developer in Hephaestus, then an admin withdrew it.",
 		);
 		const unsent = withFeedback(lineageStateCase("state-ready").lineage, { withdrawn: true });
 		expect(traceVerdict(unsent, piece)).toMatchObject({

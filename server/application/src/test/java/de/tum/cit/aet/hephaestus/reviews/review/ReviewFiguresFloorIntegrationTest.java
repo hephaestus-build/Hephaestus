@@ -206,6 +206,51 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldCountEachPracticesOutcomesInTheHourTheyWereRecorded() {
+        var other = otherPractice("check-sources");
+        review(scenario, ResultOutcome.MET, DAY.plusSeconds(3599));
+        review(other, ResultOutcome.MET, DAY.plusSeconds(1));
+        review(data.onOtherWork(scenario), ResultOutcome.NOT_MET, DAY.plusSeconds(3600));
+        review(data.inAnotherWorkspace(scenario), ResultOutcome.MET, DAY.plusSeconds(1));
+
+        var overview = body("/overview" + ONE_DAY + "&bucket=HOUR&liveOnly=true");
+        assertThat(overview.get("bucket").asString()).isEqualTo("HOUR");
+        var hours = overview.get("buckets");
+        assertThat(hours.size()).isEqualTo(24);
+        assertThat(hours.at("/0/results").asInt()).isEqualTo(2);
+        assertThat(hours.at("/0/breakdown/results/MET").asInt()).isEqualTo(2);
+        String slug = scenario.practice().getSlug();
+        assertThat(hours.at("/0/breakdown/resultsByPractice/" + slug + "/MET").asInt())
+                .isOne();
+        assertThat(hours.at("/0/breakdown/resultsByPractice/check-sources/MET").asInt())
+                .isOne();
+        assertThat(hours.at("/1/start").asString()).isEqualTo("2026-03-10T01:00:00Z");
+        assertThat(hours.at("/1/breakdown/resultsByPractice/" + slug + "/NOT_MET")
+                        .asInt())
+                .isOne();
+        assertThat(hours.at("/23/results").asInt()).isZero();
+
+        var listed = body("?from=" + DAY + "&to=" + DAY.plusSeconds(3600) + "&liveOnly=true");
+        assertThat(listed.get("totalElements").asInt())
+                .isEqualTo(hours.at("/0/reviews").asInt())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void shouldKeepDailyCountsForAYearAndAllTimeWithoutChangingTheReportDefault() {
+        review(scenario, ResultOutcome.MET, DAY);
+        String year = "/overview?from=2026-03-10T00:00:00Z&to=2027-03-10T00:00:00Z";
+        assertThat(body(year).get("bucket").asString()).isEqualTo("MONTH");
+        var daily = body(year + "&bucket=DAY");
+        assertThat(daily.get("buckets").size()).isEqualTo(365);
+        assertThat(daily.at("/buckets/0/results").asInt()).isOne();
+        assertThat(daily.at("/buckets/364/reviews").asInt()).isZero();
+        var all = body("/overview?allTime=true&bucket=DAY&to=2026-06-08T00:00:00Z");
+        assertThat(all.get("buckets").size()).isEqualTo(90);
+        assertThat(all.at("/buckets/0/results").asInt()).isOne();
+    }
+
+    @Test
     void shouldTimeOneReviewInAPeriod() {
         timed(scenario, DAY.plusSeconds(3600));
 

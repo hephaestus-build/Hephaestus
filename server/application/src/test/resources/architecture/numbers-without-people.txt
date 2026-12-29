@@ -61,6 +61,7 @@ Basis.practiceVersionId  # identifier
 BegunStep.output  # what the program of the same review stored for this step
 Breakdown.feedback
 Breakdown.results
+Breakdown.resultsByPractice  # result outcomes by practice
 Breakdown.reviews
 Breakdown.workKinds
 Calibration.cancelled
@@ -162,7 +163,7 @@ Group.oneToFive
 Group.underMinute
 HiddenContributorDTO.id  # identifier
 Hold.amount
-Hold.recent
+Hold.hourly
 HostCaptureLimitationDTO.count  # capture elements affected by the limitation
 HostCoverage.failedReads
 HostCoverage.reads
@@ -171,9 +172,11 @@ HostPairingController.redeem()  # opaque: a session, or the answer that approval
 HostPracticeChoiceDTO.practiceId  # identifier
 Hour.arrived
 Hour.failed
+Hour.failedTimeouts
 Hour.finished
 Hour.open
 Hour.other
+Hour.timeouts
 IdentityViewDTO.id  # identifier
 InstallationUsageDTO.confirmedCostUsd
 InstallationUsageDTO.monthlyBudgetUsd
@@ -233,6 +236,8 @@ LlmUsageByJobTypeDTO.unpricedEventCount
 McpAuthorizationController.token()  # opaque: an OAuth token response
 McpMetadataController.authorizationServer()  # opaque: OAuth metadata
 McpMetadataController.protectedResource()  # opaque: OAuth metadata
+MeasuredSpend.budgetUsd
+MeasuredSpend.spentUsd
 MentoringActivityDTO.turnLimit
 MentoringActivityDTO.turns
 MentoringDeliveryFailure.count
@@ -397,7 +402,6 @@ ReviewFeedbackDetailDTO.resultCount
 ReviewFileCoverageDTO.excludedCount
 ReviewFileCoverageDTO.fileCount
 ReviewFlowDTO.drainSeconds
-ReviewFlowDTO.timeouts
 ReviewItemCountsDTO.listed
 ReviewItemCountsDTO.notReviewed
 ReviewItemCountsDTO.reused
@@ -513,6 +517,7 @@ Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
 SilentModeDTO.changedByAccountId  # identifier
 SlackPersonalContextDTO.termsVersion  # the version of the retention and export terms
+Stage.aboveUsual
 Stage.amount
 Stage.median
 Stage.p90

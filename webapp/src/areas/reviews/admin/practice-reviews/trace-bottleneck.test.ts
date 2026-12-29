@@ -244,9 +244,9 @@ describe("traceBottleneck for the review itself", () => {
 		expect(bottleneckOf("timed-out")).toMatchObject({ kind: "failed", title: "Review timed out" });
 	});
 
-	it("names why a review was cancelled", () => {
+	it("names why a review was canceled", () => {
 		expect(bottleneckOf("cancelled")).toMatchObject({
-			title: "Review cancelled",
+			title: "Review canceled",
 			text: REVIEW_STOP_REASON_SENTENCES.CANCELLED_BY_ADMIN,
 		});
 	});

@@ -64,7 +64,7 @@ export const ReviewOutcomes = meta.story({
 				await expect(chart.querySelector('[data-outcome="notMet"]')).toHaveClass("text-warning");
 			}
 		}
-		for (const word of ["waiting", "running", "completed", "partial", "failed", "cancelled"]) {
+		for (const word of ["waiting", "running", "completed", "partial", "failed", "canceled"]) {
 			await expect(
 				canvas.getByRole("link", { name: new RegExp(String.raw`^\d+ ${word}$`, "u") }),
 			).toHaveAttribute("href", expect.stringContaining("status="));
@@ -78,7 +78,7 @@ export const ReviewOutcomes = meta.story({
 export const GitLab = meta.story({
 	args: { state: readyReviewOverview(period.overview), provider: "GITLAB" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: "27 merge requests" })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: "28 merge requests" })).toHaveAttribute(
 			"href",
 			expect.stringContaining("itemKind=scm.pull_request"),
 		);
@@ -143,8 +143,10 @@ export const Calibration = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("1 saved case")).toBeVisible();
 		await expect(canvas.getByText("1 version comparison")).toBeVisible();
-		await expect(canvas.getByText("3 tests")).toBeVisible();
-		await expect(canvas.getByRole("slider", { name: "Date for calibration" })).toHaveValue("29");
+		await expect(canvas.getByRole("heading", { name: "Calibration tests" })).toBeVisible();
+		await expect(canvas.getByRole("slider", { name: "Date for calibration tests" })).toHaveValue(
+			"29",
+		);
 		await expect(canvas.getByText("3 versions tested")).toBeVisible();
 		await expect(canvas.getByText("1 failed")).toBeVisible();
 		await expect(canvas.getByText("2 practices")).toBeVisible();

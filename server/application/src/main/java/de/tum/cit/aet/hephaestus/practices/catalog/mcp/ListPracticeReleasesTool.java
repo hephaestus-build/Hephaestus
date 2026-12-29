@@ -54,7 +54,7 @@ class ListPracticeReleasesTool implements McpTool {
         var ctx = WorkspaceContextHolder.getContext();
         return McpTools.result(Map.of(
                 "releases",
-                releases.list(ctx, Boolean.TRUE.equals(arguments.get("includeDeclined"))).stream()
+                releases.list(ctx.id(), Boolean.TRUE.equals(arguments.get("includeDeclined"))).stream()
                         .map(row -> Map.of(
                                 "slug",
                                 row.practiceSlug(),

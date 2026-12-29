@@ -2676,20 +2676,6 @@ export type FailedEvent = {
 };
 
 /**
- * Feature flags evaluated for the current user
- */
-export type FeatureFlags = {
-	/**
-	 * The browser measures and reports how page visits feel to the reader
-	 */
-	PAGE_EXPERIENCE_METRICS: boolean;
-	/**
-	 * Shows the Browser assistant setting and its page tools
-	 */
-	PAGE_TOOLS: boolean;
-};
-
-/**
  * Who produced a record, as an administrator sees it; absent once the account is erased.
  */
 export type FeedbackAccountRef = {
@@ -5975,6 +5961,9 @@ export type PeriodModelUsage = {
 	cacheReadTokens: number;
 	cacheWriteTokens: number;
 	confirmedUsd: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: Date;
 	funding: string;
 	inputTokens: number;
@@ -6209,15 +6198,7 @@ export type Practice = {
 	feedbackMode: FeedbackModeAssignment;
 	groupSlug: string | null;
 	id: string;
-	/**
-	 * The identity of the current version. The upgrade and every write give each version one, so it is null only for a version written outside them
-	 */
-	identity: PracticeIdentity | null;
 	kind: string;
-	/**
-	 * Whether the identity comes from the catalog, so it means the same in other workspaces
-	 */
-	portable: boolean;
 	position: number;
 	slug: string;
 	/**
@@ -6508,20 +6489,6 @@ export type PracticeGuide = {
 	 * Markdown. Shows a figure with ![description](figures/<name>.svg)
 	 */
 	markdown: string;
-};
-
-/**
- * What the practice's current version judges (ADR 0130). Two versions with one key and one comparability class judge the same thing, in any workspace.
- */
-export type PracticeIdentity = {
-	/**
-	 * The comparability class. An edit that changes the judgement starts a new class
-	 */
-	comparabilityClass: string;
-	/**
-	 * The domain-qualified key: <domain>/<key> from the catalog, or local/<workspace>/<practice> for a practice of this workspace
-	 */
-	key: string;
 };
 
 export type PracticeItemTypeOption = {
@@ -8471,7 +8438,7 @@ export type ReviewBoundResult = {
 };
 
 /**
- * One UTC day, week or month of workspace activity.
+ * One UTC hour, day, week or month of workspace activity.
  */
 export type ReviewBucket = {
 	breakdown: ReviewBucketBreakdown | null;
@@ -8490,6 +8457,14 @@ export type ReviewBucketBreakdown = {
 	};
 	results?: {
 		[key: string]: number;
+	};
+	/**
+	 * Nonzero result counts by practice slug and outcome, recorded in this interval.
+	 */
+	resultsByPractice?: {
+		[key: string]: {
+			[key: string]: number;
+		};
 	};
 	reviews?: {
 		[key: string]: number;
@@ -8756,15 +8731,17 @@ export type ReviewFlow = {
 	holds: Array<ReviewFlowHold>;
 	pace: Array<ReviewFlowHour>;
 	stages: Array<ReviewFlowStage>;
-	timeouts: number;
 	verdict: ReviewPaceVerdict;
 };
 
+/**
+ * Changes still on hold, grouped by the hour they occurred. The six counts follow the pace timeline.
+ */
 export type ReviewFlowHold = {
 	amount: number;
+	hourly: Array<number>;
 	oldest: Date;
 	reason: string;
-	recent: number;
 };
 
 /**
@@ -8773,10 +8750,15 @@ export type ReviewFlowHold = {
 export type ReviewFlowHour = {
 	arrived: number;
 	failed: number;
+	/**
+	 * Failures in this hour caused by a time limit.
+	 */
+	failedTimeouts: number;
 	finished: number;
 	open: number;
 	other: number;
 	start: Date;
+	timeouts: number;
 };
 
 export type ReviewFlowRun = {
@@ -8789,7 +8771,15 @@ export type ReviewFlowRun = {
  * Duration in seconds at the 50th and 90th percentiles of successful first attempts over 30 days.
  */
 export type ReviewFlowStage = {
+	/**
+	 * Current count above the stage's usual 90th percentile. Absent without a baseline.
+	 */
+	aboveUsual?: number;
 	amount: number;
+	/**
+	 * The longest duration is at least twice the 90th percentile and at least ten minutes above it.
+	 */
+	delayed: boolean;
 	median?: number;
 	name: string;
 	oldest?: Date;
@@ -10763,7 +10753,10 @@ export type TeamSummary = {
 	privacy?: TeamPrivacy;
 };
 
-export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
+/**
+ * The interval of each bucket. The default is a day for ranges up to 31 days, a week from Monday for ranges up to 184 days, a month for longer ones
+ */
+export type TimeBucketSize = "HOUR" | "DAY" | "WEEK" | "MONTH";
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -12476,6 +12469,9 @@ export type WorkspaceRunDay = {
 	 * Sum of seconds from creation to completion for completed runs, including the initial wait.
 	 */
 	completionSeconds?: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: Date;
 	elapsed?: number;
 	operation: string;
@@ -12578,6 +12574,9 @@ export type WorkspaceTestDay = {
 	amount: number;
 	cancelled: number;
 	complete: number;
+	/**
+	 * Start of the UTC day or requested hour. Board activity stays at UTC midnight.
+	 */
 	day: Date;
 	failed: number;
 	partial: number;
@@ -18348,35 +18347,6 @@ export type DownloadDataExportResponses = {
 export type DownloadDataExportResponse =
 	DownloadDataExportResponses[keyof DownloadDataExportResponses];
 
-export type GetUserFeaturesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/features";
-};
-
-export type GetUserFeaturesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetUserFeaturesError = GetUserFeaturesErrors[keyof GetUserFeaturesErrors];
-
-export type GetUserFeaturesResponses = {
-	/**
-	 * Feature flags evaluated successfully
-	 */
-	200: FeatureFlags;
-};
-
-export type GetUserFeaturesResponse = GetUserFeaturesResponses[keyof GetUserFeaturesResponses];
-
 export type GetHostPairingData = {
 	body?: never;
 	path: {
@@ -23744,6 +23714,7 @@ export type GetPeriodUsageData = {
 		 */
 		to?: Date;
 		allTime?: boolean;
+		hourly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/llm/usage/period";
 };
@@ -25165,6 +25136,7 @@ export type GetMentoringActivityData = {
 		 */
 		to?: Date;
 		allTime?: boolean;
+		hourly?: boolean;
 	};
 	url: "/workspaces/{workspaceSlug}/overview/mentoring";
 };
@@ -28709,6 +28681,10 @@ export type GetReviewOverviewData = {
 		 * Exclude Calibration tests from the review counts
 		 */
 		liveOnly?: boolean;
+		/**
+		 * Override the interval. HOUR requires one UTC day. Board reviews stay at the start of their UTC day.
+		 */
+		bucket?: TimeBucketSize;
 	};
 	url: "/workspaces/{workspaceSlug}/practices/reviews/overview";
 };
