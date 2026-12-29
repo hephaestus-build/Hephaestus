@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -313,7 +314,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @DisplayName("PATCH pauses and resumes; resume resets the sync status to PENDING")
     void patchState_pauseAndResume() {
         ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedOpenCollection();
 
         OutlineCollectionDTO paused = patchState(COLLECTION_ID, MirrorState.PAUSED)
                 .expectStatus()
@@ -324,6 +325,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         assertThat(paused).isNotNull();
         assertThat(paused.state()).isEqualTo(MirrorState.PAUSED);
         assertThat(paused.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
 
         OutlineCollectionDTO resumed = patchState(COLLECTION_ID, MirrorState.ENABLED)
                 .expectStatus()
@@ -338,9 +340,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // have run yet when the DTO is built.
         assertThat(resumed.syncStatus()).isEqualTo(SyncStatus.PENDING);
 
-        OutlineCollection stored = collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
-                .orElseThrow();
+        OutlineCollection stored = registeredCollection();
+        assertThat(stored.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
         assertThat(stored.getState()).isEqualTo(MirrorState.ENABLED);
         // After commit the kicked sync runs (empty catalog in this test) and reconverges the collection
         // to COMPLETE — proving the after-commit kick actually observes the ENABLED+PENDING row it is
@@ -380,7 +381,8 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     @DisplayName("DELETE removes the registry row and hard-deletes the collection's mirrored documents")
     void deleteErasesMirroredDocuments() {
         ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedOpenCollection();
+        var original = registeredCollection().selection();
         seedDocument("doc-1");
         seedDocument("doc-2");
 
@@ -408,6 +410,11 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         // Erase is the point: the mirrored bodies left the database, no tombstones remain.
         assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
                 .isEmpty();
+
+        registerRequest(COLLECTION_ID).expectStatus().isCreated().expectBody(Void.class);
+        var selectedAgain = registeredCollection();
+        assertThat(selectedAgain.getId()).isNotEqualTo(original.registrationId());
+        assertThat(selectedAgain.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
     }
 
     @Test
@@ -586,6 +593,20 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connectionRepository.save(connection).getId();
+    }
+
+    private OutlineCollection registeredCollection() {
+        return collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
+                .orElseThrow();
+    }
+
+    private void seedOpenCollection() {
+        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        var registered = registeredCollection();
+        registered.recordTeamAccess(registered.selection(), collectionRepository.databaseNow(), "read");
+        collectionRepository.saveAndFlush(registered);
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.PROVIDER_TEAM);
     }
 
     private void seedCollection(MirrorState state, SyncStatus syncStatus) {

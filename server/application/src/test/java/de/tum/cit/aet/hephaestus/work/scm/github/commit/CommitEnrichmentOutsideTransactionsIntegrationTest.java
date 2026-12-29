@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
@@ -16,10 +18,12 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasedAddresses;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.Commit;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitObservation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.ErasedCommitActors;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -185,6 +189,72 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         assertThat(state(foreign)).isEqualTo("PENDING");
         assertThat(commits.findShasForMetadata(repository.getId())).isEmpty();
         assertThat(commits.findShasForMetadata(other.getId())).containsExactly(otherOnly, sha);
+    }
+
+    @Test
+    void shouldSelectEveryPushedCommitAgainAfterTheInstallationRefusesTheBatch() {
+        var first = sha();
+        var second = sha();
+        long firstId = storePush(first);
+        long secondId = storePush(second);
+        when(clients.forScope(eq(SCOPE_ID), any()))
+                .thenThrow(new InstallationRefusedException(17L, new IllegalStateException("fixture")))
+                .thenReturn(client);
+
+        transactional(new CommitEnrichmentEventListener(service)).onCommitCreated(pushed(firstId, first));
+
+        verify(clients).forScope(eq(SCOPE_ID), any());
+        assertThat(state(firstId)).isEqualTo("PENDING");
+        assertThat(state(secondId)).isEqualTo("PENDING");
+        assertThat(commits.findShasForMetadata(repository.getId())).containsExactlyInAnyOrder(first, second);
+        answer(first, commitData(first, "VALID"));
+        answer(second, commitData(second, "VALID"));
+        sync();
+        assertThat(state(firstId)).isEqualTo("COMPLETED");
+        assertThat(state(secondId)).isEqualTo("COMPLETED");
+    }
+
+    @Test
+    void shouldKeepAPushedCommitPendingWhenTheInstallationRefusesTheNextAuthorPage() {
+        String sha = sha();
+        long id = storePush(sha);
+        var data = new HashMap<>(commitData(sha, "VALID"));
+        data.put("authors", more(Map.of("email", author), "first"));
+        answer(sha, data);
+        when(clients.forScope(eq(SCOPE_ID), any()))
+                .thenReturn(client)
+                .thenThrow(new InstallationRefusedException(17L, new IllegalStateException("fixture")))
+                .thenReturn(client);
+
+        transactional(new CommitEnrichmentEventListener(service)).onCommitCreated(pushed(id, sha));
+
+        verify(clients, times(2)).forScope(eq(SCOPE_ID), any());
+        assertThat(contributors(id)).containsExactly(author);
+        assertThat(state(id)).isEqualTo("PENDING");
+        assertThat(commits.findShasForMetadata(repository.getId())).containsExactly(sha);
+        pages.put("repository.object.authors/first", field(lastPage(List.of(Map.of("email", "next@example.com")))));
+        sync();
+        assertThat(state(id)).isEqualTo("COMPLETED");
+        assertThat(contributors(id)).containsExactly(author, "next@example.com");
+    }
+
+    private long storePush(String sha) {
+        var actor = new CommitObservation.Actor(null, author);
+        var now = Instant.now();
+        new CommitObservation(
+                        repository.getId(),
+                        sha,
+                        "Work",
+                        null,
+                        repository.getHtmlUrl() + "/commit/" + sha,
+                        now,
+                        now,
+                        actor,
+                        actor)
+                .storePush(commits, false, 1);
+        return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())
+                .orElseThrow()
+                .getId());
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */

@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.repository.collaborator;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.MAX_PAGINATION_PAGES;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -135,12 +134,12 @@ public class GitHubCollaboratorSyncService {
      * Lists every collaborator of a repository through GraphQL, with every affiliation: outside collaborators, direct
      * collaborators and organization members who can read it.
      *
-     * @param scopeId the scope ID for authentication
+     * @param grant the connection that must still hold when the caller stores the answer
      * @param repositoryId the mirror repository to list
      * @param expectedNativeId GitHub's id of the repository the monitor names; a page about another one stops the listing
      */
-    public CollaboratorListing listCollaborators(Long scopeId, Long repositoryId, long expectedNativeId) {
-        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+    public CollaboratorListing listCollaborators(SourceGrant grant, Long repositoryId, long expectedNativeId) {
+        long scopeId = grant.workspaceId();
         Repository repository = repositoryRepository.findById(repositoryId).orElse(null);
         if (repository == null) {
             log.debug("Skipped collaborator sync: reason=repositoryNotFound, repoId={}", repositoryId);
@@ -354,14 +353,8 @@ public class GitHubCollaboratorSyncService {
                     fetched,
                     listedFrom,
                     repository.getReadersGeneration());
-        } catch (InstallationNotFoundException e) {
-            // Re-throw to abort the entire sync operation
-            sourceWrites.write(grant, () -> {
-                observations.readersUnlisted(repositoryId);
-                return null;
-            });
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                     classification,
@@ -395,6 +388,14 @@ public class GitHubCollaboratorSyncService {
                 safeNameWithOwner,
                 fetched.size());
         return CollaboratorListing.stopped(grant, outcome, fetched);
+    }
+
+    /** An installation stop invalidates the shared listing after the caller has recorded any incomplete proof. */
+    public void clearReadersListing(SourceGrant grant, long repositoryId) {
+        sourceWrites.write(grant, () -> {
+            observations.readersUnlisted(repositoryId);
+            return null;
+        });
     }
 
     /**

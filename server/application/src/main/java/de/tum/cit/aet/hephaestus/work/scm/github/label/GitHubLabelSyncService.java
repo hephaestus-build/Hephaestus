@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.label;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
@@ -26,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper.
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabel;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHLabelConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.label.dto.GitHubLabelDTO;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -149,10 +147,8 @@ public class GitHubLabelSyncService {
                     result.isComplete(),
                     scopeId);
             return written.synced();
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            // Re-throw to abort the entire sync operation
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             switch (classification.category()) {
                 case RATE_LIMITED ->

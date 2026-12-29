@@ -190,8 +190,23 @@ GitHub also answers 403 when an App installation gets no token.
 If the answer names no limit, `GitHubAppTokenService` reads the installation to learn why.
 A suspended installation gives `InstallationSuspendedException`, and GitHub sends an event that records `PROVIDER_SUSPENDED` at the connection.
 Any other one gives `InstallationRefusedException`, and the connection reports `PROVIDER_REFUSED`.
-This problem does not stop the sync, because only the next request for a token can end it.
-It ends with a new token, or when that request finds that the installation is suspended.
+A later request for a token can clear this problem or show that GitHub suspended the installation.
+
+A missing installation (`InstallationNotFoundException`) or a refusal of the installation stops the current sync for that connection.
+A limit, a timeout, an outage or a 403 on one query does not have this effect.
+If either failure interrupts a list, the server removes nothing on the evidence of that list.
+Of these two failures, only a missing installation can cause the sync to record a loss of access to the repository it was reading.
+
+The server keeps the pages it stored before the stop.
+GitHub can refuse a token during a separate read of conversation comments on an issue or pull request.
+The server then stores the comments it already read.
+
+If backfill stops before it finishes the reviews or comments of a stored pull request, the discussion stays marked as incomplete.
+After the history scan ends, a workspace admin can select [**Run backfill**](../admin/activity-history-repair.mdx#run-the-repair) to read it again.
+
+The job fails and shows the reason in the job history. Automatic historical backfill has no job row, so the server logs the reason with the workspace ID.
+If the connection ended, the job is canceled. If the workspace paused, the job waits for the resume.
+A server that lost the job writes no result.
 
 A replaced credential clears the problem.
 For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job, if the workspace is active.
@@ -370,9 +385,24 @@ So `OutlineDeletionSweep#tombstoneVanished` asks `documents.info` for each absen
 It also clears a document that Outline refuses to the key.
 Outline gives the same answer for a document in the trash that the user of the key cannot restore.
 
-A collection that is absent from `collections.list` can also be hidden from the key.
+A collection can be hidden from the key or move between pages while Hephaestus reads `collections.list`.
+If the list skips a collection, Hephaestus withdraws the proof that members of the Outline workspace can read it.
 Hephaestus clears its documents only if `collections.info` answers that the collection does not exist.
 This answer is a proof and not an inference, so `OutlineDeletionSweep#clearDeletedCollections` needs neither guard. It also runs in an `INITIAL` job.
+
+### Outline collection permissions
+
+For an enabled collection, Hephaestus records `PROVIDER_TEAM` only when Outline returns `read` or `read_write` and the collection is neither archived nor deleted.
+The sharing setting and the rights of the API key owner cannot establish this permission.
+The proof applies to the collection. No document reader uses it yet.
+
+Hephaestus records the time from the database clock before the request. A failed request does not renew the proof.
+When a delivery retries, it reads the catalog again. The registration ID and proof generation identify the step for each collection.
+If the new list omits a collection, an earlier step that confirmed access cannot prevent the withdrawal.
+
+Pausing the collection or replacing the key withdraws the proof.
+The next successful read can confirm access again.
+An answer from a read that started before the withdrawal cannot restore access.
 
 ### Tombstone ≠ erasure
 

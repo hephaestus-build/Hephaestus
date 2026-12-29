@@ -1,12 +1,15 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.adaptPageSize;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
@@ -266,8 +269,18 @@ public class GitHubHistoricalBackfillService {
 
         CompletableFuture<?>[] futures = sessions.stream()
                 .map(session -> CompletableFuture.runAsync(
-                                () -> backfillSession(
-                                        session, backfillProps, repositoriesProcessed, pendingRepositories),
+                                () -> {
+                                    try {
+                                        backfillSession(
+                                                session, backfillProps, repositoriesProcessed, pendingRepositories);
+                                    } catch (InstallationNotFoundException | InstallationRefusedException failure) {
+                                        pendingRepositories.incrementAndGet();
+                                        log.warn(
+                                                "Backfill stopped: scopeId={}, reason={}",
+                                                session.scopeId(),
+                                                failure.getClass().getSimpleName());
+                                    }
+                                },
                                 monitoringExecutor)
                         .whenComplete((result, error) -> {
                             if (error != null) {
@@ -426,6 +439,7 @@ public class GitHubHistoricalBackfillService {
                 log.info("Stopped backfill for scope: reason=connectionEnded, scopeId={}", scopeId);
                 return;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 handleBackfillFailure(target, e);
                 pendingRepositories.incrementAndGet();
             }
@@ -760,9 +774,8 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 // Log at WARN level since transient errors are expected during large syncs.
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
                 // Progress is preserved: cursor was saved in the last successful transaction.
@@ -967,9 +980,8 @@ public class GitHubHistoricalBackfillService {
                         break;
                     }
                 }
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 // Log at WARN level since transient errors are expected during large syncs.
                 // Rethrow to trigger cooldown mechanism in runBackfillCycle.
                 // Progress is preserved: cursor was saved in the last successful transaction.
@@ -1027,9 +1039,8 @@ public class GitHubHistoricalBackfillService {
                                 prWithCursor.pullRequest().getNumber(),
                                 read.count());
                     }
-                } catch (ConnectionEndedException | SyncRunLostException e) {
-                    throw e;
                 } catch (Exception e) {
+                    stopDiscussionIfNeeded(e, grant, discussionReads);
                     log.warn(
                             "Failed to fetch additional reviews for PR #{}: {}",
                             prWithCursor.pullRequest().getNumber(),
@@ -1056,9 +1067,8 @@ public class GitHubHistoricalBackfillService {
                 if (list.threads()) totalReviewCommentsSynced += read.count();
                 else totalCommentsSynced += read.count();
                 discussionReads.record(list.pullRequestId(), read);
-            } catch (ConnectionEndedException | SyncRunLostException e) {
-                throw e;
             } catch (Exception e) {
+                stopDiscussionIfNeeded(e, grant, discussionReads);
                 exceptionClassifier.recordFailure(e);
                 log.warn(
                         "Failed to finish a list of PR #{}: {}",
@@ -1067,10 +1077,7 @@ public class GitHubHistoricalBackfillService {
                 discussionReads.record(list.pullRequestId(), SyncResult.completedWithWarnings(0));
             }
         }
-        sourceWrites.write(grant, () -> {
-            discussionReads.settle(pullRequestRepository);
-            return null;
-        });
+        settle(grant, discussionReads);
 
         // Normalize min/max if no items were processed
         if (totalPRsSynced == 0) {
@@ -1097,6 +1104,22 @@ public class GitHubHistoricalBackfillService {
                 hasMore,
                 batchMinNumber,
                 batchMaxNumber);
+    }
+
+    private void stopDiscussionIfNeeded(Exception failure, SourceGrant grant, DiscussionReads reads) {
+        try {
+            rethrowIfStopped(failure);
+        } catch (InstallationNotFoundException | InstallationRefusedException stop) {
+            settle(grant, reads);
+            throw stop;
+        }
+    }
+
+    private void settle(SourceGrant grant, DiscussionReads reads) {
+        sourceWrites.write(grant, () -> {
+            reads.settle(pullRequestRepository);
+            return null;
+        });
     }
 
     /**
@@ -1361,9 +1384,8 @@ public class GitHubHistoricalBackfillService {
                 if (!syncTargetProvider.isRepositoryUnavailable(workspaceId, target.id())) {
                     backfillRepair.inspect(target, true);
                 }
-            } catch (SyncRunLostException e) {
-                throw e;
             } catch (RuntimeException e) {
+                rethrowIfStopped(e);
                 log.warn(
                         "Repository history repair failed: workspaceId={}, syncTargetId={}",
                         workspaceId,
@@ -1413,6 +1435,7 @@ public class GitHubHistoricalBackfillService {
             log.info("Stopped backfill for repository: reason=connectionEnded, scopeId={}", target.scopeId());
             return false;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             handleBackfillFailure(target, e);
             return false;
         }

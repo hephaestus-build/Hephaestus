@@ -16,6 +16,11 @@ public interface GitCredentialSource {
      */
     GitAccess find(long workspaceId, String cloneUrl);
 
+    /** A sync must know if the provider refuses the whole connection, even during a Git fetch. */
+    default GitAccess findForSync(long workspaceId, String cloneUrl) {
+        return find(workspaceId, cloneUrl);
+    }
+
     /** The ref of the target repository that shows the head of a review, also for a contribution from a fork. */
     String reviewHead(long number);
 }

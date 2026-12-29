@@ -244,8 +244,9 @@ public class OutlineCollectionAdminService {
     }
 
     private OutlineCollection requireRegistered(Access grant, String collectionId) {
+        // A disconnect takes the registration before it invalidates a running conversation. Pause in that order too.
         return collectionRepository
-                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                .findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
                         grant.workspaceId(), grant.connectionId(), collectionId)
                 .orElseThrow(() -> new EntityNotFoundException("Outline collection", collectionId));
     }

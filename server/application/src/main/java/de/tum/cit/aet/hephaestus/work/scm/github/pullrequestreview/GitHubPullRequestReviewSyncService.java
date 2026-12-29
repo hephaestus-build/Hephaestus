@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils.isNotFoundError;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.DEFAULT_PAGE_SIZE;
 import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants.LARGE_PAGE_SIZE;
@@ -10,7 +11,6 @@ import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstan
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -272,9 +272,6 @@ public class GitHubPullRequestReviewSyncService {
                 retryAttempt = 0;
             } catch (ConnectionEndedException | SyncRunLostException e) {
                 throw e;
-            } catch (InstallationNotFoundException e) {
-                log.warn("Installation not found for repository {}, skipping review sync", safeNameWithOwner);
-                return SyncResult.abortedError(totalSynced);
             } catch (FieldAccessException e) {
                 // Check if this is a NOT_FOUND error (PR deleted from GitHub)
                 if (isNotFoundError(e.getResponse(), "repository.pullRequest")) {
@@ -291,6 +288,7 @@ public class GitHubPullRequestReviewSyncService {
                         e);
                 break;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,
@@ -490,6 +488,7 @@ public class GitHubPullRequestReviewSyncService {
                 cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
                 retryAttempt = 0;
             } catch (Exception e) {
+                rethrowIfStopped(e);
                 ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
                 if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                         classification,

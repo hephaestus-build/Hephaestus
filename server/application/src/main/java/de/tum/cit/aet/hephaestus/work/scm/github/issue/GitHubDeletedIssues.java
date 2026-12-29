@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
@@ -96,6 +97,11 @@ public class GitHubDeletedIssues {
             } catch (WebClientResponseException refusal) {
                 return hidden(refusal);
             }
+        }
+
+        @Override
+        public void rethrowIfStopped(RuntimeException failure) {
+            GitHubExceptionClassifier.rethrowIfStopped(failure);
         }
 
         /** A read that the tool refuses for the item says nothing. Every other failure is no answer. */

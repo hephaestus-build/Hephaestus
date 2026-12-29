@@ -10,6 +10,7 @@ import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
@@ -47,11 +48,14 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import tools.jackson.core.type.TypeReference;
@@ -163,6 +167,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
         lenient().when(collectionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
         collection = new OutlineCollection();
+        collection.setId(55L);
         collection.setWorkspaceId(WORKSPACE);
         collection.setConnectionId(CONNECTION);
         collection.setCollectionId(COLLECTION_ID);
@@ -175,6 +180,10 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 .when(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(WORKSPACE))
                 .thenReturn(List.of(collection));
         // The bookkeeping write re-reads the registry row inside its own transaction.
+        lenient()
+                .when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WORKSPACE, CONNECTION, COLLECTION_ID))
+                .thenReturn(Optional.of(collection));
         lenient()
                 .when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
                         WORKSPACE, CONNECTION, COLLECTION_ID))
@@ -252,11 +261,59 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldWithdrawAccessForASkippedCollectionUntilItAppearsAgain() throws IOException {
+        OutlineResponse<List<OutlineCollectionModel>> catalog =
+                readFixture("/outline-api/collections.list.json", new TypeReference<>() {});
+        assertNotNull(catalog.data());
+        String open = "d70d9f42-a1b5-49ae-89e3-030feaeefe62";
+        collection.setCollectionId(open);
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(WORKSPACE, CONNECTION, open))
+                .thenReturn(Optional.of(collection));
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                .thenReturn(catalog.data())
+                .thenReturn(List.of())
+                .thenReturn(catalog.data());
+
+        var sync = service();
+        var committed = new HashSet<String>();
+        var retry = mock(EventSteps.class);
+        when(retry.claim(anyString())).thenAnswer(call -> committed.add(call.getArgument(0)));
+        sync.refreshCollectionCatalog(REF, retry);
+        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+
+        sync.refreshCollectionCatalog(REF, retry);
+        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+        assertThat(collection.getState()).isEqualTo(MirrorState.ENABLED);
+
+        sync.refreshCollectionCatalog(REF, EventSteps.untracked());
+        assertThat(collection.getReaders().getReadersSyncedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"archivedAt", "deletedAt"})
+    void shouldWithdrawTeamAccessWhenTheCollectionIsNoLongerLive(String field) {
+        var entry = MAPPER.readValue("""
+                {"id":"%s", "permission":"read_write", "%s":"2026-01-01T00:00:00Z"}
+                """.formatted(COLLECTION_ID, field), OutlineCollectionModel.class);
+        assertNotNull(entry.getPermission());
+        assertThat(entry.getPermission().getValue()).isEqualTo("read_write");
+        collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");
+        when(outlineApiClient.listCollections(SERVER_URL, "token", LimitWaits.DELIVERY))
+                .thenReturn(List.of(entry));
+
+        service().refreshCollectionCatalog(REF, EventSteps.untracked());
+
+        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
+    }
+
+    @Test
     void syncWorkspace_refreshesTheCollectionCatalogFieldsFromTheRealCollectionsListFixture() {
+        collection.recordTeamAccess(collection.selection(), Instant.EPOCH, "read");
         service().syncWorkspace(REF, null, SyncJobType.RECONCILIATION, EventSteps.untracked());
 
         assertThat(collection.getName()).isEqualTo("Engineering Docs");
         assertThat(collection.getUrlId()).isEqualTo("j4Gxqv1NCn");
+        assertThat(collection.getReaders().getReadersSyncedAt()).isNull();
     }
 
     private OutlineDocument savedDocument(String documentId) {

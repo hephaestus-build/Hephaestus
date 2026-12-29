@@ -271,7 +271,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void pause_freezesWithoutKick_andKeepsSyncStatus() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.ENABLED, SyncStatus.COMPLETE)));
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
@@ -285,7 +286,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void shouldAskForASyncOnlyAfterTheResumeIsCommitted() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
         doAnswer(call -> {
                     assertThat(inTransaction).isFalse();
@@ -304,7 +306,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void updateState_sameState_isIdempotentNoSaveNoKick() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(registeredRow(MirrorState.PAUSED, SyncStatus.COMPLETE)));
 
         OutlineCollectionDTO dto = service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED);
@@ -322,7 +325,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     void updateState_collectionDeletedInOutline_isRefusedAndStaysDeleted(MirrorState target) {
         OutlineCollectionAdminService service = service();
         OutlineCollection row = registeredRow(MirrorState.DELETED, SyncStatus.COMPLETE);
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.of(row));
 
         assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, target))
@@ -335,7 +339,8 @@ class OutlineCollectionAdminServiceTest extends BaseUnitTest {
     @Test
     void updateState_unknownCollection_isNotFound() {
         OutlineCollectionAdminService service = service();
-        when(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(WS, CONNECTION_ID, COLLECTION_ID))
+        when(collectionRepository.findLockedByWorkspaceIdAndConnectionIdAndCollectionId(
+                        WS, CONNECTION_ID, COLLECTION_ID))
                 .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.updateState(WS, COLLECTION_ID, MirrorState.PAUSED))

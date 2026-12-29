@@ -160,14 +160,12 @@ public class WorkspaceSlugService {
      *
      * @param workspace the workspace being renamed
      * @param oldSlug the previous slug
-     * @param newSlug the new slug
      */
     @Transactional
-    public void recordRename(Workspace workspace, String oldSlug, String newSlug) {
+    public void recordRename(Workspace workspace, String oldSlug) {
         WorkspaceSlugHistory historyEntry = new WorkspaceSlugHistory();
         historyEntry.setWorkspace(workspace);
         historyEntry.setOldSlug(oldSlug);
-        historyEntry.setNewSlug(newSlug);
         historyEntry.setChangedAt(Instant.now());
         workspaceSlugHistoryRepository.save(historyEntry);
     }

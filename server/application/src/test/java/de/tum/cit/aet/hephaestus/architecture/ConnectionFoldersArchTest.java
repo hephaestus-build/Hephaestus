@@ -241,6 +241,31 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
+    void shouldKeepProviderContractsSeparate() {
+        String contract = CONNECTIONS + "." + CONTRACT;
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            String caller = type.getPackageName();
+            String provider = Arrays.stream(caller.split("\\."))
+                    .filter(part -> PROVIDER_NAME.matcher(part).matches())
+                    .findFirst()
+                    .orElse("");
+            if (provider.isEmpty() && !caller.equals(contract)) continue;
+            for (JavaClass used : used(type)) {
+                String target = used.getPackageName();
+                if (!target.startsWith(contract + ".")) continue;
+                if (!firstOf(target.substring(contract.length() + 1)).equals(provider)) {
+                    found.add(type.getName() + " -> " + used.getName());
+                }
+            }
+        }
+        assertThat(found)
+                .as(
+                        "Only the matching provider may use a provider contract from an adapter or from connections.contract")
+                .isEmpty();
+    }
+
+    @Test
     void shouldGiveEachProviderOneFolder() {
         assertThat(classes.stream()
                         .map(ConnectionFoldersArchTest::providerFolder)

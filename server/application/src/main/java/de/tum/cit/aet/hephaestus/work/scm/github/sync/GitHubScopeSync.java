@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.sync;
 
+import static de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier.rethrowIfStopped;
+
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckRunsReread;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
@@ -19,7 +20,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
-import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.OptionalInt;
 import java.util.function.Supplier;
@@ -263,18 +263,11 @@ public class GitHubScopeSync {
             // Only a checkpoint that skipped work reports a cancel, so a request that arrives after the last
             // one leaves the finished run as it is.
             syncTask.run();
-        } catch (InstallationNotFoundException e) {
-            log.warn(
-                    "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
-                    scope.scopeId(),
-                    e.getInstallationId());
-            throw e;
-        } catch (SyncRunLostException lost) {
-            throw lost;
         } catch (ConnectionEndedException e) {
             log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scope.scopeId());
             handle.reportCancelled();
         } catch (Exception e) {
+            rethrowIfStopped(e);
             throw new IllegalStateException("Failed to sync GitHub scope " + scope.scopeId(), e);
         } finally {
             syncContextProvider.clearContext();
@@ -299,9 +292,8 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting sub-issues sync: scopeId={}", session.scopeId());
             again(session, () -> subIssueSyncService.syncSubIssuesForScope(session.scopeId()));
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.error("Failed to sync sub-issues: scopeId={}", session.scopeId(), e);
             handle.reportWarnings();
         }
@@ -330,9 +322,8 @@ public class GitHubScopeSync {
                     again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
             if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
             log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.error("Failed to sync teams: scopeId={}", session.scopeId(), e);
             handle.reportWarnings();
         }
@@ -342,9 +333,8 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting issue types sync: scopeId={}", session.scopeId());
             again(session, () -> issueTypeSyncService.syncIssueTypesForScope(session.scopeId()));
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.error("Failed to sync issue types: scopeId={}", session.scopeId(), e);
             handle.reportWarnings();
         }
@@ -354,9 +344,8 @@ public class GitHubScopeSync {
         try {
             log.debug("Starting issue dependencies sync: scopeId={}", session.scopeId());
             again(session, () -> issueDependencySyncService.syncDependenciesForScope(session.scopeId()));
-        } catch (InstallationNotFoundException | ConnectionEndedException | SyncRunLostException e) {
-            throw e;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.error("Failed to sync issue dependencies: scopeId={}", session.scopeId(), e);
             handle.reportWarnings();
         }
@@ -385,9 +374,8 @@ public class GitHubScopeSync {
     private boolean comparedWithInstallation(Long scopeId, long installationId) {
         try {
             return repositoryMonitors.ensureAllInstallationRepositoriesCovered(installationId, null, true);
-        } catch (SyncRunLostException lost) {
-            throw lost;
         } catch (Exception e) {
+            rethrowIfStopped(e);
             log.warn("Failed to compare repositories with the installation: scopeId={}", scopeId, e);
             return false;
         }

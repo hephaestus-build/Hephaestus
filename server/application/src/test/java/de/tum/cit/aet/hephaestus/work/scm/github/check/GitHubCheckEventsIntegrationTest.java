@@ -283,8 +283,14 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
         onHead.observeHeadCheckRuns(new HeadCheckRuns(CHECKED_SHA, List.of(running), true, Instant.now(), null));
         pullRequestRepository.save(onHead);
         var passed = new HeadCheckRuns.Run("build", "GitHub Actions", "success", true, null, null, null);
-        GitHubCommitCheckRuns checkRuns =
-                answering(new HeadCheckRuns(CHECKED_SHA, List.of(passed), true, Instant.now(), null));
+        var finished = new HeadCheckRuns(CHECKED_SHA, List.of(passed), true, Instant.now(), null);
+        GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
+        doAnswer(call -> {
+                    call.<Consumer<HeadCheckRuns>>getArgument(3).accept(finished);
+                    return null;
+                })
+                .when(checkRuns)
+                .read(eq(1L), eq(repository.getNameWithOwner()), eq(CHECKED_SHA), any(), eq(true));
         var reread = new GitHubHeadCheckRunsReread(
                 providerLookup,
                 repositoryRepository,

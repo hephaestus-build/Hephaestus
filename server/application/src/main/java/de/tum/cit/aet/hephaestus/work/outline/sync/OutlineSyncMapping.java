@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Entry;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Document;
 import de.tum.cit.aet.hephaestus.work.outline.MirrorRead.Node;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
@@ -11,10 +12,15 @@ import java.util.HexFormat;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
-/** Maps a document and its position in the tree to the mirror. */
+/** Maps collections, documents and their positions in the tree to the mirror. */
 final class OutlineSyncMapping {
 
     private OutlineSyncMapping() {}
+
+    static @Nullable String teamPermission(@Nullable Entry collection) {
+        if (collection == null || collection.deletedAt() != null || collection.archivedAt() != null) return null;
+        return collection.permission();
+    }
 
     /** One document flattened out of the collection tree, with its parent id resolved from the nesting. */
     record FlatNode(

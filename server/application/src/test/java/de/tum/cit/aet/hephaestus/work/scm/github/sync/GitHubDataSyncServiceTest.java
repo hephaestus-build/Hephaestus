@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
@@ -535,25 +536,26 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldReleaseDailyRecheckWhenInstallationCannotBeRead(boolean hasLocalRepository) {
-        if (hasLocalRepository) {
-            var repository = new Repository();
-            repository.setId(REPOSITORY_ID);
-            repository.setNativeId(NATIVE_ID);
-            repository.setNameWithOwner(REPO_NAME);
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void shouldRecordLossOnlyForTheOpenRepositoryOfAMissingInstallation(boolean hasLocalRepository, boolean missing) {
+        if (!hasLocalRepository) {
             when(repositoryRepository.findByNativeIdAndProviderId(NATIVE_ID, PROVIDER_ID))
-                    .thenReturn(Optional.of(repository));
+                    .thenReturn(Optional.empty());
         }
         when(syncTargetProvider.isRepositoryUnavailable(SCOPE_ID, SYNC_TARGET_ID))
                 .thenReturn(true);
-        var failure = new InstallationNotFoundException(99L);
+        var failure = missing
+                ? new InstallationNotFoundException(99L)
+                : new InstallationRefusedException(99L, new IllegalStateException("fixture"));
         when(repositorySyncService.resolveRepositoryNameById(SCOPE_ID, NATIVE_ID))
                 .thenThrow(failure);
 
         assertThatThrownBy(() -> service.syncSyncTarget(syncTarget(null, null))).isSameAs(failure);
 
-        verify(syncTargetProvider).recordRepositoryLoss(any());
+        verify(syncTargetProvider, times(missing ? 0 : 1)).retryUnavailableRepository(SCOPE_ID, SYNC_TARGET_ID);
+        verify(syncTargetProvider, times(missing ? 1 : 0))
+                .recordRepositoryLoss(
+                        new ReadersRead(SCOPE_ID, SYNC_TARGET_ID, NATIVE_ID, PROVIDER_ID, 0, REPOSITORY_READ_AT));
         verifyNoInteractions(
                 issueSyncService, pullRequestSyncService, pullRequestCommitSyncService, commitBackfillService);
     }
@@ -637,13 +639,13 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(true);
         CollaboratorListing listing = new CollaboratorListing(
                 GRANT, CollaboratorListing.Outcome.COMPLETE, List.of(listed(11L), listed(12L)), Instant.now(), 0);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(listing);
 
         service.syncSyncTarget(syncTarget(null, null));
 
         InOrder order = inOrder(syncTargetProvider, collaboratorSyncService);
-        order.verify(collaboratorSyncService).listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID);
+        order.verify(collaboratorSyncService).listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID);
         order.verify(syncTargetProvider)
                 .recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L, 12L)));
         order.verify(collaboratorSyncService).storeCollaborators(REPOSITORY_ID, listing);
@@ -658,7 +660,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(GRANT, outcome, List.of(listed(11L)), null, 0));
 
         service.syncSyncTarget(syncTarget(null, null));
@@ -673,7 +675,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         readOf(Repository.Visibility.PRIVATE, true);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.REPOSITORY_MISSING, List.of(), null, 0));
 
@@ -697,7 +699,7 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 .thenReturn(read);
         when(syncTargetProvider.readersListingDue(eq(SCOPE_ID), eq(SYNC_TARGET_ID), any(), any()))
                 .thenReturn(true);
-        when(collaboratorSyncService.listCollaborators(SCOPE_ID, REPOSITORY_ID, NATIVE_ID))
+        when(collaboratorSyncService.listCollaborators(GRANT, REPOSITORY_ID, NATIVE_ID))
                 .thenReturn(new CollaboratorListing(
                         GRANT, CollaboratorListing.Outcome.NOT_LISTABLE, List.of(listed(11L)), Instant.now(), 0));
 
