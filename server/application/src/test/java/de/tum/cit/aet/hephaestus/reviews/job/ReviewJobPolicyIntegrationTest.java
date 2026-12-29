@@ -141,7 +141,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SharedWorkAiPermission;
@@ -2572,7 +2572,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewAssignmentProgress.class),
                 frozenAssignments,
                 agentRuns,
-                context.getBean(ActiveWorkspaceIds.class),
+                context.getBean(Workspaces.class),
                 SandboxReviewClaims.sourceHold(context),
                 meters);
         var reviews = EnumSet.of(AgentRunKind.REVIEW);
@@ -2996,7 +2996,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ReviewAssignmentProgress.class),
                 frozenAssignments,
                 agentRuns,
-                context.getBean(ActiveWorkspaceIds.class),
+                context.getBean(Workspaces.class),
                 SandboxReviewClaims.sourceHold(context, starts),
                 new SimpleMeterRegistry());
 

@@ -84,10 +84,10 @@
             "workspaces::authority-spi",
             "workspaces::authorization",
             "workspaces::context",
+            "workspaces::contract",
             "workspaces::event",
             "workspaces::events",
             "workspaces::resource",
-            "workspaces::settings",
             "workspaces::spi",
         })
 @NullMarked

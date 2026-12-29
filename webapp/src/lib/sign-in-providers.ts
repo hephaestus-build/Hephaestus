@@ -1,16 +1,10 @@
 import type { IdentityProviderView } from "@/api/types.gen";
 
-/** Synthetic provider type the server emits for the optional passwordless dev sign-in. */
-export const DEV_PROVIDER_TYPE = "DEV";
-export const LINK_ONLY_PROVIDER_TYPES = new Set(["SLACK", "OUTLINE"]);
+export function hasRegistrationId(value: IdentityProviderView["registrationId"]): value is string {
+	return typeof value === "string" && value.trim() !== "";
+}
 
-/**
- * Whether an advertised provider is a way *in*. `/identity-providers` also lists providers that can
- * only be attached to a session that already exists (Slack and Outline) and the dev sign-in, which
- * needs a username field rather than an OAuth redirect — an OAuth-style button for any of them
- * leads to a path that cannot authenticate anybody.
- */
+/** Only an explicit sign-in registration can start an OAuth redirect. */
 export function isSignInProvider(provider: IdentityProviderView): boolean {
-	const type = provider.providerType?.toUpperCase();
-	return type !== DEV_PROVIDER_TYPE && !LINK_ONLY_PROVIDER_TYPES.has(type ?? "");
+	return provider.use === "SIGN_IN" && hasRegistrationId(provider.registrationId);
 }

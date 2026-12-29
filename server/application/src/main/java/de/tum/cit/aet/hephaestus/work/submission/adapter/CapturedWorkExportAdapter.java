@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.adapter.CapturedVersions;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.Held;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -16,14 +16,14 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class CapturedWorkExportAdapter implements CapturedVersions {
     private final CapturedVersionRepository captures;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
 
     // ExportGenerationWorker binds the owner and holds the source fence before this read.
     @Override
     public List<Version> versions(long accountId) {
         var held =
                 captures.findHeldBy(accountId).stream().filter(Held::available).toList();
-        var named = workspaces.findAllByIds(held.stream().map(Held::workspaceId).collect(Collectors.toSet()));
+        var named = workspaces.findAll(held.stream().map(Held::workspaceId).collect(Collectors.toSet()));
         // A version that ends between the two reads is left out.
         return held.stream()
                 .flatMap(version -> captures.findContent(version.workspaceId(), accountId, version.versionId()).stream()

@@ -10,8 +10,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
+import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceFacts;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -39,7 +39,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
 
     private final ConnectionRepository connections;
     private final CredentialReader credentials;
-    private final WorkspaceSummaryQuery workspaces;
+    private final Workspaces workspaces;
     private final ConnectionWebhooks webhooks;
 
     @Override
@@ -56,8 +56,8 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     }
 
     /** Ask this after the read of the connection, so that a workspace that stops between the two reads is refused. */
-    static boolean mayAsk(WorkspaceSummaryQuery workspaces, long workspaceId) {
-        return workspaces.findState(workspaceId).filter(WorkspaceState::active).isPresent();
+    static boolean mayAsk(Workspaces workspaces, long workspaceId) {
+        return workspaces.find(workspaceId).filter(WorkspaceFacts::active).isPresent();
     }
 
     /** An unreadable token leaves the caller's transaction usable, so a read of every workspace can skip this one. */

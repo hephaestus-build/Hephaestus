@@ -80,12 +80,6 @@ public class ItemEventService {
                         event.getOccurredAt()));
     }
 
-    /** Retention also runs on a server that does not start reviews. */
-    public void retire(Instant now) {
-        repository.forgetExpiredEvidence(now, properties.sweepBatchSize());
-        repository.deleteUnreferenced(now.minus(properties.historyFor()), properties.sweepBatchSize());
-    }
-
     public UUID record(ItemEventInput input) {
         requireEventItem(input.workspaceId(), input.itemId(), input.name());
         UUID id = UUID.randomUUID();
