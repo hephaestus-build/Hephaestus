@@ -204,8 +204,8 @@ public class ResultAdmissionService {
                 throw new AdmissionConflictException();
             return new Sealed(owned, completion.holdsAnswer(owned));
         }
-        receipts.adoptWriters(identity, completion.savedCopies(owned));
         if (open.ended()) {
+            receipts.adoptWriters(identity, completion.savedCopies(owned));
             completion.sealEnded(identity, owned, digest, open.board());
             jobs.deleteCapturedWork(identity.workspaceId(), identity.jobId());
             logWithheld(owned);
@@ -214,6 +214,8 @@ public class ResultAdmissionService {
         if (!assignments.open(owned).isEmpty()) throw new AdmissionConflictException();
         if (owned.getCapture() == null) owned.setCapture(mapper.createObjectNode());
         var receipt = completion.receipt(owned);
+        // The receipt can admit an applicability result whose evidence belongs to an earlier capture.
+        receipts.adoptWriters(identity, completion.savedCopies(owned));
         var retained = (ObjectNode) Objects.requireNonNull(owned.getCapture()).deepCopy();
         retained.set("admission", mapper.valueToTree(receipt));
         retained.remove("program");

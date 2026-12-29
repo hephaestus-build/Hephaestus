@@ -5685,18 +5685,25 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     private void raceCommandWrite(CountDownLatch together, Runnable write) {
-        try {
-            transactions.executeWithoutResult(status -> {
-                together.countDown();
-                awaitLatch(together);
-                write.run();
-            });
-        } catch (DataIntegrityViolationException conflict) {
-            if (!Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
-                    .contains("uq_issue_comment_provider_native_id")) throw conflict;
-            write.run();
-        } catch (ConcurrencyFailureException conflict) {
-            write.run();
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                if (attempt == 1) {
+                    transactions.executeWithoutResult(status -> {
+                        together.countDown();
+                        awaitLatch(together);
+                        write.run();
+                    });
+                } else {
+                    write.run();
+                }
+                return;
+            } catch (DataIntegrityViolationException conflict) {
+                if (attempt == 3
+                        || !Objects.toString(conflict.getMostSpecificCause().getMessage(), "")
+                                .contains("uq_issue_comment_provider_native_id")) throw conflict;
+            } catch (ConcurrencyFailureException conflict) {
+                if (attempt == 3) throw conflict;
+            }
         }
     }
 

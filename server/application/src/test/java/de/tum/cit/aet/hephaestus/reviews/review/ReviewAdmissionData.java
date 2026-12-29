@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.contract.PracticeLevel;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
@@ -24,6 +25,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -55,6 +58,7 @@ public class ReviewAdmissionData {
     private final ReviewRepository reviews;
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
+    private final ReviewAssignmentStore capture;
     private final JsonMapper json;
     private final JdbcClient jdbc;
     private final PracticeVersionService versions;
@@ -289,6 +293,32 @@ public class ReviewAdmissionData {
                 .reason(reason)
                 .detail(json.createObjectNode())
                 .build());
+    }
+
+    /** Records a fixture's captured evidence on the practices that are still open. */
+    @Transactional
+    public void captured(ReviewJob job, UUID copy) {
+        long workspace = job.getWorkspaceId();
+        UUID review = job.getReviewId();
+        var decisions = items
+                .findByWorkspaceIdAndReviewIdAndJobIdOrderByPracticeIdAscItemIdAsc(workspace, review, job.getId())
+                .stream()
+                .filter(row -> row.getState() == ReviewItemState.LISTED)
+                .map(ReviewItem::getPracticeId)
+                .distinct()
+                .map(practice -> {
+                    var pinned = practices
+                            .findByWorkspaceIdAndReviewIdAndPracticeId(workspace, review, practice)
+                            .orElseThrow();
+                    var facts = pinned.getCaptureDecision();
+                    return new ReviewCaptureDecision(
+                            practice,
+                            ReviewPracticeStatus.READY,
+                            null,
+                            facts == null ? json.createObjectNode() : facts);
+                })
+                .toList();
+        if (!decisions.isEmpty()) capture.capture(workspace, review, job.getId(), job.getAttempt(), copy, decisions);
     }
 
     /** Adds {@code practice} at its current version to the pending review and to its job, still listed. */
