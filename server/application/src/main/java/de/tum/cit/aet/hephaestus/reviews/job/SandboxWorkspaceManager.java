@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -47,11 +48,12 @@ public class SandboxWorkspaceManager {
     public InputArchive createInputArchive(
             Path spool, Map<String, byte[]> files, Map<String, Path> filesOnDisk, Map<String, Path> directories)
             throws IOException {
-        validateDirectories(directories);
+        var sortedDirectories = new TreeMap<>(directories);
+        validateDirectories(sortedDirectories);
         Files.createDirectories(spool);
         Path path = Files.createTempFile(spool, "workspace-", ".tar.gz");
         try {
-            return new InputArchive(path, writeInputTar(path, files, filesOnDisk, directories));
+            return new InputArchive(path, writeInputTar(path, files, filesOnDisk, sortedDirectories));
         } catch (IOException | RuntimeException exception) {
             Files.deleteIfExists(path);
             throw exception;
@@ -146,9 +148,9 @@ public class SandboxWorkspaceManager {
         }
     }
 
-    private static void validateDirectories(Map<String, Path> directories) {
+    private static void validateDirectories(SortedMap<String, Path> directories) {
         String previous = null;
-        for (var directory : new TreeMap<>(directories).entrySet()) {
+        for (var directory : directories.entrySet()) {
             String target = directory.getKey();
             if (target.contains("\\") || !target.equals(validatePath(target) + "/"))
                 throw new SandboxException("Invalid workspace directory target");
