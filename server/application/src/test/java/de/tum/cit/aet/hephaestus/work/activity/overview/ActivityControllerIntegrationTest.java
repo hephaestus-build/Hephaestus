@@ -3944,7 +3944,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         assertThat(result.total().breakdown().approvals()).isEqualTo(2);
                         assertThat(result.total().breakdown().changeRequests()).isEqualTo(1);
                         assertThat(result.weeks())
-                                .extracting(ActivitySummaryDTO.Count::pullRequestsReviewed)
+                                .extracting(ActivitySummaryDTO.ActivitySummaryCount::pullRequestsReviewed)
                                 .containsExactly(1L, 1L);
                     });
         }
@@ -4832,7 +4832,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var first = pullRequest(ada, monitored, requesting(zoe));
             review(first, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var before = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
+            var before =
+                    reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, Set.of()));
             assertThat(before.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactly(first.getId());
@@ -4842,7 +4843,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             review(second, zoe, PullRequestReview.State.APPROVED);
             review(third, zoe, PullRequestReview.State.APPROVED);
             everyMemberReads();
-            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader));
+            var after = reads.measure(() -> openWorkService.openWork(workspace.getId(), ada.getId(), reader, Set.of()));
             assertThat(after.value().pullRequests().content())
                     .extracting(WorkItemDTO::id)
                     .containsExactlyInAnyOrder(first.getId(), second.getId(), third.getId());

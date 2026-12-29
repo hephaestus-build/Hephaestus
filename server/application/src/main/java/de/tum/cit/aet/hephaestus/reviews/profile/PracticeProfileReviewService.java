@@ -171,8 +171,7 @@ public class PracticeProfileReviewService {
                 .filter(item -> item.removedAt() == null
                         && item.sourceId() != null
                         && sourceIds.contains(item.sourceId())
-                        && (item.kind().equals("scm.pull_request")
-                                || item.kind().equals("scm.issue")))
+                        && item.hasActivitySource())
                 .collect(Collectors.toMap(WorkItems.Stored::id, Function.identity()));
         if (work.isEmpty()) return List.of();
 

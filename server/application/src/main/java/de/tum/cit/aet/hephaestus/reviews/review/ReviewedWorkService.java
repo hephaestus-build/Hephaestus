@@ -106,8 +106,7 @@ class ReviewedWorkService {
                 account,
                 ids,
                 itemId,
-                before == null ? Instant.parse("9999-12-31T23:59:59Z") : before.at(),
-                before == null ? new UUID(-1, -1) : before.id(),
+                before == null ? new TimeUuidCursor(Instant.parse("9999-12-31T23:59:59Z"), new UUID(-1, -1)) : before,
                 size + 1);
         if (rows.isEmpty()) return CursorPageDTO.empty();
         var page = rows.stream().limit(size).toList();

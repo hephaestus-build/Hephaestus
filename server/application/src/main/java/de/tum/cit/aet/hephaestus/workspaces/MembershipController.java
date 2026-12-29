@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.validation.AccountId;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipSearch.MemberFilter;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -27,12 +26,10 @@ import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO.MemberChoiceDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipReviewSelection;
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Positive;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -51,7 +48,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 @Validated
 @WorkspaceScopedController
@@ -116,20 +112,9 @@ public class MembershipController {
             description = "The list of members is for workspace admins.")
     public ResponseEntity<OffsetPageDTO<WorkspaceMembershipDTO>> listMembers(
             WorkspaceContext context,
-            @RequestParam(required = false) @Nullable String q,
-            @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable Long team,
-            @Parameter(description = "Only current members whose account is active")
-                    @RequestParam(defaultValue = "false")
-                    boolean active,
-            @RequestParam(defaultValue = "false") boolean hidden,
-            @RequestParam(defaultValue = "false") boolean former,
-            @RequestParam(defaultValue = "false") boolean withoutTeam,
-            @RequestParam(required = false) @Nullable MemberFilter filter,
-            @Parameter(schema = @Schema(type = "string")) @RequestParam(required = false) @Positive @Nullable
-                    Long accountId,
+            @Valid @ParameterObject MemberListParams filters,
             @ParameterObject @PageableDefault(size = 50, sort = "joinedAt") Pageable pageable) {
-        var listing = adminQuery.adminMembers(
-                context.id(), q, team, active, hidden, former, withoutTeam, filter, accountId, pageable);
+        var listing = adminQuery.adminMembers(context.id(), filters, pageable);
         var page = listing.page();
         var accountIds = page.getContent().stream()
                 .map(member -> Objects.requireNonNull(member.getAccountId()))

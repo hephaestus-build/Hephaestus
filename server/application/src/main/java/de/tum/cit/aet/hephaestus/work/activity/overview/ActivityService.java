@@ -28,8 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ActivityService {
 
-    private static final ActivitySummaryDTO.Count ZERO_WORK =
-            new ActivitySummaryDTO.Count(null, 0, 0, 0, 0, 0, new ActivityBreakdownDTO(0, 0, 0, 0, 0, 0, 0));
+    private static final ActivitySummaryDTO.ActivitySummaryCount ZERO_WORK =
+            new ActivitySummaryDTO.ActivitySummaryCount(
+                    null, 0, 0, 0, 0, 0, new ActivityBreakdownDTO(0, 0, 0, 0, 0, 0, 0));
 
     private final ActivityQueryRepository queries;
     private final ActivityScopeResolver scopes;
@@ -146,9 +147,9 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
-            @Nullable String cursor,
-            int size) {
-        var after = TimeUuidCursor.decode(cursor);
+            WorkEventPage request) {
+        var after = TimeUuidCursor.decode(request.cursor());
+        int size = request.pageSize();
         var scope = workspaceScope(workspaceId, team, repositoryKeys);
         var range = params.resolve(clock, () -> peopleQueries.findEarliest(scope));
         var counted = scope.of(actors(scope, range));
@@ -159,8 +160,8 @@ public class ActivityService {
         var position = after == null ? new TimeUuidCursor(range.from().minusSeconds(1), new UUID(0, 0)) : after;
         var limit = Limit.of(size + 1);
         var events = counted.inTeams()
-                ? queries.findWorkEventsInTeams(counted, types, range, workId, position.at(), position.id(), limit)
-                : queries.findWorkEvents(counted, types, range, workId, position.at(), position.id(), limit);
+                ? queries.findWorkEventsInTeams(counted, types, range, workId, position, limit)
+                : queries.findWorkEvents(counted, types, range, workId, position, limit);
         var page = events.subList(0, Math.min(events.size(), size));
         var next = events.size() > size
                 ? new TimeUuidCursor(

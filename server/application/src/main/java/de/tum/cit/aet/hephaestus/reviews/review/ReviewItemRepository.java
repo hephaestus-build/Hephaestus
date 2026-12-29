@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
@@ -137,17 +138,11 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
           FROM named
         )
         SELECT id AS reviewId, item_id AS itemId, status, created_at AS createdAt, attempts
-        FROM numbered WHERE (position_in_item=1 OR item_id=:itemId) AND (created_at,id)<(:before,:beforeId)
+        FROM numbered WHERE (position_in_item=1 OR item_id=:itemId) AND (created_at,id)<(:#{#before.at()},:#{#before.id()})
         ORDER BY created_at DESC,id DESC LIMIT :limit
         """, nativeQuery = true)
     List<WorkGroup> workGroups(
-            long workspaceId,
-            long account,
-            Long[] enabled,
-            @Nullable Long itemId,
-            Instant before,
-            UUID beforeId,
-            int limit);
+            long workspaceId, long account, Long[] enabled, @Nullable Long itemId, TimeUuidCursor before, int limit);
 
     interface WorkGroup extends OwnItem {
         int getAttempts();

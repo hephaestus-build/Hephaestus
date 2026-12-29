@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.contract;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +25,13 @@ public interface WorkItems {
             @Nullable Long sourceId,
             @Nullable Long parentId,
             @Nullable String path,
-            @Nullable Instant removedAt) {}
+            @Nullable Instant removedAt) {
+        /** Only issues and pull requests share the source ids of work in the activity timeline. */
+        public boolean hasActivitySource() {
+            return ScmItemEvents.PULL_REQUEST.value().equals(kind)
+                    || ScmItemEvents.ISSUE.value().equals(kind);
+        }
+    }
 
     @Nullable
     Long repositoryItemId(long workspaceId, long itemId);

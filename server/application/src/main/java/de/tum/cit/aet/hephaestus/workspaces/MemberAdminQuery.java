@@ -40,11 +40,15 @@ class MemberAdminQuery {
         int noAi = 0;
         int unanswered = 0;
         for (var answer : answers.values()) {
-            switch (answer.choice()) {
+            var choice = answer.choice();
+            if (choice == null) {
+                unanswered++;
+                continue;
+            }
+            switch (choice) {
                 case IN_HOUSE_ONLY -> inHouse++;
                 case CLOUD -> cloud++;
                 case NO_AI -> noAi++;
-                case null -> unanswered++;
             }
         }
         return new MemberAiChoicesDTO(inHouse, cloud, noAi, unanswered);
@@ -89,31 +93,8 @@ class MemberAdminQuery {
     record MemberPage(Page<Membership> page, Map<Long, MemberChoiceDTO> choices) {}
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public MemberPage adminMembers(
-            long workspaceId,
-            @Nullable String query,
-            @Nullable Long teamId,
-            boolean activeOnly,
-            boolean hiddenOnly,
-            boolean formerOnly,
-            boolean withoutTeam,
-            @Nullable MemberFilter filter,
-            @Nullable Long accountId,
-            Pageable pageable) {
-        var page = members.listMembers(
-                workspaceId,
-                query,
-                teamId,
-                activeOnly,
-                hiddenOnly,
-                formerOnly,
-                false,
-                withoutTeam,
-                filter,
-                accountId,
-                matchingIds(workspaceId, filter),
-                List.of(),
-                pageable);
+    public MemberPage adminMembers(long workspaceId, MemberListParams filters, Pageable pageable) {
+        var page = members.adminPage(workspaceId, filters, matchingIds(workspaceId, filters.filter()), pageable);
         return new MemberPage(page, pageChoices(page.getContent()));
     }
 }

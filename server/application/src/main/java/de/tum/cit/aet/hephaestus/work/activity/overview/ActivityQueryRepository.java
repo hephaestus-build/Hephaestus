@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
+import de.tum.cit.aet.hephaestus.platform.web.TimeUuidCursor;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import java.time.Instant;
@@ -104,7 +105,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
     String WORK_EVENT = "SELECT e.id AS id, e.occurredAt AS occurredAt, e.eventType AS eventType, e.actorId AS actorId "
             + ACTIVITY_SOURCE + COUNTED;
     String EVENT_ORDER = " AND (" + WORK_ID
-            + ") = :workId AND (e.occurredAt > :afterAt OR (e.occurredAt = :afterAt AND e.id > :afterId))"
+            + ") = :workId AND (e.occurredAt > :#{#after.at()} OR (e.occurredAt = :#{#after.at()} AND e.id > :#{#after.id()}))"
             + " ORDER BY e.occurredAt, e.id";
 
     @Query(WORK_EVENT + EVENT_ORDER)
@@ -113,8 +114,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("workId") long workId,
-            @Param("afterAt") Instant afterAt,
-            @Param("afterId") UUID afterId,
+            @Param("after") TimeUuidCursor after,
             Limit limit);
 
     @Query(WORK_EVENT + IN_TEAMS + EVENT_ORDER)
@@ -123,8 +123,7 @@ public interface ActivityQueryRepository extends Repository<ActivityEvent, UUID>
             @Param("eventTypes") Collection<ActivityEventType> eventTypes,
             @Param("range") TimeRange range,
             @Param("workId") long workId,
-            @Param("afterAt") Instant afterAt,
-            @Param("afterId") UUID afterId,
+            @Param("after") TimeUuidCursor after,
             Limit limit);
 
     interface WorkEvent {

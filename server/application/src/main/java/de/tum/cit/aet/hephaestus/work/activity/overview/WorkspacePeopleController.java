@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.scm.workspace;
+package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;

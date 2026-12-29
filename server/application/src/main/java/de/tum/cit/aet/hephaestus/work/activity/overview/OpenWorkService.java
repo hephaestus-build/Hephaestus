@@ -69,11 +69,6 @@ public class OpenWorkService {
     /** The signed-in member's open work from repositories their account may read (ADR 0093 decision 1). */
     // One snapshot: which repositories the reader may read and their open work must come from the same commit.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    public OpenWorkDTO openWork(long workspaceId, long userId, long accountId) {
-        return openWork(workspaceId, userId, accountId, Set.of());
-    }
-
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public OpenWorkDTO openWork(long workspaceId, long userId, long accountId, Set<String> repositoryKeys) {
         Pageable first = PageRequest.ofSize(LIMIT);
         Set<Long> teamIds = scopes.memberTeams(workspaceId, userId).stream()

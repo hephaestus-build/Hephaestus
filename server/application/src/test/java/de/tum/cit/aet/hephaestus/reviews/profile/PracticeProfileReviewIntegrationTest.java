@@ -243,11 +243,11 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$[0].account.id")
-                .isEqualTo(scenario.account().getId().toString())
+                .isEqualTo(Objects.requireNonNull(scenario.account().getId()).toString())
                 .jsonPath("$[0].reviews[0].reviewId")
                 .isEqualTo(result.getReviewId().toString())
                 .jsonPath("$[1].account.id")
-                .isEqualTo(other.getId().toString())
+                .isEqualTo(Objects.requireNonNull(other.getId()).toString())
                 .jsonPath("$[1].reviews")
                 .isEmpty();
         http.get()

@@ -80,7 +80,7 @@ public record TeamInfoDTO(
             Set<Long> hiddenRepoIds,
             Set<Long> monitoredRepoIds,
             Predicate<Long> showMember) {
-        return fromTeamWithScopeSettings(
+        return from(
                 team,
                 isHidden,
                 scopeLabels,
@@ -90,7 +90,7 @@ public record TeamInfoDTO(
                 team.getRepoPermissions().stream().toList());
     }
 
-    public static TeamInfoDTO fromTeamWithScopeSettings(
+    public static TeamInfoDTO from(
             Team team,
             boolean isHidden,
             Set<Label> scopeLabels,

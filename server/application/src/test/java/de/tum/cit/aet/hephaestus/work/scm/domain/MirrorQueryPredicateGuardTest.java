@@ -100,12 +100,13 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
 
         /**
          * The monitor matches a repository by path alone, so each monitored range also needs the connected
-         * instance, or a same-path project on another instance reaches Hephaestus. Team activity settings do not
-         * determine access in conversations. Other people's work comes only from a repository the developer is
-         * confirmed to read, unless the range has the condition that {@link #OWN_WORK_CONDITIONS} names for it.
+         * instance, or a same-path project on another instance reaches Hephaestus. A repository a team hides from
+         * contributions stays out of every list, as it does in Activity and the review history. Other people's work
+         * comes only from a repository the developer is confirmed to read, so a range may miss that predicate only with the
+         * condition that {@link #OWN_WORK_CONDITIONS} names for it.
          */
         @Test
-        void everyMonitoredConversationRangeUsesProviderReadAccess() {
+        void everyMonitoredConversationRangeIsOnTheConnectedInstanceAndNotHidden() {
             Map<String, String> offenders = new LinkedHashMap<>();
             for (Method method : ConversationContextQueryRepository.class.getDeclaredMethods()) {
                 Query query = method.getAnnotation(Query.class);
@@ -114,8 +115,8 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
                 }
                 List<String> ownWork = new ArrayList<>(OWN_WORK_CONDITIONS.getOrDefault(method.getName(), List.of()));
                 for (String range : monitoredRanges(normalize(query.value()))) {
-                    if (range.contains("WorkspaceTeamRepositorySettings")) {
-                        offenders.put(method.getName(), "it reads a team activity setting");
+                    if (!range.contains("wtrs.hiddenFromContributions = true")) {
+                        offenders.put(method.getName(), "the hidden-repository exclusion");
                     } else if (!range.contains(".providerId = :providerId")) {
                         offenders.put(method.getName(), "the connected-instance predicate");
                     } else if (!range.contains(".id IN :confirmed")
@@ -129,9 +130,10 @@ class MirrorQueryPredicateGuardTest extends BaseUnitTest {
             }
 
             assertThat(offenders)
-                    .as("every monitored conversation range must be on the connected instance and confirmed"
-                            + " for the developer unless it reads only their own work. "
-                            + "Offending method -> the predicate it is missing")
+                    .as(
+                            "every monitored conversation range must be on the connected instance, not hidden, and confirmed"
+                                    + " for the developer unless it reads only their own work. "
+                                    + "Offending method -> the predicate it is missing")
                     .isEmpty();
         }
 

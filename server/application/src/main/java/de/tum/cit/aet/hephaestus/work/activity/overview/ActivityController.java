@@ -26,9 +26,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -249,10 +247,9 @@ public class ActivityController {
             @ParameterObject ActivityPeopleRangeParams range,
             @RequestParam(required = false) @Nullable String team,
             @RequestParam(required = false) @Nullable Set<String> repo,
-            @RequestParam(required = false) @Size(max = 128) @Nullable String cursor,
-            @RequestParam(defaultValue = "50") @Min(1) @Max(50) int size) {
+            @Valid @ParameterObject WorkEventPage page) {
         return activityService.workEvents(
-                workspaceContext.id(), workId, team, repo == null ? Set.of() : repo, range, cursor, size);
+                workspaceContext.id(), workId, team, repo == null ? Set.of() : repo, range, page);
     }
 
     @GetMapping("/me")

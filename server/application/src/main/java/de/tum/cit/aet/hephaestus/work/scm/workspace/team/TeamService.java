@@ -137,7 +137,7 @@ public class TeamService {
                         .filter(child -> !excluded.contains(child.getId()))
                         .forEach(pending::add);
             }
-            return TeamInfoDTO.fromTeamWithScopeSettings(
+            return TeamInfoDTO.from(
                     team,
                     workspaceTeamSettingsService.isTeamHidden(workspaceId, teamId),
                     workspaceTeamSettingsService

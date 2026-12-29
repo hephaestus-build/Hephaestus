@@ -635,8 +635,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
 
         int getIssuesClosed();
 
-        default ActivitySummaryDTO.Count toCount() {
-            return new ActivitySummaryDTO.Count(
+        default ActivitySummaryDTO.ActivitySummaryCount toCount() {
+            return new ActivitySummaryDTO.ActivitySummaryCount(
                     getWeek(),
                     getOpened(),
                     getMerged(),

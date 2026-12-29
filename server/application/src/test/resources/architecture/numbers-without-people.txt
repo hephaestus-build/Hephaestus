@@ -26,6 +26,11 @@ ActivityCoverageDTO.totalRepositories
 ActivityHighlightsDTO.firstContributors  # identifiers of the first contributors, each named on the page
 ActivityRepositoryDTO.id  # identifier
 ActivitySparklineWeekDTO.contributions
+ActivitySummaryCount.comments
+ActivitySummaryCount.issuesOpened
+ActivitySummaryCount.pullRequestsMerged
+ActivitySummaryCount.pullRequestsOpened
+ActivitySummaryCount.pullRequestsReviewed
 ActivityTeamDTO.id  # identifier
 ActivityTeamDTO.parentId  # identifier
 ActivityWorkReferenceDTO.number
@@ -275,6 +280,7 @@ OutlineCollectionDTO.documentsUpstream
 OutlineCollectionDTO.exportsSkippedForBudget
 OverviewPracticeUpdates.total
 OwnMilestoneDTO.daysLater  # the reader's own change
+OwnWorkFeedbackLinkDTO.workId  # identifier
 OwnerDTO.connectionId  # identifier
 PackageRef.version  # workflow package version number
 PersonDataProviderDTO.id  # identifier
@@ -511,6 +517,7 @@ Stage.amount
 Stage.median
 Stage.p90
 StoppedPracticesEvidenceDTO.practicesStopped  # practices
+TeamNameDTO.id  # identifier
 Test.attempt
 Test.tokens
 TestDay.amount
@@ -522,6 +529,7 @@ TestDay.queued
 TestDay.running
 Total.confirmedUsd
 Total.unmeasured
+WorkspacePersonDTO.workAuthorId  # identifier
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
 SyncJobDTO.id  # identifier
