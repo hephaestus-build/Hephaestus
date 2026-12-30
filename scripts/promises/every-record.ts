@@ -192,7 +192,10 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
 	const [linked] = asArray(person.accounts, "accounts");
-	const [visiblePlace] = asArray(await owner.json("GET", `${place}/places`), "visible places");
+	const [visibleGroup] = asArray(
+		await owner.json("GET", `${place}/work/gitlab/groups`),
+		"visible groups",
+	);
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),
@@ -253,6 +256,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackOnPage: review.privateIds[0] ?? "",
 		address: `${gitlab}/${workspace.project}/-/merge_requests/${mergeRequest.provider.number}`,
 		group: idOf(group, "slug"),
+		groupAtProvider: idOf(visibleGroup),
 		item: ids.itemId,
 		job: idOf(job),
 		login: ids.login,
@@ -262,7 +266,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
 		personKey: asString(person.key, "person key"),
-		placeKey: asString(asRecord(visiblePlace, "place").key, "place key"),
+		placeKey: `gitlab.root.${idOf(visibleGroup)}`,
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),

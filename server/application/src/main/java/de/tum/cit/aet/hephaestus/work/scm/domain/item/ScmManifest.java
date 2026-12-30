@@ -61,13 +61,12 @@ public interface ScmManifest extends IntegrationManifest {
         return new Words(outcome + " " + work.one(), outcome + " " + work.many());
     }
 
-    record TeamPage(String kind, String path, String address, String members) {}
+    record TeamPage(String path, String address) {}
 
-    record RootPage(String kind, String referenceKind, Words noun, String members) {}
+    /** The kind of a reference to the connected organization or group. */
+    String rootReferenceKind();
 
-    RootPage rootPage(String path);
-
-    TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child);
+    TeamPage teamPage(String root, String slug);
 
     /** The code of the {@link PlaceKind} of the connected organization or group. */
     String rootPlace(String path);

@@ -47,9 +47,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
     void insertInherited(
             long teamId, long userId, String nativeRole, @Nullable Long grantedBy, @Nullable Instant expiresAt);
 
-    @EntityGraph(attributePaths = {"inheritedMembers", "inheritedMembers.user"})
-    List<Team> findWithInheritedMembersByOrganizationIdAndProviderId(long organizationId, long providerId);
-
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**
@@ -172,18 +169,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         """, nativeQuery = true)
     void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long @Nullable [] teamIds);
-
-    /**
-     * Teams with their repository permissions. A team's memberships load in a second query
-     * ({@link #findWithMembershipsByOrganizationIdAndProviderId}) in the same transaction: one fetch of both
-     * collections returns a row for every pair of permission and membership.
-     */
-    @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
-    List<Team> findWithRepoPermissionsByOrganizationIdAndProviderId(long organizationId, long providerId);
-
-    /** Teams with their memberships, for the teams that the permission query already loaded. */
-    @EntityGraph(attributePaths = {"memberships", "memberships.user"})
-    List<Team> findWithMembershipsByOrganizationIdAndProviderId(long organizationId, long providerId);
 
     @EntityGraph(attributePaths = {"organization", "repoPermissions", "repoPermissions.repository"})
     Optional<Team> findWithRepoPermissionsById(Long id);
