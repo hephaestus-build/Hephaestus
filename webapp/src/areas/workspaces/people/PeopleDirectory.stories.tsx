@@ -9,26 +9,33 @@ import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectSettledVisible } from "@/stories/overlay";
 import { ShellExample, ORBIT } from "@/stories/shell-pages";
+import { findPerson, storyWorld } from "@/stories/world/world-api";
+import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
 import { workAddress } from "./people-address";
 import { PeopleDirectory, type DirectoryView } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
 const pageSize = 40;
-function Example(props: ComponentProps<typeof PeopleDirectory>) {
+function Example({
+	account: viewer,
+	...props
+}: ComponentProps<typeof PeopleDirectory> & {
+	account?: { name: string; username: string };
+}) {
 	const [filters, change] = useState(props.view);
 	const router = useRouter();
 	async function leaveDetail(next: DirectoryView) {
 		await router.navigate({
 			to: "/w/$workspaceSlug/people",
-			params: { workspaceSlug: "atlas" },
+			params: { workspaceSlug: props.workspaceSlug },
 			search: {},
 			replace: true,
 		});
 		change(next);
 	}
 	const location = useLocation();
-	const path = "/w/atlas/people";
+	const path = `/w/${props.workspaceSlug}/people`;
 	const view = location.pathname.startsWith(`${path}/`)
 		? { ...filters, person: decodeURIComponent(location.pathname.slice(path.length + 1)) }
 		: filters;
@@ -50,9 +57,11 @@ function Example(props: ComponentProps<typeof PeopleDirectory>) {
 	};
 	return (
 		<ShellExample
-			account={{ name: "Amara Okafor", username: "amara" }}
+			account={viewer ?? { name: "Amara Okafor", username: "amara" }}
 			reader={props.workspaceAccess ? "admin" : "member"}
-			workspaces={[{ ...ORBIT, displayName: "Atlas Research", workspaceSlug: "atlas" }]}
+			workspaces={[
+				{ ...ORBIT, displayName: props.workspaceName, workspaceSlug: props.workspaceSlug },
+			]}
 		>
 			<PageLayout>
 				{view.person === undefined && <PageHeader title="People" />}
@@ -125,6 +134,66 @@ export const Everything = meta.story({
 		);
 	},
 });
+function TidewaterDirectory(props: ComponentProps<typeof PeopleDirectory>) {
+	const [{ data, reader }] = useState(() => {
+		const world = storyWorld();
+		const { places, people } = selectPeople(world);
+		return {
+			data: directoryData(places, people),
+			reader: findPerson(world, world.cast.maintainer),
+		};
+	});
+	return (
+		<Example
+			{...props}
+			data={data}
+			workspaceName="Tidewater"
+			workspaceSlug="tidewater"
+			workHref={(target) => workAddress("tidewater", target)}
+			readerAccountId={String(reader.id)}
+			account={{ name: reader.name ?? "", username: reader.handles.GITHUB ?? "" }}
+		/>
+	);
+}
+
+const tidewater = {
+	parameters: { router: { initialUrl: "/w/tidewater/people" } },
+	render: (args: ComponentProps<typeof PeopleDirectory>) => <TidewaterDirectory {...args} />,
+};
+export const Tidewater = meta.story({
+	...tidewater,
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		const reader = within(table.getByRole("row", { name: /Ilse Brandvold/u }));
+		await expect(
+			reader.getByRole("link", { name: /GitHub tidewater-project Owner/u }),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
+	},
+});
+export const TidewaterCourse = meta.story({
+	...tidewater,
+	args: { view: { where: "gl:course/ws26/teams" } },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("row", { name: /Developer Invited/u })).toBeVisible();
+		await expect(table.getAllByRole("row", { name: /Developer Direct/u }).length).toBeGreaterThan(
+			1,
+		);
+	},
+});
+export const TidewaterMember = meta.story({
+	...tidewater,
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await userEvent.click(table.getByRole("link", { name: /^Ilse Brandvold/u }));
+		const panel = await screen.findByRole("dialog", { name: "Ilse Brandvold" });
+		await expectSettledVisible(panel);
+		await expect(within(panel).getByRole("link", { name: "tidewater-project" })).toBeVisible();
+		await expect(within(panel).getByRole("link", { name: "tidewater-course" })).toBeVisible();
+	},
+});
+
 export const MorePeople = meta.story({
 	play: async ({ canvas }) => {
 		const table = within(canvas.getByRole("table", { name: "People" }));
