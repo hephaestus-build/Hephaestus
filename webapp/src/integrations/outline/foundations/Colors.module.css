@@ -2341,3 +2341,150 @@ button.danger:hover:enabled:not([aria-busy="true"]) {
 		display: none;
 	}
 }
+
+/* The item page: a document's text as Outline sets it, its comments, and its facts. */
+.face {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	font-weight: 500;
+	color: var(--ol-text);
+	overflow-wrap: anywhere;
+}
+.face img.avatar {
+	object-fit: cover;
+}
+.document {
+	font-size: 1em;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+.document :where(p, ul, ol, pre, blockquote, table) {
+	margin-block: 0.5em;
+}
+/* The shared Markdown renderer gives every heading one level, so one size serves them all. */
+.document :where(h1, h2, h3, h4, h5, h6) {
+	margin-block: 1em 0.5em;
+	font-size: 1.375em;
+	font-weight: 600;
+	line-height: 1.25;
+}
+.document > :first-child,
+.document > :first-child > :first-child {
+	margin-block-start: 0;
+}
+.document :where(ul, ol) {
+	padding-inline-start: 1.5em;
+}
+.document :where(ul) {
+	list-style: disc;
+}
+.document :where(ol) {
+	list-style: decimal;
+}
+.document :where(li) {
+	margin-block: 0.25em;
+}
+.document :where(li > p) {
+	margin: 0;
+}
+.document :where(pre) {
+	padding: 0.75em 1em;
+	border: 1px solid var(--ol-line);
+	border-radius: 4px;
+	background: var(--ol-code);
+	white-space: pre-wrap;
+}
+.document :where(pre code) {
+	padding: 0;
+	border: none;
+	background: none;
+}
+.document :where(table) {
+	border-collapse: collapse;
+}
+.document :where(th, td) {
+	padding: 4px 8px;
+	border: 1px solid var(--ol-line);
+	text-align: start;
+	vertical-align: top;
+}
+.discussion {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+.document + .discussion {
+	margin-block-start: 1em;
+	padding-block-start: 1em;
+	border-block-start: 1px solid var(--ol-divider);
+}
+.discussion .thread {
+	display: grid;
+	gap: 1px;
+	max-width: 34rem;
+}
+.discussion .commentBody:not(:first-child) {
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+.discussion .commentBody:has(+ .commentBody) {
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
+}
+.commentHead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 8px;
+	margin-block-end: 4px;
+	color: var(--ol-secondary);
+	font-size: var(--ol-little);
+	--ol-face: 20px;
+}
+.resolved {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding-block-start: 6px;
+	color: var(--ol-secondary);
+	font-size: var(--ol-little);
+}
+.facts {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+	--ol-face: 20px;
+}
+.facts dt {
+	color: var(--ol-mute);
+	font-size: var(--ol-little);
+}
+.facts dd {
+	margin: 2px 0 0;
+}
+.factList {
+	display: grid;
+	gap: 6px;
+}
+.surface.plain {
+	background-color: transparent;
+}
+.pageHead {
+	display: grid;
+	gap: 6px;
+	min-width: 0;
+	width: 100%;
+}
+.pageHead .pageTitle {
+	display: block;
+	margin: 0;
+	text-wrap: balance;
+}
+.pageHead .meta {
+	--ol-face: 20px;
+	font-size: var(--ol-button);
+}

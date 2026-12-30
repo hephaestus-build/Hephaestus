@@ -8,6 +8,7 @@ import type {
 	WorkChanges,
 	WorkFile,
 	WorkItem,
+	WorkReviewThread,
 } from "@/api/types.gen";
 import {
 	UNTRUSTED_MARKDOWN_PROSE,
@@ -179,71 +180,83 @@ function description(body: string, level: 2 | 3, render: ScmContentProps["render
 	return render ? render(content) : content;
 }
 
-function reviewDiscussions(
+/**
+ * Puts each thread on its line of the shown changes, with the findings of the review.
+ * A thread with no such line stays in `unplaced`, in the order that the tool reported.
+ */
+export function reviewThreads(
 	detail: ScmDetail,
-	level: 2 | 3,
-	renderComment: ScmContentProps["renderComment"],
 	findings: LineFinding[],
+	renderThread: (thread: WorkReviewThread, line: EvidenceLine | undefined) => ReactElement,
 ) {
 	const { work, changes } = detail;
 	const notes = new Map<EvidenceLine, ReactNode[]>();
 	for (const { id, line, note } of findings) {
 		notes.set(line, [...(notes.get(line) ?? []), <Fragment key={id}>{note}</Fragment>]);
 	}
-	const unplaced: ReactNode[] = [];
+	const unplaced: ReactElement[] = [];
 	const discussions = work.type === "PULL_REQUEST" ? detail.discussions : undefined;
-	if (renderComment && discussions) {
-		for (const thread of discussions.threads) {
-			const { id, anchor, comments, resolved, outdated } = thread;
-			if (comments.length === 0) {
-				continue;
-			}
-			const line = commentLine(changes, thread);
-			const discussion = (
-				<div
-					key={id}
-					className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground"
-					dir="auto"
-				>
-					<div className="flex flex-wrap gap-2 text-xs text-muted-foreground empty:hidden">
-						{anchor && (
-							<>
-								{!line && (
-									<code dir="ltr" className="wrap-anywhere">
-										{anchor.path} · {anchor.sha.slice(0, 8)}
-									</code>
-								)}
-								<span>
-									{anchor.side === "LEFT" ? "Original" : "New"}{" "}
-									{anchor.startLine !== undefined && anchor.startLine < anchor.line
-										? `lines ${anchor.startLine}–${anchor.line}`
-										: `line ${anchor.line}`}
-								</span>
-							</>
-						)}
-						{outdated === true && <span>Outdated</span>}
-						{resolved !== undefined && <span>{resolved ? "Resolved" : "Unresolved"}</span>}
-					</div>
-					{comments.map((comment) => (
-						<Fragment key={comment.id}>{renderComment(comment)}</Fragment>
-					))}
-				</div>
-			);
-			if (line) {
-				const replies = notes.get(line) ?? [];
-				replies.push(discussion);
-				notes.set(line, replies);
-			} else {
-				unplaced.push(discussion);
-			}
+	for (const thread of discussions?.threads ?? []) {
+		if (thread.comments.length === 0) {
+			continue;
+		}
+		const line = commentLine(changes, thread);
+		const discussion = <Fragment key={thread.id}>{renderThread(thread, line)}</Fragment>;
+		if (line) {
+			notes.set(line, [...(notes.get(line) ?? []), discussion]);
+		} else {
+			unplaced.push(discussion);
 		}
 	}
+	return { notes, unplaced, partial: discussions?.partial === true };
+}
+
+function reviewDiscussions(
+	detail: ScmDetail,
+	level: 2 | 3,
+	renderComment: ScmContentProps["renderComment"],
+	findings: LineFinding[],
+) {
+	const { notes, unplaced, partial } = reviewThreads(
+		renderComment ? detail : { ...detail, discussions: undefined },
+		findings,
+		({ anchor, comments, resolved, outdated }, line) => (
+			<div
+				className="grid min-w-0 gap-2 rounded-lg border bg-card p-3 text-sm text-card-foreground"
+				dir="auto"
+			>
+				<div className="flex flex-wrap gap-2 text-xs text-muted-foreground empty:hidden">
+					{anchor && (
+						<>
+							{!line && (
+								<code dir="ltr" className="wrap-anywhere">
+									{anchor.path} · {anchor.sha.slice(0, 8)}
+								</code>
+							)}
+							<span>
+								{anchor.side === "LEFT" ? "Original" : "New"}{" "}
+								{anchor.startLine !== undefined && anchor.startLine < anchor.line
+									? `lines ${anchor.startLine}–${anchor.line}`
+									: `line ${anchor.line}`}
+							</span>
+						</>
+					)}
+					{outdated === true && <span>Outdated</span>}
+					{resolved !== undefined && <span>{resolved ? "Resolved" : "Unresolved"}</span>}
+				</div>
+				{comments.map((comment) => (
+					<Fragment key={comment.id}>{renderComment?.(comment)}</Fragment>
+				))}
+			</div>
+		),
+	);
+	const partialComments = partial || (!renderComment && detail.discussions?.partial === true);
 	return {
 		notes,
 		discussion:
-			unplaced.length > 0 || discussions?.partial === true ? (
+			unplaced.length > 0 || (partialComments && detail.work.type === "PULL_REQUEST") ? (
 				<Section title="Discussion" level={level} className="max-w-3xl">
-					{discussions?.partial === true && (
+					{partialComments && (
 						<p className="text-sm text-muted-foreground">Only some comments are available.</p>
 					)}
 					<div className="grid min-w-0 gap-4">{unplaced}</div>

@@ -4,6 +4,7 @@ import {
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 	type NativeState,
 } from "@/integrations/define-integration";
 import {
@@ -22,6 +23,7 @@ import {
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
 import { isAvailableReference } from "@/lib/item-reference";
+import { passageUnder } from "./components/passages";
 import { adapter as integration, activityNouns } from "./integration";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
 
@@ -68,9 +70,14 @@ export const documentStates = {
 
 const states = new Map<string, NativeState>(Object.entries(documentStates));
 
-const WorkContent = lazy(async () => {
+const WorkPage = lazy(async () => {
+	const page = await import("./components/WorkPage");
+	return { default: page.WorkPage };
+});
+
+const DocumentPassage = lazy(async () => {
 	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+	return { default: content.DocumentPassage };
 });
 
 const DocumentRevisions = lazy(async () => {
@@ -79,11 +86,10 @@ const DocumentRevisions = lazy(async () => {
 });
 
 export const adapter = {
-	workDetail({ outline, revision, item }, level) {
+	workDetail({ outline, item }, level) {
 		if (!outline || !isAvailableReference(item.reference)) {
 			return;
 		}
-		const detail = outline.revision === revision ? { ...outline, revision: undefined } : outline;
 		const { origin } = item.reference;
 		const revisions = outline.revisions.filter(
 			({ author }) =>
@@ -96,12 +102,14 @@ export const adapter = {
 				revisions.length > 0
 					? createElement(DocumentRevisions, { revisions, level, itemId: item.id })
 					: undefined,
-			content: createElement(WorkContent, {
-				detail,
-				level,
-				place: item.reference.place,
-				origin,
-			}),
+			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: outline }),
+			// `passage:<heading>` is one heading and the text under it.
+			renderPart(anchor: string, parts: ItemParts) {
+				const blocks = anchor.startsWith("passage:")
+					? passageUnder(outline.text ?? "", anchor.slice("passage:".length))
+					: undefined;
+				return blocks && createElement(DocumentPassage, { blocks, level: parts.level });
+			},
 		};
 	},
 	...integration,

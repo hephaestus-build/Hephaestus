@@ -1,4 +1,5 @@
 import { Avatar as Frame, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Direct } from "@/integrations/slack/foundations/glyphs";
 import { portrait } from "@/integrations/slack/foundations/metrics";
 import type { Person } from "@/integrations/slack/items/thread/Person";
 import { getInitials } from "@/lib/avatar";
@@ -17,9 +18,11 @@ export function Avatar({
 	return (
 		<span className={p.photo}>
 			<Frame aria-hidden className={p.portrait} style={{ "--portrait-size": `${size}px` }}>
-				<AvatarImage src={person.photo} alt="" referrerPolicy="no-referrer" />
+				{person.unknown !== true && (
+					<AvatarImage src={person.photo} alt="" referrerPolicy="no-referrer" />
+				)}
 				<AvatarFallback className={size < portrait.reply ? "text-2xs" : "text-xs"}>
-					{getInitials(person.name)}
+					{person.unknown === true ? <Direct size={size / 2} /> : getInitials(person.name)}
 				</AvatarFallback>
 			</Frame>
 			{person.organization ? (
