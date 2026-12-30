@@ -1290,6 +1290,7 @@ export type ConnectGitHubRequest = {
 	 * A GitHub personal access token, for a workspace that was connected with one before
 	 */
 	accessToken?: string;
+	connectionId?: number;
 	kind: "GITHUB";
 };
 
@@ -4217,11 +4218,7 @@ export type IntegrationKind = string;
 
 export type IntegrationNextAction = "CONNECT" | "RECONNECT" | "SYNC" | "NONE";
 
-export type IntegrationNoActionReason =
-	| "ERASING"
-	| "NOT_ENABLED"
-	| "CHOSEN_WITH_WORKSPACE"
-	| "PROBLEM";
+export type IntegrationNoActionReason = "ERASING" | "NOT_ENABLED" | "PROBLEM";
 
 export type IntroducedBasis = Omit<ClaimBasis, "type"> & {
 	explanation?: string;
@@ -7729,14 +7726,20 @@ export type ReasonCount = {
 export type ReasoningEffort = "NONE" | "MINIMAL" | "LOW" | "MEDIUM" | "HIGH" | "XHIGH" | "MAX";
 
 /**
- * Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.
+ * Give the group path to connect a group or the connection ID to reconnect it.
  */
 export type ReconnectGitLabRequest = {
 	/**
 	 * A GitLab access token that can read the group
 	 */
 	accessToken: string;
+	accountId?: number;
+	connectionId?: number;
+	groupPath?: string;
 	kind: "GITLAB";
+	repositorySelection?: RepositorySelection;
+	selectedProjectIds?: Array<number>;
+	serverUrl?: string;
 };
 
 export type RecordResearchRemovals = {
@@ -21412,7 +21415,7 @@ export type CreateConnectionErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet
+	 * This account is already connected or cleanup is still in progress
 	 */
 	409: ProblemDetail;
 	/**
@@ -30110,6 +30113,7 @@ export type RemoveRepositoryToMonitorData = {
 		workspaceSlug: string;
 	};
 	query: {
+		connectionId: number;
 		nameWithOwner: string;
 	};
 	url: "/workspaces/{workspaceSlug}/repositories";
@@ -30147,7 +30151,9 @@ export type GetRepositoriesToMonitorData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query: {
+		connectionId: number;
+	};
 	url: "/workspaces/{workspaceSlug}/repositories";
 };
 
@@ -30184,6 +30190,7 @@ export type AddRepositoryToMonitorData = {
 		workspaceSlug: string;
 	};
 	query: {
+		connectionId: number;
 		nameWithOwner: string;
 	};
 	url: "/workspaces/{workspaceSlug}/repositories";
@@ -30218,7 +30225,9 @@ export type GetGitLabRepositorySelectionData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query: {
+		connectionId: number;
+	};
 	url: "/workspaces/{workspaceSlug}/repositories/selection";
 };
 
@@ -30254,7 +30263,9 @@ export type UpdateGitLabRepositorySelectionData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query: {
+		connectionId: number;
+	};
 	url: "/workspaces/{workspaceSlug}/repositories/selection";
 };
 
@@ -30290,7 +30301,9 @@ export type GetStoppedGitLabProjectsData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query: {
+		connectionId: number;
+	};
 	url: "/workspaces/{workspaceSlug}/repositories/stopped";
 };
 
@@ -30328,6 +30341,7 @@ export type RemoveStoppedGitLabProjectData = {
 		repositoryItemId: string;
 	};
 	query: {
+		connectionId: number;
 		stopReceipt: string;
 	};
 	url: "/workspaces/{workspaceSlug}/repositories/stopped/{repositoryItemId}";

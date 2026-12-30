@@ -2853,6 +2853,11 @@ export const ConnectGitHubRequestSchema = {
 			minLength: 0,
 			pattern: "[\\s\\S]*\\S[\\s\\S]*",
 		},
+		connectionId: {
+			type: "integer",
+			format: "int64",
+			exclusiveMinimum: 0,
+		},
 		kind: {
 			type: "string",
 			enum: ["GITHUB"],
@@ -8346,7 +8351,7 @@ export const IntegrationNextActionSchema = {
 
 export const IntegrationNoActionReasonSchema = {
 	type: "string",
-	enum: ["ERASING", "NOT_ENABLED", "CHOSEN_WITH_WORKSPACE", "PROBLEM"],
+	enum: ["ERASING", "NOT_ENABLED", "PROBLEM"],
 } as const;
 
 export const IntroducedBasisSchema = {
@@ -16012,11 +16017,11 @@ export const ReasoningEffortSchema = {
 
 export const ReconnectGitLabRequestSchema = {
 	type: "object",
-	description:
-		"Reconnect the GitLab group that this workspace was created with. Create a workspace to connect another group.",
+	description: "Give the group path to connect a group or the connection ID to reconnect it.",
 	example: {
 		kind: "GITLAB",
 		accessToken: "example-token",
+		connectionId: 99,
 	},
 	properties: {
 		accessToken: {
@@ -16025,9 +16030,38 @@ export const ReconnectGitLabRequestSchema = {
 			maxLength: 512,
 			minLength: 1,
 		},
+		accountId: {
+			type: "integer",
+			format: "int64",
+			exclusiveMinimum: 0,
+		},
+		connectionId: {
+			type: "integer",
+			format: "int64",
+			exclusiveMinimum: 0,
+		},
+		groupPath: {
+			type: "string",
+			maxLength: 255,
+			minLength: 1,
+		},
 		kind: {
 			type: "string",
 			enum: ["GITLAB"],
+		},
+		repositorySelection: {
+			$ref: "#/components/schemas/RepositorySelection",
+		},
+		selectedProjectIds: {
+			type: "array",
+			items: {
+				type: "integer",
+				format: "int64",
+				exclusiveMinimum: 0,
+			},
+		},
+		serverUrl: {
+			type: "string",
 		},
 	},
 	required: ["accessToken", "kind"],

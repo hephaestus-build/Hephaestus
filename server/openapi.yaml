@@ -10593,8 +10593,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "This workspace already has a connection of this kind, or an\
-            \ earlier connection is not cleaned up yet"
+          description: This account is already connected or cleanup is still in progress
         "422":
           content:
             application/problem+json:
@@ -21819,6 +21818,12 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
         name: nameWithOwner
         required: true
         schema:
@@ -21856,6 +21861,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -21893,6 +21904,12 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - in: query
         name: nameWithOwner
         required: true
         schema:
@@ -21928,6 +21945,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -21963,6 +21986,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       requestBody:
         content:
           application/json:
@@ -22005,6 +22034,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       responses:
         "200":
           content:
@@ -22043,6 +22078,12 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: query
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
       - in: path
         name: repositoryItemId
         required: true
@@ -25681,6 +25722,10 @@ components:
           maxLength: 512
           minLength: 0
           pattern: "[\\s\\S]*\\S[\\s\\S]*"
+        connectionId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
         kind:
           type: string
           enum:
@@ -30399,7 +30444,6 @@ components:
       enum:
       - ERASING
       - NOT_ENABLED
-      - CHOSEN_WITH_WORKSPACE
       - PROBLEM
     IntroducedBasis:
       allOf:
@@ -36634,21 +36678,44 @@ components:
       - MAX
     ReconnectGitLabRequest:
       type: object
-      description: Reconnect the GitLab group that this workspace was created with.
-        Create a workspace to connect another group.
+      description: Give the group path to connect a group or the connection ID to
+        reconnect it.
       example:
         kind: GITLAB
         accessToken: example-token
+        connectionId: 99
       properties:
         accessToken:
           type: string
           description: A GitLab access token that can read the group
           maxLength: 512
           minLength: 1
+        accountId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        connectionId:
+          type: integer
+          format: int64
+          exclusiveMinimum: 0
+        groupPath:
+          type: string
+          maxLength: 255
+          minLength: 1
         kind:
           type: string
           enum:
           - GITLAB
+        repositorySelection:
+          $ref: "#/components/schemas/RepositorySelection"
+        selectedProjectIds:
+          type: array
+          items:
+            type: integer
+            format: int64
+            exclusiveMinimum: 0
+        serverUrl:
+          type: string
       required:
       - accessToken
       - kind
