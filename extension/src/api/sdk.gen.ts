@@ -638,6 +638,9 @@ import type {
 	GetPersonalGoalData,
 	GetPersonalGoalErrors,
 	GetPersonalGoalResponses,
+	GetPersonData,
+	GetPersonErrors,
+	GetPersonResponses,
 	GetPracticeComparisonData,
 	GetPracticeComparisonErrors,
 	GetPracticeComparisonResponses,
@@ -785,6 +788,9 @@ import type {
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
+	GetWorkPlacesData,
+	GetWorkPlacesErrors,
+	GetWorkPlacesResponses,
 	GetWorkSourcesData,
 	GetWorkSourcesErrors,
 	GetWorkSourcesResponses,
@@ -793,6 +799,9 @@ import type {
 	GetWorkspaceJoinLinkData,
 	GetWorkspaceJoinLinkErrors,
 	GetWorkspaceJoinLinkResponses,
+	GetWorkspaceMembershipData,
+	GetWorkspaceMembershipErrors,
+	GetWorkspaceMembershipResponses,
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
@@ -928,6 +937,9 @@ import type {
 	ListOwnReviewsData,
 	ListOwnReviewsErrors,
 	ListOwnReviewsResponses,
+	ListPeopleData,
+	ListPeopleErrors,
+	ListPeopleResponses,
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
@@ -8625,6 +8637,28 @@ export const removeMember = <ThrowOnError extends boolean = false>(
 	});
 
 /**
+ * Read a workspace membership
+ */
+export const getWorkspaceMembership = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkspaceMembershipData, ThrowOnError>,
+): RequestResult<GetWorkspaceMembershipResponses, GetWorkspaceMembershipErrors, ThrowOnError> =>
+	(options.client ?? client).get<
+		GetWorkspaceMembershipResponses,
+		GetWorkspaceMembershipErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/members/{accountId}",
+		...options,
+	});
+
+/**
  * Change a member’s activity visibility
  */
 export const setMemberHidden = <ThrowOnError extends boolean = false>(
@@ -9272,6 +9306,60 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 			"Content-Type": "application/json",
 			...options.headers,
 		},
+	});
+
+/**
+ * List members and accounts that no member linked, by name, with the memberships that you can see
+ */
+export const listPeople = <ThrowOnError extends boolean = false>(
+	options: Options<ListPeopleData, ThrowOnError>,
+): RequestResult<ListPeopleResponses, ListPeopleErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListPeopleResponses, ListPeopleErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people",
+		...options,
+	});
+
+/**
+ * Read one person and the memberships that you can see
+ */
+export const getPerson = <ThrowOnError extends boolean = false>(
+	options: Options<GetPersonData, ThrowOnError>,
+): RequestResult<GetPersonResponses, GetPersonErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetPersonResponses, GetPersonErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}",
+		...options,
+	});
+
+/**
+ * List the places that you can see, with each tool's words for places, roles and activities
+ */
+export const getWorkPlaces = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkPlacesData, ThrowOnError>,
+): RequestResult<GetWorkPlacesResponses, GetWorkPlacesErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkPlacesResponses, GetWorkPlacesErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/places",
+		...options,
 	});
 
 /**

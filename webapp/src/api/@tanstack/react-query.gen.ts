@@ -571,6 +571,7 @@ export {
 	getPasskeyStatusQueryKey,
 } from "./react-query/getPasskeyStatus.gen.js";
 export { getPasskeyVerificationOptionsMutation } from "./react-query/getPasskeyVerificationOptions.gen.js";
+export { getPersonOptions, getPersonQueryKey } from "./react-query/getPerson.gen.js";
 export {
 	getPersonalAiReadinessOptions,
 	getPersonalAiReadinessQueryKey,
@@ -749,12 +750,17 @@ export {
 } from "./react-query/getUsersWithTeams.gen.js";
 export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
+export { getWorkPlacesOptions, getWorkPlacesQueryKey } from "./react-query/getWorkPlaces.gen.js";
 export { getWorkSourcesOptions, getWorkSourcesQueryKey } from "./react-query/getWorkSources.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
 	getWorkspaceJoinLinkOptions,
 	getWorkspaceJoinLinkQueryKey,
 } from "./react-query/getWorkspaceJoinLink.gen.js";
+export {
+	getWorkspaceMembershipOptions,
+	getWorkspaceMembershipQueryKey,
+} from "./react-query/getWorkspaceMembership.gen.js";
 export {
 	getWorkspacePasskeyPolicyOptions,
 	getWorkspacePasskeyPolicyQueryKey,
@@ -935,6 +941,12 @@ export {
 	listOwnReviewsOptions,
 	listOwnReviewsQueryKey,
 } from "./react-query/listOwnReviews.gen.js";
+export {
+	listPeopleInfiniteOptions,
+	listPeopleInfiniteQueryKey,
+	listPeopleOptions,
+	listPeopleQueryKey,
+} from "./react-query/listPeople.gen.js";
 export {
 	listPersonDataDeliveriesOptions,
 	listPersonDataDeliveriesQueryKey,
