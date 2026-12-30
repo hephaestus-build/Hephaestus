@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -72,9 +71,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private SqlReadMeasurement reads;
-
-    @Autowired
-    private ReviewAttemptHistory history;
 
     @Test
     void shouldReadOnlyRequestedTenantReviewsAndKeepAllCanonicalSourceAttempts() {
@@ -550,27 +546,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(shortQueue.value().head()).hasSize(1);
         assertThat(longQueue.value().head()).hasSize(12);
         assertThat(longQueue.cost().statements()).isEqualTo(shortQueue.cost().statements());
-    }
-
-    @Test
-    void shouldShowInTheHistoryEachRunThatWasOfferedInTheWindow() {
-        var workspace = workspace("history-window");
-        var since = Instant.parse("2026-10-20T08:00:00Z");
-        var waits = job(workspace, 1, "QUEUED", null, since.plusSeconds(20));
-        var runs = job(workspace, 2, "RUNNING", null, since.plusSeconds(30));
-        // It was cancelled before the window started, while its next try still waited for an hour.
-        var cancelled = job(workspace, 3, "CANCELLED", since.minusSeconds(3500), since.plusSeconds(10));
-        var ended = job(workspace, 4, "COMPLETED", since.plusSeconds(60), since);
-        job(workspace, 5, "COMPLETED", since.plusSeconds(60), since.minusSeconds(1));
-        job(workspace, 6, "QUEUED", null, since.minusSeconds(1));
-        job(workspace("history-window-other"), 7, "QUEUED", null, since.plusSeconds(40));
-
-        assertThat(history.recent(workspace.getId(), since, 10))
-                .extracting(RetainedAttempt::id, RetainedAttempt::attempt)
-                .containsExactly(tuple(runs, 0), tuple(waits, 0), tuple(cancelled, 0), tuple(ended, 0));
-        assertThat(history.recent(workspace.getId(), since, 2))
-                .extracting(RetainedAttempt::id)
-                .containsExactly(runs, waits);
     }
 
     /** A job of its own review, whose ID sorts by {@code number}, with the run that its status needs. */

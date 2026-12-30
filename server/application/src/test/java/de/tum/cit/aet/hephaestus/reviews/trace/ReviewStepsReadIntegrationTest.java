@@ -18,21 +18,17 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
-import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepView;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
@@ -150,13 +146,13 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         var colleague = data.member(workspace(scenario));
         long peer = Objects.requireNonNull(colleague.getId());
         var root = succeeded(review, "root");
-        var privateCall = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
-        var otherCall = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
+        var privateCall = feedbackCall(review, reader, "PAGE", root);
+        var otherCall = feedbackCall(review, peer, "PAGE", root);
         recordResultRead(privateCall, scenario);
         recordResultRead(
                 otherCall, new Scenario(scenario.workspace(), colleague, scenario.practice(), scenario.item()));
-        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
-        var otherWork = feedbackCall(review, peer, AfterReview.Place.WORK, root);
+        var work = feedbackCall(review, reader, "WORK", root);
+        var otherWork = feedbackCall(review, peer, "WORK", root);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         owner.update("""
                 INSERT INTO review_person(workspace_id,review_id,account_id,role)
@@ -227,7 +223,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var call = feedbackCall(review, reader, "PAGE", succeeded(review, "root"));
         recordResultRead(call, scenario);
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
 
@@ -242,7 +238,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var call = feedbackCall(review, reader, "PAGE", succeeded(review, "root"));
         var source = recordResultRead(call, scenario);
         var earlier = UUID.randomUUID();
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -303,39 +299,25 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
                     assertThat(history.copyAuthorityComplete()).isTrue();
                 });
 
-        var work = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.WORK);
-        var page = AfterReview.readerId(review.review().getId(), reader, AfterReview.Place.PAGE);
-        var plan = json.createObjectNode();
-        plan.putObject(work.toString())
-                .put("person", reader)
-                .put("place", "WORK")
-                .putArray("history")
-                .add(earlier.toString());
-        var pagePlan = plan.putObject(page.toString()).put("person", reader).put("place", "PAGE");
-        pagePlan.putArray("history");
-        pagePlan.putArray("results").add(source.result().toString());
-        owner.update("""
-                UPDATE review_job SET capture=jsonb_set(coalesce(capture,'{}'::jsonb),'{feedbackReaders}',CAST(? AS jsonb))
-                WHERE workspace_id=? AND id=?
-                """, json.writeValueAsString(plan), workspace, review.jobId());
+        var plan = json.createObjectNode().put("person", reader).put("place", "WORK");
+        plan.putArray("history").add(earlier.toString());
         ReviewStepFixtures.answeredFeedback(
-                context,
+                workspace,
+                review.review().getId(),
                 review.jobId(),
-                work,
-                json.createObjectNode(),
+                plan,
                 json.createObjectNode().put("text", "Work advice"));
-        var answer = json.createObjectNode().put("text", WORDS);
+        // The page call read the same earlier feedback through the work call of its review.
+        var pagePlan =
+                json.createObjectNode().put("person", reader).put("place", "PAGE").put("onWork", true);
+        pagePlan.putArray("history").add(earlier.toString());
+        pagePlan.putArray("results").add(source.result().toString());
         var call = ReviewStepFixtures.answeredFeedback(
-                context, review.jobId(), page, json.createObjectNode().put("onWork", true), answer);
-        var job = context.getBean(ReviewJobRepository.class)
-                .findById(review.jobId())
-                .orElseThrow();
-        assertThat(context.getBean(ReviewStepQuery.class)
-                        .acceptedFeedbackAnswer(
-                                new AdmissionIdentity(review.jobId(), workspace, job.getAttempt(), job.getRunId()),
-                                page,
-                                answer))
-                .isTrue();
+                workspace,
+                review.review().getId(),
+                review.jobId(),
+                pagePlan,
+                json.createObjectNode().put("text", WORDS));
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
         assertThat(portableFeedbackCalls(reader).toString()).contains(WORDS);
 
@@ -358,7 +340,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
         admin = "mock-jwt-member-" + reader;
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var call = feedbackCall(review, reader, "PAGE", succeeded(review, "root"));
         var source = recordResultRead(call, scenario);
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
         assertThat(portableFeedbackCalls(reader).toString()).contains("Quote for reader " + reader);
@@ -384,13 +366,13 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         long erased = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         admin = "mock-jwt-member-" + reader;
         var root = succeeded(review, "root");
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
-        var otherReader = feedbackCall(review, erased, AfterReview.Place.PAGE, root);
-        var work = feedbackCall(review, reader, AfterReview.Place.WORK, root);
+        var call = feedbackCall(review, reader, "PAGE", root);
+        var otherReader = feedbackCall(review, erased, "PAGE", root);
+        var work = feedbackCall(review, reader, "WORK", root);
         recordResultRead(call, scenario);
         var otherWork = pulls.another(scenario);
         var other = about(otherWork, ReviewAudience.OPERATIONAL);
-        var otherCall = feedbackCall(other, reader, AfterReview.Place.PAGE, succeeded(other, "root"));
+        var otherCall = feedbackCall(other, reader, "PAGE", succeeded(other, "root"));
         var prior = recordResultRead(otherCall, otherWork);
         long workspace = workspace(scenario);
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -440,7 +422,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         var review = about(scenario, ReviewAudience.OPERATIONAL);
         long reader = Objects.requireNonNull(scenario.account().getId());
         admin = "mock-jwt-member-" + reader;
-        var call = feedbackCall(review, reader, AfterReview.Place.PAGE, succeeded(review, "root"));
+        var call = feedbackCall(review, reader, "PAGE", succeeded(review, "root"));
         recordResultRead(call, scenario);
         assertThat(ok(ownStep(review, call)).toString()).contains(WORDS);
 
@@ -497,19 +479,19 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
     }
 
     private static UUID feedbackCall(
-            ReviewAdmissionData.Pending review, long reader, AfterReview.Place place, UUID root) {
+            ReviewAdmissionData.Pending review, long reader, String place, UUID root) {
         return feedbackCall(review, reader, place, root, ReviewStepView.State.SUCCEEDED);
     }
 
     private static UUID feedbackCall(
             ReviewAdmissionData.Pending review,
             long reader,
-            AfterReview.Place place,
+            String place,
             UUID root,
             ReviewStepView.State state) {
-        var id = AfterReview.readerId(review.review().getId(), reader, place);
-        var privateAccount = place == AfterReview.Place.PAGE ? reader : null;
-        var answer = place == AfterReview.Place.PAGE ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
+        var id = ReviewStepFixtures.readerKey(review.review().getId(), reader, place);
+        var privateAccount = place.equals("PAGE") ? reader : null;
+        var answer = place.equals("PAGE") ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";
         var outcome = state == ReviewStepView.State.SUCCEEDED ? "\"answer\":" + answer + "," : "";
         var content = """
                 {"label":"%s","feedbackReader":{"person":%s,"place":"%s","history":[]},%s
@@ -533,9 +515,9 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         long peer = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         long colleague = Objects.requireNonNull(data.member(workspace(scenario)).getId());
         var root = succeeded(review, "read");
-        var affected = feedbackCall(review, peer, AfterReview.Place.PAGE, root);
-        var unaffected = feedbackCall(review, reader, AfterReview.Place.PAGE, root);
-        var third = feedbackCall(review, colleague, AfterReview.Place.PAGE, root);
+        var affected = feedbackCall(review, peer, "PAGE", root);
+        var unaffected = feedbackCall(review, reader, "PAGE", root);
+        var third = feedbackCall(review, colleague, "PAGE", root);
         var owner = PostgreSQLTestContainer.ownerJdbc();
         var deleted = UUID.randomUUID();
         owner.update("""
@@ -578,7 +560,7 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
                     return feedbackCall(
                             review,
                             person,
-                            AfterReview.Place.PAGE,
+                            "PAGE",
                             succeeded(review, "read"),
                             person == removed ? ReviewStepView.State.RUNNING : ReviewStepView.State.SUCCEEDED);
                 })

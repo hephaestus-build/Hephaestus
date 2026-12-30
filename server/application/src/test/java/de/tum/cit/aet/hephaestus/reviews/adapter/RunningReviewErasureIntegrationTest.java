@@ -33,7 +33,6 @@ import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewIssueNotes;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
@@ -62,7 +61,6 @@ import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -118,9 +116,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ReviewService requests;
-
-    @Autowired
-    private ReviewJobCompletionService settlement;
 
     @Autowired
     private ReviewJobRepository jobRows;
@@ -319,9 +314,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(copies(ended)).isZero();
         assertThat(copies(running)).isEqualTo(2);
-        settle();
-        assertThat(copies(running)).isZero();
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
         assertThat(copies(other)).isEqualTo(2);
     }
 
@@ -391,18 +383,12 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         assertThat(runtimeRows.unreadIssues(workspace, ended.review().getId())).isEmpty();
 
-        // The job of the stopped review was still active, so its settlement clears what it stored.
-        settle();
-        assertThat(copies(running)).isZero();
-        assertThat(member(running)).isEqualTo(tuple("WITHHELD", "CANCELLED"));
-        assertThat(state(running)).isEqualTo(tuple("CANCELLED", true));
-
         assertThat(member(other)).isEqualTo(tuple("LISTED", null));
         assertThat(copies(other)).isEqualTo(2);
     }
 
     @ParameterizedTest
-    @CsvSource({"QUEUED, DONE, CANCELLED", "RUNNING, DONE, CANCELLED", "COMPLETED, PENDING, COMPLETED"})
+    @CsvSource({"QUEUED, DONE, CANCELLED", "RUNNING, DONE, CANCELLED"})
     void shouldStopAnUnsettledJobOfAnEndedReview(String job, String processing, String endedJob) {
         var resumed = running("scm.pull_request");
         keepCopies(resumed);
@@ -423,8 +409,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
         erase(ErasedWork.CODE, () -> {});
 
-        // A job that ended before the erasure still settles and clears its copies.
-        if (processing.equals("PENDING")) settle();
         assertThat(copies(resumed)).isZero();
         assertThat(state(resumed)).isEqualTo(tuple("PARTIAL", true));
         assertThat(sql.sql("SELECT status FROM review_job WHERE id=:id")
@@ -652,11 +636,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(ReviewStepFixtures.withContents(deleted.jobId(), kept.jobId(), ended.jobId(), sealed.jobId()))
                 .as("a review with final results keeps the contents of its steps for their time")
                 .containsExactlyInAnyOrder(kept.jobId(), ended.jobId(), sealed.jobId());
-    }
-
-    private void settle() {
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        settlement.tick();
     }
 
     private static ErasedWork work(String kind) {

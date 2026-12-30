@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
@@ -25,8 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackSending;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeDeliveryStatus;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
@@ -38,7 +35,6 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 
 class ReviewHealthServiceTest extends BaseUnitTest {
     private static final long WORKSPACE = 17L;
@@ -53,7 +49,6 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
     private final StoppedPractices stopped = mock(StoppedPractices.class);
-    private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
     private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
             mock(RunStatistics.class),
@@ -63,7 +58,6 @@ class ReviewHealthServiceTest extends BaseUnitTest {
             practices,
             modes,
             stopped,
-            dispatch.getBeanProvider(ReviewDispatchHolds.class),
             sending);
 
     @BeforeEach
@@ -85,7 +79,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(2, 2400.501, 0, 2400.5, null),
+                        new QueueStallEvidenceDTO(2, 2400.501, 0, 2400.5),
                         "get_review_queue"));
 
         queue(2, NOW.minusSeconds(2500), 0, 1);
@@ -103,7 +97,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(4, null, 0, null, null),
+                        new QueueStallEvidenceDTO(4, null, 0, null),
                         "get_review_queue"));
     }
 
@@ -116,7 +110,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(4, 2000.0, 0, null, null),
+                        new QueueStallEvidenceDTO(4, 2000.0, 0, null),
                         "get_review_queue"));
     }
 
@@ -131,23 +125,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                 .containsExactly(new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(1, 1801.0, 0, null, null),
-                        "get_review_queue"));
-    }
-
-    @Test
-    void shouldIncludeDispatchEvidenceWhenTheProviderIsPresent() {
-        var holds = mock(ReviewDispatchHolds.class);
-        dispatch.registerSingleton("reviewDispatchHolds", holds);
-        when(holds.heldByReason(WORKSPACE)).thenReturn(Map.of(ReviewHoldReason.FULL, 2L));
-        p90(null);
-        queue(3, NOW.minusSeconds(2000), 0, 0);
-
-        assertThat(health.health(CONTEXT, READER))
-                .containsExactly(new Problem(
-                        Code.QUEUE_STALLED,
-                        Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(3, 2000.0, 0, null, new DispatchHoldEvidenceDTO(0, 0, 2, 0, 0)),
+                        new QueueStallEvidenceDTO(1, 1801.0, 0, null),
                         "get_review_queue"));
     }
 

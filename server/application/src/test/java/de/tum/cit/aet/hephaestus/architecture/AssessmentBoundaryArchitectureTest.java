@@ -37,7 +37,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAssignmentQueryService;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
@@ -217,7 +216,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     void shouldRejectDirectJavaReadersAndAnExternalSqlReader() {
         var rawTypes = List.of(
                 ResultHistoryQuery.class,
-                AdmittedResultQuery.class,
                 ResultEvidenceQuery.class,
                 ReviewJobRepository.class,
                 ReviewJob.class);
@@ -229,7 +227,6 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                         DeclaredReader.class,
                         DirectJobRepository.class,
                         ResultHistoryQuery.class,
-                        AdmittedResultQuery.class,
                         ResultEvidenceQuery.class,
                         ReviewJobRepository.class,
                         ReviewJob.class);

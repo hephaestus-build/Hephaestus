@@ -133,7 +133,7 @@ class ReviewUsageBulkReadTest extends BaseUnitTest {
                                 AgentRunBand.BATCH,
                                 "review:" + review,
                                 AgentRunState.LEASED,
-                                ReviewRunKind.epoch(1),
+                                2,
                                 1,
                                 Instant.EPOCH,
                                 null,

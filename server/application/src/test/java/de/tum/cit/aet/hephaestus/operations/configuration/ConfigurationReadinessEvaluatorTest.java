@@ -119,7 +119,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
 
     @Test
     void shouldRequireAnExplicitApiIssuerOnTheServer() {
-        var properties = role(false);
+        var properties = validProperties();
         properties.remove("hephaestus.auth.issuer");
 
         assertStatus(evaluateReadiness(properties, true), "external.api-origin", ConfigurationStatus.ACTION_REQUIRED);
@@ -136,7 +136,7 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
                 "https://api.example.test#api"
             })
     void shouldRejectAnApiIssuerThatIsNotARootHttpsOrigin(String issuer) {
-        var properties = role(false);
+        var properties = validProperties();
         properties.put("hephaestus.auth.issuer", issuer);
 
         assertStatus(evaluateReadiness(properties, true), "external.api-origin", ConfigurationStatus.ACTION_REQUIRED);
@@ -150,14 +150,14 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
 
     @Test
     void shouldAcceptTheOpenApiDescriptionOffByDefault() {
-        assertStatus(evaluateReadiness(role(false), true), "api.description", ConfigurationStatus.SATISFIED);
+        assertStatus(evaluateReadiness(validProperties(), true), "api.description", ConfigurationStatus.SATISFIED);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"true", "off", ""})
     void shouldRefuseToStartInProductionUnlessTheOpenApiDescriptionIsOff(String value) {
         // springdoc registers the description for any value except false.
-        var properties = role(false);
+        var properties = validProperties();
         properties.put("springdoc.api-docs.enabled", value);
 
         assertStatus(evaluateReadiness(properties, true), "api.description", ConfigurationStatus.ACTION_REQUIRED);
@@ -170,27 +170,18 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldApplyServerChecksAndExcludeAgentChecksWithoutAgentJobs() {
-        Map<String, Object> properties = role(false);
-        List<ConfigurationFactDTO> facts = evaluateReadiness(properties, true);
-        assertStatus(facts, "auth.login-provider", ConfigurationStatus.SATISFIED);
-        assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.NOT_APPLICABLE);
-    }
-
-    @Test
-    void shouldApplyAgentChecksOnAServerWithAgentJobs() {
-        List<ConfigurationFactDTO> facts = evaluateReadiness(role(true), true);
+    void shouldApplyTheChecksOfTheServerRole() {
+        List<ConfigurationFactDTO> facts = evaluateReadiness(validProperties(), true);
         assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.SATISFIED);
-        assertThat(facts).extracting(ConfigurationFactDTO::id).doesNotContain("agent.image-contract");
         assertStatus(facts, "auth.login-provider", ConfigurationStatus.SATISFIED);
         assertStatus(facts, "external.api-origin", ConfigurationStatus.SATISFIED);
     }
 
     @Test
-    void shouldRejectRoleSpecificNegativeCases() {
-        Map<String, Object> agents = role(true);
-        agents.put("hephaestus.llm.egress.allow-loopback", true);
-        List<ConfigurationFactDTO> facts = evaluateReadiness(agents, true);
+    void shouldRejectModelAddressesOnTheLoopbackInterface() {
+        var properties = validProperties();
+        properties.put("hephaestus.llm.egress.allow-loopback", true);
+        List<ConfigurationFactDTO> facts = evaluateReadiness(properties, true);
         assertStatus(facts, "llm.proxy-egress", ConfigurationStatus.ACTION_REQUIRED);
     }
 
@@ -348,17 +339,9 @@ class ConfigurationReadinessEvaluatorTest extends BaseUnitTest {
         return anchors;
     }
 
-    /** The server, with or without agent jobs. */
-    private static Map<String, Object> role(boolean agentJobs) {
-        Map<String, Object> properties = validProperties();
-        properties.put("hephaestus.agent.enabled", agentJobs);
-        return properties;
-    }
-
     private static Map<String, Object> validProperties() {
         Map<String, Object> properties = new HashMap<>();
         properties.put("hephaestus.runtime.server.enabled", true);
-        properties.put("hephaestus.agent.enabled", true);
         properties.put("spring.datasource.url", "jdbc:postgresql://database/hephaestus");
         properties.put("spring.datasource.username", "hephaestus");
         properties.put("spring.datasource.password", "database-secret");

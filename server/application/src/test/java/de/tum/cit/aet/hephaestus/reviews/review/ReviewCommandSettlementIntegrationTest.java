@@ -37,31 +37,20 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabNotes;
-import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
-import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackOutcomes;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSilences;
-import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
-import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.settings.PracticeSettingsFixtures;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewUsageSnapshot;
-import de.tum.cit.aet.hephaestus.reviews.trace.ReviewTraceService;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedCommentThreads;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
@@ -80,7 +69,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -95,15 +83,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private PersonDataService privacy;
-
-    @Autowired
-    private ReviewJobCompletionService completion;
-
-    @Autowired
-    private ReviewDetailQueryService details;
-
-    @Autowired
-    private ReviewTraceService traces;
 
     @Autowired
     private JsonMapper json;
@@ -152,12 +131,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     @Autowired
     private FeedbackRepository feedback;
-
-    @Autowired
-    private FeedbackOutcomes outcomes;
-
-    @Autowired
-    private ReviewSilences silences;
 
     @BeforeEach
     void allowReplies() {
@@ -262,79 +235,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         return connections.saveAndFlush(connection).getId();
     }
 
-    /**
-     * The feedback is still to be sent when the review ends. It is then withheld because its developer chose No AI,
-     * which nobody else may learn.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerOnceWhenTheFeedbackIsWithheldAfterTheReviewEnded(IntegrationKind kind) {
-        var target = command(kind);
-        var result = commandedReview(target, ResultOutcome.NOT_MET);
-        var piece = transactions.execute(transaction -> feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(target.event().workspaceId())
-                .reviewId(result.getReviewId())
-                .itemKind("scm.pull_request")
-                .itemId(target.event().itemId())
-                .developerId(Objects.requireNonNull(target.scenario().account().getId()))
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.READY)
-                .body("Add a focused regression test.")
-                .createdAt(Instant.now())
-                .build()));
-
-        end(result);
-        ActionTestSupport.drain(executor, jdbc);
-        assertThat(answers(target)).as("feedback can still follow").isEmpty();
-
-        transactions.executeWithoutResult(transaction ->
-                outcomes.update(Objects.requireNonNull(piece), FeedbackState.WITHHELD, FeedbackStopReason.NO_AI, null));
-        ActionTestSupport.drain(executor, jdbc);
-        assertNothingToPost(target);
-
-        // A later change finds the answer.
-        silent(result, SilenceReason.NO_FEEDBACK);
-        ActionTestSupport.drain(executor, jdbc);
-        assertNothingToPost(target);
-    }
-
-    /** A decision on the work does not depend on the personal record. */
-    @ParameterizedTest
-    @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerOnceWhenTheMentorDecidesToPostNothing(IntegrationKind kind) {
-        var target = command(kind);
-        var result = commandedReview(target, ResultOutcome.NOT_MET);
-        recordPersonalFeedback(result);
-        silent(result, SilenceReason.NO_FEEDBACK);
-        ActionTestSupport.drain(executor, jdbc);
-        assertThat(answers(target)).as("the review has not ended").isEmpty();
-        assertThat(records(result)).contains("PERSON:FEEDBACK", "WORK:SILENT");
-        end(result);
-
-        for (int report = 0; report < 2; report++) {
-            silent(result, SilenceReason.NO_FEEDBACK);
-            ActionTestSupport.drain(executor, jdbc);
-            assertNothingToPost(target);
-            assertThat(records(result)).contains("PERSON:FEEDBACK");
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({
-        "GITHUB, NOTHING_TO_SAY", "GITHUB, NOT_ENABLED", "GITHUB, NOT_WRITTEN",
-        "GITLAB, NOTHING_TO_SAY", "GITLAB, NOT_ENABLED", "GITLAB, NOT_WRITTEN"
-    })
-    void shouldGiveTheSameAnswerForSilenceSettingsAndWritingFailure(IntegrationKind kind, SilenceReason reason) {
-        var target = command(kind);
-        var result = commandedReview(target, ResultOutcome.NOT_MET);
-        silent(result, reason);
-        end(result);
-        ActionTestSupport.drain(executor, jdbc);
-
-        assertNothingToPost(target);
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"GITHUB", "GITLAB"})
     void shouldAnswerWhenAReviewFoundNothingToSay(IntegrationKind kind) {
@@ -376,69 +276,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 transaction -> termination.cancel(result.getWorkspaceId(), result.getReviewId()));
         ActionTestSupport.drain(executor, jdbc);
         assertCancelled(target);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GITHUB", "GITLAB"})
-    void shouldAnswerAnotherMembersCommandAfterTheAuthorLeaves(IntegrationKind kind) {
-        checkCommandAfterDeparture(kind, false);
-    }
-
-    @Test
-    void shouldEndTheReviewWhenTheRequesterLeaves() {
-        checkCommandAfterDeparture(IntegrationKind.GITHUB, true);
-    }
-
-    private void checkCommandAfterDeparture(IntegrationKind kind, boolean requesterLeaves) {
-        var target = command(kind);
-        var requester = target.scenario();
-        var author = data.member(requester.workspace().getId());
-        linkIdentity(author, target.event().providerId());
-        var authored = new ReviewIntegrationData.Scenario(
-                requester.workspace(), author, requester.practice(), requester.item());
-        var result = commandedReview(
-                new ReplyTarget(authored, target.event(), target.replies(), target.thread(), target.command()),
-                ResultOutcome.NOT_MET);
-        jdbc.update(
-                "UPDATE review SET feedback_producer = 'LEGACY', requested_by_id = ?"
-                        + " WHERE workspace_id = ? AND id = ?",
-                requester.account().getId(),
-                result.getWorkspaceId(),
-                result.getReviewId());
-        var job = data.activeJob(result, "RUNNING", null);
-        long person = Objects.requireNonNull((requesterLeaves ? requester.account() : author).getId());
-        var request = erase(person);
-        assertThat(jdbc.queryForList("SELECT id FROM review_job WHERE id=?", job))
-                .isEmpty();
-
-        long ws = result.getWorkspaceId();
-        var id = result.getReviewId();
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
-        when(runtime.usage(ws, id)).thenReturn(new ReviewUsageSnapshot(null, false, 0, 0, 0, List.of()));
-        var detail = details.detailForRequester(
-                ws, id, Objects.requireNonNull(requester.account().getId()));
-        assertThat(detail.status()).isEqualTo(ReviewStatus.CANCELLED);
-        assertThat(detail.stopReason()).isEqualTo(ReviewStopReason.CANCELLED);
-        assertThat(json.writeValueAsString(detail)).doesNotContain("PERSON_DATA_ERASED");
-        var trace = traces.forStaff(
-                ws, id, Objects.requireNonNull((requesterLeaves ? author : requester.account()).getId()));
-        assertThat(json.writeValueAsString(trace)).doesNotContain("PERSON_DATA_ERASED");
-        ActionTestSupport.drain(executor, jdbc);
-        assertCancelled(target);
-
-        privacy.run(request);
-        ActionTestSupport.drain(executor, jdbc);
-        assertCancelled(target);
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var recipients = owner.queryForList(
-                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'", Long.class, id);
-        if (requesterLeaves) assertThat(recipients).containsExactly(author.getId());
-        else assertThat(recipients).isEmpty();
-        assertThat(owner.queryForList(
-                        "SELECT id FROM agent_action WHERE workspace_id=? AND kind='REVIEW_COMMAND_REPLY' AND (subject_account_id IS NOT NULL OR native_recipient IS NOT NULL)",
-                        ws))
-                .isEmpty();
     }
 
     private UUID erase(long person) {
@@ -518,19 +355,6 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 target,
                 "Hephaestus could not review this " + work(target)
                         + " this time, so it has no new feedback. The review in Hephaestus says why.");
-    }
-
-    private static void recordPersonalFeedback(Result result) {
-        PostgreSQLTestContainer.ownerJdbc()
-                .update("""
-                INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
-                VALUES (gen_random_uuid(), ?, ?, 'PERSON', ?, 'FEEDBACK')
-                """, result.getWorkspaceId(), result.getReviewId(), result.getAboutAccountId());
-    }
-
-    private void silent(Result result, SilenceReason reason) {
-        transactions.executeWithoutResult(
-                transaction -> silences.onWork(result.getWorkspaceId(), result.getReviewId(), reason));
     }
 
     /** The application's role reads these rows only for a bound workspace. */

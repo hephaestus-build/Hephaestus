@@ -58,9 +58,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
     private ConversationContextPathBuilder paths;
 
     @Autowired
-    private ConversationSituation situations;
-
-    @Autowired
     private ConnectionRepository connections;
 
     private Workspace workspace;
@@ -278,36 +275,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
                 .contains("Early app answer", "Slack question", "Slack answer", "Running app answer");
     }
 
-    @Test
-    void shouldQuoteNoEarlierAnswerAndCountNoSlackMessageWhileTheDataOfARemovedAppWaits() {
-        var early = run(ask(main, "Early app question"), ConversationTurn.Status.DONE, "Early app answer");
-        UUID answer = entryRepository
-                .findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
-                        workspace.getId(), early.getId(), ConversationEntry.Kind.ANSWER)
-                .getLast()
-                .getId();
-        var thread = conversations.openThread(workspace.getId(), answer);
-        run(askInSlack("Slack question"), ConversationTurn.Status.DONE, "Slack answer");
-        var inThread = claim(ask(thread, "Why?"));
-        assertThat(situation(inThread)).contains("Early app answer", "The main conversation has 2 newer messages");
-
-        var slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T", null, null));
-        ConnectionFixtures.removeAndKeepData(slack, Instant.now().plus(Duration.ofDays(7)));
-        connections.saveAndFlush(slack);
-
-        assertThat(situation(inThread))
-                .contains("(its words are not available)", "The main conversation has no newer message.")
-                .doesNotContain("Early app answer");
-        end(inThread, ConversationTurn.Status.DONE, "Thread answer");
-        assertThat(situation(nextTurn()))
-                .contains("- On a message whose words are not available: ")
-                .doesNotContain("Early app answer");
-    }
-
-    private String situation(ConversationTurn turn) {
-        return situations.render(workspace.getId(), turn.getId(), BERLIN);
-    }
-
     private List<String> found(ConversationTurn turn, String words) {
         return searches
                 .searchForTurn(
@@ -373,24 +340,6 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
 
         // The coarse history fence (#5279) withholds every earlier model output after the delete.
         assertThat(texts(mainPath())).singleElement().asString().endsWith(" Old question");
-    }
-
-    @Test
-    void shouldAnswerInAnEarlierDigestThreadWithoutReadingItsParent() {
-        var parent =
-                entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.serverMessage("weekly"));
-        var thread = conversations.openThread(workspace.getId(), parent.getId());
-        var turn = claim(ask(thread, "How do I follow up?"));
-        var context = paths.forTurn(workspace.getId(), turn.getId(), BERLIN);
-        assertThat(context.prompt()).endsWith(" How do I follow up?");
-        assertThat(texts(context.entries())).noneMatch(text -> text.contains(parent.getText()));
-        assertThat(situation(turn)).doesNotContain(parent.getText());
-        assertThat(found(turn, parent.getText())).isEmpty();
-        end(turn, ConversationTurn.Status.DONE, "You can ask about one result.");
-        assertThat(entryRepository.findByWorkspaceIdAndTurnIdAndKindOrderBySeqAsc(
-                        workspace.getId(), turn.getId(), ConversationEntry.Kind.ANSWER))
-                .extracting(ConversationEntry::getText)
-                .containsExactly("You can ask about one result.");
     }
 
     @Test

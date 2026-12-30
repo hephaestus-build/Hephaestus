@@ -1,12 +1,9 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.reviews.review.DefaultAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
@@ -17,11 +14,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReport;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceContractVersion;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
-import de.tum.cit.aet.hephaestus.work.evidence.SourceReadinessCheck;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
@@ -47,25 +39,6 @@ public final class RuntimeJobTestData {
 
     private RuntimeJobTestData() {}
 
-    /** A capture's readiness report in which one practice runs, as every attempt that starts its sandbox has one. */
-    public static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt) {
-        return readyReport(itemKind, decidedAt, "test-practice");
-    }
-
-    static AutomatedReviewReadinessReport readyReport(String itemKind, Instant decidedAt, String practiceSlug) {
-        var contract = new SourceContractVersion("3.2.0");
-        var check = new SourceReadinessCheck(
-                new SourceKind("scm.pull-request.core"), contract, decidedAt, decidedAt, true, List.of());
-        return new AutomatedReviewReadinessReport(
-                contract,
-                "a".repeat(64),
-                itemKind,
-                decidedAt,
-                decidedAt,
-                List.of(new AutomatedReviewReadinessDecision(practiceSlug, decidedAt, true, List.of(), List.of(check))),
-                Map.of());
-    }
-
     public static void initialize(ReviewJob job, long workspaceId) {
         if (job.getId() == null) job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspaceId);
@@ -76,55 +49,16 @@ public final class RuntimeJobTestData {
             job.setInput(new ReviewJobInput(1, List.of(new ReviewAssignmentId(job.getReviewId(), 1, 1))));
     }
 
-    /** The call fields that a sandbox request reads of the job ({@link ReviewJobRepository#findCall}). */
-    public static ReviewJobRepository.ReviewJobCall call(ReviewJob job) {
-        return new ReviewJobRepository.ReviewJobCall(
-                job.getId(),
-                job.getWorkspaceId(),
-                job.getReviewId(),
-                Objects.requireNonNull(job.getRunId()),
-                job.getStatus(),
-                job.getAttempt(),
-                job.getExecutionStartedAt(),
-                job.getConfigSnapshot(),
-                job.getInput(),
-                job.getAdmissionAttempt(),
-                job.getAdmissionDigest());
-    }
-
     /** Sets the number of the last claim that took the job, as its claim writes it; -1 before the first. */
     public static ReviewJob attempt(ReviewJob job, int attempt) {
         ReflectionTestUtils.setField(job, "attempt", attempt);
         return job;
     }
 
-    /** What the job's leased run says when {@code spent} attempts spent a retry; for tests without a database. */
-    public static AgentRunFacts facts(ReviewJob job, int spent) {
-        var now = Instant.now();
-        return new AgentRunFacts(
-                job.getRunId(),
-                AgentRunKind.REVIEW,
-                AgentRunBand.BATCH,
-                ReviewRunKind.subject(job.getReviewId()),
-                AgentRunState.LEASED,
-                ReviewRunKind.epoch(job.getAttempt()),
-                spent,
-                now,
-                null,
-                null,
-                now,
-                now);
-    }
-
     /** The attempts of the job's run that spent a retry, as its row says now. */
     public static int spent(JdbcTemplate jdbc, ReviewJob job) {
         Integer spent = jdbc.queryForObject("SELECT attempt FROM agent_run WHERE id=?", Integer.class, job.getRunId());
         return Objects.requireNonNull(spent);
-    }
-
-    /** The number that the next claim of a queued job gives it, which is what people see of a review that waits. */
-    public static int nextAttempt(JdbcTemplate jdbc, ReviewJob job) {
-        return ReviewRunKind.attempt(fence(jdbc, job).epoch() + 1);
     }
 
     /** The jobs of the review, in the order in which a claim was offered their runs. */
@@ -294,15 +228,14 @@ public final class RuntimeJobTestData {
                 """)
                 .param("id", runId)
                 .param("ws", workspaceId)
-                .param("subject", ReviewRunKind.subject(reviewId) + ":" + runId)
+                .param("subject", "review:" + reviewId + ":" + runId)
                 .param("state", state)
                 .param(
                         "reason",
                         state.equals("ENDED")
-                                ? ReviewJobTerminal.endReason(ReviewJobStatus.valueOf(jobStatus))
-                                        .name()
+                                ? endReason(ReviewJobStatus.valueOf(jobStatus))
                                 : null)
-                .param("epoch", state.equals("QUEUED") ? attempt : ReviewRunKind.epoch(attempt))
+                .param("epoch", state.equals("QUEUED") ? attempt : attempt + 1)
                 .param("available", availableAt == null ? null : Timestamp.from(availableAt), Types.TIMESTAMP)
                 .update();
         return runId;
@@ -342,14 +275,14 @@ public final class RuntimeJobTestData {
                 """,
                 job.getRunId(),
                 job.getWorkspaceId(),
-                ReviewRunKind.subject(job.getReviewId()) + ":" + job.getId(),
+                "review:" + job.getReviewId() + ":" + job.getId(),
                 state,
                 spent,
-                ReviewRunKind.epoch(job.getAttempt()),
+                job.getAttempt() + 1,
                 state,
                 LEASE.toSeconds(),
                 state.equals("ENDED")
-                        ? ReviewJobTerminal.endReason(job.getStatus()).name()
+                        ? endReason(job.getStatus())
                         : null,
                 state,
                 state);
@@ -442,7 +375,7 @@ public final class RuntimeJobTestData {
             String reason =
                     jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, job.getRunId());
             if (!state.equals("ENDED")
-                    || !ReviewJobTerminal.endReason(job.getStatus()).name().equals(reason)) {
+                    || !endReason(job.getStatus()).equals(reason)) {
                 // A fixture that changes an ended job uses a new run: the original run remains final.
                 int nextAttempt = state.equals("ENDED") ? Math.max(job.getAttempt(), 0) : 0;
                 UUID next = insertRun(
@@ -475,7 +408,7 @@ public final class RuntimeJobTestData {
                 jdbc.update(
                         "UPDATE agent_run SET state='ENDED', leased_until=NULL, hold_reason=NULL, stop_reason=?,"
                                 + " ended_at=clock_timestamp() WHERE id=?",
-                        ReviewJobTerminal.endReason(job.getStatus()).name(),
+                        endReason(job.getStatus()),
                         job.getRunId());
         }
     }
@@ -495,7 +428,7 @@ public final class RuntimeJobTestData {
 
     /** Writes the number of the run's newest claim on the job, as the claim does; for a test that claims the run alone. */
     public static int claimed(JdbcTemplate jdbc, ReviewJob job) {
-        int attempt = ReviewRunKind.attempt(fence(jdbc, job).epoch());
+        int attempt = ReviewAttemptNumber.ofEpoch(fence(jdbc, job).epoch());
         jdbc.update("UPDATE review_job SET attempt=? WHERE id=?", attempt, job.getId());
         attempt(job, attempt);
         return attempt;
@@ -550,5 +483,16 @@ public final class RuntimeJobTestData {
                 .stream()
                 .findFirst()
                 .orElse(null);
+    }
+
+    /** Why a run ends when its job ends in {@code status}: the database refuses another reason. */
+    private static String endReason(ReviewJobStatus status) {
+        return switch (status) {
+            case COMPLETED -> "COMPLETED";
+            case FAILED -> "FAILED";
+            case TIMED_OUT -> "DEADLINE";
+            case CANCELLED -> "CANCELLED";
+            case QUEUED, RUNNING -> throw new IllegalArgumentException("An unfinished review cannot end its run");
+        };
     }
 }

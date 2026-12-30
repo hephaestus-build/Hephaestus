@@ -194,7 +194,7 @@ public class ConversationTurnCompletion {
     }
 
     /**
-     * Bills an attempt that the ledger took back ({@link ConversationTurnService#requeueRunning}). If usage rows still name the turn, their
+     * Bills an attempt that the ledger took back ({@link ConversationTurnService#takeBack}). If usage rows still name the turn, their
      * cost is recorded, but not the turn's surface or status. A person's erasure detaches those rows from the turn
      * ({@code AgentPersonDataCatalog}), so after it nothing is recorded.
      */

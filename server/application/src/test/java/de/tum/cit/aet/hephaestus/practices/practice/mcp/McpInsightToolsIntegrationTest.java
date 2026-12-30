@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
+import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -355,7 +355,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
         long reader = Objects.requireNonNull(finding.getAboutAccountId());
-        var readerKey = AfterReview.readerId(finding.getReviewId(), reader, AfterReview.Place.PAGE);
+        var readerKey = ReviewStepFixtures.readerKey(finding.getReviewId(), reader, "PAGE");
         PostgreSQLTestContainer.ownerJdbc().update("""
                     UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?, evidence_copy_id=?,
                         content='{"asked":{"prompt":"Private practice page prompt"},"answer":{"nothing":true}}'::jsonb

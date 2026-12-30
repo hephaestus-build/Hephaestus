@@ -61,11 +61,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
             // SyncTargetProvider, a composite of about 30 methods that this port serves.
             "de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope", 31);
 
-    // Exact counts with the default methods, for published interfaces that are wide only because of them.
-    private static final Map<String, Integer> PORT_METHODS = Map.of(
-            "de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind", 9,
-            "de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler", 9);
-
     @Nested
     class GodClassTests {
 
@@ -420,8 +415,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                                     .filter(m -> !m.getModifiers().contains(JavaModifier.PRIVATE))
                                     .count();
 
-                            Integer contracted = PORT_METHODS.getOrDefault(
-                                    javaClass.getName(), CONTRACT_INTERFACE_METHODS.get(javaClass.getName()));
+                            Integer contracted = CONTRACT_INTERFACE_METHODS.get(javaClass.getName());
                             int limit = contracted == null ? MAX_SPI_METHODS : contracted;
                             if (methodCount > limit || (contracted != null && methodCount != contracted)) {
                                 events.add(SimpleConditionEvent.violated(

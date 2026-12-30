@@ -63,7 +63,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
@@ -2347,11 +2346,6 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     @ValueSource(booleans = {true, false})
     void shouldSayThatTheFileWasNotReadOnlyWhenTheQuestionHadOne(boolean withFile) {
         var asked = ask(main, ConversationTurn.Surface.SLACK, withFile);
-        assertThat(context.getBean(ConversationSituation.class)
-                        .render(workspace.getId(), asked.turn().getId(), ZoneOffset.UTC)
-                        .contains("a file, which you cannot read"))
-                .isEqualTo(withFile);
-
         answered(asked, slackTime(Duration.ofMinutes(1), 1));
 
         verify(slack)

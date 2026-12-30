@@ -384,7 +384,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         AgentRunBand.BATCH,
                         "review:" + review,
                         state,
-                        state == AgentRunState.QUEUED ? attempt : ReviewRunKind.epoch(attempt),
+                        state == AgentRunState.QUEUED ? attempt : attempt + 1,
                         0,
                         availableAt,
                         hold,

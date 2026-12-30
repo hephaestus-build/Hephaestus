@@ -218,4 +218,12 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT j FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId")
     Optional<ReviewJob> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
+
+    /** Locks the running job of the attempt without reading its frozen program; empty when the attempt lost it. */
+    @NativeQuery("""
+        SELECT id FROM review_job WHERE id=:id AND workspace_id=:workspaceId AND status='RUNNING'
+          AND attempt=:attempt FOR NO KEY UPDATE
+        """)
+    Optional<UUID> lockRunningAttempt(
+            @Param("id") UUID id, @Param("workspaceId") long workspaceId, @Param("attempt") int attempt);
 }

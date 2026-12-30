@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.credential.Outline
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
@@ -65,12 +64,11 @@ public class SharedTestDoubles {
     }
 
     /**
-     * Personal readiness needs a server that makes model calls in process. A test context without the agent runtime
-     * stands in for one, so a person can be ready there. A call through it fails the test: a test that sends a personal
+     * Personal readiness needs a server that makes model calls in process. A test context stands in for one,
+     * so a person can be ready there. A call through it fails the test: a test that sends a personal
      * call builds the gateway itself.
      */
     @Bean
-    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
     RunModelCalls runModelCallsWithoutAgentRuntime() {
         return mock(RunModelCalls.class, invocation -> {
             if (invocation.getMethod().getDeclaringClass() == RunModelCalls.class)
@@ -79,10 +77,9 @@ public class SharedTestDoubles {
         });
     }
 
-    /** No review starts, as on a server with the agent off. A test that needs a start says so, until it ends. */
+    /** No review starts, as on a server without an agent runtime. A test that needs a start says so, until it ends. */
     @Bean
     @Primary
-    @ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
     ReviewStarts reviewStartsWithoutAgentRuntime() {
         return mock(ReviewStarts.class, MockReset.after());
     }

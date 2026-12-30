@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.context.providers.conversation.DeliveredFeedbackContentSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLinkDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRedaction;
@@ -119,9 +118,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
     @MockitoBean
     FeedbackVisibilityService visibility;
-
-    @Autowired
-    DeliveredFeedbackContentSource contextFile;
 
     @Autowired
     ResultPresentation presentation;
@@ -672,11 +668,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
             hidden.add(withheld.getId());
         }
 
-        var states =
-                contextFile.buildPayload(workspace.getId(), developerId, true).get("feedbackStates");
-        assertThat(states.valueStream()
-                        .map(row -> UUID.fromString(row.get("feedbackId").asString())))
-                .containsExactlyInAnyOrderElementsOf(visible);
         assertThat(presentation
                         .ownFeedback(workspace.getId(), facts(List.of(proof)))
                         .get(proof.getId()))

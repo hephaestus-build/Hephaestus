@@ -132,9 +132,9 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 - **`EntityManager` is injected as a `@PersistenceContext` field**, not through the constructor
   (`ConnectionLifecycle`, `GitHubUserProcessor`). Everything else is constructor injection through
   `@RequiredArgsConstructor`.
-- **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`, and `@ConditionalOnAgentRuntime` for
-  agent jobs). A consumer that must survive its absence takes `ObjectProvider` (`ReviewHealthService`),
-  or it crash-loops a server without sandboxes.
+- **Gate a bean of one runtime role on it** (`@ConditionalOnServerRole`). A bean that calls the agent runtime
+  needs `hephaestus.runtime.url`. A consumer that must survive its absence takes `ObjectProvider`,
+  or it crash-loops a server without the runtime.
 - **A test-tree `package-info.java` shadows the main one.** Test classes sit first on the classpath.
   Thus, a `@NullMarked`-only `package-info` under `src/test` hides a main package's `@NamedInterface` from Modulith.
   The architecture tier reports the package as non-exposed. Main's annotation already

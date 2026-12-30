@@ -11,7 +11,6 @@ import com.sun.source.util.Trees;
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.dto.McpTokenErrorDTO;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.WorkspaceBudgetExceededException;
-import de.tum.cit.aet.hephaestus.agentruns.gateway.route.SandboxRoute;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +29,6 @@ import javax.tools.ToolProvider;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ProblemDetail;
-import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -76,7 +74,7 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
                 });
         var writes = accesses.stream()
                 .filter(call -> !call.getTarget().getName().equals("getProperties"))
-                .filter(call -> !sandboxOnly(call.getOriginOwner()))
+                .filter(call -> !internalOnly(call.getOriginOwner()))
                 .toList();
         var sources = writes.stream()
                 .map(call -> Path.of(
@@ -107,14 +105,8 @@ class ProblemDetailArchitectureTest extends HephaestusArchitectureTest {
         }
     }
 
-    // AgentGatewayDescriptionConfiguration gives the sandbox gateway its own API description.
-    private static boolean sandboxOnly(JavaClass type) {
-        if (type.isAnnotatedWith(SandboxRoute.class)) return true;
-        if (type.isAnnotatedWith(RestControllerAdvice.class)) {
-            var advice = type.getAnnotationOfType(RestControllerAdvice.class);
-            return List.of(advice.annotations()).equals(List.of(SandboxRoute.class));
-        }
-        // The gateway's budget exception supplies data for a refused attempt, outside the public HTTP responses.
+    // The budget exception supplies data for a refused call, outside the public HTTP responses.
+    private static boolean internalOnly(JavaClass type) {
         return type.isEquivalentTo(WorkspaceBudgetExceededException.class);
     }
 
