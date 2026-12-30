@@ -1,0 +1,94 @@
+import { expect } from "storybook/test";
+import preview from "#.storybook/preview";
+import { ItemGroup } from "@/components/ui/item";
+import { withStandardPage } from "@/stories/decorators";
+import { board, notes, thread } from "@/stories/integrations/examples";
+import { exampleReference } from "@/stories/integrations/test-data";
+import { expectNoPageOverflow } from "@/stories/reflow";
+import { timelineAxis } from "./activity-timeline";
+import { ActivityTimeline } from "./ActivityTimeline";
+import { SourceActivityRow, type SourceActivity } from "./SourceActivityRow";
+
+const today = new Date(2026, 8, 27, 18);
+const recent = new Date(2026, 8, 27, 15);
+const earlier = new Date(2026, 8, 24, 17);
+const columns = timelineAxis({ kind: "custom", from: new Date(2026, 8, 21), to: today }, today, []);
+const actor = exampleReference({
+	provider: thread.origin.provider,
+	kind: "person",
+	id: "45",
+	title: "Ari Rowan",
+});
+const discussion = {
+	reference: thread,
+	itemId: "461",
+	hasLinkedWork: true,
+	lastOccurredAt: recent,
+	omitted: 0,
+	occurrences: [
+		{ kind: "REPLIED", occurredAt: recent, actor },
+		{ kind: "CREATED", occurredAt: earlier },
+	],
+} satisfies SourceActivity;
+
+const meta = preview.meta({
+	component: SourceActivityRow,
+	args: { today, columns, workspaceSlug: "atlas", inPlace: false, item: discussion },
+	decorators: [withStandardPage],
+	render: (args) => (
+		<ActivityTimeline columns={args.columns}>
+			<ItemGroup variant="outline" render={<ol />}>
+				<SourceActivityRow {...args} />
+			</ItemGroup>
+		</ActivityTimeline>
+	),
+});
+
+export const Discussion = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const trigger = await canvas.findByRole("button", { name: /Replied.*Ari Rowan/u });
+		await userEvent.click(trigger);
+		await expect(await canvas.findByText("Posted first message")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Linked work for/u })).toHaveAttribute(
+			"href",
+			expect.stringContaining("461"),
+		);
+		await expectNoPageOverflow();
+	},
+});
+export const Document = meta.story({
+	args: {
+		item: {
+			...discussion,
+			reference: notes,
+			hasLinkedWork: false,
+			occurrences: [
+				{ kind: "REVISED", occurredAt: recent },
+				{ kind: "PUBLISHED", occurredAt: earlier },
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(await canvas.findByRole("button", { name: /Revised/u }));
+		await expect(await canvas.findByText("Published")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /Linked work for/u })).toBeNull();
+		await expect(canvas.queryByText("by")).toBeNull();
+	},
+});
+export const SubmittedVersion = meta.story({
+	args: {
+		item: {
+			...discussion,
+			reference: board,
+			hasLinkedWork: false,
+			occurrences: [{ kind: "SUBMITTED", occurredAt: recent }],
+			omitted: 2,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(await canvas.findByRole("button", { name: /Submitted/u }));
+		await expect(await canvas.findByText(/Stripes mark dates/u)).toBeVisible();
+		await expect(canvas.getByText(/2 omitted/u)).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
