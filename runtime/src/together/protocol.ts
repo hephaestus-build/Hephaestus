@@ -235,7 +235,7 @@ function release(item: Item, intent: Intent) {
 }
 const otherPlace = (item: Item, entry: Entry) =>
 	item.entries[entryKey(entry.problem, entry.person, entry.place === "work" ? "private" : "work")];
-const staysOnTheWork = (item: Item, entry: Entry) =>
+const staysOnTheWork = (item: Pick<Item, "problems">, entry: Entry) =>
 	entry.place === "work" && item.problems[entry.problem]?.serious === true;
 function closeElsewhere(entry: Entry) {
 	entry.state = "closed";
@@ -502,11 +502,11 @@ export function leave(
 }
 
 /**
- * The serious findings that a work session neither said nor left out. After a turn that ends with
- * one, it gets one more turn. `key` names that turn: the same finding in the same version has the
- * same key, so it is reminded once, also after a restart.
+ * The serious findings that a work session neither said nor left out. When it wants to end its turn
+ * with one, it is reminded first. The same finding in the same version has the same `key`, so it is
+ * reminded once, also after a restart.
  */
-export const unsaid = (item: Item) =>
+export const unsaid = (item: Pick<Item, "entries" | "problems">) =>
 	Object.entries(item.entries)
 		.filter(([, entry]) => entry.state === "planned" && staysOnTheWork(item, entry))
 		.map(([entry, { problem }]) => ({
