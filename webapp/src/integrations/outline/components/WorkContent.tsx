@@ -41,7 +41,7 @@ export function WorkContent({ detail, level, place, origin, itemId }: WorkConten
 		isAvailableReference(person) &&
 		person.origin.sourceKey === origin.sourceKey &&
 		person.origin.provider === origin.provider;
-	const { comments = [], revisions: versions = [] } = detail;
+	const { comments, revisions: versions } = detail;
 	const threads = commentThreads(comments.filter((entry) => sameSource(entry.author)));
 	const revisions = versions.filter((entry) => sameSource(entry.author)).sort(chronological);
 	const Subheading = level === 2 ? "h3" : "h4";

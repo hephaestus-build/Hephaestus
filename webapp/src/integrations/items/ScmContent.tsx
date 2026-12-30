@@ -61,27 +61,11 @@ export function ScmContent({
 	children,
 }: ScmContentProps) {
 	const today = new Date(useNow());
-	const { work, body, labels, sourceBranch, targetBranch } = detail;
+	const { work, body, sourceBranch, targetBranch } = detail;
 	if (!isAvailableReference(work.reference)) {
 		return null;
 	}
-	const { author } = work;
-	const byline =
-		author && isAvailableReference(author.reference)
-			? renderAuthor({
-					id: author.id,
-					login: author.login,
-					title: author.reference.title,
-					avatarUrl: author.reference.avatarUrl,
-					url: author.reference.url,
-				})
-			: undefined;
-	const tags = labels.flatMap(({ id, reference, color }) => {
-		const name = isAvailableReference(reference)
-			? firstNonBlank(reference.title, reference.nativeLabel)
-			: undefined;
-		return hasText(name) ? <Fragment key={id}>{renderLabel({ name, color })}</Fragment> : [];
-	});
+	const { byline, tags } = workMetadata(detail, renderAuthor, renderLabel);
 	const created = asDate(work.createdAt);
 	const updated = asDate(work.updatedAt);
 	const source =
@@ -230,4 +214,29 @@ function FilesChanged({
 			)}
 		</Section>
 	);
+}
+
+function workMetadata(
+	detail: ScmDetail,
+	renderAuthor: ScmContentProps["renderAuthor"],
+	renderLabel: ScmContentProps["renderLabel"],
+) {
+	const { author } = detail.work;
+	const byline =
+		author && isAvailableReference(author.reference)
+			? renderAuthor({
+					id: author.id,
+					login: author.login,
+					title: author.reference.title,
+					avatarUrl: author.reference.avatarUrl,
+					url: author.reference.url,
+				})
+			: undefined;
+	const tags = detail.labels.flatMap(({ id, reference, color }) => {
+		const name = isAvailableReference(reference)
+			? firstNonBlank(reference.title, reference.nativeLabel)
+			: undefined;
+		return hasText(name) ? <Fragment key={id}>{renderLabel({ name, color })}</Fragment> : [];
+	});
+	return { byline, tags };
 }

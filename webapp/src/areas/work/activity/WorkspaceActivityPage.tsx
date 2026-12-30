@@ -116,18 +116,16 @@ export function WorkspaceActivityPage({
 							<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
 						)}
 						{!itemsOnly && (
-							<>
-								<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-									{(options.length > 1 || repo.length > 0) && (
-										<FacetMultiSelect
-											title={capitalise(noun.one)}
-											options={options}
-											selected={repo}
-											onChange={(repos) => onRepoChange(repos)}
-										/>
-									)}
-								</FilterToolbar>
-							</>
+							<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
+								{(options.length > 1 || repo.length > 0) && (
+									<FacetMultiSelect
+										title={capitalise(noun.one)}
+										options={options}
+										selected={repo}
+										onChange={(repos) => onRepoChange(repos)}
+									/>
+								)}
+							</FilterToolbar>
 						)}
 					</>
 				}

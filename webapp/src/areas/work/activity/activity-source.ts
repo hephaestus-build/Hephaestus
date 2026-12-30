@@ -109,7 +109,7 @@ export function activitySelection(
 		sourceKey,
 		readCode,
 		hasOwnCode,
-		hasCode: code.length > 0,
+		hasCode: readCode || code.length > 0,
 		readOther,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.

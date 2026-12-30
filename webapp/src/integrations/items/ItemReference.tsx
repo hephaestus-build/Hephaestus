@@ -342,7 +342,7 @@ function Preview({ description, facts, interactive, onOpen }: Interaction) {
 }
 
 function PreviewTrigger({
-	itemId,
+	itemId: explicitId,
 	description,
 	facts,
 	onOpen,
@@ -351,6 +351,7 @@ function PreviewTrigger({
 }: Interaction & { itemId?: string; quiet: boolean; children: ReactNode }) {
 	const { to, accessible, href, mark, expanded } = description;
 	const workspaceSlug = use(WorkWorkspace);
+	const itemId = isAvailableReference(to) ? (explicitId ?? to.itemId) : undefined;
 	const internal = workspaceSlug !== undefined && hasText(itemId);
 	const touch = useMediaQuery("(hover: none), (pointer: coarse)");
 	const preview = <Preview description={description} facts={facts} interactive onOpen={onOpen} />;
@@ -428,6 +429,12 @@ function PreviewTrigger({
 	);
 }
 
+function visibleLocation(to: VisibleRef) {
+	return to.place !== undefined && !isVisibleReference(to.place)
+		? { ...to, path: undefined, place: { availability: "UNAVAILABLE" as const } }
+		: to;
+}
+
 /** A reference in a sentence, cell or title. Choose a level only to override the surrounding text. */
 export function ItemReference({
 	itemId,
@@ -467,10 +474,7 @@ export function ItemReference({
 	}
 	const compact = text === "cell" && isNumbered(to) ? "number" : "short";
 	const detail = level ?? (text === "title" ? "named" : compact);
-	const visible =
-		to.place !== undefined && !isVisibleReference(to.place)
-			? { ...to, path: undefined, place: { availability: "UNAVAILABLE" as const } }
-			: to;
+	const visible = visibleLocation(to);
 	const description = describeRef(visible, detail, scope);
 	if (detail === "evidence") {
 		return (
@@ -528,7 +532,7 @@ export function ItemReference({
 	].join(" · ");
 	const trigger = linked ? (
 		<PreviewTrigger
-			itemId={itemId}
+			itemId={isAvailableReference(visible) ? (itemId ?? visible.itemId) : undefined}
 			key={refKey(to)}
 			quiet={quiet}
 			description={{ ...description, accessible }}

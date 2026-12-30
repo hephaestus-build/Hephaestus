@@ -9,6 +9,7 @@ import { hasText } from "@/lib/text";
 import { WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { OutlineComparisonProvider } from "./-OutlineComparison";
 import { personActivityDetail } from "./-PersonActivity";
 import { practiceDetail } from "./-PracticeDetail";
 import { reviewDetail } from "./-review-detail";
@@ -208,32 +209,34 @@ function WorkspaceLayout() {
 					value={member ? { workspaceSlug, reader, Reader: OwnEvidenceReader } : null}
 				>
 					<WorkWorkspace value={member ? workspaceSlug : undefined}>
-						<DetailBoundary
-							workspaceSlug={workspaceSlug}
-							resolve={(address) => {
-								if (!member || settingUp || workspace.status === "SUSPENDED") {
-									return;
-								}
-								const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
-								if (address.pathname.startsWith(prefix)) {
-									const itemId = address.pathname.slice(prefix.length);
-									if (!WORK_ITEM_ID.test(itemId) || Object.keys(address.search).length > 0) {
+						<OutlineComparisonProvider>
+							<DetailBoundary
+								workspaceSlug={workspaceSlug}
+								resolve={(address) => {
+									if (!member || settingUp || workspace.status === "SUSPENDED") {
 										return;
 									}
-									return {
-										title: "Work",
-										content: <WorkItem workspaceSlug={workspaceSlug} itemId={itemId} panel />,
-									};
-								}
-								return (
-									personActivityDetail(workspace, address) ??
-									practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
-									reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
-								);
-							}}
-						>
-							<Outlet />
-						</DetailBoundary>
+									const prefix = `/w/${encodeURIComponent(workspaceSlug)}/work/items/`;
+									if (address.pathname.startsWith(prefix)) {
+										const itemId = address.pathname.slice(prefix.length);
+										if (!WORK_ITEM_ID.test(itemId) || Object.keys(address.search).length > 0) {
+											return;
+										}
+										return {
+											title: "Work",
+											content: <WorkItem workspaceSlug={workspaceSlug} itemId={itemId} panel />,
+										};
+									}
+									return (
+										personActivityDetail(workspace, address) ??
+										practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
+										reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
+									);
+								}}
+							>
+								<Outlet />
+							</DetailBoundary>
+						</OutlineComparisonProvider>
 					</WorkWorkspace>
 				</EvidenceReaderContext>
 			</WorkOptionsContext>

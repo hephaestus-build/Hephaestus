@@ -73,7 +73,7 @@ interface Entry {
 }
 
 // A submission can include the same words on several notes. Match each occurrence once.
-function boardEntries({ elements = [], notes }: FigJamSection) {
+function boardEntries({ elements, notes }: FigJamSection) {
 	const entries: Entry[] = [];
 	const remaining = new Map<string, number>();
 	for (const element of elements) {
@@ -99,9 +99,12 @@ function boardEntries({ elements = [], notes }: FigJamSection) {
 	return entries;
 }
 
-function visibleBounds(box?: FigJamBounds): box is FigJamBounds {
+function visibleBounds(box?: FigJamBounds): box is Required<FigJamBounds> {
 	return (
-		box !== undefined &&
+		box?.x !== undefined &&
+		box.y !== undefined &&
+		box.width !== undefined &&
+		box.height !== undefined &&
 		box.width > 0 &&
 		box.height > 0 &&
 		[box.x, box.y, box.x + box.width, box.y + box.height].every(Number.isFinite)
@@ -171,7 +174,7 @@ function BoardLayout({
 	placed,
 	bounds,
 }: {
-	placed: { box: FigJamBounds; number: number; fill?: string }[];
+	placed: { box: Required<FigJamBounds>; number: number; fill?: string }[];
 	bounds?: FigJamBounds;
 }) {
 	const boxes = placed.map(({ box }) => box);
