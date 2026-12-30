@@ -41,9 +41,9 @@ export function WorkRowContent({
 							</span>
 						),
 						ref && (
-							<span key="state">
+							<span key="state" className="text-balance">
 								{[capitalise(ref.to.noun.one), ...richDetails(ref).map(({ text }) => text)].join(
-									" · ",
+									"\u00A0·\u00A0",
 								)}
 							</span>
 						),
