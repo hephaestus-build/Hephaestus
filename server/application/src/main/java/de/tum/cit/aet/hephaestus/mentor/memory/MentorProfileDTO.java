@@ -14,8 +14,8 @@ public record MentorProfileDTO(
         @NonNull @NotNull @Size(max = 16) List<@NotBlank @Size(max = 500) String> workPreferences) {
 
     @JsonAnySetter
-    private void rejectUnknown(String field, @Nullable Object value) {
-        throw new IllegalArgumentException("Unknown profile field");
+    public void rejectUnknown(@Nullable String field, @Nullable Object value) {
+        if (field != null || value != null) throw new IllegalArgumentException("Unknown profile field");
     }
 
     static MentorProfileDTO empty() {
