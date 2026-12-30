@@ -3,6 +3,11 @@ import { Mark } from "@/integrations/github/components/Mark";
 import { pullRequest, repository, team } from "./vocabulary";
 
 export const adapter = {
+	activityMeasures: [
+		{ kind: "scm.pull_request", label: "Pull requests", state: "OPEN" },
+		{ kind: "scm.pull_request_review", label: "Reviews" },
+		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
+	],
 	provider: "GITHUB",
 	publicHost: "github.com",
 	scopeKind: "scm.repository",

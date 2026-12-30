@@ -73,7 +73,7 @@ export function YourActivity() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const detailStack = activityLevels(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
-	const view = search.list === "people" ? "timeline" : search.list;
+	const view = search.list === "people" ? "timeline" : (search.list ?? "timeline");
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));

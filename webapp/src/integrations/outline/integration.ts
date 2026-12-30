@@ -7,6 +7,7 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",

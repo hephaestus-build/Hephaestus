@@ -7,7 +7,7 @@ import {
 	useLocation,
 	useRouter,
 } from "@tanstack/react-router";
-import { ArrowLeft, Expand, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Expand, X } from "lucide-react";
 import {
 	Suspense,
 	createContext,
@@ -28,7 +28,9 @@ import {
 } from "@/components/ui/drawer";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import { stackInSearch } from "./drawer/detail-stack";
 import { useArrived } from "./drawer/use-arrived";
 
@@ -39,17 +41,33 @@ export interface DetailAddress {
 }
 export interface DetailView {
 	title: string;
+	/** Keep the dialog name when the content already shows its own heading. */
+	titleInContent?: boolean;
 	content: ReactNode;
+	/** Neighbours in the filtered list, in display order. */
+	navigation?: { noun: string; previous?: DetailOptions; next?: DetailOptions };
 }
 
 declare module "@tanstack/react-router" {
 	interface HistoryState {
 		/** The number of visits since this drawer opened on the underlying page. */
 		detailDepth?: number;
+		detailParent?: DetailAddress;
 	}
 }
 
 type DetailOptions = LinkOptions<RegisteredRouter, string, string, string, string>;
+const SelectedDetailPath = createContext<string | undefined>(undefined);
+/** Keep the originating row selected when a nested link replaces its detail. */
+export function useSelectedDetailPath() {
+	return useContext(SelectedDetailPath);
+}
+
+const DismissDetail = createContext<(() => void) | undefined>(undefined);
+export function useDismissDetail() {
+	return useContext(DismissDetail);
+}
+
 const DetailLink = createContext<(address: DetailOptions) => DetailOptions>((address) => address);
 
 /** Pass a typed linkOptions destination. Outside a workspace it stays a normal page link. */
@@ -62,16 +80,23 @@ export function useDetailLink() {
  */
 export function DetailBoundary({
 	workspaceSlug,
+	mode = "detail",
 	resolve,
 	children,
 }: {
 	workspaceSlug: string;
+	/** A list keeps its rows usable beside the panel. On a phone the panel fills the screen. */
+	mode?: "detail" | "list";
 	resolve: (address: DetailAddress) => DetailView | undefined;
 	children: ReactNode;
 }) {
 	const router = useRouter();
 	const location = useLocation();
 	const mobile = useIsMobile();
+	const list = mode === "list";
+	// Reserve 29rem for the panel only if the list still fits beside it.
+	const narrow = useMediaQuery("(width < 72rem)");
+	const beside = list && !narrow;
 	const mask = location.maskedLocation;
 	const depth = location.state.detailDepth ?? 0;
 	const root = `/w/${encodeURIComponent(workspaceSlug)}`;
@@ -85,12 +110,17 @@ export function DetailBoundary({
 			? mask
 			: undefined;
 	const canOpen =
-		!mobile &&
+		(list || !mobile) &&
 		(location.pathname === root || inside(location.pathname)) &&
 		(mask === undefined || target !== undefined) &&
 		stackInSearch(location.search.detail).length === 0 &&
 		!location.search.settings;
 	const view = canOpen && target ? resolve(target) : undefined;
+	const parent = list && target && depth > 1 ? location.state.detailParent : undefined;
+	const trail =
+		parent && typeof parent.pathname === "string" && inside(parent.pathname)
+			? resolve(parent)?.title
+			: undefined;
 	function detailLink(address: DetailOptions): DetailOptions {
 		if (!canOpen) {
 			return address;
@@ -103,21 +133,42 @@ export function DetailBoundary({
 		) {
 			return address;
 		}
+		const replace =
+			target !== undefined &&
+			(destination.href === target.href || (list && address.replace === true));
+		const origin =
+			list && target && !replace && view?.navigation
+				? { pathname: target.pathname, search: target.search, hash: target.hash }
+				: parent;
 		return {
+			replace,
 			to: location.pathname,
 			// The router compares the underlying search to identify the active link.
 			search: (previous) => ({ ...previous, detailPage: destination.href }),
-			state: { detailDepth: destination.href === target?.href ? depth : (target ? depth : 0) + 1 },
+			state: { detailDepth: replace ? depth : (target ? depth : 0) + 1, detailParent: origin },
 			mask: { ...address, unmaskOnReload: true },
 			resetScroll: false,
 		};
 	}
 	return (
 		<DetailLink value={detailLink}>
-			{children}
+			{list ? (
+				<DismissDetail value={view ? () => router.history.go(-depth) : undefined}>
+					<SelectedDetailPath
+						value={view && (trail === undefined ? target?.pathname : parent?.pathname)}
+					>
+						<div className={view && beside ? "pe-116" : undefined}>{children}</div>
+					</SelectedDetailPath>
+				</DismissDetail>
+			) : (
+				children
+			)}
 			{target &&
 				(view ? (
 					<DetailPanel
+						list={list}
+						beside={beside}
+						trail={trail}
 						view={view}
 						depth={depth}
 						entry={target.state.__TSR_key ?? target.href}
@@ -131,11 +182,17 @@ export function DetailBoundary({
 }
 
 function DetailPanel({
+	list,
+	beside,
+	trail,
 	view,
 	depth,
 	entry,
 	address,
 }: {
+	list: boolean;
+	beside: boolean;
+	trail?: string;
 	view: DetailView;
 	depth: number;
 	entry: string;
@@ -143,35 +200,99 @@ function DetailPanel({
 }) {
 	const router = useRouter();
 	const { arrived, mounted } = useArrived();
+	const panel = useRef<HTMLDivElement>(null);
+	const detailLink = useDetailLink();
+	const navigation = list ? view.navigation : undefined;
+	function move(neighbour?: DetailOptions) {
+		if (neighbour) {
+			void router.navigate(detailLink({ ...neighbour, replace: true }));
+		}
+	}
+	useFocusedShortcut(
+		panel,
+		navigation?.previous ? "ArrowUp" : null,
+		() => move(navigation?.previous),
+		{ allowInInput: false },
+	);
+	useFocusedShortcut(panel, navigation?.next ? "ArrowDown" : null, () => move(navigation?.next), {
+		allowInInput: false,
+	});
 	return (
 		<Drawer
 			open={arrived}
+			modal={!beside}
 			swipeDirection="right"
 			onOpenChange={(open, details) => {
 				if (!open && mounted.current) {
 					details.cancel();
+					if (beside && details.reason === "outside-press") {
+						return;
+					}
 					router.history.go(-depth);
 				}
 			}}
 		>
-			<DrawerContent size="detail">
+			<DrawerContent
+				ref={panel}
+				size={list ? "panel" : "detail"}
+				className={
+					list
+						? "max-md:my-0 data-[side=right]:max-md:mr-0 data-[side=right]:max-md:h-dvh data-[side=right]:max-md:w-full"
+						: undefined
+				}
+			>
 				<DrawerHeader className="flex-row items-center gap-2">
 					{depth > 1 && (
-						<Button size="sm" variant="ghost" onClick={() => router.history.back()}>
+						<Button
+							size={list ? "icon-sm" : "sm"}
+							variant="ghost"
+							aria-label="Back"
+							onClick={() => router.history.back()}
+						>
 							<ArrowLeft aria-hidden className="rtl:rotate-180" />
-							Back
+							{!list && "Back"}
 						</Button>
 					)}
-					<DrawerTitle className="min-w-0 flex-1 truncate">{view.title}</DrawerTitle>
+					<DrawerTitle data-agent-hidden className="min-w-0 flex-1 truncate" aria-live="polite">
+						{trail !== undefined && <>{trail} › </>}
+						{view.titleInContent === true ? (
+							<span className="sr-only">{view.title}</span>
+						) : (
+							view.title
+						)}
+					</DrawerTitle>
+					{navigation && (
+						<>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Previous ${navigation.noun}`}
+								disabled={!navigation.previous}
+								onClick={() => move(navigation.previous)}
+							>
+								<ChevronUp aria-hidden />
+							</Button>
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-label={`Next ${navigation.noun}`}
+								disabled={!navigation.next}
+								onClick={() => move(navigation.next)}
+							>
+								<ChevronDown aria-hidden />
+							</Button>
+						</>
+					)}
 					<Button
 						variant="ghost"
-						size="sm"
+						size={list ? "icon-sm" : "sm"}
+						aria-label="Expand"
 						render={
 							<Link to={address.pathname} search={address.search} hash={address.hash} replace />
 						}
 					>
 						<Expand aria-hidden />
-						Expand
+						{!list && "Expand"}
 					</Button>
 					<DrawerClose render={<Button size="icon-sm" variant="ghost" aria-label="Close" />}>
 						<X aria-hidden />

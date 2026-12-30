@@ -7,6 +7,7 @@ export const activityNouns = {
 };
 
 export const adapter = {
+	activityMeasures: [{ kind: "chat.thread", label: "Threads" }],
 	activityNouns: new Map(Object.entries(activityNouns)),
 	provider: "SLACK",
 	publicHost: "slack.com",
