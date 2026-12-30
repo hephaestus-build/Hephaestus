@@ -92,7 +92,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Modifying
     @Query(value = """
         UPDATE evidence e SET quote=NULL
-        WHERE e.workspace_id=:ws AND e.author_account_id=:person AND e.quote IS NOT NULL
+        WHERE e.workspace_id=:ws AND e.writer_account_ids @> ARRAY[:person] AND e.quote IS NOT NULL
           AND EXISTS(SELECT 1 FROM result r WHERE r.workspace_id=e.workspace_id AND r.id=e.result_id
             AND r.item_kind LIKE :kinds AND (:everySource OR r.item_id=ANY(CAST(:itemIds AS bigint[]))))
         """, nativeQuery = true)
@@ -208,10 +208,11 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
         """, nativeQuery = true)
     int reassignProblems(long claimed, long unclaimed);
 
-    @WorkspaceAgnostic("Moves the author of each quote between two globally locked, verified accounts")
+    @WorkspaceAgnostic("Moves the writers of each quote between two globally locked, verified accounts")
     @Modifying
     @Query(
-            value = "UPDATE evidence SET author_account_id=:claimed WHERE author_account_id=:unclaimed",
+            value = "UPDATE evidence SET writer_account_ids=array_replace(writer_account_ids,:unclaimed,:claimed)"
+                    + " WHERE writer_account_ids @> ARRAY[:unclaimed]",
             nativeQuery = true)
     int reassignQuotes(long claimed, long unclaimed);
 
@@ -223,7 +224,7 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM result WHERE about_account_id=:account)
           OR EXISTS(SELECT 1 FROM problem WHERE about_account_id=:account)
-          OR EXISTS(SELECT 1 FROM evidence WHERE author_account_id=:account)
+          OR EXISTS(SELECT 1 FROM evidence WHERE writer_account_ids @> ARRAY[:account])
         """, nativeQuery = true)
     boolean hasAccountResults(long account);
 
