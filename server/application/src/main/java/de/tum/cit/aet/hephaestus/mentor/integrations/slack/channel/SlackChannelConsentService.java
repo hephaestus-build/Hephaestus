@@ -25,9 +25,11 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Nothing is ingested before the consent announcement is confirmed; the channel's recent history is then read too.
@@ -86,15 +88,6 @@ public class SlackChannelConsentService {
     private SlackMonitoredChannelDTO describe(SlackMonitoredChannel channel) {
         return SlackMonitoredChannelDTO.from(
                 channel, slackConnections.findActive(channel.getWorkspaceId()).orElse(null));
-    }
-
-    /** All allow-listed channels for the workspace with their consent state. */
-    @Transactional(readOnly = true)
-    public List<SlackMonitoredChannelDTO> listChannels(long workspaceId) {
-        var team = slackConnections.findActive(workspaceId).orElse(null);
-        return monitoredChannelRepository.findByWorkspaceIdOrderByCreatedAtDesc(workspaceId).stream()
-                .map(channel -> SlackMonitoredChannelDTO.from(channel, team))
-                .toList();
     }
 
     /** The immutable consent-transition audit trail of one channel (oldest first). */
@@ -210,7 +203,7 @@ public class SlackChannelConsentService {
      */
     public SlackMonitoredChannelDTO transition(
             long workspaceId, String slackChannelId, ConsentState target, @Nullable String reason) {
-        if (!SlackChannelConsentTarget.supports(target))
+        if (target != ConsentState.REVOKED && !SlackChannelConsentTarget.supports(target))
             throw new SlackChannelConsentViolationException("Choose ACTIVE, PAUSED or REVOKED.");
         var channel = monitoredChannelRepository
                 .findByWorkspaceIdAndSlackChannelId(workspaceId, slackChannelId)
@@ -219,6 +212,26 @@ public class SlackChannelConsentService {
         return target == ConsentState.ACTIVE
                 ? connected(workspaceId, channel.getSlackTeamId(), channel.getConnectionId(), change)
                 : inTx(change);
+    }
+
+    /**
+     * Ends the channel that the admin saw. It compares under the lock of the channel, so it never ends one that was
+     * included again since.
+     *
+     * @param version {@link ConnectionChannelDTO#version}
+     */
+    public void end(long workspaceId, String slackChannelId, String version) {
+        runInTx(() -> {
+            var channel = channelLocks
+                    .hold(workspaceId, slackChannelId)
+                    .orElseThrow(() -> new EntityNotFoundException("Slack channel", slackChannelId));
+            if (channel.getConsentState() == ConsentState.REVOKED) return;
+            if (!ConnectionChannelDTO.version(channel).equals(version)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT, "This channel changed after the list was loaded. Reload and try again.");
+            }
+            transitionInTx(workspaceId, slackChannelId, ConsentState.REVOKED, null);
+        });
     }
 
     private SlackMonitoredChannelDTO transitionInTx(
