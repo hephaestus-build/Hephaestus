@@ -29,6 +29,8 @@ import { ActivityTileSkeleton } from "./MemberSectionsLoading";
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
 	onCategory?: (category: ActivityCategory) => void;
+	/** The page counts the requests elsewhere: the trend under the tiles leaves their block out. */
+	hideRequests?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export interface ActivityTilesProps {
  * rest. Kinds of different units never share a number or an axis. A tile opens its category's
  * level; one with nothing behind it opens nothing, since an empty list one press away is a dead end.
  */
-export function ActivityTiles({ state, onCategory }: ActivityTilesProps) {
+export function ActivityTiles({ state, onCategory, hideRequests }: ActivityTilesProps) {
 	if (state.status === "error") {
 		return (
 			<QueryErrorAlert
@@ -81,6 +83,7 @@ export function ActivityTiles({ state, onCategory }: ActivityTilesProps) {
 						series={state.overview.actionSeries}
 						span={state.span}
 						personal={{ tally: state.overview.tally, previous: state.previous }}
+						hideRequests={hideRequests}
 					/>
 				)}
 		</div>

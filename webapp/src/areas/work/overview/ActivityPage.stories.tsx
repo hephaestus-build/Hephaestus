@@ -23,6 +23,7 @@ import {
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
 import { atlasReaderId, atlasWeek, atlasPage } from "@/stories/atlas-activity";
+import { trendBlocks } from "@/stories/charts";
 import { withStandardPage } from "@/stories/decorators";
 import {
 	NO_CODE_SUMMARY,
@@ -655,6 +656,22 @@ export const OverviewCut = meta.story({
 		await expect(
 			canvas.getByText("Only the most recently updated work is included."),
 		).toBeVisible();
+	},
+});
+
+/**
+ * Every chart open. The card and "Activity" count the reader's requests, so the trends have no
+ * block of them.
+ */
+export const OverviewAllCharts = meta.story({
+	args: Overview.input.args,
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Show all charts" }));
+		await expect(trendBlocks(await canvas.findByRole("region", { name: "Trends" }))).toEqual([
+			"Reviews",
+			"Comments",
+			"Issues",
+		]);
 	},
 });
 

@@ -85,14 +85,16 @@ export interface ActivityPageProps extends OverviewLinks {
 
 interface OwnTrendsProps extends Pick<ActivityPageProps, "groups" | "overview" | "period"> {
 	level: 2 | 3;
+	/** The overview counts the requests in its cards and in "Activity". */
+	hideRequests?: boolean;
 }
 
-function OwnTrends({ groups, overview, period, level }: OwnTrendsProps) {
+function OwnTrends({ groups, overview, period, level, hideRequests }: OwnTrendsProps) {
 	if (!groups) {
 		return (
 			<>
 				<ActivityPeriodSection period={period}>
-					<ActivityTiles state={overview} />
+					<ActivityTiles state={overview} hideRequests={hideRequests} />
 				</ActivityPeriodSection>
 				<ActivityRepositories level={level} repositories={memberRepositoryState(overview)} />
 			</>
@@ -117,7 +119,7 @@ function OwnTrends({ groups, overview, period, level }: OwnTrendsProps) {
 				};
 				return (
 					<div className="space-y-6">
-						<ActivityTiles state={state} />
+						<ActivityTiles state={state} hideRequests={hideRequests} />
 						<ActivityRepositories level={3} repositories={memberRepositoryState(state)} />
 					</div>
 				);
@@ -221,7 +223,13 @@ export function ActivityPage({
 							trends={
 								itemsOnly ? undefined : (
 									<Section size="md" level={3} title="Trends">
-										<OwnTrends groups={groups} overview={overview} period={period} level={3} />
+										<OwnTrends
+											groups={groups}
+											overview={overview}
+											period={period}
+											level={3}
+											hideRequests
+										/>
 									</Section>
 								)
 							}
