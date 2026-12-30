@@ -104,7 +104,7 @@ Reviews and conversations keep their age in the claim order while deferred.
 When a report draft returns its lease, the server releases its sandbox slot for another report.
 The draft's next attempt joins the queue in order of when that attempt became due.
 
-`agent_run_deferred_total` counts each deferral by kind and reason, and each writes `agent.run.deferred`.
+Each deferral writes `agent.run.deferred`.
 `deferred_until` matters only while the run is queued, and the claim and every end clear it.
 It has no check constraint, so a server of the previous release can still lease or end a deferred run during an upgrade.
 
@@ -361,7 +361,6 @@ The sandbox's next pull answers `410`, and its driver stops. The dispatch starts
 A conversation and product feedback do not count and are not held for a pool.
 A held review starts no clock: its deadline, lease and work deadline start at its claim, and a review run has no start window.
 Its provider outage window counts from its first admission, not from its submission.
-`agent_review_pool_held` shows the reviews that the last dispatch pass with room held for each pool, by the reason of the refusal (`reviews.spi.ReviewHoldReason`). `agent_review_pool_starting_age_seconds` shows how long the oldest starting sandbox of each pool has kept its place. `ReviewDispatchHolds` gives the same reasons for the due reviews of one workspace. It reads the rows at call time, so every server gives the same answer, and it names no pool. A pool that would admit a review takes one in each pass, so it counts its reviews as `ADMITTED`. `agent_review_pool_admission_wait_seconds` shows how long reviews waited for their first admission.
 
 An unavailable observation leaves the review queued.
 The Kubernetes readiness check also fails while a namespace informer cannot list or watch its resources.
@@ -644,7 +643,6 @@ Two replicas that read the same failure count can schedule only one retry.
 The first wait is 30 seconds. Each failure doubles the wait up to 15 minutes.
 Each replica skips that run until the database clock reaches `reap_retry_at`.
 A new claim, a requeue or an end clears the retry. These retries spend no claim attempts.
-After an hour, [the alert](/admin/alert-rules) gives the first failure time.
 The `agent.run.reaper.failed` record names the run and the next try.
 
 `agent.run.continued` and the `continued` reaper outcome count a committed continuation. The event also names `run.next_id`.
@@ -924,7 +922,7 @@ It leases nothing: the sandbox claims its own run when it pulls.
 Two replicas that read the same run both ask for the subject's sandbox. The partial unique index on a subject's live sandbox gives both the same one.
 
 The limit of review sandboxes is `hephaestus.sandbox.max-concurrent-containers` for now, the count that the chart gives each worker.
-A failed pass counts `agent_sandbox_dispatch_failure_total` and tries again at the next pass.
+If a pass fails, the next pass tries again.
 Each pass also releases the inputs of review attempts whose run no longer holds them (`ReviewAttemptCustody.releaseEnded`).
 
 ### Sandbox driver
@@ -943,7 +941,6 @@ At its start, the driver connects to the API Service again and again (`agent/dri
 If the API still answers after 10 seconds, the driver ends its run as `unisolated` and pulls no more.
 The server then hands the run on and takes the sandbox back in one transaction (`AgentSandboxes.revoke`).
 Its token stops at the commit, and the reaper deletes its claim.
-The alert `HephaestusAgentSandboxUnisolated` fires on each such sandbox.
 
 ### Sandbox reaper
 
@@ -958,7 +955,7 @@ The alert `HephaestusAgentSandboxUnisolated` fires on each such sandbox.
   The claim holds a run before its attempt starts, so the sandbox has nothing of that attempt.
   When the hold lifts or runs out, the run is due again, and the dispatch starts a new sandbox for it.
 
-Next, the reaper lists the claims of the namespace once. It reads the rows before the list. It counts the rows by kind, state and claim phase in `agent_sandbox_sandboxes` (`SandboxCensus`), before the pass changes them.
+Next, the reaper lists the claims of the namespace once. It reads the rows before the list.
 It takes back a `READY` sandbox whose claim is not in the list (`lost`). A `REQUESTED` sandbox can still be creating its claim, so only the start limit takes it back.
 It also takes back a `REQUESTED` or `READY` sandbox whose claim has the condition `Finished=True` (`finished`).
 The controller sets this condition only when the sandbox's Pod is in a terminal phase, as when the Pod exited at a server rollout.

@@ -168,13 +168,14 @@ The migration entry of a stopped change can give its own rollback notes.
 3. Resolve each item under **Action required**.
 4. Verify an authenticated read through the public gateway.
 5. [Check your imprint, privacy notice and accessibility statement](./legal-pages#check-that-it-worked).
-6. Run the sandbox isolation gate against each template and require every check to pass.
+6. Check that the runtime Deployment has one available replica.
 7. Run one practice review in **Automatic** mode with the work copy on, as [First steps § 7](./first-steps#7-run-the-first-practice-review) describes.
    Watch it end with a result.
 8. Ask one question in Hephaestus and verify that the answer completes.
 9. Read the dashboards **Overview** and **Reviews and feedback**, as [Dashboards](./monitoring#open-the-dashboards) describes.
-   Reviews leave the queue, and no server is missing from the scrape.
-10. Watch these alerts for the first hours: `HephaestusAgentQueueStalled`, `HephaestusAgentRunReaperFailing`, `HephaestusAgentRunEndDelayed`, `HephaestusAgentSandboxReaperFailing`, `HephaestusReviewSandboxFailing`, `HephaestusSandboxGatewayRefusing`.
+   Review runs make progress, and each server answers the scrape.
+10. Watch `HephaestusReviewRunStalled`, `HephaestusReviewOccasionStalled` and `HephaestusReviewExecutionIncomplete` for the first hours.
+    With kube-state-metrics, also watch `HephaestusRuntimeDown` and `HephaestusRuntimeRestarting`.
     [Alert response](./production-operations-runbook#alert-response) gives the action for each.
 11. Do the actions that [Migration entries](#migration-entries) lists for after the upgrade.
 12. [Prove silence](./silent-deployment#prove-silence).
