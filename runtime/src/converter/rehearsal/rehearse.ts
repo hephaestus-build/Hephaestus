@@ -225,6 +225,23 @@ function workflows() {
 const told = readFileSync(new URL("told.seed.sql", import.meta.url), "utf8");
 const results = readFileSync(new URL("results.seed.sql", import.meta.url), "utf8");
 const planned = readFileSync(new URL("plan.seed.sql", import.meta.url), "utf8");
+// The open review of the results seed, as a server left it that ran the chain of 28 December before the switch.
+const opened = `SET session_replication_role = replica;
+	UPDATE review_practice SET status = 'RUNNING' WHERE review_id = '00000000-0000-4000-8000-0000000097e6';
+	INSERT INTO agent_run (id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch, leased_until, started_at)
+		VALUES ('00000000-0000-4000-8000-0000000097c1', 9801, 'REVIEW', 'BATCH', 'review:9871', 'LEASED', 1, 1, now(), now());
+	INSERT INTO review_job (id, review_id, workspace_id, submitted_at, status, trace_id, input, config_snapshot, run_id)
+		VALUES ('00000000-0000-4000-8000-0000000097c2', '00000000-0000-4000-8000-0000000097e6', 9801, now(), 'RUNNING', 'invented',
+			'{}', '{}', '00000000-0000-4000-8000-0000000097c1');
+	INSERT INTO review_step (id, workspace_id, job_id, kind, evidence_copy_id, job_attempt, run_id, lease_epoch, status, content_bytes, call_key, asked_at)
+		VALUES ('00000000-0000-4000-8000-0000000097c3', 9801, '00000000-0000-4000-8000-0000000097c2', 'WORKFLOW',
+			'00000000-0000-4000-8000-0000000097c4', 1, '00000000-0000-4000-8000-0000000097c1', 1, 'RUNNING', 0, repeat('a', 64), now());
+	INSERT INTO llm_usage_event (id, workspace_id, job_type, source_type, source_id, review_id, occurred_at, started_at, model_kind,
+		pricing_state, initial_pricing_state, cost_usd, funding_source, call_state, run_id, lease_epoch)
+		VALUES ('00000000-0000-4000-8000-0000000097c5', 9801, 'PRACTICE_REVIEW', 'REVIEW_JOB', '00000000-0000-4000-8000-0000000097c2',
+			'00000000-0000-4000-8000-0000000097e6', now(), now(), 'CHAT', 'PRICED', 'PRICED', 0.25, 'INSTANCE', 'OPEN',
+			'00000000-0000-4000-8000-0000000097c1', 1);
+	RESET session_replication_role`;
 // Every table that the last change set drops. PostgreSQL checks no function body at a drop, so the rehearsal does.
 const dropped = [
 	"conversation",
@@ -562,6 +579,40 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				await run.close();
 			}
 		}),
+		t.test("a review that was open at the stop ends and keeps its rows", async () => {
+			const run = await scenario("open");
+			const states = async () =>
+				run.query(`SELECT r.status AS review, r.stop_reason, p.status AS practice, m.state AS item, m.reason,
+						j.status AS job, a.state AS run, s.status AS step, u.call_state AS call, u.cost_usd::text AS cost
+					FROM review r JOIN review_practice p ON p.review_id = r.id JOIN review_item m ON m.review_id = r.id
+						JOIN review_job j ON j.review_id = r.id JOIN agent_run a ON a.id = j.run_id
+						JOIN review_step s ON s.job_id = j.id JOIN llm_usage_event u ON u.source_id = j.id
+					WHERE r.id = '00000000-0000-4000-8000-0000000097e6'`);
+			try {
+				await run.query(results);
+				await run.query(opened);
+				await run.migrate();
+				const ended = [
+					{
+						review: "CANCELLED",
+						stop_reason: "ENGINE_CHANGED",
+						practice: "WITHHELD",
+						item: "WITHHELD",
+						reason: "ENGINE_CHANGED",
+						job: "CANCELLED",
+						run: "ENDED",
+						step: "STOPPED",
+						call: "SETTLED",
+						cost: null,
+					},
+				];
+				assert.deepEqual(await states(), ended);
+				await run.migrate();
+				assert.deepEqual(await states(), ended);
+			} finally {
+				await run.close();
+			}
+		}),
 		t.test("no session tells a person again what they were told before", async () => {
 			const run = await scenario("plan");
 			try {
@@ -864,9 +915,18 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				await run.migrate();
 				assert.deepEqual(await converted(), first);
 				// PostgreSQL checks no function body at a migration, so the first new result shows a guard that is out of date.
+				await run.query(`SET session_replication_role = replica;
+					INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at)
+						VALUES ('00000000-0000-4000-8000-0000000097e8', 9801, 9871, 'scm.pull_request', 'r9', 'EVENT', 'OPERATIONAL',
+							'ITEM_REVISION', 'RUNNING', now());
+					INSERT INTO review_item (workspace_id, review_id, practice_id, item_id, item_version, item_kind)
+						VALUES (9801, '00000000-0000-4000-8000-0000000097e8', 9851, 9871, 'r9', 'scm.pull_request');
+					INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id)
+						VALUES ('00000000-0000-4000-8000-0000000097e8', 9851, 9801, 'DONE', 'AUTHOR', 9861);
+					RESET session_replication_role`);
 				await run.query(`INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, revision,
 					about_account_id, about_role, outcome, evidence_version, recorded_at, source_kinds, item_kind)
-					VALUES (gen_random_uuid(), 9801, '00000000-0000-4000-8000-0000000097e6', 9851, 9861, 9871, 'r9', 9812, 'AUTHOR',
+					VALUES (gen_random_uuid(), 9801, '00000000-0000-4000-8000-0000000097e8', 9851, 9861, 9871, 'r9', 9812, 'AUTHOR',
 						'MET', 1, now(), '{scm.pull-request.core}', 'scm.pull_request')`);
 				await run.query("DELETE FROM result WHERE revision = 'r9'");
 				// The rows of the results that keep their columns still have the checksum of the first step.

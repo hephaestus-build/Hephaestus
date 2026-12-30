@@ -11,7 +11,8 @@ const open = {
 	modelCalls: ["llm_usage_event", "call_state = 'OPEN'"],
 	publications: ["event_publication", "completion_date IS NULL"],
 } as const;
-// A queued review is not lost: its occasion starts a review after the upgrade.
+// An open review with a job also has an open run above. The upgrade ends an open review, and nothing asks for it again:
+// the next event of the work or a request does.
 const waiting = { reviews: ["review", "status IN ('QUEUED','RUNNING')"] } as const;
 
 async function count(client: Client, [table, condition]: readonly [string, string]) {
