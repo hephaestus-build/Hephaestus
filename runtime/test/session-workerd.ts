@@ -551,7 +551,7 @@ await step("a person corrects a note, and the note holds their words from then o
 		{
 			to: maya,
 			at: new Date().toISOString(),
-			cause: { source: "person", id: "7", root: "correct-1" },
+			cause: { source: "person", id: "7", at: new Date().toISOString(), root: "correct-1" },
 			body: {
 				kind: "note",
 				id: "retry",
@@ -592,7 +592,7 @@ await step("erasure of a person ends what a session holds about them, with a rec
 		world.post(work, "event", "erase-8", {
 			to: work,
 			at: new Date().toISOString(),
-			cause: { source: "event", id: "erase-8", root: "erase-8" },
+			cause: { source: "event", id: "erase-8", at: new Date().toISOString() },
 			body: { kind: "erase", subject: "8" },
 		});
 	const first = await erase();

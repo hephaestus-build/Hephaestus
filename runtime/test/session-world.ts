@@ -478,7 +478,7 @@ export class World extends AsyncDisposableStack {
 			{
 				to: this.mentor(person),
 				at,
-				cause: { source: "person", id: person, root: key },
+				cause: { source: "person", id: person, at, root: key },
 				body: {
 					kind: "said",
 					message: {
@@ -537,10 +537,11 @@ export class World extends AsyncDisposableStack {
 			if (this.hold(wake.session)) {
 				continue;
 			}
+			const at = new Date().toISOString();
 			const sent = await this.post(wake.session, "event", wake.key, {
 				to: wake.session,
-				at: new Date().toISOString(),
-				cause: { source: "event", id: wake.key, root: wake.key },
+				at,
+				cause: { source: "event", id: wake.key, at },
 				body: { kind: "wake" },
 			}).catch(() => undefined);
 			if (sent?.ok === true) {

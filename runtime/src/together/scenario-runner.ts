@@ -40,6 +40,7 @@ export function overTools(): RunTurn {
 			cause: async () => ({
 				source: step.privately === true ? "person" : "event",
 				id: name,
+				at: "2026-12-30T00:00:00Z",
 				root: name,
 			}),
 			key: async (_call, operation, request) =>

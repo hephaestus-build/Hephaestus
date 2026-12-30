@@ -1,3 +1,4 @@
+import type { Cause } from "#src/contract/review.ts";
 import type {
 	Act,
 	Conversation,
@@ -11,7 +12,7 @@ import type {
 	Said,
 } from "#src/contract/session.ts";
 import type { Together } from "#src/together/contract.ts";
-import type { Address, Cause, Ref } from "#src/together/forms.ts";
+import type { Address, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
@@ -197,8 +198,9 @@ export class Journal {
 			return;
 		}
 		const woken = this.kv.get<number>("woken") ?? 0;
-		const cause = this.entry(woken)?.cause ?? { source: "event", id: "wake", root: "wake" };
-		return this.enqueue(cause, this.standing.id, new Date(now).toISOString(), `wake:${woken}`);
+		const at = new Date(now).toISOString();
+		const cause = this.entry(woken)?.cause ?? { source: "event", id: "wake", at };
+		return this.enqueue(cause, this.standing.id, at, `wake:${woken}`);
 	}
 	enqueue(cause: Cause, room: string, at: string, request: string, asked?: Turn["asked"]) {
 		this.open(room);

@@ -92,12 +92,16 @@ class SessionOperations {
     }
 
     /** What started the turn of this call. A person's id stays out of the row: the root names the act. */
-    private static @Nullable JsonNode cause(JsonNode body) {
+    static @Nullable JsonNode cause(JsonNode body) {
         if (!body.has("cause")) return null;
         var cause = body.path("cause");
-        fields(cause, "source id root");
-        text(cause, "id");
-        return RuntimeProtocol.object().put("source", text(cause, "source")).put("root", text(cause, "root"));
+        fields(cause, "source id at root");
+        String source = text(cause, "source");
+        // Without a root, the cause is the first of its chain. A person's id is no root.
+        require(!source.equals("person") || cause.has("root"), "invalid");
+        return RuntimeProtocol.object()
+                .put("source", source)
+                .put("root", text(cause, cause.has("root") ? "root" : "id"));
     }
 
     static RuntimePayments.Attempt attempt(Binding binding, JsonNode body) {

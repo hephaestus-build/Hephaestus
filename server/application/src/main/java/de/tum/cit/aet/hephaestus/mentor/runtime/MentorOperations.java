@@ -187,7 +187,11 @@ public class MentorOperations {
 
     static ObjectNode envelope(String session, String source, String id, String root, Instant at, ObjectNode input) {
         var envelope = JsonNodeFactory.instance.objectNode().put("to", session).put("at", at.toString());
-        envelope.putObject("cause").put("source", source).put("id", id).put("root", root);
+        envelope.putObject("cause")
+                .put("source", source)
+                .put("id", id)
+                .put("at", at.toString())
+                .put("root", root);
         envelope.set("body", input);
         return envelope;
     }

@@ -24,7 +24,12 @@ const at = "2026-01-01T00:00:00Z";
 const denied = { ok: false, reason: "denied" };
 const conflict = { ok: false, reason: "conflict" };
 const gone = { ok: false, reason: "gone" };
-const cause = (root: string, person = "7") => ({ source: "person", id: person, root });
+const cause = (root: string, person = "7") => ({
+	source: "person",
+	id: person,
+	at,
+	root,
+});
 const app = { kind: "app" };
 const said = (nativeId: string, text: string, more: object = {}, person = "7") => ({
 	to: maya,
@@ -240,7 +245,7 @@ console.log("ok the web app");
 	const receipt = {
 		to: maya,
 		at,
-		cause: { source: "event", id: "receipt", root: ts },
+		cause: { source: "event", id: "receipt", at, root: ts },
 		body: { kind: "receipt", key, state: "confirmed" },
 	};
 	assert.deepEqual(

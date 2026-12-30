@@ -1,6 +1,6 @@
-import type { Address, Cause, Id, Readers, Ref, Source } from "#src/together/forms.ts";
+import type { Address, Id, Readers, Ref, Source } from "#src/together/forms.ts";
 
-import type { Detail, Ref as Stored } from "./review.ts";
+import type { Cause, Detail, Ref as Stored } from "./review.ts";
 
 // The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
 export interface Owner {

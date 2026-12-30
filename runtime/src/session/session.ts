@@ -7,6 +7,7 @@ import {
 	type Harness,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
+import type { Cause } from "#src/contract/review.ts";
 import type { Conversation, Envelope, Profile } from "#src/contract/session.ts";
 import { Erasable, forget } from "#src/erasable.ts";
 import {
@@ -21,7 +22,7 @@ import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered } from "#src/session-model.ts";
-import type { Address, Cause } from "#src/together/forms.ts";
+import type { Address } from "#src/together/forms.ts";
 import { guide, inboxText, isEmpty, pictureText, quote, readOf } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
@@ -71,7 +72,7 @@ export function standing(address: Address): Conversation {
 const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
-	sha(JSON.stringify([to, cause, timeless(body)]));
+	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
