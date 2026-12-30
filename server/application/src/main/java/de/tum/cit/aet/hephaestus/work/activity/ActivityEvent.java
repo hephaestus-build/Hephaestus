@@ -94,6 +94,10 @@ public class ActivityEvent {
     @Column(name = "workspace_id", nullable = false)
     private long workspaceId;
 
+    /** Survives removal of the shared repository. Unattributed events grant no source access. */
+    @Column(name = "connection_id", updatable = false)
+    private @Nullable Long connectionId;
+
     @Column(name = "repository_id")
     private @Nullable Long repositoryId;
 

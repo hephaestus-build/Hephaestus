@@ -110,7 +110,8 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         ), held AS (
             SELECT r.id FROM repository r WHERE r.organization_id = :organizationId OR r.id = ANY(CAST(:repositoryIds AS bigint[]))
         )
-        SELECT t.id FROM team t WHERE t.organization_id IS NULL AND (
+        SELECT t.id FROM team t WHERE t.organization_id IS NULL
+          AND t.provider_id = (SELECT o.provider_id FROM organization o WHERE o.id = :organizationId) AND (
             t.id IN (SELECT id FROM below)
             OR EXISTS (SELECT 1 FROM team_repository_permission p JOIN held h ON h.id = p.repository_id
                        WHERE p.team_id = t.id)
@@ -142,10 +143,13 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
-    /** Deletes what the workspace set for teams that have no organization. */
+    /** A purge removes settings even for unclaimed teams whose last repository link is gone. */
     @Modifying
     @Query(value = """
-        WITH unclaimed AS (SELECT id FROM team WHERE organization_id IS NULL), labels AS (
+        WITH unclaimed AS (
+            SELECT id FROM team WHERE organization_id IS NULL
+              AND (CAST(:teamIds AS bigint[]) IS NULL OR id = ANY(CAST(:teamIds AS bigint[])))
+        ), labels AS (
             DELETE FROM workspace_team_label_filter
             WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         ), repositories AS (
@@ -155,7 +159,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         DELETE FROM workspace_team_settings
         WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         """, nativeQuery = true)
-    void deleteSettingsOfTeamsWithoutOrganization(@Param("workspaceId") long workspaceId);
+    void deleteSettingsOfTeamsWithoutOrganization(long workspaceId, Long @Nullable [] teamIds);
 
     /**
      * Teams with their repository permissions. A team's memberships load in a second query

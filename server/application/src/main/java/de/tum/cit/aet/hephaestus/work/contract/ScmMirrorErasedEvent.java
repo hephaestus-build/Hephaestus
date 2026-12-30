@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.contract;
 
+import java.util.List;
+import org.jspecify.annotations.Nullable;
+
 /**
  * Signals that a workspace's mirrored SCM data (repositories, issues, pull requests, reviews,
  * comments, discussions, labels, milestones, collaborators, teams and memberships) is being
@@ -14,5 +17,12 @@ package de.tum.cit.aet.hephaestus.work.contract;
  * transaction) and must be idempotent — the erase is re-runnable by design.
  *
  * @param workspaceId the tenant whose SCM mirror is being erased
+ * @param connectionId the ended connection, or null for a full purge
+ * @param repositoryIds the stored mirror rows, including stopped projects
  */
-public record ScmMirrorErasedEvent(long workspaceId) {}
+public record ScmMirrorErasedEvent(
+        long workspaceId, @Nullable Long connectionId, List<Long> repositoryIds) {
+    public ScmMirrorErasedEvent {
+        repositoryIds = List.copyOf(repositoryIds);
+    }
+}

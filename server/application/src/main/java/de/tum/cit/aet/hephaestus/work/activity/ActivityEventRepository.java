@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.work.workspace.MonitoredRepositoryScope;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -40,6 +41,14 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
             """ + REPLY_ONLY_REVIEW + ")", nativeQuery = true)
     int deleteReplyOnlyReviewEvents(@Param("workspaceId") long workspaceId, @Param("commentId") long commentId);
 
+    // Resolve ownership in the insert itself. The repair and the live writer use the same monitor proof.
+    String ACTIVITY_OWNER = """
+        SELECT min(rtm.connection_id) AS connection_id FROM repository r JOIN repository_to_monitor rtm ON
+        """ + MonitoredRepositoryScope.NATIVE_RTM_R + """
+        WHERE rtm.workspace_id=:workspaceId AND r.id=:repositoryId
+        HAVING count(*) = 1 OR CAST(:repositoryId AS bigint) IS NULL
+        """;
+
     /**
      * Atomically inserts an activity event if absent.
      *
@@ -53,10 +62,13 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
     @Query(value = """
         INSERT INTO activity_event (
             id, event_key, event_type, occurred_at, actor_id,
-            workspace_id, repository_id, target_type, target_id, ingested_at
+            workspace_id, connection_id, repository_id, target_type, target_id, ingested_at
         )
         SELECT :id, :eventKey, :eventType, :occurredAt, :actorId,
-            :workspaceId, :repositoryId, :targetType, :targetId, CURRENT_TIMESTAMP
+            :workspaceId, owner.connection_id, :repositoryId, :targetType, :targetId, CURRENT_TIMESTAMP
+        FROM (
+        """ + ACTIVITY_OWNER + """
+        ) owner
         WHERE NOT EXISTS (
             SELECT 1 FROM person_view p JOIN "user" u
               ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
@@ -111,6 +123,14 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Query(value = "SELECT COUNT(*) FROM activity_event WHERE workspace_id = :workspaceId", nativeQuery = true)
     long countByWorkspaceId(@Param("workspaceId") Long workspaceId);
+
+    /** No connection can claim an unattributed legacy event. Erase it even if the repository is gone. */
+    @Modifying
+    @Query(value = """
+        DELETE FROM activity_event WHERE workspace_id = :workspaceId
+          AND (connection_id = :connectionId OR connection_id IS NULL)
+        """, nativeQuery = true)
+    void deleteForConnection(long workspaceId, long connectionId);
 
     @Modifying
     @Transactional

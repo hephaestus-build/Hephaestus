@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.workspace;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -39,6 +40,16 @@ public interface WorkspaceOrganizationRepository extends Repository<WorkspaceOrg
         DELETE FROM workspace_organization WHERE workspace_id = :workspaceId AND connection_id = :connectionId
         """, nativeQuery = true)
     void unlink(long workspaceId, long connectionId);
+
+    @Query(value = """
+        WITH released AS (
+            DELETE FROM workspace_organization WHERE workspace_id = :workspaceId
+              AND (CAST(:connectionId AS bigint) IS NULL OR connection_id = :connectionId)
+            RETURNING organization_id
+        )
+        SELECT organization_id FROM released ORDER BY organization_id
+        """, nativeQuery = true)
+    List<Long> release(long workspaceId, @Nullable Long connectionId);
 
     @Modifying
     @Query("DELETE FROM WorkspaceOrganization link WHERE link.workspaceId = :workspaceId")

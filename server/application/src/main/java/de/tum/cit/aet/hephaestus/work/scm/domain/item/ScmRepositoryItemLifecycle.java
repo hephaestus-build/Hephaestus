@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.contract.ScmMirrorErasedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
@@ -70,6 +71,17 @@ public class ScmRepositoryItemLifecycle {
                 .ifPresent(repository ->
                         writer.keepNativeId(workspaceId, itemId, repository.getProviderId(), repository.getNativeId()));
         writer.remove(workspaceId, itemId, clock.instant());
+    }
+
+    /** A disconnected source no longer passes the active monitor lookup. A peer can still use the same mirror. */
+    @EventListener
+    @Transactional
+    public void onMirrorErased(ScmMirrorErasedEvent event) {
+        var sources = event.repositoryIds().stream()
+                .map(id -> new ItemIndexService.Source(ScmItemEvents.REPOSITORY.value(), id, event.connectionId()))
+                .toList();
+        writer.idsOfSources(event.workspaceId(), sources)
+                .forEach((itemId, source) -> stop(event.workspaceId(), itemId, source.sourceId()));
     }
 
     @EventListener

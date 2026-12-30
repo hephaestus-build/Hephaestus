@@ -206,12 +206,14 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
     @Query(value = CANDIDATES + """
             INSERT INTO activity_event
                 (id, event_key, event_type, occurred_at, actor_id, workspace_id,
-                 repository_id, target_type, target_id, ingested_at)
+                 connection_id, repository_id, target_type, target_id, ingested_at)
             SELECT gen_random_uuid(), key_type || ':' || target_id || ':' ||
                    floor(extract(epoch FROM occurred_at) * 1000)::bigint,
                    event_type, occurred_at, actor_id, :workspaceId,
-                   :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
-            FROM candidate c
+                   owner.connection_id, :repositoryId, target_type, target_id, CURRENT_TIMESTAMP
+            FROM candidate c CROSS JOIN (
+            """ + ActivityEventRepository.ACTIVITY_OWNER + """
+            ) owner
             WHERE occurred_at IS NOT NULL AND actor_id IN (:actors)
               AND NOT EXISTS (SELECT 1 FROM person_view p JOIN "user" u
                   ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key

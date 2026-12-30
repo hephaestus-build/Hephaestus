@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -29,6 +30,9 @@ public interface WorkspaceRoots {
         boolean link(long workspaceId, long connectionId, long organizationId);
 
         void unlink(long workspaceId, long connectionId);
+
+        /** Releases the stored links under the workspace lock. A purge includes unassigned reservations. */
+        List<Long> release(long workspaceId, @Nullable Long connectionId);
     }
 
     /**

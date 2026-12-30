@@ -196,8 +196,11 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isEqualTo(4);
         assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
-        assertThat(jdbc.queryForList(
-                        "SELECT event_key FROM activity_event WHERE workspace_id=?", String.class, workspaceId))
+        assertThat(jdbc.queryForList("""
+            SELECT e.event_key FROM activity_event e JOIN repository_to_monitor m
+              ON m.workspace_id=e.workspace_id AND m.connection_id=e.connection_id
+            WHERE e.workspace_id=? AND m.id=?
+            """, String.class, workspaceId, monitorId))
                 .containsExactlyInAnyOrder(
                         ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, pr, at),
                         ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_MERGED, pr, at.plusSeconds(5)),

@@ -168,13 +168,13 @@ public interface ItemEventRepository extends JpaRepository<ItemEvent, UUID> {
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reason") String reason);
 
     @Modifying
-    @Query(
-            value =
-                    "UPDATE item_event SET evidence = jsonb_build_object('unretained', CAST(:reason AS text)) "
-                            + "WHERE workspace_id = :workspaceId AND name LIKE :prefix AND evidence IS NOT NULL AND evidence->'unretained' IS NULL",
-            nativeQuery = true)
-    int forgetWorkspaceEvidence(
-            @Param("workspaceId") long workspaceId, @Param("prefix") String prefix, @Param("reason") String reason);
+    @Query(value = """
+        UPDATE item_event e SET evidence = jsonb_build_object('unretained', CAST(:reason AS text))
+        FROM item i WHERE e.workspace_id = :workspaceId AND i.workspace_id = e.workspace_id AND i.id = e.item_id
+          AND (CAST(:connectionId AS bigint) IS NULL OR i.connection_id = :connectionId OR i.connection_id IS NULL)
+          AND e.name LIKE 'scm.%' AND e.evidence IS NOT NULL AND e.evidence->'unretained' IS NULL
+        """, nativeQuery = true)
+    int forgetScmEvidence(long workspaceId, @Nullable Long connectionId, String reason);
 
     /**
      * Replaces expired retained records by a statement that they expired, also on an occasion a review still

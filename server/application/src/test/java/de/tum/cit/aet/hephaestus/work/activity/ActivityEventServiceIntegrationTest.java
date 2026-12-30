@@ -794,6 +794,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             assertThat(event.getOccurredAt()).isEqualTo(occurredAt);
             assertThat(event.getActorId()).isEqualTo(testUser.getId());
             assertThat(event.getRepositoryId()).isEqualTo(testRepository.getId());
+            assertThat(event.getConnectionId()).isEqualTo(connection.getId());
             assertThat(event.getWorkspaceId()).isEqualTo(testWorkspace.getId());
             assertThat(event.getTargetType()).isEqualTo(ActivityTargetType.PULL_REQUEST.getValue());
             assertThat(event.getTargetId()).isEqualTo(100L);

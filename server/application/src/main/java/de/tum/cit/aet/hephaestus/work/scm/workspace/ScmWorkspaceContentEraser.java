@@ -15,11 +15,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorCommands;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -42,7 +41,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private static final Logger log = LoggerFactory.getLogger(ScmWorkspaceContentEraser.class);
 
     private final WorkspaceOrganizationLookup organizations;
-    private final WorkspaceRoots workspaces;
+    private final WorkspaceRoots.Organizations links;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceProviderAccounts providerAccounts;
     private final WorkspaceMirrorSources sources;
@@ -56,7 +55,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private final ConversationContextLocks context;
 
     public ScmWorkspaceContentEraser(
-            WorkspaceRoots workspaces,
+            WorkspaceRoots.Organizations links,
             WorkspaceLocks workspaceLocks,
             WorkspaceProviderAccounts providerAccounts,
             WorkspaceOrganizationLookup organizations,
@@ -68,7 +67,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
             OrganizationMirrorEraser organizationMirror,
             ApplicationEventPublisher eventPublisher,
             ConversationContextLocks context) {
-        this.workspaces = workspaces;
+        this.links = links;
         this.workspaceLocks = workspaceLocks;
         this.providerAccounts = providerAccounts;
         this.organizations = organizations;
@@ -130,32 +129,26 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     private void eraseMirror(long workspaceId, @Nullable Long connectionId) {
         // Locked first: a withdrawal of this workspace holds the row while it waits for a removal lock, and the
         // organization link below needs the row.
-        SyncedWorkspace workspace =
-                workspaceLocks.lock(workspaceId).filter(row -> !row.personal()).orElse(null);
-        if (workspace == null) {
+        if (workspaceLocks.lock(workspaceId).filter(row -> !row.personal()).isEmpty()) {
             log.debug("Skipped SCM mirror erase: reason=workspaceNotFound, workspaceId={}", workspaceId);
             return;
         }
 
         List<Long> repositoryIds = sources.repositoryIds(workspaceId, connectionId);
-        Organization organization =
-                organizations.find(workspace.organizationId()).orElse(null);
-        // Read while the repositories still show which of these teams belong here.
-        List<Long> unassignedTeamIds = organization == null
-                ? List.of()
-                : teamRepository.findIdsWithoutOrganizationLinkedTo(
-                        organization.getId(), repositoryIds.toArray(Long[]::new));
         unusedRepositories.lockForRemoval(repositoryIds);
-
-        // The event's listeners run in no fixed order, so the fence comes before all of them.
         context.exclude(List.of(workspaceId));
-        // Delete dependent rows before the work they reference.
-        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId));
 
-        // Flush monitor removals before checking whether their repositories became orphaned.
+        // A stored link can outlive the membership connection. Capture its teams before dropping the repositories.
+        var unassigned = new LinkedHashMap<Organization, List<Long>>();
+        for (long id : links.release(workspaceId, connectionId)) {
+            var organization = organizations.find(id).orElseThrow();
+            unassigned.put(
+                    organization,
+                    teamRepository.findIdsWithoutOrganizationLinkedTo(id, repositoryIds.toArray(Long[]::new)));
+        }
+
+        eventPublisher.publishEvent(new ScmMirrorErasedEvent(workspaceId, connectionId, repositoryIds));
         monitorCommands.clear(workspaceId, connectionId);
-        // Unindexes this workspace's repository items; an item it kept would otherwise keep its source.
-        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(workspaceId, repositoryIds));
 
         int erased = 0;
         int shared = 0;
@@ -169,13 +162,23 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
         }
 
         // The teams are locked before their settings, as in the job that deletes them after their retention.
-        List<Team> unassignedTeams = unassignedTeamIds.isEmpty()
-                ? List.of()
-                : teamRepository.findAllByIdInAndOrganizationIsNull(unassignedTeamIds);
-        // The settings of the other teams go with the teams. These would keep a team that nobody syncs any more.
-        teamRepository.deleteSettingsOfTeamsWithoutOrganization(workspaceId);
-        int teamsErased =
-                organization == null ? 0 : eraseOrgTierIfLastWorkspace(workspaceId, organization, unassignedTeams);
+        var teamIds = unassigned.values().stream()
+                .flatMap(List::stream)
+                .distinct()
+                .sorted()
+                .toList();
+        List<Team> teams = teamIds.isEmpty() ? List.of() : teamRepository.findAllByIdInAndOrganizationIsNull(teamIds);
+        if (connectionId == null || !teamIds.isEmpty()) {
+            teamRepository.deleteSettingsOfTeamsWithoutOrganization(
+                    workspaceId, connectionId == null ? null : teamIds.toArray(Long[]::new));
+        }
+        int teamsErased = 0;
+        for (var entry : unassigned.entrySet()) {
+            var owned = teams.stream()
+                    .filter(team -> entry.getValue().contains(team.getId()))
+                    .toList();
+            teamsErased += eraseOrgTierIfLastWorkspace(workspaceId, entry.getKey(), owned);
+        }
 
         log.info(
                 "scm.audit: mirror erase — actorAccountId={}, workspaceId={}, erasedRepositories={},"
@@ -188,8 +191,6 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
     }
 
     private int eraseOrgTierIfLastWorkspace(long workspaceId, Organization organization, List<Team> unassignedTeams) {
-        workspaces.unlinkOrganization(workspaceId);
-
         long otherTenants = providerAccounts.otherActiveWorkspacesOfOrganization(organization.getId(), workspaceId);
         if (otherTenants > 0) {
             log.debug(

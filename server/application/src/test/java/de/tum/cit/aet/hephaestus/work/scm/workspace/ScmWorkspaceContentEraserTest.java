@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMember
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -93,7 +92,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         var monitors = new WorkspaceRepositoryMonitorsAdapter(
                 repositoryToMonitorRepository, new SyncedWorkspacesAdapter(workspaceRepository, links), mock());
         eraser = new ScmWorkspaceContentEraser(
-                roots,
+                links,
                 roots,
                 new WorkspaceQueriesAdapter(workspaceRepository, links, mock(WorkspaceQueryService.class)),
                 organizations,
@@ -183,8 +182,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         order.verify(workspaceRepository).findByIdForUpdate(WORKSPACE_ID);
         order.verify(unusedRepositories).lockForRemoval(List.of(101L));
         order.verify(context).exclude(List.of(WORKSPACE_ID));
-        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID));
-        order.verify(eventPublisher).publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L)));
+        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null, List.of(101L)));
         order.verify(unusedRepositories).deleteIfUnused(101L);
     }
 
@@ -196,8 +194,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
         InOrder order = inOrder(eventPublisher, unusedRepositories);
-        order.verify(eventPublisher)
-                .publishEvent(new RepositoryMonitoringChangedEvent(WORKSPACE_ID, List.of(101L, 300L)));
+        order.verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, null, List.of(101L, 300L)));
         order.verify(unusedRepositories).deleteIfUnused(101L);
         order.verify(unusedRepositories).deleteIfUnused(300L);
     }
@@ -220,12 +217,18 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         doNothing().when(context).requireExcluded(WORKSPACE_ID);
         Workspace workspace = newWorkspace();
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
+        workspace.setMembershipConnectionId(3L);
+        when(links.organizationOf(workspace)).thenReturn(Optional.of(17L));
         var owned = monitorsOf(workspace, "acme/alpha");
-        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(WORKSPACE_ID, 7L)).thenReturn(owned);
+        when(repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(WORKSPACE_ID, 7L))
+                .thenReturn(owned);
         when(sources.repositoryIds(WORKSPACE_ID, 7L)).thenReturn(List.of(101L));
 
         eraser.erase(ref);
 
+        verify(links).release(WORKSPACE_ID, 7L);
+        verifyNoInteractions(organizations, teamRepository);
+        verify(eventPublisher).publishEvent(new ScmMirrorErasedEvent(WORKSPACE_ID, 7L, List.of(101L)));
         verify(repositoryToMonitorRepository).deleteAll(owned);
         verify(unusedRepositories).deleteIfUnused(101L);
     }
@@ -255,7 +258,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void erase_dropsOrgTierMirrorOnlyWhenThisIsTheLastWorkspaceForTheOrganization() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
         workspace.setMembershipConnectionId(3L);
-        when(links.organizationOf(workspace)).thenReturn(Optional.of(7L));
+        when(links.release(WORKSPACE_ID, null)).thenReturn(List.of(7L));
         when(organizations.find(7L)).thenReturn(Optional.of(organization(7L, "acme")));
         when(links.workspaceOf(7L)).thenReturn(Optional.empty());
         Team team = new Team();
@@ -271,14 +274,14 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
     void erase_releasesTheOrganizationLinkAndFlushesItBeforeTheLastTenantGuardCounts() {
         Workspace workspace = workspaceWithMonitors("acme/alpha");
         workspace.setMembershipConnectionId(3L);
-        when(links.organizationOf(workspace)).thenReturn(Optional.of(7L));
+        when(links.release(WORKSPACE_ID, null)).thenReturn(List.of(7L));
         when(organizations.find(7L)).thenReturn(Optional.of(organization(7L, "acme")));
         when(links.workspaceOf(7L)).thenReturn(Optional.empty());
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 
         InOrder order = inOrder(links);
-        order.verify(links).unlink(WORKSPACE_ID, 3L);
+        order.verify(links).release(WORKSPACE_ID, null);
         order.verify(links).workspaceOf(7L);
     }
 

@@ -5,10 +5,12 @@ import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceOrganizationRepository;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,13 @@ class WorkspaceOrganizations implements WorkspaceRoots.Organizations, WorkspaceB
     public void unlink(long workspaceId, long connectionId) {
         owners.ofWorkspaceJob(workspaceId);
         links.unlink(workspaceId, connectionId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> release(long workspaceId, @Nullable Long connectionId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return links.release(workspaceId, connectionId);
     }
 
     @Override

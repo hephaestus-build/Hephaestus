@@ -33,7 +33,7 @@ class ConversationContextChangesTest extends BaseUnitTest {
 
         changes.visibilityChanged(new AgentContextChangedEvent(1));
         changes.monitoringChanged(new RepositoryMonitoringChangedEvent(2, List.of(5L)));
-        changes.mirrorErased(new ScmMirrorErasedEvent(3));
+        changes.mirrorErased(new ScmMirrorErasedEvent(3, 9L, List.of(5L)));
         changes.repositoryWithdrawn(new RepositoryWithdrawnFromWorkspaceEvent(4, List.of(5L)));
 
         assertThat(published)
