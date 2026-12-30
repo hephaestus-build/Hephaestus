@@ -330,10 +330,12 @@ await test("the place and the names of a finding come from its statement and its
 		{ where: [{ path: "src/export.ts", line: 13 }], names: ["nightly", "retry", "exportTrips"] },
 	);
 	assert.deepEqual(
-		protocol.placeOf("The change in src/csv.ts has no test.", [
-			{ path: "src/csv.ts", line: 5, quote: "when(trip_id).then(toCsv)" },
-		]),
-		{ where: [{ path: "src/csv.ts", line: 5 }], names: ["trip_id", "toCsv"] },
+		protocol.placeOf("The change in src/csv.ts has no test.", [{ path: "src/csv.ts", line: 5 }]),
+		{ where: [{ path: "src/csv.ts", line: 5 }], names: [] },
+	);
+	assert.deepEqual(
+		protocol.placeOf("src/csv.ts line 6 has no test.", [{ path: "src/csv.ts", line: 5, end: 7 }]),
+		{ where: [{ path: "src/csv.ts", line: 5, end: 7 }], names: [] },
 	);
 	// Plain words are no names: every text could have them.
 	assert.deepEqual(

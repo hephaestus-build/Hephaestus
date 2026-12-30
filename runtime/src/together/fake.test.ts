@@ -979,13 +979,18 @@ await test("not now: every session holds back until the day, and something serio
 		ok: false,
 		reason: "noReason",
 	});
-	assert.equal(
-		protocol.leave(other, work7, p2, "The team knows it and repairs it today.").ok,
-		true,
-	);
+	// A reason alone is not enough: a preference is none of the three kinds.
+	const refused = { ok: false, reason: "noReason" };
+	const preference = protocol.leave(other, work7, p2, "She prefers private feedback.");
+	assert.partialDeepStrictEqual(preference, refused);
+	assert.partialDeepStrictEqual(protocol.leave(other, work7, p2, " ", "fixed"), refused);
+	assert.equal(protocol.leave(other, work7, p2, "Commit B removes the call.", "fixed").ok, true);
+	// A small finding needs the reason only.
+	assert.equal(protocol.leave(other, work7, "P1|maya|work", "The linter says it.").ok, true);
 	assert.partialDeepStrictEqual(other.entries[p2], {
 		state: "closed",
-		reason: "The team knows it and repairs it today.",
+		reason: "Commit B removes the call.",
+		because: "fixed",
 	});
 	// Unsaid, it gives one reminder; left out or said, none. The small finding P1 never gives one.
 	const now = () => protocol.unsaid(db.items.get("pr-7") ?? other);
