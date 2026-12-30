@@ -1184,6 +1184,13 @@ $$;
         <rollback>
             <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
+LOCK TABLE public.case_expectation IN ACCESS EXCLUSIVE MODE;
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.case_expectation) THEN
+        RAISE EXCEPTION 'Test cases have expected answers. Restore the verified pre-upgrade database backup.';
+    END IF;
+END $$;
 CREATE OR REPLACE FUNCTION public.person_calibration_captures(person_account bigint, people jsonb, repositories bigint[], roles jsonb)
 RETURNS TABLE(workspace_id bigint, id uuid)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
