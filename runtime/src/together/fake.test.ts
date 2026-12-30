@@ -770,6 +770,56 @@ await test("a briefing about the item stops every text on it that was decided be
 	assert.equal(say("comment-2", db.items.get("pr-7")?.n ?? 0).ok, true);
 });
 
+await test("an erased person's words are in no row", () => {
+	const db = new Database(facts());
+	review(db);
+	const brief = (to: Address, text: string) =>
+		db.call("brief", {
+			from: mayas,
+			to,
+			conversation: privateOf("maya"),
+			points: [{ about: { person: "maya" }, when: "", text, sources: [] }],
+		});
+	brief(work7, "SECRET released");
+	db.call("release", { person: "maya", proposal: "proposal-1", answer: "work" });
+	brief("work:pr-9", "SECRET proposed");
+	const asked = sent(
+		db,
+		mayas,
+		privateOf("maya"),
+		draft([work7], "SECRET question", {
+			for: "maya",
+			expects: "answer",
+			cause: { source: "person", id: "m1", root: "m1" },
+		}),
+	);
+	sent(db, work7, onWork, draft([mayas], "An answer", { answers: asked.id }));
+	db.call("say", {
+		item: "pr-7",
+		key: "w1",
+		by: work7,
+		kind: "tell",
+		covers: ["P1|maya|work"],
+		dependsOn: [],
+		seen: db.items.get("pr-7")?.n ?? 0,
+		action: { name: "comment", input: { text: "No test." } },
+	});
+	db.reply("pr-7", "reply-1", "t1", "P1|maya|work", "SECRET reaction");
+	const rows = () =>
+		JSON.stringify([
+			[...db.messages.values()],
+			[...db.briefings.values()],
+			[...db.proposals.values()],
+			db.call("person", { session: work7, item: "pr-7", person: "maya" }),
+		]);
+	for (const kept of ["released", "proposed", "question", "reaction"]) {
+		assert.ok(rows().includes(`SECRET ${kept}`), kept);
+	}
+	db.erase("maya");
+	assert.doesNotMatch(rows(), /SECRET/u);
+	assert.equal(db.call("inbox", { session: work7 }).briefings[0]?.ended?.why, "person left");
+});
+
 await test("a tool account without a person gets an entry on the work and none in private", () => {
 	const db = new Database(facts());
 	db.reviewCompleted("pr-7", "review-1", "A", [

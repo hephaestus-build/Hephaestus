@@ -345,19 +345,45 @@ export class Database {
 			}
 		}
 	}
-	/** Erasure of a person: everything that has them as a source ends in every session. */
+	/**
+	 * Erasure of a person: their briefings end in every session, and no row keeps their words,
+	 * also not an ended briefing, a proposal or the question that an answer quotes.
+	 */
 	erase(person: Id) {
+		const mentor = this.mentor(person);
+		const about = (point: Omit<Point, "id">) =>
+			"person" in point.about && point.about.person === person;
 		for (const briefing of this.briefings.values()) {
-			if (briefing.from === this.mentor(person) && briefing.ended === undefined) {
+			if (briefing.from === mentor && briefing.ended === undefined) {
 				this.endBriefing(briefing, "person left");
+			}
+			briefing.points = briefing.points.filter(
+				(point) => briefing.from !== mentor && !about(point),
+			);
+		}
+		for (const [id, proposal] of this.proposals) {
+			if (proposal.person === person || proposal.briefing.points.some(about)) {
+				this.proposals.delete(id);
+			}
+		}
+		const erased = new Set<Id>();
+		for (const message of this.messages.values()) {
+			if (message.for === person || message.from === mentor) {
+				message.text = "";
+				erased.add(message.id);
 			}
 		}
 		for (const message of this.messages.values()) {
-			if (message.for === person || message.from === this.mentor(person)) {
-				message.text = "";
+			if (message.answers !== undefined && erased.has(message.answers.message)) {
+				message.answers.question = "";
 			}
 		}
-		this.sessionEnded(this.mentor(person));
+		for (const key of this.reactions.keys()) {
+			if (key.split("|")[2] === person) {
+				this.reactions.delete(key);
+			}
+		}
+		this.sessionEnded(mentor);
 	}
 	/** The sender of saved intents: ask the door again, reach the tool, record the receipt. */
 	flush() {
