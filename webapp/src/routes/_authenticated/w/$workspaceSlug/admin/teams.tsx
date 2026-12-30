@@ -6,11 +6,8 @@ import { toast } from "@/lib/toast";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 
 import {
-	addLabelToTeamMutation,
 	getAllTeamsOptions,
 	getAllTeamsQueryKey,
-	removeLabelFromTeamMutation,
-	updateRepositoryVisibilityMutation,
 	updateTeamVisibilityMutation,
 } from "@/api/@tanstack/react-query.gen";
 import type { TeamInfo } from "@/api/types.gen";
@@ -45,23 +42,12 @@ function AdminTeamsContainer() {
 	useQueryReadRefusal(teamsOptions.queryKey, teamsQuery.isError, teamsQuery.error);
 
 	const teamVisibilityKey = ["team-setup", slug, "team-visibility"] as const;
-	const repositoryVisibilityKey = ["team-setup", slug, "repository-visibility"] as const;
-	const labelKey = ["team-setup", slug, "label"] as const;
 	const pendingTeams = usePendingMutationIds(teamVisibilityKey, teamVisibilityId);
-	const pendingRepositories = usePendingMutationIds(
-		repositoryVisibilityKey,
-		repositoryVisibilityId,
-	);
-	const pendingLabels = usePendingMutationIds(labelKey, labelChangeId);
 
-	const isWriting = <Id extends number | string>(
-		mutationKey: readonly string[],
-		id: Id,
-		idOf: (variables: unknown) => Id | undefined,
-	) =>
+	const isWriting = (teamId: number) =>
 		queryClient.isMutating({
-			mutationKey,
-			predicate: (mutation) => idOf(mutation.state.variables) === id,
+			mutationKey: teamVisibilityKey,
+			predicate: (mutation) => teamVisibilityId(mutation.state.variables) === teamId,
 		}) > 0;
 
 	const applyTeamChange = async (
@@ -97,104 +83,13 @@ function AdminTeamsContainer() {
 		onSettled: refreshTeams,
 	});
 
-	const labelWrite = {
-		onSuccess: async (
-			updated: TeamInfo,
-			{ path }: { path: { workspaceSlug: string; teamId: number; labelId: number } },
-		) => {
-			const savedLabel = updated.labels.find((label) => label.id === path.labelId);
-			return applyTeamChange(path.workspaceSlug, path.teamId, (team) => {
-				const otherLabels = team.labels.filter((label) => label.id !== path.labelId);
-				return { ...team, labels: savedLabel ? [...otherLabels, savedLabel] : otherLabels };
-			});
-		},
-		onError: (error: unknown, { path }: { path: { workspaceSlug: string } }) => {
-			toast.error("We could not update the team’s labels", {
-				description: `${problemDetailOf(error)} ${inWorkspace(path.workspaceSlug)}`,
-			});
-		},
-		onSettled: refreshTeams,
-	};
-	const addLabelToTeam = useMutation({
-		...filedUnder(labelKey, addLabelToTeamMutation()),
-		...labelWrite,
-	});
-	const removeLabelFromTeam = useMutation({
-		...filedUnder(labelKey, removeLabelFromTeamMutation()),
-		...labelWrite,
-	});
-
-	const updateRepositoryVisibility = useMutation({
-		...filedUnder(repositoryVisibilityKey, updateRepositoryVisibilityMutation()),
-		onSuccess: async (_data, { path, body }) =>
-			applyTeamChange(path.workspaceSlug, path.teamId, (team) => ({
-				...team,
-				repositories: team.repositories.map((repo) =>
-					repo.id === path.repositoryId ? { ...repo, hiddenFromContributions: body.hidden } : repo,
-				),
-			})),
-		onError: (error, variables) => {
-			toast.error("We could not update repository visibility", {
-				description: `${problemDetailOf(error)} ${inWorkspace(variables.path.workspaceSlug)}`,
-			});
-		},
-		onSettled: refreshTeams,
-	});
-
 	const handleHideTeam = async (teamId: number, hidden: boolean) => {
-		if (!hasWorkspace || isWriting(teamVisibilityKey, teamId, teamVisibilityId)) {
+		if (!hasWorkspace || isWriting(teamId)) {
 			return;
 		}
 		try {
 			await updateTeamVisibility.mutateAsync({
 				path: { workspaceSlug: slug, id: teamId },
-				body: { hidden },
-			});
-		} catch {
-			// onError has reported the failure for the submitted workspace.
-		}
-	};
-
-	const handleAddLabelToTeam = async (teamId: number, labelId: number) => {
-		if (!hasWorkspace || isWriting(labelKey, `${teamId}:${labelId}`, labelChangeId)) {
-			return;
-		}
-		try {
-			await addLabelToTeam.mutateAsync({
-				path: { workspaceSlug: slug, teamId, labelId },
-			});
-		} catch {
-			// onError has reported the failure for the submitted workspace.
-		}
-	};
-
-	const handleRemoveLabelFromTeam = async (teamId: number, labelId: number) => {
-		if (!hasWorkspace || isWriting(labelKey, `${teamId}:${labelId}`, labelChangeId)) {
-			return;
-		}
-		try {
-			await removeLabelFromTeam.mutateAsync({
-				path: { workspaceSlug: slug, teamId, labelId },
-			});
-		} catch {
-			// onError has reported the failure for the submitted workspace.
-		}
-	};
-
-	const handleToggleRepositoryVisibility = async (
-		teamId: number,
-		repositoryId: number,
-		hidden: boolean,
-	) => {
-		if (
-			!hasWorkspace ||
-			isWriting(repositoryVisibilityKey, `${teamId}:${repositoryId}`, repositoryVisibilityId)
-		) {
-			return;
-		}
-		try {
-			await updateRepositoryVisibility.mutateAsync({
-				path: { workspaceSlug: slug, teamId, repositoryId },
 				body: { hidden },
 			});
 		} catch {
@@ -217,14 +112,8 @@ function AdminTeamsContainer() {
 			}}
 			pending={{
 				teamVisibility: (teamId) => pendingTeams.has(teamId),
-				repositoryVisibility: (teamId, repositoryId) =>
-					pendingRepositories.has(`${teamId}:${repositoryId}`),
-				label: (teamId, labelId) => pendingLabels.has(`${teamId}:${labelId}`),
 			}}
 			onHideTeam={handleHideTeam}
-			onToggleRepositoryVisibility={handleToggleRepositoryVisibility}
-			onAddLabelToTeam={handleAddLabelToTeam}
-			onRemoveLabelFromTeam={handleRemoveLabelFromTeam}
 		/>
 	);
 }
@@ -235,18 +124,4 @@ function inWorkspace(workspaceSlug: string): string {
 
 function teamVisibilityId(variables: unknown) {
 	return pathNumber(variables, "id");
-}
-
-function teamEntryId(variables: unknown, field: "repositoryId" | "labelId") {
-	const teamId = pathNumber(variables, "teamId");
-	const entryId = pathNumber(variables, field);
-	return teamId === undefined || entryId === undefined ? undefined : `${teamId}:${entryId}`;
-}
-
-function repositoryVisibilityId(variables: unknown) {
-	return teamEntryId(variables, "repositoryId");
-}
-
-function labelChangeId(variables: unknown) {
-	return teamEntryId(variables, "labelId");
 }

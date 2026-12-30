@@ -189,8 +189,6 @@ enum TableScope {
                         "workspace_onboarding_settings",
                         "workspace_organization",
                         "workspace_sync_state",
-                        "workspace_team_label_filter",
-                        "workspace_team_repository_settings",
                         "workspace_team_settings");
             case BOARD ->
                 Set.of(

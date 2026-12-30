@@ -36,7 +36,7 @@ import tools.jackson.databind.node.ObjectNode;
  * Materialises {@code inputs/context/activity.json}: what the developer did in the last {@value #WINDOW_DAYS} days,
  * each action dated — the pull requests and issues they opened, merged or closed, the reviews and comments they wrote,
  * and the commits they authored. Their own actions only, in repositories the workspace monitors on its connected
- * instance and no team hides from contributions, the scope Activity counts. Words are their own words, cut short. It
+ * instance, the scope Activity counts. Words are their own words, cut short. It
  * lists and dates; it never scores.
  */
 @Component

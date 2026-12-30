@@ -176,5 +176,3 @@ work.scm.workspace.team.TeamService#root -> OrganizationMembershipRepository#ros
 work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithInheritedMembersByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithMembershipsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
 work.scm.workspace.team.TeamService#teams -> TeamRepository#findWithRepoPermissionsByOrganizationIdAndProviderId | HELD the organization is the one of the workspace
-work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithMembershipsById | HELD WorkspaceMirror resolved the team
-work.scm.workspace.team.TeamService#teamInfo -> TeamRepository#findWithRepoPermissionsById | HELD WorkspaceMirror resolved the team

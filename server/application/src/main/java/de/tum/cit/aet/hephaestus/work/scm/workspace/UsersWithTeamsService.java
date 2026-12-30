@@ -4,17 +4,14 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
-import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserTeamsDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -26,35 +23,28 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@WorkspaceAgnostic(
-        "Manages team labels across workspaces - operates on workspace context, not within" + " workspace scope")
-public class WorkspaceTeamLabelService {
+@WorkspaceAgnostic("The slug of the request names the workspace; every read below names its id")
+public class UsersWithTeamsService {
 
-    private static final Logger log = LoggerFactory.getLogger(WorkspaceTeamLabelService.class);
+    private static final Logger log = LoggerFactory.getLogger(UsersWithTeamsService.class);
 
     private final WorkspaceLookup workspaceLookup;
-    private final WorkspaceMirror mirror;
     private final ScmMemberRepository workspaceMembershipRepository;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
     private final ScmReferences references;
-    private final TeamService teamService;
 
-    public WorkspaceTeamLabelService(
+    public UsersWithTeamsService(
             WorkspaceLookup workspaceLookup,
-            WorkspaceMirror mirror,
             ScmMemberRepository workspaceMembershipRepository,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
-            TeamService teamService,
             ScmReferences references) {
         this.references = references;
         this.workspaceLookup = workspaceLookup;
-        this.mirror = mirror;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
-        this.teamService = teamService;
     }
 
     private Predicate<Team> inScope(SyncedWorkspace workspace) {
@@ -62,8 +52,6 @@ public class WorkspaceTeamLabelService {
                 workspaceTeamScopeResolver.resolve(workspace.organizationId()).orElse(null);
         return scope == null ? team -> false : scope::contains;
     }
-
-    // User/Team Queries
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<UserTeamsDTO> getUsersWithTeams(WorkspaceContext workspaceContext) {
@@ -90,39 +78,6 @@ public class WorkspaceTeamLabelService {
                         user, hiddenTeamIds, hiddenMemberIds.contains(user.getId()), inScope, page))
                 .toList();
     }
-
-    // Label Management
-
-    public Optional<TeamInfoDTO> addLabelToTeam(String slug, Long teamId, Long labelId) {
-        SyncedWorkspace workspace = requireWorkspace(slug);
-        if (workspaceTeamSettingsService
-                .addLabelFilter(workspace.id(), teamId, labelId)
-                .isEmpty()) {
-            return Optional.empty();
-        }
-        return teamService.teamInfo(workspace.id(), teamId);
-    }
-
-    public Optional<TeamInfoDTO> addLabelToTeam(WorkspaceContext workspaceContext, Long teamId, Long labelId) {
-        return addLabelToTeam(requireSlug(workspaceContext), teamId, labelId);
-    }
-
-    public Optional<TeamInfoDTO> removeLabelFromTeam(String slug, Long teamId, Long labelId) {
-        long workspaceId = requireWorkspace(slug).id();
-        log.debug("Removing label from team: labelId={}, teamId={}, workspaceId={}", labelId, teamId, workspaceId);
-
-        if (mirror.team(workspaceId, teamId).isEmpty()) {
-            return Optional.empty();
-        }
-        workspaceTeamSettingsService.removeLabelFilter(workspaceId, teamId, labelId);
-        return teamService.teamInfo(workspaceId, teamId);
-    }
-
-    public Optional<TeamInfoDTO> removeLabelFromTeam(WorkspaceContext workspaceContext, Long teamId, Long labelId) {
-        return removeLabelFromTeam(requireSlug(workspaceContext), teamId, labelId);
-    }
-
-    // Helper Methods
 
     private SyncedWorkspace requireWorkspace(String slug) {
         if (isBlank(slug)) {

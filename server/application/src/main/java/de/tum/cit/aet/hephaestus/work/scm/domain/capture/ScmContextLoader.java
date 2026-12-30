@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoadException;
 import de.tum.cit.aet.hephaestus.work.spi.ContextLoader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckoutException;
@@ -39,8 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Loads a repository of the workspace into Hephaestus's context folder, at {@code repos/<host>/<full path>/}: a checkout at
  * the resolved ref, with the Git history that the ref reaches and no credential ({@link RepositoryCheckouts}). The
- * workspace sees a repository only when its connection is active, it monitors the repository, and no team hides it
- * from contributions. Of those, a developer can list, name and load only the ones that {@link RepositoryReadAccess}
+ * workspace sees a repository only when its connection is active and it monitors the repository. Of those, a developer can list, name and load only the ones that {@link RepositoryReadAccess}
  * confirms they may read. Every other repository, of this or another workspace, gets the same refusal.
  */
 @Component
@@ -61,7 +59,6 @@ public class ScmContextLoader implements ContextLoader {
 
     private final ScmRepositoryCheckouts checkouts;
     private final ReviewRepositoryPreparer preparer;
-    private final WorkspaceTeamRepositorySettingsRepository teamRepositorySettings;
     private final PullRequestRepository pullRequests;
     private final ScmConversationWorkQuery work;
     private final ConversationContextQueryRepository authoredWork;
@@ -319,10 +316,8 @@ public class ScmContextLoader implements ContextLoader {
     }
 
     private List<CheckoutRepository> permitted(long workspaceId) {
-        Set<Long> hidden = Set.copyOf(teamRepositorySettings.findHiddenRepositoryIdsByWorkspace(workspaceId));
         return preparer.permittedRepositories(workspaceId).stream()
-                .filter(repository -> !hidden.contains(repository.id())
-                        && hostOf(repository.serverUrl()).isPresent())
+                .filter(repository -> hostOf(repository.serverUrl()).isPresent())
                 .toList();
     }
 

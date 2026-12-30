@@ -132,6 +132,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/people/{personKey}/membership",
+		"access": "internal"
+	},
+	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/people/{personKey}/membership/role",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practice-drafts/proposals/{versionId}",
 		"access": "internal"
 	},
@@ -193,10 +201,6 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/status/erasure",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		"access": "internal"
 	},
 	{
@@ -816,6 +820,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/people/me",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/people/{personKey}",
 		"access": "internal"
 	},
@@ -1342,6 +1350,14 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/people/{personKey}",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/people/{personKey}/accounts/{accountKey}",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}/state",
 		"access": "internal"
 	},
@@ -1403,10 +1419,6 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/teams/{id}/visibility",
-		"access": "internal"
-	},
-	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
 		"access": "internal"
 	},
 	{
@@ -2067,6 +2079,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PUT /workspaces/{workspaceSlug}/people/{personKey}/membership",
+		"access": "internal"
+	},
+	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 		"access": "internal"
 	},
@@ -2100,10 +2116,6 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/support-resources",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
 		"access": "internal"
 	},
 	{
