@@ -1,10 +1,20 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts.Author;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts.Decision;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts.Job;
@@ -12,9 +22,18 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestF
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts.PipelineRef;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts.Position;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestHead.Pipeline;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import reactor.core.publisher.Mono;
 
 class GitLabMergeRequestFactsTest extends BaseUnitTest {
     private static final String BASE = "a".repeat(40);
@@ -70,5 +89,86 @@ class GitLabMergeRequestFactsTest extends BaseUnitTest {
                 .isEmpty();
         assertThat(new Note(4, true, author, "unresolved", AT, 99, "MergeRequest", null, null, null).decision(99))
                 .isEmpty();
+    }
+
+    private static final String HOST = "https://gitlab.example.test";
+    private static final String MERGE = """
+        {"id":99,"iid":18,"project_id":42,"sha":"%1$s",
+         "diff_refs":{"base_sha":"%2$s","start_sha":"%3$s","head_sha":"%1$s"},
+         "head_pipeline":{"id":31,"project_id":42,"sha":"%1$s","status":"manual"}}
+        """.formatted(HEAD, BASE, START);
+    private final GitLabMergeRequestFacts.Permission permission = mock(GitLabMergeRequestFacts.Permission.class);
+    private final GitLabMergeRequestFacts.Request request = new GitLabMergeRequestFacts.Request(
+            7,
+            SourceUsePurpose.CONVERSATIONAL_MENTORING,
+            new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 5L, "GITLAB"),
+            ScmVersion.pullRequest(BASE, HEAD, "Title", null),
+            new GitLabProjectAdmission.ProjectRead(
+                    new GitLabProjectAdmission.ConnectionRead(
+                            new ConnectionFencingToken(5, IntegrationKind.GITLAB, 0, 0), 1, 6, HOST, "group", Map.of()),
+                    7,
+                    42,
+                    8),
+            99,
+            18);
+    private final List<String> paths = new ArrayList<>();
+
+    private GitLabMergeRequestFacts answers(String... responses) {
+        var queue = new ArrayDeque<>(List.of(responses));
+        var calls = GitLabCallsFixture.answeredBy(1, HOST, "fixture", call -> {
+            paths.add(call.url().toString());
+            return Mono.just(ClientResponse.create(HttpStatus.OK)
+                    .header(HttpHeaders.CONTENT_TYPE, "application/json")
+                    .body(queue.removeFirst())
+                    .build());
+        });
+        when(permission.current(request)).thenReturn(true);
+        return new GitLabMergeRequestFacts(calls, request, permission);
+    }
+
+    @Test
+    void jobsAreBoundToTheSelectedPipelineAndARevokedGrantDiscardsTheAnswer() {
+        String jobs = """
+            [{"id":8,"name":"verify","stage":"test","status":"manual",
+              "pipeline":{"id":31,"project_id":42,"sha":"%s"}}]
+            """.formatted(HEAD);
+        var facts = answers(MERGE, jobs, MERGE, MERGE, jobs);
+        when(permission.pipeline(request, 31)).thenReturn(true, true, true, false);
+        assertThat(facts.jobs().orElseThrow().jobs()).extracting(Job::id).containsExactly(8L);
+        assertThat(facts.jobs()).isEmpty();
+        assertThat(paths)
+                .containsExactly(
+                        HOST + "/api/v4/projects/42/merge_requests/18",
+                        HOST + "/api/v4/projects/42/pipelines/31/jobs?include_retried=true&per_page=50",
+                        HOST + "/api/v4/projects/42/merge_requests/18",
+                        HOST + "/api/v4/projects/42/merge_requests/18",
+                        HOST + "/api/v4/projects/42/pipelines/31/jobs?include_retried=true&per_page=50");
+    }
+
+    @Test
+    void readsOnlyLaterPermittedRepliesBesideTheExactVersion() {
+        String discussion = "d".repeat(40);
+        var versions = """
+            [{"id":11,"base_commit_sha":"%s","start_commit_sha":"%s","head_commit_sha":"%s"}]
+            """.formatted(BASE, START, HEAD);
+        var notes = """
+            {"id":"%s","notes":[
+            {"id":1,"system":false,"noteable_id":99,"noteable_type":"MergeRequest","author":{"id":4},
+             "created_at":"2026-04-15T10:00:00Z","position":{"position_type":"text","base_sha":"%s",
+             "start_sha":"%s","head_sha":"%s","new_path":"code.java","new_line":17,"line_range":null}},
+            {"id":2,"system":false,"noteable_id":99,"noteable_type":"MergeRequest","author":{"id":5},
+             "created_at":"2026-04-15T11:00:00Z","resolvable":true},
+            {"id":3,"noteable_id":99,"noteable_type":"MergeRequest","author":{"id":5},
+             "created_at":"2026-04-15T11:00:05Z"}]}
+            """.formatted(discussion, BASE, START, HEAD);
+        var facts = answers(MERGE, versions, notes, MERGE, versions.replace("\"id\":11", "\"id\":12"));
+        when(permission.discussion(request, discussion, 1, 4)).thenReturn(true);
+        when(permission.discussion(eq(request), eq(discussion), anyLong(), eq(5L))).thenReturn(true);
+        var reviewed = new ScmDiffVersion(11, BASE, START, HEAD);
+        var result = facts.discussion(discussion, 1, reviewed, AT).orElseThrow();
+        assertThat(result.laterReplies())
+                .containsExactly(new GitLabMergeRequestFacts.Reply(2, 5, Instant.parse("2026-04-15T11:00:00Z"), null));
+        assertThat(facts.discussion(discussion, 1, reviewed, AT)).isEmpty();
+        assertThat(paths).hasSize(5);
     }
 }

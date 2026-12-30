@@ -238,7 +238,7 @@ public final class GitLabMergeRequestFacts {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Note(
             long id,
-            boolean system,
+            @Nullable Boolean system,
             @Nullable Author author,
             @Nullable String body,
             @JsonProperty("created_at") @Nullable Instant createdAt,
@@ -257,8 +257,11 @@ public final class GitLabMergeRequestFacts {
         }
 
         Optional<DecisionNote> decision(long expected) {
-            if (!belongsTo(expected) || !system || body == null || author == null || createdAt == null)
-                return Optional.empty();
+            if (!belongsTo(expected)
+                    || !Boolean.TRUE.equals(system)
+                    || body == null
+                    || author == null
+                    || createdAt == null) return Optional.empty();
             Decision kind = switch (body.strip()) {
                 case GitLabReviewReconciler.APPROVED_SYSTEM_NOTE -> Decision.APPROVAL_NOTE;
                 case GitLabReviewReconciler.UNAPPROVED_SYSTEM_NOTE -> Decision.WITHDRAWAL_NOTE;
@@ -305,7 +308,7 @@ public final class GitLabMergeRequestFacts {
             @JsonProperty("line_range") @Nullable JsonNode range) {
         Optional<Placement> on(ScmDiffVersion version) {
             if (!"text".equals(type)
-                    || range != null
+                    || (range != null && !range.isNull())
                     || version.id() <= 0
                     || !version.base().equals(base)
                     || !version.head().equals(head)
@@ -387,7 +390,7 @@ public final class GitLabMergeRequestFacts {
         var seen = new HashSet<Long>();
         for (var note : thread.notes()) {
             if (note == null || !seen.add(note.id())) return Optional.empty();
-            if (note.system()
+            if (!Boolean.FALSE.equals(note.system())
                     || !note.belongsTo(request.mergeRequestId())
                     || note.author() == null
                     || note.createdAt() == null
