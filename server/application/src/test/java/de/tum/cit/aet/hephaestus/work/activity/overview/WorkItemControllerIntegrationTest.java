@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -486,6 +487,51 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         // Only a merge request has stages, and this reader may read none: that is not zero.
         assertThat(asList(as(workspace, account, "/counts?by=stage").get("groups")))
                 .isEmpty();
+    }
+
+    @Test
+    void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace = createWorkspace("work-pages", "Work pages", "work-pages", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, open.getNameWithOwner(), open.getNativeId()));
+        listed(workspace, open, reader);
+        pull(
+                workspace,
+                open,
+                reader,
+                1,
+                "Oldest",
+                "2026-12-01T09:00:00Z",
+                work -> work.setUpdatedAt(Instant.parse("2026-12-20T09:00:00Z")));
+        // Two with the same times: only their ids order them.
+        pull(workspace, open, reader, 2, "Twin one", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 3, "Twin two", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 4, "Later", "2026-12-10T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 5, "Newest", "2026-12-12T09:00:00Z", work -> {});
+
+        String all = "/items?type=github.pull_request";
+        assertThat(paged(workspace, all)).containsExactly("Oldest", "Newest", "Later", "Twin two", "Twin one");
+        assertThat(paged(workspace, all + "&sort=openedAt"))
+                .containsExactly("Oldest", "Twin one", "Twin two", "Later", "Newest");
+    }
+
+    /** The titles of all pages of one item each. */
+    private List<String> paged(Workspace workspace, String question) {
+        var titles = new ArrayList<String>();
+        var next = "";
+        for (int page = 0; page < 10; page++) {
+            var answer = body(workspace, question + "&size=1" + next);
+            asList(answer.get("content"))
+                    .forEach(row -> titles.add(
+                            String.valueOf(asMap(asMap(row).get("reference")).get("title"))));
+            if (answer.get("nextCursor") == null) return titles;
+            next = "&cursor=" + answer.get("nextCursor");
+        }
+        throw new AssertionError("The pages do not end: " + titles);
     }
 
     @Test
