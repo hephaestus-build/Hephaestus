@@ -15,7 +15,7 @@ This chart value changes how practice review runs.
 
 | Value | Effect on practice review |
 | --- | --- |
-| `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and attempt folders on each server. |
+| `server.gitCache.sizeLimit` | The size of the volume that holds repository mirrors and temporary evidence copies on each server. |
 
 Reviews run in the workflow runtime, one Pod of the release.
 [Workflow runtime](./sandboxes) gives its prerequisites, its sizes and its isolation.
@@ -105,7 +105,6 @@ The copies are a cache. A missing mirror is cloned again on the next sync or rev
 | --- | --- | --- |
 | Capture spools and context snapshots | `.evidence-spool/<workspaceId>/` | When the capture closes. The server retries a failed removal. |
 | Repository mirrors and checkout caches | The mirror of each repository and its `hephaestus-checkouts` directory | When the workspace stops monitoring the repository, or when the cache is full |
-| Attempt inputs and input archives | `jobs/<workspaceId>/<jobId>/` | As [Data retention](./data-retention.mdx#server-disk) gives |
 
 At startup, the server removes abandoned spool copies before it admits work.
 If it cannot read a directory or remove a copy, it logs `event.name=evidence.spool.cleanup.failed` and does not start.

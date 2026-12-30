@@ -7,6 +7,7 @@ import {
 	type Harness,
 } from "@earendil-works/pi-durable";
 import { z } from "zod";
+import type { Cause } from "#src/contract/review.ts";
 import type { Conversation, Envelope, Profile } from "#src/contract/session.ts";
 import { Erasable, forget } from "#src/erasable.ts";
 import {
@@ -20,8 +21,8 @@ import { receiptKey, repeatedQuestion, restore, transfer } from "#src/mentor/imp
 import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
-import { metered } from "#src/session-model.ts";
-import type { Address, Cause } from "#src/together/forms.ts";
+import { metered, wire } from "#src/session-model.ts";
+import type { Address } from "#src/together/forms.ts";
 import { guide, inboxText, isEmpty, pictureText, quote, readOf } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
@@ -49,6 +50,16 @@ const retention = z.strictObject({ messages: date, copies: date, next: date });
 const requested = z.object({
 	messages: z.array(z.custom<object>((one) => typeof one === "object")),
 });
+const unreadFile =
+	"The message had a file. You cannot open it. Do not say or suggest that you read it.";
+const askedText = (asked: NonNullable<Turn["asked"]>, person: string | undefined) =>
+	[
+		`${asked.sender === person ? "The person" : asked.sender} wrote:\n${asked.text}`,
+		...(asked.pageContext === undefined
+			? []
+			: [`They wrote from this page:\n${asked.pageContext}`]),
+		...(asked.unreadFile === true ? [unreadFile] : []),
+	].join("\n\n");
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -71,7 +82,7 @@ export function standing(address: Address): Conversation {
 const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
-	sha(JSON.stringify([to, cause, timeless(body)]));
+	sha(JSON.stringify([to, { ...cause, at: null }, timeless(body)]));
 const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
@@ -83,7 +94,7 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 			"Learning goals",
 			goals.map(
 				(goal) =>
-					`${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
+					`${goal.id}: ${quote(goal.words)} (${goal.state}, started by ${goal.startedBy === "person" ? "the person" : "you"})`,
 			),
 		),
 		...lines(
@@ -210,6 +221,8 @@ export class Session extends Erasable<Env> {
 	private readonly active = new Set<number>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
+	// The same message, where the rows of now could not be read.
+	private readonly unread = new WeakSet<object>();
 	private closing?: Promise<void>;
 	private sizes?: Model;
 	private merging = false;
@@ -280,6 +293,15 @@ export class Session extends Erasable<Env> {
 			storage.kv.delete("reset");
 		});
 	}
+	// A closed session starts no work, and nothing comes back over a tool that was disconnected.
+	// A deletion, a correction or a receipt still reaches the session.
+	private late(body: Envelope["body"]) {
+		return (
+			(this.ctx.storage.kv.get<boolean>("closed") === true &&
+				(body.kind === "said" || body.kind === "wake")) ||
+			(body.kind === "said" && this.journal.forgot(body.message))
+		);
+	}
 	async accept(at: Identity, key: string, entry: Envelope) {
 		const index = await receiptKey(key);
 		const digest = await digestOf(entry);
@@ -323,11 +345,7 @@ export class Session extends Erasable<Env> {
 					? success(previous.value ?? { position: previous.position })
 					: refused("conflict");
 			}
-			// A closed session starts no work. A deletion, a correction or a receipt still reaches it.
-			if (
-				kv.get<boolean>("closed") === true &&
-				(entry.body.kind === "said" || entry.body.kind === "wake")
-			) {
+			if (this.late(entry.body)) {
 				return refused("gone");
 			}
 			await storage.setAlarm(Date.now() + 1);
@@ -605,13 +623,16 @@ export class Session extends Erasable<Env> {
 							if (!turn) {
 								return;
 							}
-							await repeat(desk, turn);
-							const now = {
-								role: "user" as const,
-								content: await this.now(turn, java),
-								timestamp: api.now(),
-							};
+							const now = { role: "user" as const, content: "", timestamp: api.now() };
 							this.causes.set(now, turn.cause);
+							try {
+								await repeat(desk, turn);
+								now.content = await this.now(turn, java);
+							} catch {
+								// The harness goes on after a failed hook. The request below stops instead: the
+								// model never decides without the rows of now.
+								this.unread.add(now);
+							}
 							return { messages: [...messages, now] };
 						},
 					}),
@@ -621,14 +642,13 @@ export class Session extends Erasable<Env> {
 		const models = () =>
 			sessionModels(
 				"session",
-				async (request, call, _model, context) =>
-					metered(
-						this.env,
-						storage,
-						java.binding,
-						call,
-						this.causes.get(requested.parse(context).messages.at(-1) ?? {}),
-					)(request),
+				async (request, call, _model, context) => {
+					const last = requested.parse(context).messages.at(-1) ?? {};
+					if (this.unread.has(last)) {
+						throw new Error("The rows of now are missing");
+					}
+					return metered(this.env, storage, java.binding, call, this.causes.get(last))(request);
+				},
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
 		const harness = await openSession(storage, {
@@ -714,7 +734,7 @@ export class Session extends Erasable<Env> {
 		}
 		const nothing = inbox !== undefined && turn.asked === undefined && isEmpty(inbox);
 		// A new transcript never starts from zero: it opens with the newest messages of its
-		// conversation, as far as a quarter of the model's context holds them.
+		// conversation, as far as a quarter of the model's context and of one request holds them.
 		const earlier: Posted[] = [];
 		const opens = storage.kv.get(`pi:room:${turn.room}`) === undefined;
 		if (opens) {
@@ -723,8 +743,8 @@ export class Session extends Erasable<Env> {
 				if (message.turnId === turn.id || message.deleted === true) {
 					continue;
 				}
-				size += message.text.length;
-				if (size > sizes.context) {
+				size += new TextEncoder().encode(message.text).length;
+				if (size > Math.min(sizes.context, wire / 4)) {
 					break;
 				}
 				earlier.unshift(message);
@@ -738,13 +758,7 @@ export class Session extends Erasable<Env> {
 		const { asked } = turn;
 		const content = [
 			"Input of this turn.",
-			asked
-				? `${asked.sender === java.person ? "The person" : asked.sender} wrote:\n${asked.text}${
-						asked.pageContext === undefined
-							? ""
-							: `\n\nThey wrote from this page:\n${asked.pageContext}`
-					}`
-				: "Nobody wrote here. Something arrived for you.",
+			asked ? askedText(asked, java.person) : "Nobody wrote here. Something arrived for you.",
 			...(inbox && !(isEmpty(inbox) && inbox.owed.length === 0)
 				? [inboxText(inbox, java.address)]
 				: []),
@@ -766,7 +780,9 @@ export class Session extends Erasable<Env> {
 						`Earlier in this conversation:\n${earlier
 							.map(
 								(message) =>
-									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}`,
+									`- ${message.at} ${message.sender === self ? "You" : "The person"}: ${quote(message.text)}${
+										message.unreadFile === true ? ` (${unreadFile})` : ""
+									}`,
 							)
 							.join("\n")}`,
 					]),
@@ -919,7 +935,7 @@ export class Session extends Erasable<Env> {
 		const { storage } = this.ctx;
 		const sizes = await java.call("model", {}, model);
 		const context = await sha(
-			JSON.stringify([form, character, guide, mentor.place, work.place, sizes.id, sizes.digest]),
+			JSON.stringify([form, character, guide, mentor.place, work.place, sizes]),
 		);
 		if (storage.kv.get("context") !== context) {
 			// A release or a new model. Every conversation opens again from memory.

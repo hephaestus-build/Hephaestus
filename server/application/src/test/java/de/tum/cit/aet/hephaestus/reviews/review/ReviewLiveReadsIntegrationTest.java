@@ -54,6 +54,9 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private ReviewRepository reviews;
+
+    @Autowired
     private JsonMapper json;
 
     @Autowired
@@ -362,6 +365,29 @@ class ReviewLiveReadsIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(slugs(readLive(ownPath(), first))).hasSize(2);
         refused(ownPath(), second, HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void shouldNameTheCopiesOfEachReviewOfTheItemThatBeganBeforeTheReviewEnded() {
+        var idle = data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        var ended =
+                data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        var last = data.requestedReview(scenario, ReviewStatus.CANCELLED, admin).getId();
+        jdbc.update(
+                "UPDATE review SET checks=checks||jsonb_build_object('startedAt',now()) WHERE workspace_id=? AND id IN (?,?)",
+                ws,
+                ended,
+                last);
+        // None of them has a copy, so each row is a review that proves nothing.
+        assertThat(reviews.readCopies(ws, Set.of(idle))).hasSize(2).allSatisfy(row -> {
+            assertThat(row.getReviewId()).isEqualTo(idle);
+            assertThat(row.getItemId()).isEqualTo(scenario.item().getId());
+            assertThat(row.getCopyId()).isNull();
+        });
+        assertThat(reviews.readCopies(ws, Set.of(ended))).hasSize(2);
+        assertThat(reviews.readCopies(ws, Set.of(last))).hasSize(3);
+        assertThat(reviews.readCopies(data.scenario().workspace().getId(), Set.of(last)))
+                .isEmpty();
     }
 
     @Test

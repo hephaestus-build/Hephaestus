@@ -237,8 +237,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
     @Override
     public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");
-        var totals = runtime.queueCounts(workspaceId, asOf);
-        var readable = readableReviewIds.toArray(UUID[]::new);
         var active = statistics.activeRuns(workspaceId);
         long waiting = active.stream().filter(RunStatistics.Active::waiting).count();
         var visible = active.stream()
@@ -250,59 +248,24 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .filter(due -> !due.isAfter(asOf))
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        var other = readable.length == 0 ? null : oldestWait(workspaceId, readable);
-        if (other != null && (oldest == null || other.isBefore(oldest))) oldest = other;
-        var head = headLimit == 0 || readable.length == 0
-                ? List.<ReviewQueueJob>of()
-                : head(workspaceId, readable, headLimit);
-        var combined = Stream.concat(
-                        head.stream(),
-                        visible.stream()
-                                .map(r -> new ReviewQueueJob(
-                                        r.run(),
-                                        r.review(),
-                                        r.item(),
-                                        r.waiting() ? ReviewJobStatus.QUEUED : ReviewJobStatus.RUNNING,
-                                        r.since())))
+        var head = visible.stream()
+                .map(r -> new ReviewQueueJob(
+                        r.run(),
+                        r.review(),
+                        r.item(),
+                        r.waiting() ? ReviewJobStatus.QUEUED : ReviewJobStatus.RUNNING,
+                        r.since()))
                 .sorted(Comparator.comparing(ReviewQueueJob::since).thenComparing(ReviewQueueJob::jobId, UUID_ORDER))
                 .limit(headLimit)
                 .toList();
         return new ReviewQueueSnapshot(
                 asOf,
-                totals.running() + active.size() - waiting,
-                totals.waiting() + waiting,
+                active.size() - waiting,
+                waiting,
                 oldest,
-                combined,
-                totals.hour() + statistics.finishedRuns(workspaceId, asOf.minusSeconds(3600), asOf),
-                totals.day() + statistics.finishedRuns(workspaceId, asOf.minusSeconds(86400), asOf));
-    }
-
-    /** When the longest waiting job of {@code reviewIds} became available. */
-    private @Nullable Instant oldestWait(long workspaceId, UUID[] reviewIds) {
-        return runs.earliestAvailable(workspaceId, runtime.waitingRuns(workspaceId, reviewIds), 1).stream()
-                .findFirst()
-                .map(AgentRunFacts::availableAt)
-                .orElse(null);
-    }
-
-    private List<ReviewQueueJob> head(long workspaceId, UUID[] reviewIds, int limit) {
-        var first = runs.earliestAvailable(workspaceId, runtime.openRuns(workspaceId, reviewIds), limit).stream()
-                .collect(Collectors.toMap(AgentRunFacts::runId, Function.identity()));
-        if (first.isEmpty()) return List.of();
-        return withRuns(
-                        runtime.jobsOfRuns(workspaceId, first.keySet()),
-                        first,
-                        ReviewRuntimeRepository.QueuedJob::runId,
-                        ReviewRuntimeRepository.QueuedJob::id)
-                .stream()
-                .limit(limit)
-                .map(row -> new ReviewQueueJob(
-                        row.job().id(),
-                        row.job().reviewId(),
-                        row.job().input().itemId(),
-                        row.job().status(),
-                        row.run().availableAt()))
-                .toList();
+                head,
+                statistics.finishedRuns(workspaceId, asOf.minusSeconds(3600), asOf),
+                statistics.finishedRuns(workspaceId, asOf.minusSeconds(86400), asOf));
     }
 
     @Override
@@ -311,63 +274,11 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
         var product = timingFacts;
         var timelines = product.window(workspaceId, from, to);
         var reviewIds = timelines.stream().map(fact -> fact.reviewId()).toList();
-        var rows = withRuns(
-                workspaceId,
-                runtime.timingJobs(workspaceId, reviewIds),
-                ReviewRuntimeRepository.TimingJob::runId,
-                ReviewRuntimeRepository.TimingJob::id);
         var byReview = timelines.stream().collect(Collectors.toMap(fact -> fact.reviewId(), Function.identity()));
         var samples = new Samples();
         var total = new Parts();
         var finished = new Parts();
         long longWait = 0;
-        boolean publicBreakdownKnown = true, finishedBreakdownKnown = true;
-        for (var jobWithRun : rows) {
-            var row = jobWithRun.job();
-            var run = jobWithRun.run();
-            if (row.status() == ReviewJobStatus.QUEUED && run.availableAt().isBefore(longWaitThreshold)) longWait++;
-            var fact = Objects.requireNonNull(byReview.get(row.reviewId()));
-            if (run.reviewAttempt() > 0) {
-                // Requeue replaces these timestamps; the earlier intervals are not retained.
-                if (fact.firstAutomaticPostedAt() != null && fact.publicCompletedAt() != null)
-                    publicBreakdownKnown = false;
-                if (fact.finished()) finishedBreakdownKnown = false;
-                continue;
-            }
-            var start = row.startedAt();
-            if (start == null) continue;
-            var review = row.reviewId();
-            samples.add("QUEUE", review, seconds(run.availableAt(), start));
-            var publicAt = fact.publicCompletedAt();
-            var end = row.completedAt();
-            var execution = row.executionStartedAt();
-            var measuredEnd = end == null ? publicAt : end;
-            if (measuredEnd != null) {
-                if (execution == null) samples.add("RUN_UNSPLIT", review, seconds(start, measuredEnd));
-                else {
-                    samples.add("PREPARATION", review, seconds(start, execution));
-                    samples.add("MODEL", review, seconds(execution, measuredEnd));
-                }
-            }
-            if (fact.firstAutomaticPostedAt() != null
-                    && publicAt != null
-                    && run.availableAt().isBefore(publicAt)) {
-                total.add(Part.QUEUE, review, interval(run.availableAt(), start, publicAt));
-                if (execution == null) total.add(Part.RUN_UNSPLIT, review, interval(start, end, publicAt));
-                else {
-                    total.add(Part.PREPARATION, review, interval(start, execution, publicAt));
-                    total.add(Part.MODEL, review, interval(execution, end, publicAt));
-                }
-            }
-            if (fact.finished() && end != null) {
-                finished.add(Part.QUEUE, review, seconds(run.availableAt(), start));
-                if (execution == null) finished.add(Part.RUN_UNSPLIT, review, seconds(start, end));
-                else {
-                    finished.add(Part.PREPARATION, review, seconds(start, execution));
-                    finished.add(Part.MODEL, review, seconds(execution, end));
-                }
-            }
-        }
         for (var row : statistics.runTimes(workspaceId, reviewIds)) {
             var waitingSince = row.waitingSince();
             if (waitingSince != null && waitingSince.isBefore(longWaitThreshold)) longWait++;
@@ -444,10 +355,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .count();
         return new ReviewTimingSnapshot(
                 samples.stages(cohorts),
-                publicBreakdownKnown ? total.sums(facts.asked(), totalAsked, posted, totalMeasured) : null,
-                finishedBreakdownKnown
-                        ? finished.sums(facts.finishedAsked(), finishedAsked, finishedPosted, finishedMeasured)
-                        : null,
+                total.sums(facts.asked(), totalAsked, posted, totalMeasured),
+                finished.sums(facts.finishedAsked(), finishedAsked, finishedPosted, finishedMeasured),
                 differingShareReviews,
                 longWait,
                 afterMerge.size(),

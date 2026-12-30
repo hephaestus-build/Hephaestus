@@ -1,6 +1,8 @@
 // The stored forms that sessions use to work together. Each is a row in PostgreSQL.
 // The plan of an item and its news are in `protocol.ts`.
 
+import type { Cause } from "#src/contract/review.ts";
+
 export type Id = string;
 export type At = string;
 export interface Ref {
@@ -25,11 +27,6 @@ export type Source =
 	| Ref
 	/** A conversation with one circle of readers. It is a source of everything written in it. */
 	| { kind: "conversation"; id: Id; readers: Readers };
-export interface Cause {
-	source: "event" | "person" | "task" | "message" | "version" | "release";
-	id: Id;
-	root: Id;
-}
 
 /** One point of a briefing. A work session takes a person's points when it writes to that person. */
 export interface Point {

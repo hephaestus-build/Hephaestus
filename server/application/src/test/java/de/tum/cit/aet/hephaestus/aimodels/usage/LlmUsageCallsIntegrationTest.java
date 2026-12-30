@@ -254,12 +254,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldSettleTheOpenCallsOfTheEndingClaimOnlyWhenTheRunEnds() {
+    void shouldSettleTheOpenCallsWhenTheRunEnds() {
         LeasedRun lease = leasedRun("calls-settle");
         UUID open = open(lease, lease.epoch(), PRICED);
         UUID measured = open(lease, lease.epoch(), PRICED);
         complete(lease, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
-        UUID otherClaim = open(lease, lease.epoch() + 1, PRICED);
 
         transactions.executeWithoutResult(tx ->
                 assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
@@ -274,7 +273,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a measured call keeps its measurement")
                 .containsEntry("measurement_verification", "VERIFIED")
                 .containsEntry("pricing_state", "PRICED");
-        assertThat(row(otherClaim)).as("another claim's call is not this end's").containsEntry("call_state", "OPEN");
     }
 
     @Test

@@ -179,13 +179,6 @@
 .root :where(bdi, span, div) {
 	min-inline-size: 0;
 }
-.mark {
-	display: inline-block;
-	vertical-align: middle;
-	flex-shrink: 0;
-	background: light-dark(var(--on-color), var(--black));
-	border-radius: 16%;
-}
 .fileIcon[data-icon="design"] {
 	color: var(--action);
 }
@@ -421,7 +414,6 @@
 	stroke-width: 1.5;
 }
 @media (forced-colors: active) {
-	.mark,
 	.fileIcon {
 		forced-color-adjust: none;
 	}

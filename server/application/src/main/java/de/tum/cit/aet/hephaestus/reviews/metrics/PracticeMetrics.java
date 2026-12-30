@@ -14,9 +14,8 @@ public final class PracticeMetrics {
     public static final String REVIEW_WAKE_AGE = "practice.review.wake.age_seconds";
 
     /** Tries of the steps of review programs that ended, by {@code kind}, {@code status} and {@code reason}. */
-    public static final String REVIEW_STEPS_ENDED = "practice.review.steps.ended";
-
     public static final String REVIEW_ENDED = "practice.review.ended";
+
     public static final String REVIEW_ITEMS_ENDED = "practice.review.items.ended";
     public static final String TRIAL_ENDED = "practice.trial.ended";
     public static final String RESULT_RECORDED = "practice.result.recorded";

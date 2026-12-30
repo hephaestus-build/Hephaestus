@@ -559,7 +559,8 @@ export const OverviewNoOpenWork = meta.story({
 export const OverviewLoading = meta.story({
 	args: { view: "overview", overview: { status: "loading" }, table: { status: "loading" } },
 	play: async ({ canvas }) => {
-		canvas.getByText("Loading work…");
+		// The list names its loading region one frame after it draws.
+		await expect(await canvas.findByText("Loading work…")).toBeVisible();
 		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 	},
 });

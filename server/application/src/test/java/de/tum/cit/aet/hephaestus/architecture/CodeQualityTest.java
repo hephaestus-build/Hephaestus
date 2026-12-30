@@ -121,6 +121,10 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // A placement has one writer. The copy repository pairs its reads and writes with the stored text.
                     "StoredCommentPlacements",
                     "FeedbackCopyRepository",
+                    // The one writer of an item's feedback plan. Each step takes the same row lock and the same rules.
+                    "ItemPlans",
+                    // The one door of a session: each operation of its contract is one method.
+                    "Together",
                     // The one Slack Web API gateway. OutboundEgressArchitectureTest keeps every Slack SDK call in a
                     // declared gateway that consults the write guard, so a read split out of it would need a second
                     // gateway that guards reads.
@@ -473,6 +477,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without
                     // it the erasure freezes no reply, and the administrator resolves the replies.
                     "SlackReplyDeletionPersonDataStore", // The same optional Slack port, read when a preview freezes.
+                    "MentorCallbacks", // Slack replies are optional on the server.
                     "SlackMessageContent", // Slack and account-link blocks are optional on the server.
                     "FeedbackSendQueue", // Breaks the queue -> card command settlement -> queue cycle; a cancelled
                     // send ends without its adapter, so the queue settles the open command itself

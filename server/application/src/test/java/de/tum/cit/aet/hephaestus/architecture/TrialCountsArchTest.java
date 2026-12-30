@@ -28,8 +28,6 @@ class TrialCountsArchTest extends HephaestusArchitectureTest {
             "ReviewQueriesImpl#count",
             // Numbers the reviews that recorded a result about a developer, and a trial records none.
             "ResultQueriesImpl#placesOnWork",
-            // Whether the one review that the caller names is cancelled, and a trial can be cancelled too.
-            "ReviewJobRepository#isReviewCancelled",
             // The board reviews that one member asked for on one captured version, and a trial is never one.
             "ReviewRepository#countRetriableOfBoard",
             // The upgrade counts the jobs that it moves to the history, and the jobs of a trial move too.

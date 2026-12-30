@@ -204,4 +204,20 @@ class RuntimeControllerTest {
         assertThat(SessionOperations.attempt(first, body.deepCopy().put("attempt", 2)))
                 .isNotEqualTo(purchase);
     }
+
+    @Test
+    void shouldKeepTheFirstCauseOfACallAndNeverThePersonWhoAsked() {
+        var asked = RuntimeProtocol.object();
+        var cause =
+                asked.putObject("cause").put("source", "person").put("id", "4").put("at", "2026-12-30T10:00:00Z");
+        assertThatThrownBy(() -> SessionOperations.cause(asked)).hasMessage("invalid");
+        cause.put("root", "request");
+        assertThat(SessionOperations.cause(asked))
+                .isEqualTo(RuntimeProtocol.object().put("source", "person").put("root", "request"));
+
+        var event = RuntimeProtocol.object();
+        event.putObject("cause").put("source", "event").put("id", "wake").put("at", "2026-12-30T10:00:00Z");
+        assertThat(SessionOperations.cause(event))
+                .isEqualTo(RuntimeProtocol.object().put("source", "event").put("root", "wake"));
+    }
 }

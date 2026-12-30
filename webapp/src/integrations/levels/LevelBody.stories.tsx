@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
 import type { VisibleReference } from "@/api/types.gen";
@@ -14,7 +14,7 @@ import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { expectNoPanelOverflow } from "@/stories/reflow";
 
-import { LevelBlock, LevelBody, LevelSection } from "./LevelBody";
+import { LevelBlock, LevelBody } from "./LevelBody";
 import { LevelEmpty, LevelError, LevelLoading } from "./LevelStates";
 
 const noop = () => undefined;
@@ -80,8 +80,6 @@ function WorkRows({ items }: { items: readonly VisibleReference[] }) {
 	);
 }
 
-const onOpenChange = fn();
-
 const firstScreen = (
 	<>
 		<LevelBlock
@@ -98,21 +96,12 @@ const firstScreen = (
 		<LevelBlock title="Open work" count={6}>
 			<WorkRows items={WORK_ROWS} />
 		</LevelBlock>
-		<LevelSection title="Merged this week" count={14} onOpenChange={onOpenChange}>
-			<WorkRows items={manyWorkRows(14)} />
-		</LevelSection>
-		<LevelSection title="Closed issues" count={6}>
-			<WorkRows items={manyWorkRows(6)} />
-		</LevelSection>
-		<LevelSection title="Releases" count={2}>
-			<WorkRows items={manyWorkRows(2)} />
-		</LevelSection>
 	</>
 );
 
 const meta = preview.meta({
 	component: LevelBody,
-	subcomponents: { LevelBlock, LevelSection },
+	subcomponents: { LevelBlock },
 	tags: ["drawer-level"],
 	parameters: { docs: isolatedDocs, layout: "fullscreen" },
 	decorators: [withPageBehind],
@@ -125,54 +114,13 @@ const meta = preview.meta({
 	),
 });
 
-/** Two open blocks, then the rest as closed lines with their counts. */
+/** Two blocks, each with its title and count. The first has one control for the whole block. */
 export const Default = meta.story({
 	play: async () => {
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByRole("heading", { name: "Review requested 3" })).toBeVisible();
-		await expect(level.getByRole("button", { name: "Merged this week 14" })).toHaveAttribute(
-			"aria-expanded",
-			"false",
-		);
-	},
-});
-
-/** A closed line opens in place and tells the caller, which loads its rows then. */
-export const SectionOpens = meta.story({
-	play: async ({ userEvent }) => {
-		const level = within(await settledDrawerPanel());
-		const section = level.getByRole("button", { name: "Merged this week 14" });
-		const lists = level.getAllByRole("list").length;
-		await userEvent.click(section);
-		await expect(section).toHaveAttribute("aria-expanded", "true");
-		await expect(onOpenChange).toHaveBeenCalledWith(true, expect.anything());
-		await expect(level.getAllByRole("list")).toHaveLength(lists + 1);
-	},
-});
-
-/** The rows of an open section are on their way: as many placeholders as its count, at most six. */
-export const SectionLoading = meta.story({
-	args: {
-		children: (
-			<>
-				<LevelBlock title="Open work" count={6}>
-					<WorkRows items={WORK_ROWS} />
-				</LevelBlock>
-				<LevelSection title="Merged this week" count={14} defaultOpen loading>
-					{null}
-				</LevelSection>
-				<LevelSection title="Releases" count={2}>
-					<WorkRows items={manyWorkRows(2)} />
-				</LevelSection>
-			</>
-		),
-	},
-	play: async () => {
-		const level = await settledDrawerPanel();
-		await waitFor(async () =>
-			expect(within(level).getByRole("status")).toHaveTextContent("Loading merged this week…"),
-		);
-		await expect(level.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(6);
+		await expect(level.getByRole("heading", { name: "Open work 6" })).toBeVisible();
+		await expect(level.getByRole("button", { name: "Copy link" })).toBeVisible();
 	},
 });
 
@@ -204,22 +152,15 @@ export const ErrorState = meta.story({
 export const LongContent = meta.story({
 	args: {
 		children: (
-			<>
-				<LevelBlock title="Open work" count={40}>
-					<WorkRows items={manyWorkRows(40)} />
-				</LevelBlock>
-				<LevelSection title="Merged this week" count={1284}>
-					<WorkRows items={manyWorkRows(6)} />
-				</LevelSection>
-			</>
+			<LevelBlock title="Open work" count={40}>
+				<WorkRows items={manyWorkRows(40)} />
+			</LevelBlock>
 		),
 	},
 	play: async () => {
 		const level = await settledDrawerPanel();
 		await expectNoPanelOverflow(level);
-		await expect(
-			within(level).getByRole("button", { name: "Merged this week 1,284" }),
-		).toBeVisible();
+		await expect(within(level).getByRole("heading", { name: "Open work 40" })).toBeVisible();
 	},
 });
 

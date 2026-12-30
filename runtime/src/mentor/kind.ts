@@ -24,7 +24,7 @@ Call reply once for a useful answer. Otherwise call end.`;
 const change = z.discriminatedUnion("op", [
 	z.strictObject({
 		op: z.literal("goal"),
-		id: z.string().min(1),
+		id: z.string().min(1).optional(),
 		words: z.string().min(1),
 		state: z.enum(["active", "reached", "ended"]),
 	}),
@@ -135,7 +135,7 @@ export function tools(desk: Desk) {
 		defineTool({
 			name: "profile",
 			description:
-				'Change the person\'s profile when they ask for it or agree: a learning goal {"op":"goal","id":"new id or the goal\'s id","words":"...","state":"active"} or how they want feedback {"op":"preference","on":"always","words":"..."}.',
+				'Change the person\'s profile when they ask for it or agree: a learning goal {"op":"goal","id":"the ID of a goal that you change, none for a new goal","words":"...","state":"active, reached or ended"} or how they want feedback {"op":"preference","on":"always","words":"..."}.',
 			parameters: obj({ change: str() }),
 			replay: "safe",
 			execute: async (a, api) => {
@@ -148,7 +148,7 @@ export function tools(desk: Desk) {
 						key,
 						change:
 							asked.op === "goal"
-								? { op: "goal", goal: { ...asked, op: undefined, startedBy: "mentor" } }
+								? { op: "goal", goal: { id: asked.id, words: asked.words, state: asked.state } }
 								: {
 										op: "preference",
 										preference: { on: asked.on, words: asked.words },
@@ -159,6 +159,14 @@ export function tools(desk: Desk) {
 					key,
 				);
 				answered(desk, turn, key, saved);
+				// The person can remove a goal while you talk. An ended goal is not shown to you.
+				if (
+					asked.op === "goal" &&
+					asked.state !== "ended" &&
+					!saved.goals.some((goal) => goal.words === asked.words && goal.state === asked.state)
+				) {
+					return report("Not saved. The person has removed this goal.");
+				}
 				return report("Saved in the profile.");
 			},
 		}),

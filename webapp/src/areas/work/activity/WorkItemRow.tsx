@@ -5,8 +5,9 @@ import { MetaRow } from "@/components/patterns/content/MetaRow";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
 import type { ItemLinks } from "@/integrations/define-integration";
-import { RefGroup, useRefScope } from "@/integrations/items/ItemReference";
+import { useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef } from "@/integrations/items/ladder";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { WorkRow } from "@/integrations/items/WorkRow";
 import { isAvailableReference } from "@/lib/item-reference";
 

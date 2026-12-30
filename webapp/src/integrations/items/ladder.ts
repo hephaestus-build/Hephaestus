@@ -12,6 +12,7 @@ import {
 } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
+import { channelName } from "./channel-name";
 import { presentation } from "./presentation";
 
 export const refLevels = [
@@ -93,12 +94,6 @@ export const loadingText = "Loading…";
 
 export function refKey(to: Visible) {
 	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
-}
-
-export function channelName(kind: string | undefined, name: string | undefined) {
-	return hasText(name) && (kind === "chat.channel" || kind === "channel") && !name.startsWith("#")
-		? `#${name}`
-		: name;
 }
 
 export function placeName(to: VisibleRef) {

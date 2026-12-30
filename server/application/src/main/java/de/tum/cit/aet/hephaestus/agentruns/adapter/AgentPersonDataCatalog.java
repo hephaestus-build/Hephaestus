@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.agentruns.contract.PersonalReviews;
 import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -48,7 +47,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final List<JobEvidence> evidenceCopies;
-    private final ReviewJobCancellation cancellation;
     private final AgentRuns agentRuns;
     private final PersonalReviews reviews;
     private final PersonalConversations conversations;
@@ -138,9 +136,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
     }
 
-    private record JobRow(
-            UUID id, long workspaceId, UUID reviewId, boolean active, boolean unsettled, boolean evidence) {}
-
     /** One job exactly as the frozen selection names it: its id together with its own workspace. */
     private record JobKey(UUID id, long workspaceId) {}
 
@@ -175,32 +170,14 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             return erased;
         }
 
-        private List<JobRow> jobs(PersonDataSelection selection) {
-            if (selection.rows().isEmpty()) return List.of();
-            var workspaces = selection.rows().stream()
-                    .map(row ->
-                            Long.valueOf(Objects.requireNonNull(row.columns().get("workspace_id"))))
-                    .distinct()
-                    .toArray();
-            var ids = selection.rows().stream()
-                    .map(row -> UUID.fromString(row.columns().get("id")))
-                    .toArray();
-            return jdbc.query(
-                    "SELECT id,workspace_id,review_id,status IN ('QUEUED','RUNNING') AS active,"
-                            + " processing_status IN ('NONE','PENDING') AS unsettled,capture IS NOT NULL AS evidence"
-                            + " FROM review_job WHERE id=ANY(:ids) AND workspace_id=ANY(:workspaces)",
-                    Map.of(
-                            "ids",
-                            new SqlArrayValue("uuid", ids),
-                            "workspaces",
-                            new SqlArrayValue("bigint", workspaces)),
-                    (row, number) -> new JobRow(
-                            Objects.requireNonNull(row.getObject("id", UUID.class)),
-                            row.getLong("workspace_id"),
-                            Objects.requireNonNull(row.getObject("review_id", UUID.class)),
-                            row.getBoolean("active"),
-                            row.getBoolean("unsettled"),
-                            row.getBoolean("evidence")));
+        private boolean holdsEvidence(PersonDataSelection selection) {
+            for (var key : keys(selection))
+                if (Boolean.TRUE.equals(jdbc.queryForObject(
+                        "SELECT EXISTS(SELECT 1 FROM review_job WHERE id=:id AND workspace_id=:workspace"
+                                + " AND capture IS NOT NULL)",
+                        Map.of("id", key.id(), "workspace", key.workspaceId()),
+                        Boolean.class))) return true;
+            return false;
         }
 
         private Set<JobKey> keys(PersonDataSelection selection) {
@@ -212,22 +189,16 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * Cancels the selected jobs that still run, then detaches their ledger rows. Each step
+         * Detaches the ledger rows of the selected jobs. The upgrade ended every job, so none still runs. Each step
          * uses the job id together with its own workspace, exactly as the frozen selection names it.
          *
-         * <p>The cancellation ends the job's run, which settles its open calls, so no call of the job opens after it.
-         * The detach gives the job's rows one new source id together and keeps every row with its tokens, cost and date.
+         * <p>The detach gives the job's rows one new source id together and keeps every row with its tokens, cost and date.
          * A call that returns later measures its detached row and never writes the job back. Repeating the preparation is
-         * safe: a cancelled job is not cancelled again, and a detached row no longer names the job.
+         * safe: a detached row no longer names the job.
          */
         @Override
         public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {
-            Set<JobKey> frozen = keys(selection);
-            for (var row : jobs(selection)) {
-                if (!frozen.contains(new JobKey(row.id(), row.workspaceId()))) continue;
-                if (row.active()) cancellation.cancel(row.workspaceId(), row.id());
-            }
-            for (var key : frozen) detachLedger(key);
+            for (var key : keys(selection)) detachLedger(key);
             eraseEvidence(selection);
         }
 
@@ -244,7 +215,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             Set<UUID> ids = selection.rows().stream()
                     .map(row -> UUID.fromString(row.columns().get("id")))
                     .collect(Collectors.toUnmodifiableSet());
-            if (evidenceCopies.isEmpty() && jobs(selection).stream().anyMatch(JobRow::evidence))
+            if (evidenceCopies.isEmpty() && holdsEvidence(selection))
                 throw new IllegalStateException("Evidence-copy erasure acknowledgement is unavailable");
             evidenceCopies.forEach(copy -> copy.eraseJobEvidence(ids));
         }

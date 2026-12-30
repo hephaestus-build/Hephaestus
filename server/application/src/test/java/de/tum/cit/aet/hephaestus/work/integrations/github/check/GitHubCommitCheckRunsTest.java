@@ -207,13 +207,12 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
             return Mono.just(answer(page));
         });
         when(second.execute())
-                .thenAnswer(_ -> Mono.just(answer(rollup(false, "SUCCESS", LINT_PASSED, "run9", "later report"))));
+                .thenAnswer(_ -> Mono.just(laterPage(rollup(false, "SUCCESS", LINT_PASSED, "run9", "later report"))))
+                .thenReturn(Mono.error(new GraphQlTransportException(
+                        "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
         List<HeadCheckRuns> stored = new ArrayList<>();
 
         reader().read(1L, "acme/web", SHA, stored::add);
-        when(second.execute())
-                .thenReturn(Mono.error(new GraphQlTransportException(
-                        "fixture transport failure", new IOException(), mock(GraphQlRequest.class))));
         reader().read(1L, "acme/web", SHA, stored::add);
 
         assertThat(stored.getFirst().runs()).hasSize(6);
@@ -223,17 +222,23 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
     }
 
     private static ClientGraphQlResponse answer(GHStatusCheckRollup page) {
+        var response = laterPage(page);
+        var suites = mock(ClientResponseField.class);
+        when(response.field("repository.object.checkSuites")).thenReturn(suites);
+        when(suites.toEntity(GHCheckSuiteConnection.class)).thenReturn(suites("COMPLETED", 3));
+        return response;
+    }
+
+    /** The suites come with the first page. */
+    private static ClientGraphQlResponse laterPage(GHStatusCheckRollup page) {
         var response = mock(ClientGraphQlResponse.class);
         var oid = mock(ClientResponseField.class);
         var rollup = mock(ClientResponseField.class);
-        var suites = mock(ClientResponseField.class);
         when(response.isValid()).thenReturn(true);
         when(response.field("repository.object.oid")).thenReturn(oid);
         when(oid.getValue()).thenReturn(SHA);
         when(response.field("repository.object.statusCheckRollup")).thenReturn(rollup);
         when(rollup.toEntity(GHStatusCheckRollup.class)).thenReturn(page);
-        when(response.field("repository.object.checkSuites")).thenReturn(suites);
-        when(suites.toEntity(GHCheckSuiteConnection.class)).thenReturn(suites("COMPLETED", 3));
         return response;
     }
 

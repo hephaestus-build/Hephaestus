@@ -62,7 +62,12 @@ const draft = (to: Draft["to"], text: string, more: Partial<Draft> = {}): Draft 
 		urgency: "next",
 		until: "answered",
 		sources: [],
-		cause: { source: "event", id: `cause-${String(causes)}`, root: `root-${String(causes)}` },
+		cause: {
+			source: "event",
+			id: `cause-${String(causes)}`,
+			at: "2026-12-30T00:00:00Z",
+			root: `root-${String(causes)}`,
+		},
 		...more,
 	};
 };
@@ -265,7 +270,7 @@ await test("a text that a reader of the receiver may not open is not delivered, 
 		draft([work7], "Maya asks for another look at the retry.", {
 			for: "maya",
 			expects: "answer",
-			cause: { source: "person", id: "turn-1", root: "turn-1" },
+			cause: { source: "person", id: "turn-1", at: "2026-12-30T00:00:00Z", root: "turn-1" },
 		}),
 	);
 	assert.equal(asked.deliveries[0]?.state, "waiting");
@@ -277,7 +282,7 @@ await test("a text that a reader of the receiver may not open is not delivered, 
 		privateOf("maya"),
 		draft([work7], "Maya asks for it.", {
 			for: "maya",
-			cause: { source: "person", id: "turn-2", root: "turn-2" },
+			cause: { source: "person", id: "turn-2", at: "2026-12-30T00:00:00Z", root: "turn-2" },
 		}),
 	);
 	assert.equal(other.deliveries[0]?.state, "impossible");
@@ -381,7 +386,15 @@ await test("an open question is in the picture until it ends, and a second send 
 		key: "ask-2",
 		from: work7,
 		conversation: onWork,
-		message: { ...question, cause: { source: "message", id: "later", root: question.cause.root } },
+		message: {
+			...question,
+			cause: {
+				source: "message",
+				id: "later",
+				at: "2026-12-30T00:00:00Z",
+				root: question.cause.root,
+			},
+		},
 	});
 	assert.equal(repeat.ok, false);
 	// With something new it is a new question.
@@ -392,7 +405,12 @@ await test("an open question is in the picture until it ends, and a second send 
 		message: {
 			...question,
 			madeOn: [{ item: "pr-7", n: 4, revision: "B" }],
-			cause: { source: "message", id: "later-2", root: question.cause.root },
+			cause: {
+				source: "message",
+				id: "later-2",
+				at: "2026-12-30T00:00:00Z",
+				root: question.cause.root,
+			},
 		},
 	});
 	assert.equal(news.ok, true);
@@ -423,7 +441,7 @@ await test("a task has one owner at a time, and returns when its owner ends", ()
 		matters: [pr7],
 		text: "Explain the retry rule to Maya.",
 		inputs: [],
-		cause: { source: "event" as const, id: "c", root: "c" },
+		cause: { source: "event" as const, id: "c", at: "2026-12-30T00:00:00Z", root: "c" },
 	};
 	const first = db.call("start", start);
 	assert.equal(db.call("start", start).task.id, first.task.id);
@@ -802,7 +820,7 @@ await test("an erased person's words are in no row", () => {
 		draft([work7], "SECRET question", {
 			for: "maya",
 			expects: "answer",
-			cause: { source: "person", id: "m1", root: "m1" },
+			cause: { source: "person", id: "m1", at: "2026-12-30T00:00:00Z", root: "m1" },
 		}),
 	);
 	sent(db, work7, onWork, draft([mayas], "An answer", { answers: asked.id }));

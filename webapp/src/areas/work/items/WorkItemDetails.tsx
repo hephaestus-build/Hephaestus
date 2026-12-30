@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ReviewedItem, PartOnly } from "@/integrations/citations/EvidenceFrame";
+import { ReviewedItem, PartOnly } from "@/integrations/citations/evidence-scope";
 import { FindingTargets } from "@/integrations/citations/FindingTarget";
 import type { ItemParts, ItemLinks } from "@/integrations/define-integration";
 import { ItemArrival, ItemPartLink, type Arrival } from "@/integrations/items/ArrivalTarget";

@@ -39,9 +39,9 @@ public interface ItemDescriptor {
 
     boolean reviewable();
 
-    /** The repository permissions for the work itself. Empty for kinds that do not declare repository access. */
-    default Set<RepositoryReadAccess.Feature> repositoryFeatures() {
-        return Set.of();
+    /** Repository work declares the permissions for the item itself, before any linked evidence. */
+    interface RepositoryWork {
+        Set<RepositoryReadAccess.Feature> repositoryFeatures();
     }
 
     ItemEvidence evidence();

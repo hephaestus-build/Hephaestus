@@ -66,6 +66,8 @@ enum SearchedText {
             "chat_write_started_at",
             "chat_write_key",
             "chat_posted_at",
+            "chat_locator",
+            "chat_earlier",
             "removal_asked_at",
             "created_at"),
     /**

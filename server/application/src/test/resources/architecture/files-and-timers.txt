@@ -4,13 +4,7 @@ async de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | The caller selec
 async de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
-disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.
-disk de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.AttemptFolderSweep | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.AttemptInputs | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolderLease | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders | Review evidence or attempt files.
-disk de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles$1 | Review evidence or attempt files.
 disk de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder | Review evidence or attempt files.
@@ -34,11 +28,11 @@ thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitte
 thread de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.reviews.context.EvidenceErasureNotifications | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.runtime.RunUpdates | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep | This process owns the worker or its executor.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.FigmaApp | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.accounts.auth.provider.OidcDiscovery | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway | A deadline for one call.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
 timer de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads | The deadline and the retry waits of one read.
 timer de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubGraphQlClients | A deadline for one call.
@@ -46,5 +40,5 @@ timer de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabGra
 timer de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | The timeout applies to one claimed attempt.
 timer de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | Retries delivery from a process-local queue.
 timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each server has its own scheduler pool.
-timer de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration | Each server reconciles its own evidence folders.
+timer de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceMaintenanceConfiguration | Each server removes its own evidence copies.
 timer de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention$ScheduleConfiguration | Each server checks its own mirrors again on the next pass.

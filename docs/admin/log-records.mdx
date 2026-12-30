@@ -200,14 +200,7 @@ It carries only the kind in `item.kind`.
 Each server logs it once for each kind after it starts.
 No alert covers it: [Privacy jobs](./production-operations-runbook#privacy-jobs) in the runbook gives the action.
 
-## Agent-job lifecycle
-
-Lifecycle records contain `event.name`, `job.id`, `workspace.id`, `review.id`, `job.phase`,
-`job.outcome`, and `duration.ms`.
-
-| `event.name`         | Emitted when                  | `job.phase` | `job.outcome`                                   | `duration.ms`                 |
-| -------------------- | ----------------------------- | ----------- | ----------------------------------------------- | ----------------------------- |
-| `agent.job.terminal` | A terminal transition commits | `total`     | `completed`, `failed`, `timed_out`, `cancelled` | Creation to terminal emission |
+## Repository snapshots
 
 A repository snapshot over `server.gitCache.snapshotLimit` logs `scm.snapshot.too_large` at `WARN`, before it writes anything.
 It has `workspace.id` and `repository.id`.

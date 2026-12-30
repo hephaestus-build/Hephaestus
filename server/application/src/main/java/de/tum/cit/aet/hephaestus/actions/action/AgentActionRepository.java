@@ -431,6 +431,13 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             """, nativeQuery = true)
     Optional<Long> subjectAccount(long workspaceId, UUID id);
 
+    @Query(value = """
+            SELECT subject_account_id FROM agent_action
+            WHERE workspace_id = :workspaceId AND lane_key = :lane AND subject_account_id IS NOT NULL
+            ORDER BY created_at DESC, id DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<Long> newestSubjectInLane(@Param("workspaceId") long workspaceId, @Param("lane") String laneKey);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",

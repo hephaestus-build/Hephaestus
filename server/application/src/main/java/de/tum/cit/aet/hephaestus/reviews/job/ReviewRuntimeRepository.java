@@ -72,56 +72,6 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
 
     record RunOfJob(UUID reviewId, UUID jobId, UUID runId) {}
 
-    default QueueCounts queueCounts(long workspaceId, Instant asOf) {
-        return queueCountsAt(workspaceId, asOf, asOf.minusSeconds(3600), asOf.minusSeconds(86400));
-    }
-
-    @Query(value = """
-        SELECT count(*) FILTER (WHERE j.status='RUNNING'),
-          count(*) FILTER (WHERE j.status='QUEUED'),
-          count(*) FILTER (WHERE j.completed_at>=:hour AND j.completed_at<=:asOf),
-          count(*) FILTER (WHERE j.completed_at>=:day AND j.completed_at<=:asOf)
-        FROM review_job j WHERE j.workspace_id=:workspaceId
-        """, nativeQuery = true)
-    QueueCounts queueCountsAt(
-            @Param("workspaceId") long workspaceId,
-            @Param("asOf") Instant asOf,
-            @Param("hour") Instant hour,
-            @Param("day") Instant day);
-
-    /** The runs of the jobs of {@code reviewIds} that wait, as {@link #queueCountsAt} counts them. */
-    @Query(value = """
-        SELECT j.run_id FROM review_job j
-         WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
-           AND j.status='QUEUED'
-        """, nativeQuery = true)
-    List<UUID> waitingRuns(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    /** The runs of the jobs of {@code reviewIds} that wait or run. */
-    @Query(value = """
-        SELECT j.run_id FROM review_job j
-         WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
-           AND j.status IN ('QUEUED','RUNNING')
-        """, nativeQuery = true)
-    List<UUID> openRuns(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
-
-    /** The jobs of these runs that still wait or run: one can end after its run was read. */
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository$QueuedJob(
-          j.id,j.reviewId,j.runId,j.status,j.input)
-        FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.runId IN :runIds AND j.status IN ('QUEUED','RUNNING')
-        """)
-    List<QueuedJob> jobsOfRuns(@Param("workspaceId") long workspaceId, @Param("runIds") Collection<UUID> runIds);
-
-    record QueuedJob(UUID id, UUID reviewId, UUID runId, ReviewJobStatus status, ReviewJobInput input) {}
-
-    @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository$TimingJob(
-          j.id,j.reviewId,j.runId,j.status,j.startedAt,j.executionStartedAt,j.completedAt)
-        FROM ReviewJob j WHERE j.workspaceId=:workspaceId AND j.reviewId IN :reviewIds
-        """)
-    List<TimingJob> timingJobs(@Param("workspaceId") long workspaceId, @Param("reviewIds") List<UUID> reviewIds);
-
     /** Each review's jobs counted by status, for many reviews in one read. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository$ReviewJobStateCount(
@@ -132,15 +82,4 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Param("workspaceId") long workspaceId, @Param("reviewIds") Collection<UUID> reviewIds);
 
     record ReviewJobStateCount(UUID reviewId, ReviewJobStatus status, long count) {}
-
-    record TimingJob(
-            UUID id,
-            UUID reviewId,
-            UUID runId,
-            ReviewJobStatus status,
-            @Nullable Instant startedAt,
-            @Nullable Instant executionStartedAt,
-            @Nullable Instant completedAt) {}
-
-    record QueueCounts(long running, long waiting, long hour, long day) {}
 }
