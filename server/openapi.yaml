@@ -10489,57 +10489,6 @@ paths:
         \ existing connections"
       tags:
       - Connections
-  /workspaces/{workspaceSlug}/connections/outline/api-key:
-    get:
-      description: "Probes Outline directly. Reports whether the key is still accepted\
-        \ and, when the key may list itself, its name, expiry and last use. Outline\
-        \ cannot rotate a key from a key, so an expiring key is renewed in Outline\
-        \ and re-entered here."
-      operationId: getOutlineApiKeyStatus
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/OutlineApiKeyStatus"
-          description: API key state returned
-        "403":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The account is not an admin of this workspace
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace has no ACTIVE Outline connection
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Live state of the API key behind this workspace's Outline connection
-      tags:
-      - Connections
   /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup:
     get:
       operationId: listConnectionProviderResourceCleanups
@@ -11018,6 +10967,82 @@ paths:
       tags:
       - Sync
   /workspaces/{workspaceSlug}/connections/{connectionId}/token:
+    get:
+      description: "Hephaestus asks the provider now. The answer says whether the\
+        \ provider still accepts the stored token and, if the token can read its own\
+        \ description, its name, expiry and last use."
+      operationId: getConnectionTokenState
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: connectionId
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionTokenState"
+          description: The state of the stored token
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The account is not an admin of this workspace or needs a recent
+            sign-in
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The workspace has no active connection with this ID, or the\
+            \ connection has no token"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: Hephaestus cannot read the state of a token of this integration
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider gave no answer about the token
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The provider limits requests; Retry-After says when to try
+            again
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read the live state of the token of a connection
+      tags:
+      - Connections
     put:
       description: "Hephaestus asks the provider about the new token first. If the\
         \ provider does not confirm it, the stored token stays. The connection and\
@@ -26879,6 +26904,32 @@ components:
       - kind
       - reference
       - resourceCounts
+    ConnectionTokenState:
+      type: object
+      description: Live state of the stored token of a connection
+      properties:
+        accepted:
+          type: boolean
+          description: "Whether the provider still accepts the stored token. False\
+            \ means revoked, expired or rejected."
+        expiresAt:
+          type: string
+          format: date-time
+          description: When the token expires. Absent for a token without an expiry.
+        last4:
+          type: string
+          description: "Last four characters of the token, as the provider reports\
+            \ them"
+        lastActiveAt:
+          type: string
+          format: date-time
+          description: When the provider last saw the token used
+        name:
+          type: string
+          description: The token's name at the provider. Absent if the token cannot
+            read its own description.
+      required:
+      - accepted
     ConsentStatus:
       type: object
       properties:
@@ -33893,32 +33944,6 @@ components:
       - doesNotApply
       - met
       - notMet
-    OutlineApiKeyStatus:
-      type: object
-      description: Live state of the API key behind the workspace's Outline connection
-      properties:
-        accepted:
-          type: boolean
-          description: "Whether Outline still accepts the stored key. False means\
-            \ revoked, expired or rejected."
-        expiresAt:
-          type: string
-          format: date-time
-          description: When the key lapses. Absent for a key created without an expiry.
-        last4:
-          type: string
-          description: "Last four characters of the key, as Outline reports them"
-        lastActiveAt:
-          type: string
-          format: date-time
-          description: When Outline last saw the key used
-        name:
-          type: string
-          description: "The key's name in Outline. Absent when the key cannot list\
-            \ itself (a scoped key, or one owned by a user who cannot see it) — sync\
-            \ is unaffected."
-      required:
-      - accepted
     OutlineCollection:
       type: object
       description: A mirrored Outline collection with its sync state and live document

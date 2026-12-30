@@ -196,7 +196,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("claimGitHubInstallation", "provider-call"),
                         Map.entry("createWorkspace", "provider-call"),
                         Map.entry("createWorkspaceWithoutSource", "provider-call"),
-                        Map.entry("getOutlineApiKeyStatus", "provider-call"),
+                        Map.entry("getConnectionTokenState", "provider-call"),
                         Map.entry("getProductFeedbackDestinations", "provider-call"),
                         Map.entry("getSlackScopes", "provider-call"),
                         Map.entry("createConnection", "provider-call"),
