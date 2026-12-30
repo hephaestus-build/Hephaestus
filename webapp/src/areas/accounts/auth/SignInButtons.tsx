@@ -112,7 +112,7 @@ export function SignInButtons({ options, passkey, onSignIn, onDevSignIn }: SignI
 						{passkey.status === "unavailable" && (
 							<Alert variant="destructive">
 								<AlertTitle>Couldn’t reach Hephaestus</AlertTitle>
-								<AlertDescription>Check your connection and try again.</AlertDescription>
+								<AlertDescription>Check your connection, then reload the page.</AlertDescription>
 							</Alert>
 						)}
 					</AlertRegion>

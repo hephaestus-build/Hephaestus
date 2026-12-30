@@ -50,7 +50,8 @@ export function usePasskeySignIn(
 	const supported = passkeysSupported();
 	useEffect(() => {
 		if (shown && supported) {
-			// The prompt is then ready before the press. A press loads it again if this fails.
+			// The prompt is then ready before the press. If this fails, a press asks again. A browser can keep
+			// the failure until the page reloads, so the "unavailable" message asks for a reload.
 			loadPrompt().catch(() => undefined);
 		}
 	}, [shown, supported]);

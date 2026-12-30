@@ -244,6 +244,7 @@ export const PasskeyConnectionFailed = meta.story({
 			throw new Error("Expected a connection failure");
 		}
 		await expect(canvas.getByText("Couldn’t reach Hephaestus")).toBeVisible();
+		await expect(canvas.getByText("Check your connection, then reload the page.")).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: "Sign in with a passkey" }));
 		await expect(args.passkey.onSignIn).toHaveBeenCalledOnce();
 	},
