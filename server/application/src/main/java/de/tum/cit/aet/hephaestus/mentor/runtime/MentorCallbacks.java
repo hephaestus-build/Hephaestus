@@ -6,8 +6,10 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnGoal;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
+import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlans;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AcceptedResultAccess;
@@ -47,6 +49,8 @@ public class MentorCallbacks implements SessionCallbacks {
     private final Clock clock;
     private final TransactionTemplate transactions;
     private final MentorProfiles profiles;
+    private final OwnMentoringPlans plans;
+    private final TurnGoal goals;
     private final ObjectMapper json;
     private final AcceptedResultAccess access;
     private final Results results;
@@ -105,6 +109,12 @@ public class MentorCallbacks implements SessionCallbacks {
                 case "profile" -> json.valueToTree(profiles.forSession(b.account()));
                 case "tools" -> json.valueToTree(Map.of("tools", tools(b.workspace())));
                 case "context" -> {
+                    if ("app".equals(body.path("op").asString())) {
+                        var app = json.createObjectNode();
+                        goals.appWords(b.workspace(), b.account()).ifPresent(words -> app.put("goal", words));
+                        app.set("plans", json.valueToTree(plans.forAnswer(b.workspace(), b.account())));
+                        yield app;
+                    }
                     if ("thread".equals(body.path("op").asString()))
                         yield slack.getObject().handle(b, body, false);
                     if (!"result".equals(body.path("op").asString())) throw new SecurityException();

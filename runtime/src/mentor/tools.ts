@@ -10,9 +10,9 @@ import { obj, str, opt } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Java } from "#src/contract/boundary.ts";
 import type { Delivery, Instruction, TaskResult } from "#src/contract/mentor.ts";
-import { id, pin, query, read } from "#src/schema.ts";
+import { equal, id, pin, query, read } from "#src/schema.ts";
 import { cx } from "#src/session/index.ts";
-import { javaRequest, sha, type Env } from "#src/transport.ts";
+import { bounded, javaRequest, sha, type Env } from "#src/transport.ts";
 import { Journal, type Turn } from "./journal.ts";
 import { delivery, history } from "./wire.ts";
 
@@ -77,6 +77,28 @@ export class Access {
 		if (!response.ok) throw new Error("Unavailable");
 		return schema.parse(response.value);
 	}
+	// App-only data goes to this model request. It cannot enter a durable Pi input or history search.
+	async forApp(request: Request) {
+		const app = await this.call(
+			"context",
+			{ op: "app" },
+			z.strictObject({
+				goal: z.string().optional(),
+				plans: z.array(z.strictObject({ name: z.string(), goal: z.string() })),
+			}),
+		);
+		if (!app.goal && !app.plans.length) return request;
+		const body = z
+			.looseObject({ messages: z.array(z.unknown()).min(1) })
+			.parse(await bounded(request, 512000));
+		body.messages.splice(1, 0, { role: "user", content: JSON.stringify({ privateContext: app }) });
+		return new Request(request.url, {
+			method: request.method,
+			headers: request.headers,
+			signal: request.signal,
+			body: JSON.stringify(body),
+		});
+	}
 	async context(turn: Turn) {
 		if (turn.room.kind === "shared") {
 			const thread = await this.call(
@@ -107,7 +129,11 @@ export class Access {
 		const resolved = await this.call("resolve", { work, revision, audience }, available);
 		if (resolved.value.work !== work || (revision !== null && resolved.value.revision !== revision))
 			throw new Error("Wrong revision");
-		return this.call("read", { pin: resolved.value, query: query.parse(request), audience }, read);
+		const asked = query.parse(request);
+		const data = await this.call("read", { pin: resolved.value, query: asked, audience }, read);
+		if (!equal(data.receipt.pin, resolved.value) || !equal(data.receipt.query, asked))
+			throw new Error("Unrelated evidence");
+		return data;
 	}
 }
 function report(data: unknown, terminate = false): ToolExecutionResult {

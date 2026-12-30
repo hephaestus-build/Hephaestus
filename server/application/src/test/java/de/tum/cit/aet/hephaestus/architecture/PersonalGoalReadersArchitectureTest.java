@@ -29,6 +29,8 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
     private static final String MEMORY = "de.tum.cit.aet.hephaestus.mentor.memory.";
     private static final String ANSWER_SOURCES = "de.tum.cit.aet.hephaestus.mentor.adapter.MentorAnswerSources";
     private static final String HOST = "de.tum.cit.aet.hephaestus.mentor.conversation.host.";
+    private static final String APP_CALLBACK = "de.tum.cit.aet.hephaestus.mentor.runtime.MentorCallbacks";
+
     /** The one reader of the words outside the owner's route and export. */
     private static final String TURN_GOAL = HOST + "TurnGoal";
 
@@ -132,12 +134,20 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .doNotHaveFullyQualifiedName(HOST + "TurnSituation")
                 .and()
                 .doNotHaveFullyQualifiedName(TURN_GOAL)
+                .and()
+                .doNotHaveFullyQualifiedName(APP_CALLBACK)
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(TURN_GOAL)
-                .because(
-                        "TurnGoal does not check the surface of the turn: ConversationTurnContexts asks for a goal only in the app")
+                .because("Only the app context of a private turn can read the goal")
                 .check(classes);
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getAccessesFromSelf().stream())
+                        .filter(access -> access.getTargetOwner().getName().equals(TURN_GOAL)
+                                && access.getName().equals("appWords"))
+                        .map(access -> access.getOriginOwner().getName())
+                        .distinct())
+                .containsExactly(APP_CALLBACK);
         assertThat(classes.stream()
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(access -> access.getTargetOwner().getName().equals(HOST + "TurnSituation")

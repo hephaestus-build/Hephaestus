@@ -241,6 +241,7 @@ export class Mentor extends DurableObject<Env> {
 			sessionModels(
 				[
 					"mentor",
+					"mentor-app",
 					...new Set(
 						this.journal
 							.pending()
@@ -248,7 +249,7 @@ export class Mentor extends DurableObject<Env> {
 							.map((t) => t.room.id),
 					),
 				],
-				(request, call, modelId) => {
+				async (request, call, modelId) => {
 					const review = modelId.startsWith("board:") ? modelId.slice(6) : undefined;
 					return metered(
 						this.env,
@@ -258,7 +259,7 @@ export class Mentor extends DurableObject<Env> {
 							this.journal.pending().find((t) => t.board && t.room.id === modelId)?.result,
 						).binding,
 						call,
-					)(request);
+					)(modelId === "mentor-app" ? await access.forApp(request) : request);
 				},
 			);
 		const harness = await openSession(storage, {
@@ -268,14 +269,14 @@ export class Mentor extends DurableObject<Env> {
 		});
 		return { harness, task };
 	}
-	private async room(harness: Harness, id: string, contextRevision?: string) {
+	private async room(harness: Harness, id: string, contextRevision?: string, app = false) {
 		const { kv } = this.ctx.storage;
-		const key = "pi:room:" + JSON.stringify([id, contextRevision]);
+		const key = "pi:room:" + JSON.stringify([id, contextRevision, app]);
 		const room = await conversation(
 			harness,
 			kv.get<ConversationId>(key),
 			instructions,
-			id.startsWith("board:") ? id : "mentor",
+			id.startsWith("board:") ? id : app ? "mentor-app" : "mentor",
 		);
 		kv.put(key, room.id);
 		return room;
@@ -301,6 +302,7 @@ export class Mentor extends DurableObject<Env> {
 				harness,
 				turn.room.id,
 				context.thread?.digest ?? context.profile?.revision,
+				turn.cause.source === "app" && turn.room.kind === "app" && !turn.result,
 			);
 			if (!journal.current(turn)) return;
 			const notes =

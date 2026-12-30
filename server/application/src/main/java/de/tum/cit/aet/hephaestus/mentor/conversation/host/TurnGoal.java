@@ -20,6 +20,13 @@ public class TurnGoal {
     private final OwnerScope owners;
     private final PersonalGoals goals;
 
+    /** Only for an app model request. The runtime adds this at dispatch and does not store it in Pi. */
+    @Transactional(readOnly = true)
+    public Optional<String> appWords(long workspaceId, long accountId) {
+        owners.ofJob(accountId);
+        return goals.goalForAnswer(accountId, workspaceId).map(GoalForAnswer::words);
+    }
+
     /** It binds the turn's person as the owner of the rows for the rest of the transaction. */
     @Transactional(readOnly = true)
     public Optional<GoalForAnswer> of(TurnAttempt turn) {

@@ -89,12 +89,28 @@ const server = createServer((req, res) => {
 		return;
 	}
 	if (op === "context" && req.headers["x-runtime-audience"] !== "BOARD") {
-		res.end(
-			JSON.stringify({
-				ok: true,
-				value: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
-			}),
-		);
+		let request = "";
+		req.setEncoding("utf8");
+		req.on("data", (chunk: string) => {
+			request += chunk;
+		});
+		req.on("end", () => {
+			const { body } = z
+				.object({ body: z.object({ op: z.enum(["app", "thread"]) }) })
+				.parse(JSON.parse(request));
+			res.end(
+				JSON.stringify({
+					ok: true,
+					value:
+						body.op === "app"
+							? {
+									goal: "Private saved goal",
+									plans: [{ name: "Session plan", goal: "Check setup" }],
+								}
+							: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
+				}),
+			);
+		});
 		return;
 	}
 	if (op === "completions") {
@@ -104,7 +120,9 @@ const server = createServer((req, res) => {
 			content += chunk;
 		});
 		req.on("end", () => {
+			if (content.includes("Private saved goal")) checked.push("app");
 			if (content.includes("The retry failed.")) {
+				assert.ok(!content.includes("Private saved goal") && !content.includes("Session plan"));
 				assert.ok(
 					!content.includes("private note") &&
 						!content.includes("developmentAreas") &&
@@ -266,8 +284,18 @@ for (let i = 0; i < 80; i++) {
 	if (JSON.stringify(await inspect()).includes("Check the saved score.")) break;
 	await delay(50);
 }
-assert.deepEqual(events, ["profile", "reserve", "dispatch", "completions", "settle", "deliver"]);
+assert.deepEqual(events, [
+	"profile",
+	"context",
+	"reserve",
+	"dispatch",
+	"completions",
+	"settle",
+	"deliver",
+]);
 assert.match(JSON.stringify(await inspect()), /Check the saved score/u);
+assert.ok(checked.includes("app"));
+assert.doesNotMatch(JSON.stringify(await inspect()), /Private saved goal|Session plan/u);
 const board = {
 	to: owner,
 	cause: { source: "review", id: result + "/7", at },
