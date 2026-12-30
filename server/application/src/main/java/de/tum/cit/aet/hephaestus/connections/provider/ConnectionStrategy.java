@@ -33,13 +33,6 @@ public interface ConnectionStrategy {
     }
 
     /**
-     * Runs in the transaction that connects the source again, after it locked the workspace.
-     *
-     * @param account the login or path that the provider reports for the account now
-     */
-    default void reconnected(long workspaceId, String account) {}
-
-    /**
      * What a disconnect does not do at the provider, so the admin has to.
      *
      * @param appInstallation whether the connection is an installation of the provider's app, which Hephaestus asks the
@@ -74,10 +67,7 @@ public interface ConnectionStrategy {
         record CheckToken(TokenCheck.Question question) implements ConnectInitiation {}
 
         /**
-         * The connections that ended and that the token may connect again, the newest first. The first one that the
-         * {@link TokenCheck} of the tool confirms is connected.
-         *
-         * @param candidates at least one
+         * The controller selects the requested connection before it checks the token.
          */
         record CheckDisconnected(List<Disconnected> candidates) implements ConnectInitiation {}
 

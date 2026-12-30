@@ -7,12 +7,10 @@ import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -32,6 +30,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
@@ -74,18 +73,18 @@ public class ConnectionController {
 
     private final ConnectionAdminService admin;
     private final ConnectionStrategies strategies;
-    private final TokenChecks tokenChecks;
+    private final WorkspaceTokens sources;
     private final OAuthBrowserBinding browserBinding;
     private final PublicApiUrls publicApiUrls;
 
     public ConnectionController(
             ConnectionAdminService admin,
             ConnectionStrategies strategies,
-            TokenChecks tokenChecks,
+            WorkspaceTokens sources,
             OAuthBrowserBinding browserBinding,
             PublicApiUrls publicApiUrls) {
         this.admin = admin;
-        this.tokenChecks = tokenChecks;
+        this.sources = sources;
         this.browserBinding = browserBinding;
         this.publicApiUrls = publicApiUrls;
         this.strategies = strategies;
@@ -134,8 +133,7 @@ public class ConnectionController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "This workspace already has a connection of this kind, or an earlier connection is not cleaned up yet",
+            description = "This account is already connected or cleanup is still in progress",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
@@ -154,14 +152,22 @@ public class ConnectionController {
             WorkspaceContext workspace,
             @Valid @RequestBody CreateConnectionRequest body,
             HttpServletResponse response) {
-        if (workspace.accountType() == null && body.integration().family() == IntegrationFamily.SCM) {
-            throw new InvalidInputException("To connect Git, create a workspace with a Git provider.");
-        }
         ConnectionStrategy strategy = strategies
                 .find(body.integration())
                 .orElseThrow(() -> new InvalidInputException("This instance cannot connect that integration."));
 
         long accountId = CurrentAccount.requireId();
+        var source = body.source();
+        if (source != null) {
+            var confirmed = sources.confirmAdditional(new WorkspaceTokens.Request(
+                    body.integration(),
+                    source.path(),
+                    source.accountId(),
+                    body.serverUrl(),
+                    Objects.requireNonNull(body.token()),
+                    source.projects()));
+            return connected(workspace, admin.addSource(workspace.id(), body.integration(), confirmed, accountId));
+        }
         ConnectInitiation initiation = strategy.initiate(new ConnectionStrategy.InitiateRequest(
                 workspace.id(), body.integration(), body.serverUrl(), body.token(), accountId));
 
@@ -171,27 +177,25 @@ public class ConnectionController {
                 yield ResponseEntity.ok(
                         new CreateConnectionResultDTO(null, ConnectionNextActionDTO.redirect(redirect)));
             }
-            case ConnectInitiation.CheckToken(Question question) -> {
-                var confirmed = tokenChecks.requireConfirmed(body.integration(), question, "connected nothing");
-                var token = new BearerToken(question.token(), null);
-                yield connected(
-                        workspace,
-                        body.integration(),
-                        new CheckedConnect.Install(token, confirmed.config()),
-                        accountId);
-            }
+            case ConnectInitiation.CheckToken(Question question) ->
+                connected(workspace, body.integration(), sources.install(body.integration(), question), accountId);
             case ConnectInitiation.CheckDisconnected(var candidates) ->
                 connected(
                         workspace,
                         body.integration(),
-                        tokenChecks.requireOneConfirmed(body.integration(), candidates),
+                        sources.reconnect(
+                                body.integration(), candidates, Objects.requireNonNull(body.connectionId())),
                         accountId);
         };
     }
 
     private ResponseEntity<CreateConnectionResultDTO> connected(
             WorkspaceContext workspace, IntegrationKind kind, CheckedConnect checked, long accountId) {
-        var result = admin.createInlineConnection(workspace.id(), kind, checked, accountId);
+        return connected(workspace, admin.createInlineConnection(workspace.id(), kind, checked, accountId));
+    }
+
+    private ResponseEntity<CreateConnectionResultDTO> connected(
+            WorkspaceContext workspace, ConnectionAdminService.InlineConnection result) {
         var connected = new CreateConnectionResultDTO(ConnectionSummaryDTO.from(result.connection()), null);
         return result.created()
                 ? ResponseEntity.created(publicApiUrls.uri(

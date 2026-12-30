@@ -7,7 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -16,6 +19,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
+import de.tum.cit.aet.hephaestus.connections.contract.RepositorySelection;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectInitiation;
@@ -71,6 +75,8 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Mock
     private TokenCheck gitlabCheck;
 
+    private WorkspaceTokens sources;
+
     private FakeStrategy githubStrategy;
     private FakeStrategy gitlabStrategy;
     private ConnectionController controller;
@@ -101,12 +107,10 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     private ConnectionController controller(ConnectionStrategy... strategies) {
+        sources = spy(new WorkspaceTokens(
+                List.of(), new TokenChecks(List.of(outlineCheck, gitlabCheck)), mock(ConnectionProvisioning.class)));
         return new ConnectionController(
-                admin,
-                new ConnectionStrategies(List.of(strategies)),
-                new TokenChecks(List.of(outlineCheck, gitlabCheck)),
-                BROWSER_BINDING,
-                PUBLIC_URLS);
+                admin, new ConnectionStrategies(List.of(strategies)), sources, BROWSER_BINDING, PUBLIC_URLS);
     }
 
     @Test
@@ -116,7 +120,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy.nextInitiation = new ConnectInitiation.RedirectToVendor(vendor, new SignedState("abc", expiry));
 
         var response = controller.createConnection(
-                ctx(7L), new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null), servletResponse);
+                ctx(7L), new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null, null), servletResponse);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody())
@@ -136,6 +140,32 @@ class ConnectionControllerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldCheckTheChosenGroupAndProjectsBeforeAddingASource() {
+        var request = new ReconnectGitLabRequestDTO(
+                "GITLAB",
+                "token",
+                null,
+                "team/group",
+                42L,
+                "https://gitlab.com",
+                RepositorySelection.SELECTED,
+                List.of(8L));
+        var confirmed = mock(WorkspaceTokens.Confirmed.class);
+        doReturn(confirmed)
+                .when(sources)
+                .confirmAdditional(new WorkspaceTokens.Request(
+                        IntegrationKind.GITLAB, "team/group", 42L, "https://gitlab.com", "token", Set.of(8L)));
+        var saved = newConnection(99L, 17L, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
+        when(admin.addSource(17L, IntegrationKind.GITLAB, confirmed, 42L))
+                .thenReturn(new ConnectionAdminService.InlineConnection(saved, true));
+
+        var response = controller.createConnection(ctx(17L), request, servletResponse);
+        assertThat(response.getStatusCode().value()).isEqualTo(201);
+        assertThat(response.getBody()).isEqualTo(new CreateConnectionResultDTO(ConnectionSummaryDTO.from(saved), null));
+        verify(admin, never()).createInlineConnection(anyLong(), any(), any(), anyLong());
+    }
+
+    @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
         var confirmed = new GitLabConfig("https://gitlab.com", 200L, null);
@@ -152,9 +182,7 @@ class ConnectionControllerTest extends BaseUnitTest {
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, false));
 
         var response = controller.createConnection(
-                ctx(workspaceId),
-                new ReconnectGitLabRequestDTO(ReconnectGitLabRequestDTO.KIND, "glpat-fake"),
-                servletResponse);
+                ctx(workspaceId), ReconnectGitLabRequestDTO.reconnect("glpat-fake", 99L), servletResponse);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getHeaders().getLocation()).isNull();

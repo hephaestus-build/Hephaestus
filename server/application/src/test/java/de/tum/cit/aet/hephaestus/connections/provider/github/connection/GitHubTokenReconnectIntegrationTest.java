@@ -100,7 +100,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 webTestClient
                         .post()
                         .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
-                        .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, "ghp_second")),
+                        .bodyValue(
+                                new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, "ghp_second", connectionId)),
                 admin,
                 "WORKSPACE_TOKEN_CONNECTION");
         assertThat(connection().getState()).isEqualTo(ConnectionState.DISCONNECTED);
@@ -129,7 +130,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .post()
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-stale-member-" + admin))
-                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null))
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null, null))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()
@@ -164,7 +165,8 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         reconnect("ghp_second").expectStatus().isOk().expectBody(Void.class);
 
         assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
-                .isEqualTo("acme-labs");
+                .isEqualTo("acme");
+        assertThat(connection().getDisplayName()).isEqualTo("acme-labs");
         assertThat(connection().getConfig()).isEqualTo(new GitHubPatConfig(null, ACCOUNT_ID));
     }
 
@@ -201,9 +203,10 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         webTestClient
                 .post()
                 .uri(
-                        "/workspaces/{slug}/repositories?nameWithOwner={repository}",
+                        "/workspaces/{slug}/repositories?nameWithOwner={repository}&connectionId={connectionId}",
                         workspace.getWorkspaceSlug(),
-                        repository)
+                        repository,
+                        connectionId)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
@@ -270,7 +273,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .returnResult()
                 .getResponseBody();
         return Objects.requireNonNull(catalog).stream()
-                .filter(entry -> IntegrationKind.GITHUB.equals(entry.kind()))
+                .filter(entry -> Objects.equals(entry.connectionId(), connectionId))
                 .findFirst()
                 .orElseThrow();
     }
@@ -281,7 +284,7 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .uri("/workspaces/{slug}/connections", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, token))
+                .bodyValue(new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, token, connectionId))
                 .exchange();
     }
 }

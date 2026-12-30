@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -17,9 +16,8 @@ import org.springframework.stereotype.Component;
 /**
  * GitLab connection lifecycle strategy.
  *
- * <p>A GitLab connection is provisioned when its workspace is created, which checks the instance and the
- * token first. {@link #initiate} names the groups that a disconnected workspace had, and {@link GitLabTokenCheck}
- * finds the one that the new token reads.
+ * <p>For a reconnect, {@link #initiate} lists the disconnected groups on the configured server. The controller
+ * selects the requested connection before it checks the token.
  *
  * <p>{@link GitLabResourceAdapter} removes the webhooks with the token that the disconnect keeps for it. Then it revokes
  * the token at GitLab, if that is a group or project access token that no other connection holds. A personal access token
@@ -33,13 +31,10 @@ import org.springframework.stereotype.Component;
 public class GitLabConnectionStrategy implements ConnectionStrategy {
 
     private final StoredConnectionQuery connections;
-    private final WorkspaceRoots workspaces;
     private final ConfiguredGitLabInstance instance;
 
-    public GitLabConnectionStrategy(
-            StoredConnectionQuery connections, WorkspaceRoots workspaces, ConfiguredGitLabInstance instance) {
+    public GitLabConnectionStrategy(StoredConnectionQuery connections, ConfiguredGitLabInstance instance) {
         this.connections = connections;
-        this.workspaces = workspaces;
         this.instance = instance;
     }
 
@@ -67,15 +62,9 @@ public class GitLabConnectionStrategy implements ConnectionStrategy {
                 .toList();
         if (disconnected.isEmpty()) {
             throw new InvalidInputException(
-                    "This workspace has no disconnected GitLab connection. Create a GitLab workspace to connect one.");
+                    "This workspace has no disconnected GitLab connection. Give a group path to connect a new group.");
         }
         return new ConnectInitiation.CheckDisconnected(disconnected);
-    }
-
-    /** The group can have another path since the disconnect, and sync asks GitLab for the group by its path. */
-    @Override
-    public void reconnected(long workspaceId, String account) {
-        workspaces.renameAccount(workspaceId, account);
     }
 
     /** The step of a person, unless the token ends with the connection ({@code EndingTokens}). */
