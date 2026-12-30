@@ -30,7 +30,8 @@ export const Person = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			within(canvas.getByRole("main")).getAllByRole("heading", { level: 2 }),
-		).toHaveLength(8);
+		).toHaveLength(7);
+		await expect(canvas.getByRole("button", { name: "1 more account" })).toBeVisible();
 		await expect(canvas.getByText("Maintainer in 3 teams")).toBeVisible();
 		await expect(canvas.getAllByRole("link", { name: /^Open .* in GitHub/u })).toHaveLength(3);
 		await expect(canvas.getByRole("link", { name: "Work by Ada Lindqvist" })).toHaveAttribute(
@@ -43,7 +44,7 @@ export const OneOrganization = meta.story({
 	args: { person: atlas.people.find((member) => member.id === "member-6") },
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
-		await expect(main.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+		await expect(main.getAllByRole("heading", { level: 2 })).toHaveLength(1);
 		await expect(main.getByRole("link", { name: "Lab operations" })).toBeVisible();
 		await expect(main.getByText("Maintainer")).toBeVisible();
 	},

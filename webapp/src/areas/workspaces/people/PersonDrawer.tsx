@@ -1,19 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { ChevronUpIcon, ChevronDownIcon, ExpandIcon } from "lucide-react";
+import { ExpandIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { buttonVariants } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { personLevel } from "@/integrations/levels/level-kinds";
+import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
 import type { DirectoryEntry } from "./PeopleDirectory";
-import { PersonProfile } from "./PersonPage";
+import { PersonProfile, personIdentity, PersonState } from "./PersonPage";
 
 /** Opens a person's accounts and memberships over the list. Use the arrow keys to move between rows. */
 export function PersonDrawer({
@@ -53,52 +52,36 @@ export function PersonDrawer({
 	if (!person) {
 		return (
 			<div className="contents" data-agent-hidden>
-				<LevelHeader
-					path={path}
-					nested={nested}
-					current={state?.status === "loading" ? "Person" : "Person unavailable"}
-					loading={state?.status === "loading"}
-				/>
-				{state?.status === "error" && (
-					<DrawerBody>
-						<QueryErrorAlert title="Couldn’t load this person" {...state} />
-					</DrawerBody>
+				{state?.status === "loading" ? (
+					<PersonLevelHeader path={path} nested={nested} loading name="" accounts={[]} />
+				) : (
+					<LevelHeader path={path} nested={nested} current="Person" />
 				)}
+				<DrawerBody>
+					<PersonState state={state} />
+				</DrawerBody>
 			</div>
 		);
 	}
 	return (
 		<div className="contents" data-agent-hidden ref={region}>
-			<LevelHeader
+			<PersonLevelHeader
 				path={path}
 				nested={nested}
-				current="Person"
-				title={person.name}
-				mark={<PersonAvatar person={person} size="lg" />}
-				aside={
-					<div className="flex items-center gap-2">
-						{previous && (
-							<DetailStackLink
-								ref={up}
-								entry={personLevel(previous.id)}
-								swap
-								aria-label="Previous person"
-								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
-							>
-								<ChevronUpIcon aria-hidden />
-							</DetailStackLink>
-						)}
-						{next && (
-							<DetailStackLink
-								ref={down}
-								entry={personLevel(next.id)}
-								swap
-								aria-label="Next person"
-								className={buttonVariants({ size: "icon-sm", variant: "ghost" })}
-							>
-								<ChevronDownIcon aria-hidden />
-							</DetailStackLink>
-						)}
+				{...personIdentity(person)}
+				step={
+					previous || next
+						? {
+								noun: "person",
+								previous: previous && (
+									<DetailStackLink ref={up} entry={personLevel(previous.id)} swap />
+								),
+								next: next && <DetailStackLink ref={down} entry={personLevel(next.id)} swap />,
+							}
+						: undefined
+				}
+				actions={
+					<>
 						{work}
 						<Link
 							to="/w/$workspaceSlug/people/$personId"
@@ -109,7 +92,7 @@ export function PersonDrawer({
 						>
 							<ExpandIcon aria-hidden />
 						</Link>
-					</div>
+					</>
 				}
 			/>
 			<DrawerBody className="pt-2">

@@ -1,12 +1,17 @@
+import { BriefcaseBusinessIcon, FilterIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { placeLevel } from "@/integrations/levels/level-kinds";
+import { LevelActions } from "@/integrations/levels/LevelActions";
+import { LevelEmpty } from "@/integrations/levels/LevelStates";
+import { PlaceLevelHeader } from "@/integrations/levels/PlaceLevelHeader";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { PlacePicture } from "@/integrations/places/Where";
+import { workAddress } from "./people-address";
 
 export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: ReactNode }) {
 	const definition = place.tool.people?.places.get(place.kind);
@@ -24,7 +29,7 @@ export function PlaceContents({ place, roster }: { place: PeoplePlace; roster?: 
 								<InlineLink
 									className="inline-flex min-h-9 items-center"
 									tone="action"
-									render={<DetailStackLink entry={placeLevel(child.key)} />}
+									render={<WorkLevelLink level={placeLevel(child.key)} />}
 								>
 									<PlacePicture place={child} />
 									<bdi className="min-w-0 wrap-anywhere">{child.name}</bdi>
@@ -50,45 +55,64 @@ export function PlaceDrawer({
 	path,
 	nested,
 	onSelect,
-	work,
+	workspaceSlug,
+	places,
 	roster,
 }: {
 	place?: PeoplePlace;
 	path: LevelPath;
 	nested: boolean;
 	onSelect: (key: string) => void;
-	work?: ReactNode;
+	workspaceSlug: string;
+	places: PeoplePlace[];
 	roster?: ReactNode;
 }) {
 	if (!place) {
 		return (
 			<div className="contents" data-agent-hidden>
-				<LevelHeader path={path} nested={nested} current="Unavailable" />
+				<LevelHeader path={path} nested={nested} current="Membership" />
+				<DrawerBody>
+					<LevelEmpty title="Unavailable" />
+				</DrawerBody>
 			</div>
 		);
+	}
+	const parents = [];
+	let parent = places.find((p) => p.children.includes(place));
+	while (parent) {
+		const { key, name } = parent;
+		parents.unshift({ key, name, link: <WorkLevelLink level={placeLevel(key)} /> });
+		parent = places.find((p) => p.children.some((child) => child.key === key));
 	}
 	const kind = place.tool.people?.places.get(place.kind)?.name ?? place.tool.name;
 	return (
 		<div className="contents" data-agent-hidden>
-			<LevelHeader
+			<PlaceLevelHeader
 				path={path}
 				nested={nested}
-				current={kind}
-				title={place.name}
-				mark={<PlacePicture place={place} size="lg" />}
-				description={place.tool.name}
-				aside={
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-						{work}
-						<InlineLink onClick={() => onSelect(place.key)}>
-							Show only this {kind.toLowerCase()}
-						</InlineLink>
-						{place.href !== undefined && (
-							<InlineLink href={place.href} external>
-								Open in {place.tool.name}
-							</InlineLink>
-						)}
-					</div>
+				kind={kind}
+				place={{ ...place, mark: place.tool.mark }}
+				parents={parents}
+				actions={
+					<LevelActions
+						tool={
+							place.href === undefined
+								? undefined
+								: { href: place.href, name: place.tool.name, mark: place.tool.mark }
+						}
+						actions={[
+							{
+								label: `Show only this ${kind.toLowerCase()}`,
+								icon: FilterIcon,
+								onSelect: () => onSelect(place.key),
+							},
+							{
+								label: `Work in ${place.name}`,
+								icon: BriefcaseBusinessIcon,
+								render: <a href={workAddress(workspaceSlug, { place: place.key })} />,
+							},
+						]}
+					/>
 				}
 			/>
 			<DrawerBody className="@container/drawer-body pt-2">

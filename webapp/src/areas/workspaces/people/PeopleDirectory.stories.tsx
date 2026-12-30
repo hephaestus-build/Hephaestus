@@ -6,7 +6,7 @@ import { expectSettledVisible } from "@/stories/overlay";
 import { findPerson, storyWorld } from "@/stories/world/world-api";
 import { selectPeople } from "@/stories/world/world-people-api";
 import { directoryData } from "./directory";
-import { atlas, DirectoryExample, pageSize, rosterFor } from "./people-examples";
+import { atlas, placeAction, DirectoryExample, pageSize, rosterFor } from "./people-examples";
 import { PeopleDirectory } from "./PeopleDirectory";
 import { researchGroup } from "./research-group";
 
@@ -325,21 +325,22 @@ export const PlaceStack = meta.story({
 		await expect(org.getAllByRole("link", { name: /^Amara Okafor/u })[0]).toBeVisible();
 		await openChild("Atlas Lab", "Platform");
 		const team = await openChild("Platform", "API");
-		await expect(team.getByRole("link", { name: "Work" })).toHaveAttribute(
-			"href",
-			"/w/atlas/work?view=people&place=11%2F3",
+		await expect(screen.getByRole("dialog", { name: "API" })).toHaveAttribute(
+			"data-detail-depth",
+			"0",
 		);
 		await expect(team.getByRole("link", { name: /^Ada Lindqvist/u })).toBeVisible();
-		await userEvent.click(team.getByRole("button", { name: "Back" }));
-		await waitFor(async () =>
-			expect(screen.queryByRole("dialog", { name: "API" })).not.toBeInTheDocument(),
-		);
-		await expect(await screen.findByRole("dialog", { name: "Platform" })).toBeVisible();
-		await userEvent.keyboard("{Escape}");
-		await waitFor(async () =>
-			expect(screen.queryByRole("dialog", { name: "Platform" })).not.toBeInTheDocument(),
-		);
-		await expect(await screen.findByRole("dialog", { name: "Atlas Lab" })).toBeVisible();
+		const work = await placeAction("Work in API", "link");
+		await expect(work).toHaveAttribute("href", "/w/atlas/work?view=people&place=11%2F3");
+		if (work.getAttribute("role") === "menuitem") {
+			await userEvent.keyboard("{Escape}");
+		}
+		for (const label of ["Platform", "Atlas Lab", "Ada Lindqvist"]) {
+			await userEvent.click(await screen.findByRole("button", { name: `Back to ${label}` }));
+			const panel = await screen.findByRole("dialog", { name: label });
+			await expectSettledVisible(panel);
+			await expect(panel).toHaveAttribute("data-detail-depth", "0");
+		}
 		await expect(canvas.getByLabelText("Search people")).toHaveValue("Ada");
 	},
 });
@@ -363,26 +364,24 @@ export const PlaceMember = meta.story({
 });
 export const MissingPlace = meta.story({
 	parameters: {
-		router: { initialUrl: "/w/atlas/people?detail=person:member-1&detail=place:gone" },
+		router: { initialUrl: "/w/atlas/people?detail=place:gone" },
 	},
 	play: async () => {
-		const panel = await screen.findByRole("dialog", { name: "Unavailable" });
-		await expect(
-			within(panel).getByText("Ada Lindqvist").closest("[data-agent-hidden]"),
-		).not.toBeNull();
+		const panel = await screen.findByRole("dialog", { name: "Membership" });
+		await expect(within(panel).getByText("Unavailable")).toBeVisible();
+		await expect(within(panel).queryByRole("link")).not.toBeInTheDocument();
 	},
 });
 export const SharedAddress = meta.story({
 	parameters: {
 		router: {
-			initialUrl:
-				"/w/atlas/people?detail=person:member-1&detail=place:11%2Forg-1&detail=place:11%2F2",
+			initialUrl: "/w/atlas/people?detail=place:11%2F2&detail=person:member-1",
 		},
 	},
 	play: async () => {
-		const panel = await screen.findByRole("dialog", { name: "Platform" });
+		const panel = await screen.findByRole("dialog", { name: "Ada Lindqvist" });
 		await expectSettledVisible(panel);
-		await expect(panel).toHaveAttribute("data-detail-depth", "2");
+		await expect(panel).toHaveAttribute("data-detail-depth", "1");
 	},
 });
 export const FromPlace = meta.story({
@@ -422,8 +421,8 @@ export const Phone = meta.story({
 	play: async ({ canvas }) => {
 		const main = within(canvas.getByRole("main"));
 		await userEvent.click(main.getByRole("link", { name: "Atlas Lab" }));
-		const place = await openChild("Atlas Lab", "Platform");
-		await userEvent.click(place.getByRole("button", { name: "Show only this team" }));
+		await openChild("Atlas Lab", "Platform");
+		await userEvent.click(await placeAction("Show only this team", "button"));
 		await expect(await main.findByRole("heading", { name: "Platform" })).toBeVisible();
 	},
 });

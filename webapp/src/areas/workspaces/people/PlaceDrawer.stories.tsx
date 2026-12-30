@@ -4,7 +4,7 @@ import { placeLevel } from "@/integrations/levels/level-kinds";
 import { allPlaces } from "@/integrations/places/people";
 import { InLevelStack } from "@/stories/level-stack";
 import { settledDrawerPanel } from "@/stories/overlay";
-import { atlas, withDirectory, rosterFor } from "./people-examples";
+import { atlas, placeAction, withDirectory, rosterFor } from "./people-examples";
 import { PeopleTable, PeopleWorkLink } from "./PeopleDirectory";
 import { PlaceDrawer } from "./PlaceDrawer";
 
@@ -19,7 +19,8 @@ function group(key: string) {
 	);
 	return {
 		place,
-		work: <PeopleWorkLink workspaceSlug="atlas" place={key} />,
+		workspaceSlug: "atlas",
+		places,
 		roster: rosterFor(atlas)(key, work),
 	};
 }
@@ -47,8 +48,8 @@ const meta = preview.meta({
 });
 export const Team = meta.story({
 	play: async ({ args, userEvent }) => {
-		const panel = within(await settledDrawerPanel());
-		await userEvent.click(panel.getByRole("button", { name: "Show only this team" }));
+		await settledDrawerPanel();
+		await userEvent.click(await placeAction("Show only this team", "button"));
 		await expect(args.onSelect).toHaveBeenCalledWith("11/2");
 	},
 });
@@ -83,6 +84,6 @@ export const ErrorState = meta.story({
 	},
 });
 export const Unavailable = meta.story({
-	args: { place: undefined, roster: undefined, work: undefined },
+	args: { place: undefined, roster: undefined },
 });
 export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });

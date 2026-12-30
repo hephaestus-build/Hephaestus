@@ -19,6 +19,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { allPlaces } from "@/integrations/places/people";
 import { queryLoadState, type LoadState } from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -105,7 +106,7 @@ function Directory({
 			}
 		}
 	}
-	const data = directoryData(places, [...list, ...extra]);
+	const data = directoryData(places, [...list, ...extra], useAuth().getUserId());
 	const visible = new Set(list.map((row) => row.key));
 	return (
 		<PeopleDirectory

@@ -2,15 +2,15 @@ import { z } from "zod";
 import { detailStackSchema } from "@/components/patterns/details/drawer/detail-stack";
 import { parseWorkLevels } from "@/integrations/levels/level-kinds";
 
-const kinds = ["person", "place"] as const;
-export const peopleSearch = detailStackSchema(kinds).extend({
+export const peopleKinds = ["person", "place"] as const;
+export const peopleSearch = detailStackSchema(peopleKinds).extend({
 	place: z.string().min(1).max(512).optional().catch(undefined),
 	q: z.string().max(200).optional().catch(undefined),
 });
 export function peopleStack(search: unknown) {
 	return parseWorkLevels(
 		peopleSearch.parse(search).detail,
-		kinds,
+		peopleKinds,
 		(entry) => entry.id.length <= 512,
 	);
 }

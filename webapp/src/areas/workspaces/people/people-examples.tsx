@@ -1,7 +1,7 @@
 import type { Decorator } from "@storybook/react-vite";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ComponentProps } from "react";
-import { fn } from "storybook/test";
+import { fn, screen, userEvent, within } from "storybook/test";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { allPlaces } from "@/integrations/places/people";
@@ -110,3 +110,13 @@ export const withDirectory: Decorator = (Story) => (
 		<Story />
 	</>
 );
+
+export async function placeAction(label: string, role: "button" | "link") {
+	const panel = within(screen.getByRole("dialog"));
+	const more = panel.queryByRole("button", { name: "More actions" });
+	if (!more) {
+		return panel.getByRole(role, { name: label });
+	}
+	await userEvent.click(more);
+	return screen.findByRole("menuitem", { name: label });
+}

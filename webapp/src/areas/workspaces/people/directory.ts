@@ -77,7 +77,11 @@ function visiblePlaces({ places }: PlaceList) {
 	return { nodes, roots };
 }
 
-export function directoryData(list: PlaceList, rows: readonly PersonRow[]): DirectoryData {
+export function directoryData(
+	list: PlaceList,
+	rows: readonly PersonRow[],
+	readerId?: string,
+): DirectoryData {
 	const { nodes, roots } = visiblePlaces(list);
 	const people: DirectoryEntry[] = [];
 	for (const { key, member, accounts } of rows) {
@@ -89,6 +93,7 @@ export function directoryData(list: PlaceList, rows: readonly PersonRow[]): Dire
 		const entry: DirectoryEntry = {
 			id: key,
 			accountId: member?.id,
+			isYou: readerId !== undefined && member?.id === readerId,
 			avatarUrl: member?.avatarUrl ?? primary?.avatarUrl,
 			name:
 				firstNonBlank(member?.displayName, primary?.title, primary?.nativeLabel) ??

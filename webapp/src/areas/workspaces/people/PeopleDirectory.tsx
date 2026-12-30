@@ -2,9 +2,6 @@ import { useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
-import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { LoadMore, LOADING_MORE_ROWS } from "@/components/patterns/results/LoadMore";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -21,12 +18,15 @@ import {
 	TableSkeleton,
 } from "@/components/ui/table";
 import type { LibraryAdapter } from "@/integrations/define-integration";
-import { levelContextAt, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { useWorkTrail } from "@/integrations/levels/work-trail";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
 import { allPlaces, type PeoplePlace } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
-import { peopleStack, workAddress } from "./people-address";
+import { peopleKinds, peopleStack, workAddress } from "./people-address";
 import { PersonDrawer } from "./PersonDrawer";
 import { PersonPage, membershipDetails } from "./PersonPage";
 import { PlaceDrawer } from "./PlaceDrawer";
@@ -36,6 +36,7 @@ export interface DirectoryEntry {
 	name: string;
 	avatarUrl?: string;
 	accountId?: string;
+	isYou?: boolean;
 	accounts: {
 		key: string;
 		tool: LibraryAdapter;
@@ -82,7 +83,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 					<InlineLink
 						key={place.key}
 						tone="action"
-						render={<DetailStackLink entry={placeLevel(place.key)} />}
+						render={<WorkLevelLink level={placeLevel(place.key)} />}
 
 						className={cn(
 							"min-w-0 flex-1 items-center",
@@ -113,7 +114,7 @@ function Places({ places, entry }: { places: PeoplePlace[]; entry: DirectoryEntr
 				<InlineLink
 					tone="muted"
 					size="xs"
-					render={<DetailStackLink entry={personLevel(entry.id)} />}
+					render={<WorkLevelLink level={personLevel(entry.id)} />}
 					className={cn(
 						"shrink-0",
 						places.length === 2 && "@min-[18rem]/places:hidden",
@@ -199,43 +200,63 @@ export function PeopleDirectory({
 		entry.kind === "person"
 			? (peopleById.get(entry.id)?.name ?? "Person")
 			: (placeByKey.get(entry.id)?.name ?? "Unavailable");
-	const pathAt = levelPathAt(stack, { pageLabel: subject?.name ?? "People", labelOf });
+	const { trail, backTo } = useWorkTrail(peopleKinds);
 	const levels = (
-		<DetailDrawerStack stack={stack} onClose={controls.close}>
-			{(entry, level) => {
-				const at = { nested: level.nested, path: pathAt(level) };
-				if (entry.kind === "place") {
+		<WorkLevelStack
+			stack={stack}
+			onClose={controls.close}
+			pageLabel={subject?.name ?? "People"}
+			labelOf={labelOf}
+			trail={trail.map((entry) => {
+				const person = entry.kind === "person" ? peopleById.get(entry.id) : undefined;
+				const place = entry.kind === "place" ? placeByKey.get(entry.id) : undefined;
+				return {
+					label: labelOf(entry),
+					personal: entry.kind === "person",
+					mark: person ? (
+						<PersonAvatar person={person} size="sm" />
+					) : (
+						place && <PlacePicture place={place} />
+					),
+				};
+			})}
+			onBackTo={backTo}
+			levels={{
+				place: (entry, at) => {
 					const place = placeByKey.get(entry.id);
 					return (
 						<PlaceDrawer
 							{...at}
 							place={place}
 							onSelect={choose}
-							work={place && work(undefined, place.key)}
+							workspaceSlug={workspaceSlug}
+							places={places}
 							roster={place && placeRoster(place.key, (person) => work(person, place.key))}
 						/>
 					);
-				}
-				const person = peopleById.get(entry.id);
-				const parent = levelContextAt(stack, level.depth).place;
-				const context = parent === undefined ? undefined : placeByKey.get(parent);
-				const index = level.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
-				return (
-					<PersonDrawer
-						{...at}
-						person={person}
-						state={personStates?.get(entry.id)}
-						places={data.places}
-						selected={context ?? selected}
-						previous={rows[index - 1]}
-						next={index >= 0 ? rows[index + 1] : undefined}
-						workspaceSlug={workspaceSlug}
-						query={view.q}
-						work={person && work(person, context?.key)}
-					/>
-				);
+				},
+				person: (entry, at) => {
+					const person = peopleById.get(entry.id);
+					const parent = at.context.place;
+					const context = parent === undefined ? undefined : placeByKey.get(parent);
+					const index = at.nested || subject ? -1 : rows.findIndex((row) => row.id === entry.id);
+					return (
+						<PersonDrawer
+							{...at}
+							person={person}
+							state={personStates?.get(entry.id)}
+							places={data.places}
+							selected={context ?? selected}
+							previous={rows[index - 1]}
+							next={index >= 0 ? rows[index + 1] : undefined}
+							workspaceSlug={workspaceSlug}
+							query={view.q}
+							work={person && work(person, context?.key)}
+						/>
+					);
+				},
 			}}
-		</DetailDrawerStack>
+		/>
 	);
 	if (view.person !== undefined) {
 		return (
@@ -267,7 +288,7 @@ export function PeopleDirectory({
 							{selected && (
 								<div className="space-y-3">
 									{path && (
-										<InlineLink render={<DetailStackLink entry={placeLevel(path.key)} />}>
+										<InlineLink render={<WorkLevelLink level={placeLevel(path.key)} />}>
 											{path.name}
 										</InlineLink>
 									)}
@@ -277,7 +298,7 @@ export function PeopleDirectory({
 											<h2 className="text-lg font-semibold wrap-anywhere">
 												<InlineLink
 													tone="inherit"
-													render={<DetailStackLink entry={placeLevel(selected.key)} />}
+													render={<WorkLevelLink level={placeLevel(selected.key)} />}
 												>
 													{selected.name}
 												</InlineLink>
@@ -303,7 +324,7 @@ export function PeopleDirectory({
 											{selected.children.map((child) => (
 												<InlineLink
 													key={child.key}
-													render={<DetailStackLink entry={placeLevel(child.key)} />}
+													render={<WorkLevelLink level={placeLevel(child.key)} />}
 												>
 													{child.name}
 												</InlineLink>
@@ -514,7 +535,7 @@ export function PeopleTable({
 										<InlineLink
 											className="block w-full min-w-0"
 											tone="action"
-											render={<DetailStackLink entry={personLevel(entry.id)} />}
+											render={<WorkLevelLink level={personLevel(entry.id)} />}
 										>
 											<bdi className="block truncate">{entry.name}</bdi>
 											<AccountLine accounts={accounts} name={entry.name} query={query} />

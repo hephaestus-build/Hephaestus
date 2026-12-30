@@ -1,41 +1,15 @@
 import type { ReactElement } from "react";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
-import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
-import { PersonAvatar } from "@/components/ui/avatar";
 import { InlineLink } from "@/components/ui/inline-link";
 import { placeLevel } from "@/integrations/levels/level-kinds";
+import { LevelNotAvailable, LevelError, LevelLoading } from "@/integrations/levels/LevelStates";
+import { PersonPageHeader } from "@/integrations/levels/PersonPageHeader";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { PlacePicture } from "@/integrations/places/Where";
 import type { LoadState } from "@/lib/panel-state";
 import type { DirectoryEntry } from "./PeopleDirectory";
-
-function Accounts({ entry }: { entry: DirectoryEntry }) {
-	return (
-		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-			{entry.accounts.map(({ tool, key, login, href, host, automated }) => (
-				<InlineLink
-					key={key}
-					href={href}
-					external={href !== undefined}
-					tone="muted"
-					size="sm"
-					revealArrowOnIntent
-					className="inline-flex min-w-0 items-center"
-				>
-					<tool.mark aria-hidden size={14} className="me-1" />
-					<span className="me-1 font-medium text-foreground">{tool.name}</span>
-					<bdi className="wrap-anywhere">
-						{login}
-						{host !== undefined && <> on {host}</>}
-						{automated === true && " (automated)"}
-					</bdi>
-				</InlineLink>
-			))}
-		</div>
-	);
-}
 
 export function membershipDetails(place: PeoplePlace, member: PlaceMembership) {
 	const columns = place.tool.people?.places.get(place.kind)?.columns ?? [];
@@ -85,7 +59,7 @@ function PersonPlace({
 		<section className={single ? "space-y-4 py-6" : "space-y-2 py-3"}>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<h2 className="flex min-w-0 items-center gap-2">
-					<InlineLink tone="action" render={<DetailStackLink entry={placeLevel(root.key)} />}>
+					<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(root.key)} />}>
 						<PlacePicture place={root} size={single ? "lg" : "default"} />
 						<span className="ms-1 font-semibold wrap-anywhere">
 							{root.name}
@@ -130,10 +104,7 @@ function PersonPlace({
 					<ul className="flex flex-wrap gap-x-4 gap-y-1">
 						{children.map(({ place, member }) => (
 							<li className="flex flex-wrap items-baseline gap-x-2 gap-y-1" key={place.key}>
-								<InlineLink
-									tone="action"
-									render={<DetailStackLink entry={placeLevel(place.key)} />}
-								>
+								<InlineLink tone="action" render={<WorkLevelLink level={placeLevel(place.key)} />}>
 									{place.name}
 								</InlineLink>
 								{membershipDetails(place, {
@@ -150,13 +121,29 @@ function PersonPlace({
 	);
 }
 
-function personTitle(subject: DirectoryEntry) {
-	return (
-		<span className="flex items-center gap-3">
-			<PersonAvatar person={subject} size="lg" />
-			<bdi className="min-w-0 wrap-anywhere">{subject.name}</bdi>
-		</span>
-	);
+export function personIdentity(person: DirectoryEntry) {
+	return {
+		name: person.name,
+		avatarUrl: person.avatarUrl,
+		isYou: person.isYou,
+		unlinked: person.accountId === undefined && person.accounts.length > 0,
+		accounts: person.accounts.map(({ tool, login, host, href, automated }) => ({
+			provider: tool.provider,
+			name: automated === true ? `${login} (automated)` : login,
+			host,
+			href,
+		})),
+	};
+}
+
+export function PersonState({ state }: { state?: LoadState }) {
+	if (state?.status === "loading") {
+		return <LevelLoading label="Loading person…" />;
+	}
+	if (state?.status === "error") {
+		return <LevelError what="this person" {...state} />;
+	}
+	return <LevelNotAvailable what="person" />;
 }
 
 function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: PeoplePlace) {
@@ -184,17 +171,10 @@ export function PersonProfile({
 	selected?: PeoplePlace;
 }) {
 	const groups = personGroups(places, person, selected);
-	const showAccounts = person.accounts.length > 0;
 	const single = groups.length === 1;
 	return (
 		<div className="space-y-5" data-agent-hidden>
-			{showAccounts && (
-				<section className="space-y-2">
-					<h2 className="font-semibold">Accounts</h2>
-					<Accounts entry={person} />
-				</section>
-			)}
-			{!showAccounts && groups.length === 0 && (
+			{person.accounts.length === 0 && groups.length === 0 && (
 				<p className="text-sm text-muted-foreground">No connected accounts</p>
 			)}
 			{groups.length > 0 && (
@@ -234,13 +214,12 @@ export function PersonPage({
 	if (!person) {
 		return (
 			<>
-				<PageHeader
-					title={state?.status === "loading" ? "Loading person…" : "Person unavailable"}
-					back={back}
-				/>
-				{state?.status === "error" && (
-					<QueryErrorAlert title="Couldn’t load this person" {...state} />
+				{state?.status === "loading" ? (
+					<PersonPageHeader loading name="" accounts={[]} back={back} />
+				) : (
+					<PageHeader title="Person" back={back} />
 				)}
+				<PersonState state={state} />
 			</>
 		);
 	}
@@ -252,7 +231,7 @@ export function PersonPage({
 				single ? "mx-auto w-full max-w-xl space-y-8" : "mx-auto w-full max-w-3xl space-y-5"
 			}
 		>
-			<PageHeader back={back} title={personTitle(person)} actions={actions} />
+			<PersonPageHeader back={back} {...personIdentity(person)} actions={actions} />
 			<PersonProfile person={person} places={places} selected={selected} />
 		</div>
 	);
