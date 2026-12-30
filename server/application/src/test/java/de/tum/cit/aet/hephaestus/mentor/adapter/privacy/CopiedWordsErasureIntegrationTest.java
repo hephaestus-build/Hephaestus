@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewPeoplePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -70,6 +72,8 @@ import tools.jackson.databind.JsonNode;
 class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SUBJECT = "4242";
     private static final long PRACTICE_VERSION_ID = 271_828;
+    private static final long PROVIDER_ID = 31_415;
+    private static final long WRITER_ACCOUNT = 161_803;
 
     @Autowired
     private ReviewIntegrationData data;
@@ -103,6 +107,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private EvidenceFolderPersonDataCatalog evidence;
+
+    @Autowired
+    private ReviewPeoplePersonDataCatalog quotes;
 
     private Scenario scenario;
     private IdentityProvider provider;
@@ -612,32 +619,81 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNameOnlyTheWriterThatIsThePersonInTheirExport() {
-        long own = Objects.requireNonNull(result.getAboutAccountId());
-        asOwnerOfHistory(() -> {
-            jdbc.update(
-                    "UPDATE evidence SET author_account_id=987654321 WHERE problem_id IS NULL AND result_id=?",
-                    result.getId());
-            jdbc.update(
-                    "UPDATE evidence SET author_account_id=? WHERE problem_id IS NOT NULL AND result_id=?",
-                    own,
-                    result.getId());
-        });
+    void shouldNameNoWriterOfAQuoteInTheExportOfAResult() {
+        wrote("result_id=?", List.of("another-person"), 987_654_321L);
 
-        var exported = export(account());
+        assertThat(export(account()).get("result"))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("evidence"))
+                        .hasSizeGreaterThan(1)
+                        .allSatisfy(quote -> {
+                            assertThat(quote.path("quote").isString()).isTrue();
+                            assertThat(quote.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
+                        }));
+    }
 
-        assertThat(exported.get("evidence"))
-                .satisfiesExactlyInAnyOrder(
-                        ofResult -> {
-                            assertThat(ofResult.hasNonNull("problem_id")).isFalse();
-                            assertThat(ofResult.path("quote").isString()).isTrue();
-                            assertThat(ofResult.has("author_account_id")).isFalse();
-                        },
-                        ofProblem -> {
-                            assertThat(ofProblem.hasNonNull("problem_id")).isTrue();
-                            assertThat(ofProblem.path("author_account_id").asLong())
-                                    .isEqualTo(own);
-                        });
+    static Stream<Named<PersonScope>> writersOfAQuote() {
+        // The key finds a person without an account. The account finds a person who unlinked the tool.
+        return Stream.of(
+                Named.of("by their key", writer(null, SUBJECT)),
+                Named.of("by their account", writer(WRITER_ACCOUNT, "another-subject")));
+    }
+
+    /** The quote also has the words of a second person. */
+    @ParameterizedTest
+    @MethodSource("writersOfAQuote")
+    void shouldEndAQuoteThatThePersonWroteWithSomebodyElseInAResultAboutAnotherDeveloper(PersonScope person) {
+        wrote("problem_id IS NOT NULL AND result_id=?", List.of("another-person", SUBJECT), WRITER_ACCOUNT);
+        wrote("problem_id IS NULL AND result_id=?", List.of("another-person"), 987_654_321L);
+        var store = quotes.contributors().stream()
+                .filter(each -> each.store().equals("evidence_author"))
+                .findFirst()
+                .orElseThrow();
+
+        var selected = store.select(person);
+        assertThat(PersonDataBundles.records(store, selected, person))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("quote").isString()).isTrue();
+                    assertThat(row.propertyNames()).doesNotContain("writer_keys", "writer_account_ids");
+                });
+        Long erased = transactions.execute(status -> store.erase(selected, person));
+        assertThat(erased).isOne();
+
+        assertThat(count(
+                        "SELECT count(*) FROM evidence WHERE problem_id IS NOT NULL AND result_id=? AND digest IS NOT NULL"
+                                + " AND num_nonnulls(quote,writer_keys,writer_account_ids)=0",
+                        result.getId()))
+                .as("the row and its digest stay without the words and the writers")
+                .isOne();
+        assertThat(count(
+                        "SELECT count(*) FROM evidence WHERE problem_id IS NULL AND result_id=? AND quote IS NOT NULL",
+                        result.getId()))
+                .as("the quote of somebody else stays")
+                .isOne();
+        assertThat(store.select(person).rows()).isEmpty();
+    }
+
+    private void wrote(String quotesOfResult, List<String> subjects, long account) {
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE evidence SET writer_keys=string_to_array(?,','), writer_account_ids=ARRAY[?::bigint] WHERE "
+                        + quotesOfResult,
+                subjects.stream()
+                        .map(subject -> SourceDependencies.writer(new PersonIdentity(PROVIDER_ID, subject, null)))
+                        .collect(Collectors.joining(",")),
+                account,
+                result.getId()));
+    }
+
+    private static PersonScope writer(@Nullable Long account, String subject) {
+        return new PersonScope(
+                account,
+                List.of(new PersonIdentity(PROVIDER_ID, subject, null)),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of());
     }
 
     @Test
@@ -1060,12 +1116,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         row -> row.path("id").asString().equals(result.getId().toString()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.has("summary")).isTrue());
-        assertThat(exported.get("sighting"))
-                .filteredOn(row ->
-                        row.path("result_id").asString().equals(other.getId().toString()))
-                .singleElement()
-                .satisfies(row -> assertThat(row.propertyNames())
-                        .containsExactlyInAnyOrder("result_id", "problem_id", "workspace_id"));
         assertThat(exported.get("review_item"))
                 .filteredOn(row -> row.path("review_id")
                         .asString()

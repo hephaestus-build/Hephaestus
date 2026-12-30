@@ -141,6 +141,9 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 "UPDATE result_mark SET removed_at=created_at+interval '1 minute',"
                         + "removal_reason='The reviewer withdrew the mark.' WHERE id=?",
                 mark);
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE evidence SET call='read-1',writer_keys='{writer}',writer_account_ids='{161803}' WHERE result_id=?",
+                migrated.getId()));
         String facts = facts(migrated);
         List<@Nullable String> problemFacts = problemFacts(migrated);
         List<@Nullable String> quoteFacts = quoteFacts(migrated);
@@ -169,9 +172,9 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(quoteFacts);
         assertThat(count(
                         "SELECT count(*) FROM evidence WHERE result_id=? AND num_nonnulls(quote,source_path,path,"
-                                + "part_native_id,part_scope,part_label,author_account_id)>0",
+                                + "part_native_id,part_scope,part_label,call,writer_keys,writer_account_ids)>0",
                         migrated.getId()))
-                .as("no quote keeps its text, its place or its author")
+                .as("no quote keeps its text, its place, its call or its writers")
                 .isZero();
         assertThat(jdbc.queryForMap("SELECT reason,removal_reason,kind FROM result_mark WHERE id=?", mark))
                 .containsEntry("reason", PracticesPersonDataCatalog.ERASED_TEXT)

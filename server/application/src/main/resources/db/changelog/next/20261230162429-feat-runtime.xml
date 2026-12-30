@@ -1633,7 +1633,8 @@ CREATE TABLE public.evidence (
     quote text,
     digest varchar(64) NOT NULL,
     source_digest varchar(64),
-    author_account_id bigint,
+    writer_keys text[],
+    writer_account_ids bigint[],
     call text,
     CONSTRAINT uk_evidence_workspace UNIQUE (id, workspace_id),
     CONSTRAINT uk_evidence_ordinal UNIQUE (result_id, ordinal),
@@ -1647,7 +1648,8 @@ CREATE TABLE public.evidence (
         REFERENCES public.item(id, workspace_id) ON DELETE SET NULL (item_id)
 );
 CREATE INDEX idx_evidence_item ON public.evidence (workspace_id, item_id, revision);
-CREATE INDEX idx_evidence_author ON public.evidence (workspace_id, author_account_id);
+CREATE INDEX idx_evidence_writer_keys ON public.evidence USING gin (writer_keys);
+CREATE INDEX idx_evidence_writer_accounts ON public.evidence USING gin (writer_account_ids);
 CREATE INDEX idx_evidence_problem ON public.evidence (workspace_id, problem_id, result_id);
 
 -- The key is the newest identity, because the next run compares with the newest words.
@@ -1827,16 +1829,18 @@ CREATE TRIGGER result_facts AFTER UPDATE ON public.result FOR EACH ROW EXECUTE F
 CREATE FUNCTION public.guard_evidence() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE place text[] := ARRAY['source_path','path','part_native_id','part_scope','part_label','call'];
 BEGIN
- -- The text of a quote ends. The item goes with its work, and the author with a claim or an erasure of the account.
- IF (to_jsonb(NEW)-'quote'-'item_id'-'author_account_id'-place) IS DISTINCT FROM
-    (to_jsonb(OLD)-'quote'-'item_id'-'author_account_id'-place)
+ -- The text of a quote ends. The item goes with its work, and the writers with an erasure. A claim moves an account.
+ IF (to_jsonb(NEW)-'quote'-'item_id'-'writer_keys'-'writer_account_ids'-place) IS DISTINCT FROM
+    (to_jsonb(OLD)-'quote'-'item_id'-'writer_keys'-'writer_account_ids'-place)
     OR (NEW.quote IS NOT NULL AND NEW.quote IS DISTINCT FROM OLD.quote)
     OR (NEW.item_id IS NOT NULL AND NEW.item_id IS DISTINCT FROM OLD.item_id)
-    OR (NEW.author_account_id IS NOT NULL AND OLD.author_account_id IS NULL)
+    OR (NEW.writer_keys IS NOT NULL AND NEW.writer_keys IS DISTINCT FROM OLD.writer_keys)
+    OR (NEW.writer_account_ids IS NOT NULL AND OLD.writer_account_ids IS NULL)
     OR (jsonb_strip_nulls(to_jsonb(NEW)) - (SELECT array_agg(k) FROM jsonb_object_keys(to_jsonb(NEW)) k WHERE k<>ALL(place)))
        <@ to_jsonb(OLD) IS NOT TRUE THEN
   RAISE EXCEPTION 'a quote is immutable' USING ERRCODE='55000'; END IF;
- IF (to_jsonb(NEW)-'quote'-'item_id'-'author_account_id') IS DISTINCT FROM (to_jsonb(OLD)-'quote'-'item_id'-'author_account_id')
+ IF (to_jsonb(NEW)-'quote'-'item_id'-'writer_keys'-'writer_account_ids')
+       IS DISTINCT FROM (to_jsonb(OLD)-'quote'-'item_id'-'writer_keys'-'writer_account_ids')
     AND NOT EXISTS (SELECT 1 FROM public.result r WHERE r.id=NEW.result_id AND r.evidence_version=0) THEN
   RAISE EXCEPTION 'only a quote of migrated history loses its place' USING ERRCODE='55000'; END IF;
  RETURN NEW;

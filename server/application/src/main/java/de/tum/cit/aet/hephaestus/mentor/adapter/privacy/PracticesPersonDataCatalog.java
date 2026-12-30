@@ -237,14 +237,14 @@ public class PracticesPersonDataCatalog
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
             + " END,explanation=NULL,example_note=NULL,facts=NULL,warrants=NULL";
 
-    /** What a result {@code t} says about each problem, and its quotes, without the account that wrote a quote. */
+    /** What a result {@code t} says about each problem, and its quotes, without the persons who wrote a quote. */
     private static final String PROOF_OF_RESULT = """
             jsonb_build_object('id', t.id,
                 'sightings', COALESCE((SELECT jsonb_agg(to_jsonb(s) - 'result_id' - 'workspace_id' ORDER BY s.position,
                         s.problem_id)
                     FROM sighting s WHERE s.workspace_id=t.workspace_id AND s.result_id=t.id), '[]'),
-                'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'result_id' - 'workspace_id' - 'author_account_id'
-                        ORDER BY e.ordinal)
+                'evidence', COALESCE((SELECT jsonb_agg(to_jsonb(e) - 'result_id' - 'workspace_id' - 'writer_keys'
+                        - 'writer_account_ids' ORDER BY e.ordinal)
                     FROM evidence e WHERE e.workspace_id=t.workspace_id AND e.result_id=t.id), '[]'))::text
             """;
 
