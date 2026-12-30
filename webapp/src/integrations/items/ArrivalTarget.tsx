@@ -11,7 +11,7 @@ export const ItemArrival = createContext<Arrival | undefined>(undefined);
 export function ArrivalTarget({ part, id, children }: Arrival & { children: ReactNode }) {
 	const target = use(ItemArrival);
 	if (target?.part !== part || target.id !== id || id.trim() === "") {
-		return children;
+		return <>{children}</>;
 	}
 	return <ArrivalMark key={id}>{children}</ArrivalMark>;
 }
@@ -20,7 +20,7 @@ function ArrivalMark({ children }: { children: ReactNode }) {
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		// The level sets focus when it opens. Scroll after that without stealing focus.
-		const frame = requestAnimationFrame(() => ref.current?.scrollIntoView?.({ block: "center" }));
+		const frame = requestAnimationFrame(() => ref.current?.scrollIntoView({ block: "center" }));
 		return () => cancelAnimationFrame(frame);
 	}, []);
 	return (
