@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { WorkflowError } from "./channel.ts";
 import { inputBound, type Message, type Reply, type ResponseTool } from "./investigate.ts";
-import { id } from "./schema.ts";
+import { id, type Start } from "./schema.ts";
 import { bounded, type Host, policy, sha } from "./transport.ts";
 
 const binding = z.strictObject({ id, digest: id });
@@ -127,7 +127,6 @@ export async function purchase(
 		const r = await send(m.url, {
 			method: "POST",
 			redirect: "manual",
-			signal: AbortSignal.timeout(providerTimeoutMs),
 			headers: {
 				"content-type": "application/json",
 				...(m.key === undefined ? {} : { authorization: `Bearer ${m.key}` }),
@@ -157,7 +156,7 @@ export const providerTimeoutMs = 1_500_000;
 const purchasePolicy = { ...policy, timeout: "30 minutes" } as const;
 
 export async function invocation(
-	owner: { workspace: string; run: string; mode: "official" | "trial" },
+	owner: { workspace: string; run: string; mode: Start["mode"] },
 	path: string[],
 ) {
 	return sha(JSON.stringify([owner.workspace, owner.run, owner.mode, path]));
@@ -185,6 +184,9 @@ export async function model(
 
 	for (let i = 0; ; i += 1) {
 		await host.active();
+		if (Date.now() >= host.deadline) {
+			throw new WorkflowError("TIME_LIMIT");
+		}
 		const attempt = { owner: host.owner, call, attempt: number, inputDigest };
 		const key = `${call}-${number}`;
 		const res = await host.java(
@@ -196,7 +198,8 @@ export async function model(
 		if (res.state === "waiting") {
 			// The reservation can wait on a lock longer than the requested delay.
 			const remaining = Date.parse(res.retryAt) - Date.now();
-			await host.step.sleep(`capacity-${call}-${i}`, Math.max(1, remaining));
+			const left = host.deadline - Date.now();
+			await host.step.sleep(`capacity-${call}-${i}`, Math.max(1, Math.min(remaining, left)));
 			continue;
 		}
 		const { lease } = res;
@@ -210,7 +213,13 @@ export async function model(
 					res,
 					messages,
 					async () => host.request("dispatch", key, info),
-					async (url, init) => host.env.PROVIDER.fetch(url, init),
+					async (url, init) =>
+						host.env.PROVIDER.fetch(url, {
+							...init,
+							signal: AbortSignal.timeout(
+								Math.max(1, Math.min(providerTimeoutMs, host.deadline - Date.now())),
+							),
+						}),
 					ctx.attempt > 1,
 					tool,
 				),
