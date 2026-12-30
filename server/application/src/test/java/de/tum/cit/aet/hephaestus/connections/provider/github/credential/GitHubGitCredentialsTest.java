@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
@@ -209,7 +208,12 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
         assertThat(reads).containsOnly("https://api.github.com/repos/owner/repo Bearer personal");
         if (reason == GitRefusal.Reason.CREDENTIAL) {
-            verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "personal", true);
+            verify(problems)
+                    .observeCredential(
+                            eq(1L),
+                            eq(gitHubToken(10L, "https://github.com").fencingToken()),
+                            any(Instant.class),
+                            eq(true));
         }
         verifyNoMoreInteractions(problems);
     }

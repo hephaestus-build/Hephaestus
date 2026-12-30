@@ -50,6 +50,11 @@ public class GitHubClient implements GitHubCalls {
     }
 
     @Override
+    public Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose) {
+        return access(credentials.ofWorkspace(workspaceId, connectionId, purpose));
+    }
+
+    @Override
     public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
         return access(credentials.ofWorkspace(workspaceId, connection));
     }
@@ -57,6 +62,11 @@ public class GitHubClient implements GitHubCalls {
     @Override
     public Access afterRestore(long workspaceId, ConnectionFencingToken connection) {
         return access(credentials.afterRestore(workspaceId, connection));
+    }
+
+    @Override
+    public Optional<RateLimitSnapshot> limitOf(long workspaceId, long connectionId) {
+        return credentials.limitOf(workspaceId, connectionId).flatMap(limit -> limits.latest(limit, Count.GRAPHQL));
     }
 
     @Override

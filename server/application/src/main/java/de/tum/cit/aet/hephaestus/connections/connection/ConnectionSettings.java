@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -35,12 +36,20 @@ public class ConnectionSettings {
     @Transactional
     public Optional<Connection> update(
             long workspaceId, IntegrationKind kind, UnaryOperator<ConnectionConfig> mutator) {
-        return updateLocked(workspaceId, kind, mutator);
+        return updateLocked(connectionRepository.findActive(workspaceId, kind), mutator);
     }
 
-    private Optional<Connection> updateLocked(
-            long workspaceId, IntegrationKind kind, UnaryOperator<ConnectionConfig> mutator) {
-        return connectionRepository.findActive(workspaceId, kind).flatMap(connection -> {
+    @Transactional
+    public Optional<Connection> update(WorkspaceConnectionRef ref, UnaryOperator<ConnectionConfig> mutator) {
+        return updateLocked(
+                connectionRepository
+                        .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
+                        .filter(row -> row.getKind().equals(ref.kind()) && row.getState() == ConnectionState.ACTIVE),
+                mutator);
+    }
+
+    private Optional<Connection> updateLocked(Optional<Connection> selected, UnaryOperator<ConnectionConfig> mutator) {
+        return selected.flatMap(connection -> {
             ConnectionConfig planned = connection.getConfig().updatedBy(mutator);
             // The copy fence comes before the identity coordination and the connection row (ProviderSyncLocks).
             boolean plannedMove = movesNamespace(connection.getConfig(), planned);
@@ -50,7 +59,7 @@ public class ConnectionSettings {
             var identities = new ArrayList<>(resources.namedBy(connection.toRef(), connection.getConfig(), credential));
             identities.addAll(resources.namedBy(connection.toRef(), planned, credential));
             adoption.requireAdoptableChange(connection, planned, credential);
-            connectionRepository.acquireLifecycleLock(connection.getId(), workspaceId);
+            connectionRepository.acquireLifecycleLock(connection.getId(), connection.getWorkspaceId());
             Objects.requireNonNull(entityManager).refresh(connection);
             if (connection.getState() != ConnectionState.ACTIVE) return Optional.empty();
             if (!mode.equals(connection.getConfig().getClass()))
@@ -68,7 +77,7 @@ public class ConnectionSettings {
                 throw new TransientDataAccessResourceException(
                         "The connection server changed during its config update");
             connection.setConfig(next);
-            if (namespaceChanged) sourceNamespaces.ensure(kind, next);
+            if (namespaceChanged) sourceNamespaces.ensure(connection.getKind(), next);
             return Optional.of(connectionRepository.save(connection));
         });
     }
@@ -76,8 +85,8 @@ public class ConnectionSettings {
     /** Records the root only if the held token connection accepted this account ID. */
     @Transactional
     public void recordTokenOrganization(
-            long workspaceId, IntegrationKind kind, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
-        updateLocked(workspaceId, kind, bind)
+            WorkspaceConnectionRef ref, long nativeId, String path, UnaryOperator<ConnectionConfig> bind) {
+        update(ref, bind)
                 .filter(c -> Long.toString(nativeId).equals(c.getConfig().tokenAccountId()))
                 .ifPresent(c -> c.confirmRoot(new Connection.Root(nativeId, AccountType.ORG, path, null)));
     }

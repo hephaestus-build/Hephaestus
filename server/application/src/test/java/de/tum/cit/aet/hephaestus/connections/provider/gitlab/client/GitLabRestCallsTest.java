@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -80,6 +81,23 @@ class GitLabRestCallsTest extends BaseUnitTest {
 
         assertThat(asked).containsExactly(GITLAB + "/api/v4/projects/7 Bearer stored");
         verify(problems).observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
+    }
+
+    @Test
+    void shouldKeepTheNamedConnectionAndPurposeAcrossRetriesAndStopAtReplacement() {
+        connect(1L, token(10L, 0L, GITLAB, "selected"));
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, 11L)).isInstanceOf(ConnectionEndedException.class);
+        connections.suspend(1L);
+        assertThatThrownBy(() -> calls.ofWorkspace(1L, 10L)).isInstanceOf(ConnectionEndedException.class);
+        var access = calls.ofWorkspace(1L, 10L, ConnectionPurpose.STARTED_WRITE);
+        answers.add(answer(HttpStatus.BAD_GATEWAY, "").build());
+
+        assertThat(read(access)).isEqualTo("{}");
+        connect(1L, token(10L, 0L, GITLAB, "replacement"));
+        assertThatThrownBy(() -> read(access)).isInstanceOf(ConnectionEndedException.class);
+        assertThat(asked)
+                .containsExactly(
+                        GITLAB + "/api/v4/projects/7 Bearer selected", GITLAB + "/api/v4/projects/7 Bearer selected");
     }
 
     @Test

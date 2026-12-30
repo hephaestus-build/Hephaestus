@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
@@ -92,7 +93,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
         assertThat(failure).hasCauseInstanceOf(WebClientResponseException.Unauthorized.class);
         assertThat(asked).containsExactly("stored");
-        verify(problems).observeCredential(IntegrationKind.GITHUB, 1L, "stored", true);
+        verify(problems).observeCredential(eq(1L), eq(token(10L, 0L, "stored").fence()), any(Instant.class), eq(true));
     }
 
     @Test
@@ -455,6 +456,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
         run(calls.ofWorkspace(1L).graphQl(LONGEST), QUERY);
 
+        assertThat(calls.limitOf(1L, 10L)).isEqualTo(calls.limitOf(1L));
+        assertThat(calls.limitOf(1L, 11L)).isEmpty();
         assertThat(calls.limitOf(1L)).hasValueSatisfying(count -> {
             assertThat(count.limit()).isEqualTo(12_500);
             assertThat(count.remaining()).isEqualTo(4200);

@@ -32,6 +32,14 @@ public interface GitHubCalls {
      */
     Access ofWorkspace(long workspaceId);
 
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
+
     /** As {@link #ofWorkspace(long)}, for a purpose that a workspace which is not active can also have. */
     Access ofWorkspace(long workspaceId, ConnectionPurpose purpose);
 
@@ -62,6 +70,9 @@ public interface GitHubCalls {
      * nothing.
      */
     Optional<RateLimitSnapshot> limitOf(long workspaceId);
+
+    /** The last known rate limit for this connection, without a provider call. */
+    Optional<RateLimitSnapshot> limitOf(long workspaceId, long connectionId);
 
     interface Access extends Rest {
         /**

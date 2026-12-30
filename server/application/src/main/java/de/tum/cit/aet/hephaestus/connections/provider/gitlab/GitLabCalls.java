@@ -43,6 +43,14 @@ public interface GitLabCalls {
      */
     Access ofWorkspace(long workspaceId);
 
+    /** Only this connection and its current credential may serve the request, including retries. */
+    default Access ofWorkspace(long workspaceId, long connectionId) {
+        return ofWorkspace(workspaceId, connectionId, ConnectionPurpose.WORK);
+    }
+
+    /** As {@link #ofWorkspace(long, long)}, retaining this purpose on each attempt. */
+    Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose);
+
     /** Only this connection and credential may serve the request, including retries. */
     Access ofWorkspace(long workspaceId, ConnectionFencingToken connection);
 
@@ -63,6 +71,9 @@ public interface GitLabCalls {
      * they must wait. Empty if GitLab said nothing since this server started, or if there is no usable connection.
      */
     Optional<RateLimitSnapshot> limitOf(long workspaceId);
+
+    /** The last known rate limit for this connection, without a provider call. */
+    Optional<RateLimitSnapshot> limitOf(long workspaceId, long connectionId);
 
     /** A server as calls and links address it: paths start with a slash, and a configured server can end with one. */
     static String serverUrlOf(String configured) {

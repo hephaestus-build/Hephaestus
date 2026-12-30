@@ -301,12 +301,11 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             nativeQuery = true)
     Optional<Long> findAndLockLifecycleConnection(@Param("id") long id, @Param("workspaceId") long workspaceId);
 
-    /** At most one row for an installation, or for a Slack or Outline workspace. The newest of a GitLab group. */
+    /** Only for accounts unique within a tool. An ambiguous native ID cannot select a server. */
     @Query("""
-            SELECT c FROM Connection c
-            WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
-            ORDER BY c.id DESC LIMIT 1
-            """)
+        SELECT c FROM Connection c
+        WHERE c.workspaceId = :workspaceId AND c.kind = :kind AND c.providerAccountId = :providerAccountId
+        """)
     Optional<Connection> findByProviderAccount(long workspaceId, IntegrationKind kind, String providerAccountId);
 
     @WorkspaceAgnostic("Identity ownership is coordinated across workspaces before removal at a provider")

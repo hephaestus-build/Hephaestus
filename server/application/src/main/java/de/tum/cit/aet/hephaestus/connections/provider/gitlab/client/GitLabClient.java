@@ -104,13 +104,28 @@ public class GitLabClient implements GitLabCalls {
     }
 
     @Override
+    public Access ofWorkspace(long workspaceId, long connectionId, ConnectionPurpose purpose) {
+        var began = connections
+                .find(workspaceId, connectionId, IntegrationKind.GITLAB, purpose)
+                .orElseThrow(() -> new ConnectionEndedException(workspaceId));
+        return exact(workspaceId, began, purpose);
+    }
+
+    @Override
     public Access ofWorkspace(long workspaceId, ConnectionFencingToken connection) {
         if (!IntegrationKind.GITLAB.equals(connection.kind())) throw new ConnectionEndedException(workspaceId);
-        Supplier<GitLabCredential> current = () ->
-                stored(workspaceId, connections.require(workspaceId, connection, ConnectionPurpose.WORK), workspaceId);
-        String server = current.get().serverUrl();
+        return exact(
+                workspaceId,
+                connections.require(workspaceId, connection, ConnectionPurpose.WORK),
+                ConnectionPurpose.WORK);
+    }
+
+    private Access exact(long workspaceId, StoredCredential began, ConnectionPurpose purpose) {
+        Long recordedOn = purpose.recordsReadability() ? workspaceId : null;
+        var fence = began.connection().fencingToken();
+        String server = stored(workspaceId, began, recordedOn).serverUrl();
         return access(server, () -> {
-            var credential = current.get();
+            var credential = stored(workspaceId, connections.require(workspaceId, fence, purpose), recordedOn);
             if (!server.equals(credential.serverUrl())) throw new ConnectionEndedException(workspaceId);
             return credential;
         });
@@ -166,9 +181,20 @@ public class GitLabClient implements GitLabCalls {
 
     @Override
     public Optional<RateLimitSnapshot> limitOf(long workspaceId) {
+        return limitOf(
+                workspaceId, () -> connections.find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK));
+    }
+
+    @Override
+    public Optional<RateLimitSnapshot> limitOf(long workspaceId, long connectionId) {
+        return limitOf(
+                workspaceId,
+                () -> connections.find(workspaceId, connectionId, IntegrationKind.GITLAB, ConnectionPurpose.WORK));
+    }
+
+    private Optional<RateLimitSnapshot> limitOf(long workspaceId, Supplier<Optional<StoredCredential>> source) {
         try {
-            return connections
-                    .find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
+            return source.get()
                     .map(now -> stored(workspaceId, now, workspaceId))
                     .flatMap(credential -> limits.of(credential.serverUrl(), credential.token()));
         } catch (IllegalStateException | CredentialUnreadableException | MissingCredentialKeyException unusable) {
