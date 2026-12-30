@@ -1,0 +1,288 @@
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { type ComponentType, lazy, Suspense, useState } from "react";
+
+import {
+	getConnectionSyncStatusOptions,
+	getIntegrationCatalogOptions,
+} from "@/api/@tanstack/react-query.gen";
+import type { IntegrationCatalogEntry } from "@/api/types.gen";
+import {
+	WorkspaceConnectionList,
+	type WorkspaceConnectionTool,
+} from "@/areas/connections/admin/integrations/WorkspaceConnectionList";
+import { liveConnectionId } from "@/areas/connections/lib/live-connection";
+import { scmOffer, scmSettings, setupSource } from "@/areas/connections/lib/settings";
+import { syncPollInterval } from "@/areas/connections/lib/sync-poll";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { levelPathAt } from "@/components/patterns/details/drawer/level-path";
+import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
+import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { DrawerBody } from "@/components/ui/drawer";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
+import { LevelLoading } from "@/integrations/levels/LevelStates";
+import { setupByProvider } from "@/integrations/setup";
+import { PAGE_LABELS } from "@/lib/navigation-labels";
+import { queryLoadState } from "@/lib/panel-state";
+import { useSearchState } from "@/lib/search-params";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
+
+import { useConnectResult } from "./-connect-result";
+import {
+	connectionIdOf,
+	INTEGRATION_LEVELS,
+	type IntegrationsSearch,
+} from "./-integrations-search";
+import { MissingConnection } from "./-MissingConnection";
+import type { ConnectionLevelProps } from "./-RepositoryConnection";
+
+const AddRepositoryConnection = lazy(async () => {
+	const { AddRepositoryConnection: Level } = await import("./-AddRepositoryConnection");
+	return { default: Level };
+});
+const RepositoryConnection = lazy(async () => {
+	const { RepositoryConnection: Level } = await import("./-RepositoryConnection");
+	return { default: Level };
+});
+/** A tool whose level is not that of a code tool. A tool without one has no row to open. */
+const TOOL_LEVELS: Partial<Record<string, ComponentType<ConnectionLevelProps>>> = {
+	SLACK: lazy(async () => {
+		const { SlackConnection: Level } = await import("./-SlackConnection");
+		return { default: Level };
+	}),
+	OUTLINE: lazy(async () => {
+		const { OutlineConnection: Level } = await import("./-OutlineConnection");
+		return { default: Level };
+	}),
+};
+
+function levelOf(kind: string) {
+	return scmSettings(kind) ? RepositoryConnection : TOOL_LEVELS[kind];
+}
+
+function toolOrder(kind: string) {
+	return setupByProvider.get(kind)?.source.order ?? Infinity;
+}
+
+/** A code tool offers one more account in an entry of its own. Another tool offers its only one. */
+function offersConnect(entries: readonly IntegrationCatalogEntry[]) {
+	return entries.some(
+		(entry) =>
+			scmOffer(entry) !== undefined ||
+			(scmSettings(entry.kind) === undefined &&
+				entry.nextAction === "CONNECT" &&
+				entry.noActionReason === undefined),
+	);
+}
+
+export interface IntegrationsProps {
+	workspaceSlug: string;
+	search: IntegrationsSearch;
+	draft: ConnectionLevelProps["draft"];
+	/** The heading of the page, which takes focus when a retry or a closed level leaves none. */
+	headingId: string;
+}
+
+/** The connections of the workspace and the level of the one that is open. */
+export function Integrations({ workspaceSlug, search, draft, headingId }: IntegrationsProps) {
+	const path = { workspaceSlug };
+	const catalogOptions = getIntegrationCatalogOptions({ path });
+	const catalogQuery = useQuery({
+		...catalogOptions,
+		// The provider's answer says only that one came. The catalog says what is connected.
+		refetchOnMount: search.status === "success" ? "always" : true,
+	});
+	useQueryReadRefusal(catalogOptions.queryKey, catalogQuery.isError, catalogQuery.error);
+	// An outage keeps the list and the open level. A refusal withdraws both.
+	const { state, data } = retainedRead(catalogQuery);
+	const failure = retainedReadFailure(state);
+	const retryRef = useFocusOnLeave(headingId);
+	const catalog = data ?? [];
+	const connected = catalog.filter((entry) => entry.connectionId !== undefined);
+	const statuses = useQueries({
+		queries: connected.map((entry) => {
+			const connectionId = liveConnectionId(entry);
+			return {
+				...getConnectionSyncStatusOptions({
+					path: { workspaceSlug, connectionId: connectionId ?? -1 },
+				}),
+				enabled: connectionId !== undefined,
+				refetchInterval: ({ state: read }: { state: { data?: { activeJob?: unknown } } }) =>
+					syncPollInterval(read.data?.activeJob != null),
+			};
+		}),
+	});
+
+	const stack = parseDetailStack(search.detail, INTEGRATION_LEVELS);
+	// The draft belongs to the level that asked for the sign-in, for one visit.
+	const top = stack.at(-1);
+	const topKey = top && `${top.kind}:${top.id}`;
+	const [draftLevel, setDraftLevel] = useState(topKey);
+	if (draftLevel !== undefined && draftLevel !== topKey) {
+		setDraftLevel(undefined);
+	}
+	const levelDraft = draftLevel === undefined ? null : draft;
+	// A refused read withdraws the catalog. The open level still knows its tool, so it stays and
+	// says what failed, with its own Retry.
+	const topId = top?.kind === "connection" ? connectionIdOf(top.id) : undefined;
+	const topKind = catalog.find((row) => row.connectionId === topId)?.kind;
+	const [opened, setOpened] = useState<{ key: string; kind: string }>();
+	if (topKey !== undefined && topKind !== undefined && opened?.key !== topKey) {
+		setOpened({ key: topKey, kind: topKind });
+	}
+	const stackControls = useDetailStack();
+	const setSearch = useSearchState();
+	const answered = search.tool === undefined ? undefined : setupSource(search.tool).name;
+	useConnectResult(
+		answered ?? "the tool",
+		search,
+		catalogQuery.isFetchedAfterMount
+			? catalog.some((entry) => entry.kind === search.tool && entry.connectionState === "ACTIVE")
+			: undefined,
+	);
+
+	const kinds = [...new Set(catalog.map((entry) => entry.kind))].sort(
+		(a, b) => toolOrder(a) - toolOrder(b),
+	);
+	const tools = kinds.flatMap((kind): WorkspaceConnectionTool[] => {
+		const entries = catalog.filter((entry) => entry.kind === kind);
+		const label = setupByProvider.get(kind)?.add;
+		const { name, mark } = setupSource(kind);
+		const connections = levelOf(kind)
+			? entries.flatMap((entry) => {
+					const index = connected.indexOf(entry);
+					const status = statuses[index];
+					return entry.connectionId === undefined || status === undefined
+						? []
+						: [
+								{
+									entry,
+									status: status.data,
+									statusState: queryLoadState(status),
+									link: (
+										<DetailStackLink
+											entry={{ kind: "connection", id: String(entry.connectionId) }}
+										/>
+									),
+								},
+							];
+				})
+			: [];
+		const add =
+			label !== undefined && levelOf(kind) && offersConnect(entries)
+				? { label, link: <DetailStackLink entry={{ kind: "add", id: kind }} /> }
+				: undefined;
+		return connections.length > 0 || add ? [{ kind, name, mark, add, connections }] : [];
+	});
+
+	const nameOf = (entry: (typeof stack)[number]) => {
+		if (entry.kind === "add") {
+			return setupByProvider.get(entry.id)?.add ?? "Connect";
+		}
+		const id = connectionIdOf(entry.id);
+		return catalog.find((row) => row.connectionId === id)?.displayName ?? "Connection";
+	};
+	const pathAt = levelPathAt(stack, { pageLabel: PAGE_LABELS.integrations, labelOf: nameOf });
+
+	return (
+		<>
+			{/* An open level shows the failure itself, so the reader has one Retry. */}
+			{failure && stack.length === 0 && (
+				<QueryErrorAlert title="Couldn’t load integrations" {...failure} retryRef={retryRef} />
+			)}
+			{state.status === "loading" && (
+				<div className="flex flex-col gap-6">
+					<Skeleton className="h-16 w-full" />
+					<Skeleton className="h-16 w-full" />
+					<Skeleton className="h-16 w-full" />
+				</div>
+			)}
+			{state.status === "ready" && <WorkspaceConnectionList tools={tools} />}
+
+			<DetailDrawerStack stack={stack} onClose={stackControls.close} removedFocusId={headingId}>
+				{(entry, level) => {
+					const header = { nested: level.nested, path: pathAt(level) };
+					const current = nameOf(entry);
+					const connectionId = entry.kind === "connection" ? connectionIdOf(entry.id) : undefined;
+					const key = `${entry.kind}:${entry.id}`;
+					const kind =
+						entry.kind === "add"
+							? entry.id
+							: (catalog.find((row) => row.connectionId === connectionId)?.kind ??
+								(opened?.key === key ? opened.kind : undefined));
+					if (kind === undefined && state.status !== "ready") {
+						return (
+							<>
+								<LevelHeader {...header} current={current} loading={state.status === "loading"} />
+								<DrawerBody>
+									{state.status === "error" ? (
+										<QueryErrorAlert title="Couldn’t load integrations" {...state} />
+									) : (
+										<LevelLoading label={`Loading ${current}…`} />
+									)}
+								</DrawerBody>
+							</>
+						);
+					}
+					const scm = scmSettings(kind);
+					const Level = kind === undefined ? undefined : levelOf(kind);
+					const name = kind === undefined ? current : setupSource(kind).name;
+					let body = (
+						<MissingConnection
+							workspaceSlug={workspaceSlug}
+							connectionId={connectionId}
+							header={header}
+						/>
+					);
+					if (entry.kind === "add" && scm) {
+						body = (
+							<AddRepositoryConnection
+								key={`${workspaceSlug}/${scm.kind}`}
+								workspaceSlug={workspaceSlug}
+								kind={scm.kind}
+								title={current}
+								draft={levelDraft}
+								header={header}
+								onConnected={(id) => {
+									void setSearch((previous) => ({ ...previous, detail: [`connection:${id}`] }), {
+										replace: true,
+									});
+								}}
+							/>
+						);
+					} else if (Level && (connectionId !== undefined || entry.kind === "add")) {
+						body = (
+							<Level
+								key={`${workspaceSlug}/${entry.kind}/${entry.id}`}
+								workspaceSlug={workspaceSlug}
+								connectionId={connectionId}
+								name={name}
+								search={search}
+								header={header}
+								draft={levelDraft}
+							/>
+						);
+					}
+					return (
+						<Suspense
+							fallback={
+								<>
+									<LevelHeader {...header} current={current} loading />
+									<DrawerBody>
+										<LevelLoading label={`Loading ${current}…`} />
+									</DrawerBody>
+								</>
+							}
+						>
+							{body}
+						</Suspense>
+					);
+				}}
+			</DetailDrawerStack>
+		</>
+	);
+}

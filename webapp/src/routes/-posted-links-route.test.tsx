@@ -44,9 +44,39 @@ const POSTED_LINKS: readonly PostedLink[] = [
 	},
 	{ url: "/w/acme/admin/settings", heading: "Settings", search: {} },
 	{ url: "/w/acme/admin/audit", heading: "Settings", search: {} },
-	{ url: "/w/acme/admin/integrations/scm", heading: "Source control", search: {} },
-	{ url: "/w/acme/admin/integrations/slack", heading: "Slack", search: {} },
-	{ url: "/w/acme/admin/integrations/outline", heading: "Outline", search: {} },
+	{
+		url: "/w/acme/admin/integrations/scm",
+		heading: "Integrations",
+		search: {},
+		destination: { href: "/w/acme/admin/integrations" },
+	},
+	{
+		url: "/w/acme/admin/integrations?detail=connection%3A1",
+		heading: "Integrations",
+		search: { detail: "connection:1" },
+	},
+	{
+		url: "/w/acme/admin/integrations/slack",
+		heading: "Integrations",
+		search: {},
+		destination: { href: "/w/acme/admin/integrations" },
+	},
+	{
+		url: "/w/acme/admin/integrations?detail=connection%3A2",
+		heading: "Integrations",
+		search: { detail: "connection:2" },
+	},
+	{
+		url: "/w/acme/admin/integrations/outline",
+		heading: "Integrations",
+		search: {},
+		destination: { href: "/w/acme/admin/integrations" },
+	},
+	{
+		url: "/w/acme/admin/integrations?detail=connection%3A3",
+		heading: "Integrations",
+		search: { detail: "connection:3" },
+	},
 	{
 		url: "/w/acme/admin/practices/reviews/?itemId=101&detail=item%3A101",
 		heading: "Work",

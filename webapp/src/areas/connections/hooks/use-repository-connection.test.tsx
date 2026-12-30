@@ -25,7 +25,7 @@ import { AuthProvider } from "@/runtime/auth/AuthContext";
 import { createReadQueryCache } from "@/runtime/tanstack-query/read-failure";
 import { deferred } from "@/test/async";
 
-import { useScmIntegration } from "./use-scm-integration";
+import { useRepositoryConnection } from "./use-repository-connection";
 
 /** Serves a workspace with one active GitLab connection, a monitored project and a stopped one. */
 function serveGitLab() {
@@ -119,10 +119,13 @@ function mountScm(connectionId?: number) {
 	}
 	return {
 		queryClient,
-		...renderHook((id: number | undefined) => useScmIntegration("acme", { connectionId: id }), {
-			initialProps: connectionId,
-			wrapper: Providers,
-		}),
+		...renderHook(
+			(id: number | undefined) => useRepositoryConnection("acme", { connectionId: id }),
+			{
+				initialProps: connectionId,
+				wrapper: Providers,
+			},
+		),
 	};
 }
 
@@ -339,7 +342,7 @@ describe("token replacement", () => {
 	});
 });
 
-type Shown = (scm: ReturnType<typeof useScmIntegration>) => { kept: boolean; error: unknown };
+type Shown = (scm: ReturnType<typeof useRepositoryConnection>) => { kept: boolean; error: unknown };
 
 const connectionShown: Shown = ({ hasConnection, syncStatusHeaderProps }) => ({
 	kept: hasConnection,

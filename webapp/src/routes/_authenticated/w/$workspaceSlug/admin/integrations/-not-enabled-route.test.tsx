@@ -10,14 +10,12 @@ import { testReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAt } from "@/test/router-harness";
 
 const SLUG = "intro-course";
-const OUTLINE_PAGE = `/w/${SLUG}/admin/integrations/outline`;
-const SLACK_PAGE = `/w/${SLUG}/admin/integrations/slack`;
 const OVERVIEW_PAGE = `/w/${SLUG}/admin/integrations`;
+const OUTLINE_PAGE = `${OVERVIEW_PAGE}?detail=add%3AOUTLINE`;
+const SLACK_PAGE = `${OVERVIEW_PAGE}?detail=add%3ASLACK`;
+const CONNECTION_PAGE = `${OVERVIEW_PAGE}?detail=connection%3A7`;
 
-beforeAll(
-	async () => loadRouteCode(OUTLINE_PAGE, SLACK_PAGE, OVERVIEW_PAGE),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode(OVERVIEW_PAGE), ROUTE_RENDER_WAIT.timeout);
 
 function entry(
 	kind: IntegrationCatalogEntry["kind"],
@@ -71,7 +69,7 @@ testReadRetry({
 	endpoint: "*/workspaces/:workspaceSlug/connections/catalog",
 	heading: "Integrations",
 	loaded: { role: "heading", name: /Outline/u },
-	refusalTitle: "You do not have access to the integration catalog",
+	refusalTitle: "You do not have access to integrations",
 	prepare: () => {
 		serveWorkspace([]);
 	},
@@ -110,11 +108,11 @@ describe("an integration this instance has not enabled", () => {
 	});
 
 	it.each([
-		["SLACK", "Slack", "MESSAGING", SLACK_PAGE, "RECONNECT"],
-		["OUTLINE", "Outline", "DOCUMENTATION", OUTLINE_PAGE, "REPLACE_TOKEN"],
+		["SLACK", "Slack", "MESSAGING", "RECONNECT"],
+		["OUTLINE", "Outline", "DOCUMENTATION", "REPLACE_TOKEN"],
 	] as const)(
 		"offers no action on a %s connection from before the instance turned it off, and says who can enable it",
-		async (kind, displayName, family, page, action) => {
+		async (kind, displayName, family, action) => {
 			const problem = { type: "CREDENTIAL_REFUSED", action };
 			serveWorkspace([
 				{
@@ -175,7 +173,7 @@ describe("an integration this instance has not enabled", () => {
 					HttpResponse.json([]),
 				),
 			);
-			renderRouteAt(page);
+			renderRouteAt(CONNECTION_PAGE);
 
 			await screen.findByText(
 				`${displayName} is not enabled on this instance`,
@@ -195,12 +193,12 @@ describe("an integration this instance has not enabled", () => {
 		},
 	);
 
-	it("says so on the overview card instead of linking to a connect page", async () => {
+	it("lists only the tools that a workspace admin can connect", async () => {
 		serveWorkspace([entry("OUTLINE", "Outline", false), entry("SLACK", "Slack", true)]);
 		renderRouteAt(OVERVIEW_PAGE);
 
-		await screen.findByText(/^not enabled on this instance/iu, undefined, ROUTE_RENDER_WAIT);
-		expect(screen.queryByRole("link", { name: /^connect outline/iu })).toBeNull();
-		screen.getByRole("link", { name: /^connect slack/iu });
+		await screen.findByRole("heading", { name: "Slack" }, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Connect to Slack" });
+		expect(screen.queryByRole("heading", { name: "Outline" })).toBeNull();
 	});
 });

@@ -40,6 +40,7 @@ export function useConnectResult(
 				...previous,
 				status: undefined,
 				reason: undefined,
+				tool: undefined,
 			}),
 			replace: true,
 			resetScroll: false,
