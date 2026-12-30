@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -44,8 +44,9 @@ void test("the operator's review temperature becomes the model's sampling parame
 	assert.equal("samplingParams" in registered({ LLM_SAMPLING_TEMPERATURE: "warm" }), false);
 });
 
-void test("an unknown reasoning effort in pi-provider.json is refused rather than guessed", () => {
+void test("an unknown reasoning effort in pi-provider.json is refused rather than guessed", (t) => {
 	const dir = mkdtempSync(path.join(tmpdir(), "pi-provider-config-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const file = path.join(dir, "pi-provider.json");
 	writeFileSync(
 		file,

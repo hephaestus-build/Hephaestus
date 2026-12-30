@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 
 import { isRecord } from "./lib/json.ts";
 
@@ -20,6 +20,7 @@ async function fixture(
 	fields: Record<string, unknown> = {},
 ) {
 	const directory = await mkdtemp(path.join(tmpdir(), "release-rescan-"));
+	after(async () => rm(directory, { recursive: true, force: true }));
 	const evidence = path.join(directory, "evidence");
 	const reports = path.join(directory, "reports");
 	const bin = path.join(directory, "bin");

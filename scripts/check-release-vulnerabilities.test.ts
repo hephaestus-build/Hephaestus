@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { test } from "node:test";
@@ -749,8 +749,9 @@ const goModule = (binary: string) => ({
 await test(
 	"the gate runs Syft on the exact subject only when a component-bound exception applies",
 	{ skip: process.platform === "win32" && "Linux image scans use POSIX executable stubs" },
-	async () => {
+	async (t) => {
 		const directory = await mkdtemp(nodePath.join(tmpdir(), "vulnerability-gate-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const repository = "registry.example/server";
 		const fixture = nodePath.join(directory, "native.syft.json");
 
@@ -1192,8 +1193,9 @@ void test("a JVM finding blocks under the same rule as any other finding", () =>
 	assert.deepEqual(evaluation.errors, []);
 });
 
-await test("a private run leaves its findings out of the log and the step summary", async () => {
+await test("a private run leaves its findings out of the log and the step summary", async (t) => {
 	const directory = await mkdtemp(nodePath.join(tmpdir(), "private-findings-"));
+	t.after(async () => rm(directory, { recursive: true, force: true }));
 	const reportPath = nodePath.join(directory, "report.json");
 	const policyPath = nodePath.join(directory, "policy.json");
 	await writeFile(reportPath, JSON.stringify({ ArtifactName: subject.reference, ...report }));

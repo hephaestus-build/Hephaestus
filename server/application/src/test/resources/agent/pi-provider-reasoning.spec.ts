@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -18,6 +18,14 @@ import {
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
+
+// Pi can still write its model store after a test ends, so the folders go with the process.
+const folders: string[] = [];
+process.once("exit", () => {
+	for (const folder of folders) {
+		rmSync(folder, { recursive: true, force: true });
+	}
+});
 
 /**
  * The request body Pi sends for one configured effort, captured at a stand-in for the LLM proxy. The
@@ -58,6 +66,7 @@ async function capturedBody(
 			throw new Error("the stand-in proxy has no port");
 		}
 		const dir = mkdtempSync(path.join(tmpdir(), "pi-provider-"));
+		folders.push(dir);
 		const runtime = await ModelRuntime.create({
 			authPath: path.join(dir, "auth.json"),
 			modelsPath: path.join(dir, "models.json"),

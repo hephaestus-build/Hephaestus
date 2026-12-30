@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { rmSync } from "node:fs";
 import {
 	copyFile,
 	cp,
@@ -14,7 +15,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { after as afterTests, test } from "node:test";
+import { test } from "node:test";
 
 import { parse } from "yaml";
 
@@ -942,9 +943,10 @@ interface ReleaseCheckout {
 }
 
 const releaseCheckouts = new Map<string, ReleaseCheckout>();
-afterTests(async () => {
+// This file awaits its tests, so Node runs a file-level `after` hook before the later tests make their checkouts.
+process.once("exit", () => {
 	for (const { directory } of releaseCheckouts.values()) {
-		await rm(directory, { recursive: true, force: true });
+		rmSync(directory, { recursive: true, force: true });
 	}
 });
 
