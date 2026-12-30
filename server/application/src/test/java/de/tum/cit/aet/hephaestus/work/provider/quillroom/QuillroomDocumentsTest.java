@@ -55,7 +55,8 @@ class QuillroomDocumentsTest extends BaseUnitTest {
             assertThat(registry.findSource(unbound)).isEmpty();
             var labels = new RegisteredItemLabels(registry).modelLabels(7L, List.of(DRAFT, PEER, unbound));
             assertThat(labels).containsOnlyKeys(DRAFT.itemId());
-            assertThat(labels.get(DRAFT.itemId()).title()).isEqualTo("Plan");
+            assertThat(Objects.requireNonNull(labels.get(DRAFT.itemId())).title())
+                    .isEqualTo("Plan");
         }
         var readers = List.<ItemSourceAccess>of(outline, source);
         assertThat(ItemSourceAccess.owner(readers, WIKI)).contains(outline);

@@ -2534,6 +2534,15 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .sum())
                     .isEqualTo(actions + 1);
             var mine = recent("/me/work/list", scope, ActivityWorkListDTO.class);
+            var byLogin = status("/work", uri -> scope.apply(uri).queryParam("login", author.getLogin()))
+                    .isOk()
+                    .expectBody(WORK_PAGE)
+                    .returnResult()
+                    .getResponseBody();
+            assertThat(Objects.requireNonNull(byLogin).content())
+                    .extracting(ActivityWorkDTO::id)
+                    .containsExactlyElementsOf(
+                            mine.content().stream().map(ActivityWorkDTO::id).toList());
             var all = recent("/work/list", scope, ActivityWorkListDTO.class);
             for (var page : List.of(mine, all)) {
                 assertThat(page.content())

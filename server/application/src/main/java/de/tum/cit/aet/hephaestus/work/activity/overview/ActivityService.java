@@ -41,7 +41,7 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             ActivityWorkFilterParams page) {
-        var scope = personScope(workspaceId, userId, team, repositoryKeys);
+        var scope = personScope(workspaceScope(workspaceId, team, repositoryKeys), userId);
         return work(scope, page.range(params, clock, () -> peopleQueries.findEarliest(scope)), page);
     }
 
@@ -54,15 +54,12 @@ public class ActivityService {
             @Nullable String team,
             Set<String> repositoryKeys,
             @Nullable Set<ActivityKind> kinds) {
-        var scope = personScope(workspaceId, userId, team, repositoryKeys);
+        var scope = personScope(workspaceScope(workspaceId, team, repositoryKeys), userId);
         return workList(scope, params.resolve(clock, () -> peopleQueries.findEarliest(scope)), kinds);
     }
 
-    private ActivityScope personScope(
-            long workspaceId, long userId, @Nullable String team, Set<String> repositoryKeys) {
-        var facets = people.facets(workspaceId);
-        var repositories = facets.repositories();
-        var selected = people.select(workspaceId, team, repositoryKeys, facets.teams(), repositories);
+    private ActivityScope personScope(ActivityScope selected, long userId) {
+        long workspaceId = selected.workspaceId();
         peopleQueries.contributor(
                 references.page(workspaceId),
                 workspaceId,
@@ -84,12 +81,12 @@ public class ActivityService {
             Set<String> repositoryKeys,
             ActivityPeopleRangeParams params,
             ActivityWorkFilterParams page) {
+        var scope = workspaceScope(workspaceId, team, repositoryKeys);
         if (login != null) {
-            long userId = scopes.member(workspaceId, login).getId();
-            var person = personScope(workspaceId, userId, team, repositoryKeys);
+            long userId = scopes.member(scope, login).getId();
+            var person = personScope(scope, userId);
             return work(person, page.range(params, clock, () -> peopleQueries.findEarliest(person)), page);
         }
-        var scope = workspaceScope(workspaceId, team, repositoryKeys);
         var range = page.range(params, clock, () -> peopleQueries.findEarliest(scope));
         return work(scope.of(actors(scope, range)), range, page);
     }
