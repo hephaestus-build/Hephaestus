@@ -1,5 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
+import { receiveCalibration } from "./calibration/index.ts";
 import { receiveMentor } from "./mentor.ts";
 import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
@@ -117,6 +118,9 @@ const api = {
 		if (op !== "start" && headers.get("x-runtime-owner")?.startsWith("mentor:") === true) {
 			return receiveMentor(env, headers, workspace, key, body, op);
 		}
+		if (op !== "start" && headers.get("x-runtime-owner")?.startsWith("calibration:") === true) {
+			return receiveCalibration(env, headers, workspace, key, body, op);
+		}
 		if (op === "stream") {
 			return Response.json(refused("invalid"));
 		}
@@ -189,5 +193,6 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 
 export default api;
 
+export { Calibration } from "./calibration/index.ts";
 export { Mentor } from "./mentor.ts";
 export { Run } from "./registry.ts";

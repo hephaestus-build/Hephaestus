@@ -2,6 +2,7 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { z } from "zod";
 import type { Java } from "#src/contract/boundary.ts";
 import type { Reason } from "#src/contract/kit.ts";
+import type { Calibration } from "./calibration/index.ts";
 import { WorkflowError } from "./channel.ts";
 import type { Run } from "./engine.ts";
 import type { Mentor } from "./mentor.ts";
@@ -21,6 +22,7 @@ export interface Assignment {
 export interface Env {
 	RUN: DurableObjectNamespace<Run>;
 	MENTOR: DurableObjectNamespace<Mentor>;
+	CALIBRATION: DurableObjectNamespace<Calibration>;
 	FLOW: Workflow<Assignment>;
 	TOKEN: string;
 	MODELS: string;
@@ -73,7 +75,7 @@ export const policy = {
 	timeout: "4 minutes",
 	sensitive: "output",
 } as const;
-export type SessionBinding = Omit<Binding, "run"> & { owner: string };
+export type SessionBinding = Omit<Binding, "run"> & { owner: string; review?: string };
 export async function javaRequest(
 	env: Env,
 	binding: SessionBinding,
@@ -90,6 +92,7 @@ export async function javaRequest(
 		"x-runtime-generation": String(generation),
 		"x-runtime-audience": audience,
 		"x-runtime-owner": owner,
+		...(binding.review === undefined ? {} : { "x-runtime-review": binding.review }),
 	};
 	const r = await env.JAVA.fetch(`http://java/internal/runtime/${op}`, {
 		method: "POST",
