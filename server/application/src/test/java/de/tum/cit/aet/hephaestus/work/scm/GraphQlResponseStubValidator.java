@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlFragments;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlDocuments;
 import graphql.language.Document;
 import graphql.language.Field;
 import graphql.language.FragmentDefinition;
@@ -88,7 +89,7 @@ public final class GraphQlResponseStubValidator {
         GITLAB(
                 "graphql/gitlab/schema.gitlab.graphql",
                 "graphql/gitlab/operations/",
-                List.of("graphql/gitlab/fragments/GitLabUserFields.graphql"));
+                List.of("graphql/gitlab/fragments/GitLabUserFields.graphql", GitLabGraphQlDocuments.PIPELINE_TESTS));
 
         private final String schemaLocation;
         private final String operationsLocation;

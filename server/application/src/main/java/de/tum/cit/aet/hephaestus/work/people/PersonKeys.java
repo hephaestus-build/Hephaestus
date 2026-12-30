@@ -1,0 +1,63 @@
+package de.tum.cit.aet.hephaestus.work.people;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipViews;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+
+/**
+ * The key of the person behind an account in a tool. One person has one key: a member's accounts carry the key of the
+ * member, and an account that no member linked carries its own.
+ */
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+public class PersonKeys {
+    private final MembershipViews memberships;
+    private final Removals removals;
+
+    /**
+     * Who of a workspace is shown, for the accounts of one read. Pass every account that the read names, so that one
+     * question answers which of them are being removed.
+     */
+    public Standing standing(long workspaceId, Collection<Person> accounts) {
+        var members = memberships.shown(workspaceId);
+        var linking = accounts.stream()
+                .map(Person::accountId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        linking.addAll(members.keySet());
+        var withheld = new HashSet<>(memberships.hidden(workspaceId));
+        withheld.addAll(removals.removedAccounts(linking));
+        return new Standing(members, Set.copyOf(withheld));
+    }
+
+    public static String ofMember(long accountId) {
+        return "member." + accountId;
+    }
+
+    /**
+     * @param members the members that the work pages show, by account id; a hidden or removed one stays in
+     *     {@code withheld}
+     * @param withheld the accounts of hidden members and of everybody who is being removed
+     */
+    public record Standing(Map<Long, AccountRefDTO> members, Set<Long> withheld) {
+        /** The key of the person, or null for an account of a hidden member or of somebody who is being removed. */
+        public @Nullable String key(Person account) {
+            var linkedBy = account.accountId();
+            if (linkedBy == null) return account.key();
+            if (withheld.contains(linkedBy)) return null;
+            return members.containsKey(linkedBy) ? ofMember(linkedBy) : account.key();
+        }
+    }
+}

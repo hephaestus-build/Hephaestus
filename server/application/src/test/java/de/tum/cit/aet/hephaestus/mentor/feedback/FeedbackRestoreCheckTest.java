@@ -80,6 +80,24 @@ class FeedbackRestoreCheckTest {
     }
 
     @Test
+    void shouldLetTheCheckOfAnEarlierCommentRunAfterTheRestore() {
+        var check = new ActionCheck(
+                action.id(),
+                WS,
+                ActionKind.WORK_COMMENT,
+                action.idempotencyKey(),
+                KEY,
+                JsonNodeFactory.instance.objectNode().put(FeedbackSendQueue.CHECK_EARLIER_COMMENT, true),
+                null,
+                null,
+                Instant.EPOCH,
+                false);
+
+        assertThat(restore.check(check)).isInstanceOf(CheckResult.Absent.class);
+        verifyNoInteractions(lookup);
+    }
+
+    @Test
     void shouldFindTheCopyInItsStoredLaneAfterAClaimChangedTheAccount() {
         String unclaimedLane = lane(WS, 50L);
         stub(
@@ -173,16 +191,19 @@ class FeedbackRestoreCheckTest {
     }
 
     @Test
-    void shouldRecoverAnUnstartedPartByLaneWhenAnotherPartProvesTheOwnKey() {
+    void shouldLocateAnUnstartedPartByLaneWhenAnotherPartProvesTheOwnKey() {
         var summary = marker(KEY, "summary", lane(WS, SUBJECT), 1, false);
         var note = new DeliveryMarkers.Marker(
                 "edit-key", "note-ref", "discussion-ref", lane(WS, SUBJECT), 2, "line-1", null, List.of(), false);
         stub(List.of("summary", "line-1"), new DeliveryMarkers.Complete(List.of(summary, note)));
         var result = (CheckResult.WithFollowUp) restore.check(action);
 
-        assertThat(result.decision()).isInstanceOf(CheckResult.Absent.class);
+        assertThat(result.decision()).isInstanceOf(CheckResult.Located.class);
         var evidence = (FeedbackRestoreCheck.Evidence) result.data();
-        assertThat(evidence.recovered()).containsEntry("line-1", note).containsEntry("summary", summary);
+        assertThat(evidence.recovered()).containsExactly(Map.entry("summary", summary));
+        assertThat(Objects.requireNonNull(evidence.adoption()).parts())
+                .containsExactly(
+                        new WorkCopyGenerations.FoundPart("line-1", "note-ref", "discussion-ref", "edit-key", 2, null));
     }
 
     @Test

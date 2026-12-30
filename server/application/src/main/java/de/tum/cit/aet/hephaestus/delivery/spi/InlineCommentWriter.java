@@ -44,14 +44,14 @@ public interface InlineCommentWriter extends CapabilityImplementation {
 
     List<CopyUpdateReceipt> retract(CommentTarget target, List<CopyReceipt> copies);
 
+    /** Checks whether the recorded comment carries the marker of an earlier edit, without writing to the provider. */
+    default @Nullable CopyReceipt confirmEarlierComment(CommentTarget target, CopyReceipt address, String marker) {
+        return null;
+    }
+
     /**
      * Deletes these comments of Hephaestus, the summary too. A deleted comment is {@code GONE}, also when it was gone
      * before. {@code UNSUPPORTED} means that the provider cannot delete it, as for the text of a submitted GitHub review.
      */
     List<CopyUpdateReceipt> delete(CommentTarget target, List<CopyReceipt> copies);
-
-    /** Changes the words of an owned note in place. The previous delivery key must still be present. */
-    List<CopyUpdateReceipt> editOwn(CommentTarget target, List<OwnedEdit> notes);
-
-    record OwnedEdit(CopyReceipt copy, String previousWriteKey, InlineComment note) {}
 }

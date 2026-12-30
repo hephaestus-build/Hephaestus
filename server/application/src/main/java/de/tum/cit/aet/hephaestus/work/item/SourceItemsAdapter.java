@@ -32,8 +32,12 @@ public class SourceItemsAdapter implements SourceItems {
                     UNION ALL
                     SELECT child.workspace_id, child.id, false FROM sources s JOIN item child
                         ON (child.workspace_id,child.parent_id)=(s.workspace_id,s.id)
-                        AND child.connection_id IS NOT DISTINCT FROM s.connection_id
-                        AND child.source_tool IS NOT DISTINCT FROM s.source_tool
+                        AND (
+                            (child.connection_id IS NOT DISTINCT FROM s.connection_id
+                             AND child.source_tool IS NOT DISTINCT FROM s.source_tool)
+                            -- A removed child can lose its mirror before migration and still hold personal copies.
+                            OR (child.removed_at IS NOT NULL AND child.connection_id IS NULL AND child.source_tool IS NULL)
+                        )
                 ) matches GROUP BY workspace_id, id
                 """,
                 Map.of(

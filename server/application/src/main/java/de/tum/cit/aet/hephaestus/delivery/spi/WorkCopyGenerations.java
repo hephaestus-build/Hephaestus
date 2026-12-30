@@ -20,12 +20,8 @@ public interface WorkCopyGenerations {
     void raiseFloor(long workspaceId, long accountId, String copyLane, int observedMax);
 
     /**
-     * Replaces an unstarted copy action whose target already holds a lost post of the same lane, in one transaction. It
-     * raises the floor, records {@code found} as provisional provider references of the copy, ends the action
-     * {@code CANCELLED}/{@code SUPERSEDED}, and enqueues the same content as an edit of those parts at the next
-     * generation, with a new key. The edit proves ownership with each part's own observed marker, at that part's
-     * generation, not at {@code observedMax}. Published history is written only when readback confirms the edit:
-     * Hephaestus holds no text of the lost post. A package marker counts toward the floor but has no editable copy.
+     * Records the addresses of found comments and cancels the unstarted action. Raises the floor to the highest
+     * observed generation. A package marker raises the floor and has no comment address.
      *
      * <p>The caller holds the feedback, then the action. Adoption then locks the copies and the generation lane.
      */
@@ -47,7 +43,7 @@ public interface WorkCopyGenerations {
             @Nullable String url) {}
 
     enum Adoption {
-        /** The unstarted action was replaced by an edit of the found post. */
+        /** The unstarted action ended and the found comments were recorded. */
         REPLACED,
         /** The action's write started; readback or reconciliation decides, and nothing changed. */
         STARTED,

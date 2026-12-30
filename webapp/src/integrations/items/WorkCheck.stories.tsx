@@ -35,7 +35,7 @@ export const ProviderResults = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Some checks were not successful")).toBeVisible();
+		await expect(await canvas.findByText("Checks failing")).toBeVisible();
 		await expect(await canvas.findByText("Pipeline failed")).toBeVisible();
 	},
 });

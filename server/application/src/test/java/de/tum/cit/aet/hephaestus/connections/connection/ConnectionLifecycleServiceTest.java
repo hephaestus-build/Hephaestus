@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
@@ -34,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.platform.errors.PreconditionFailedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
@@ -184,7 +186,10 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
         Connection result = connectionLifecycle.connect(
                 connection,
                 new CheckedConnect.ReconnectSource(
-                        new BearerToken("new", null), connection.getId(), "group", connection.getConfig()),
+                        new BearerToken("new", null),
+                        connection.getId(),
+                        new TokenCheck.Account("group", AccountType.ORG),
+                        connection.getConfig()),
                 42L);
 
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);

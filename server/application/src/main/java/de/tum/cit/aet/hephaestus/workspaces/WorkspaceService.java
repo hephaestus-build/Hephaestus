@@ -127,10 +127,6 @@ public class WorkspaceService {
         return workspaceMembershipService.accountIdForUser(ownerUserId);
     }
 
-    public Workspace updatePublicActivity(WorkspaceContext workspaceContext, PublicActivityChoice choice) {
-        return workspaceSettingsService.updatePublicActivity(workspaceContext.id(), choice);
-    }
-
     public Workspace updateFeatures(WorkspaceContext workspaceContext, UpdateWorkspaceFeaturesRequestDTO request) {
         Workspace workspace = requireWorkspace(requireSlug(workspaceContext));
         return workspaceSettingsService.updateFeatures(workspace.getId(), request);

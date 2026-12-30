@@ -22,7 +22,6 @@ import { isVisibleReference } from "@/lib/item-reference";
 import { useSpinDelay } from "@/lib/use-spin-delay";
 
 import type { TeamInfo } from "@/api/types.gen";
-import { MEMBER_PUBLIC_ACTIVITY_DEFS } from "@/areas/workspaces/vocabulary/member-public-activity-defs";
 import {
 	ACCOUNT_STATUS_LABELS,
 	accountStatusLabel,
@@ -33,9 +32,6 @@ import {
 } from "@/components/patterns/results/data-table";
 import { DataTableHeader, DataTableCells } from "@/components/patterns/results/DataTableHeader";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
-import { definitionFor } from "@/components/patterns/status/status-def";
-import { StatusBadge } from "@/components/patterns/status/StatusBadge";
-import { StatusTooltip } from "@/components/practice-vocabulary/StatusTooltip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -84,7 +80,6 @@ const SKELETON_WIDTHS: Record<string, string> = {
 	role: "w-20",
 	joined: "w-20",
 	"review scope": "w-16",
-	"public activity": "w-24",
 	visibility: "w-6",
 	actions: "w-6",
 };
@@ -216,28 +211,6 @@ function RoleSourceNote({ member, onFollowProvider, pending }: RoleSourceNotePro
 	);
 }
 
-function PublicActivityStatus({ row }: { row: WorkspaceMemberRow }) {
-	const answer = row.membership.publicActivity;
-	if (answer === null) {
-		return null;
-	}
-	const def = definitionFor(MEMBER_PUBLIC_ACTIVITY_DEFS, answer);
-	return (
-		<StatusTooltip
-			openOnTap
-			def={def}
-			render={
-				<StatusBadge
-					def={def}
-					render={<button type="button" />}
-					aria-label={`${def.label}: ${row.name}`}
-					className="cursor-help"
-				/>
-			}
-		/>
-	);
-}
-
 interface MemberActionsProps {
 	member: WorkspaceMemberRow;
 	onRemove?: WorkspaceMembersTableProps["onRemove"];
@@ -330,8 +303,6 @@ export function WorkspaceMembersTable({
 	pageLinks,
 }: WorkspaceMembersTableProps) {
 	const showUpdating = useSpinDelay(updating, { delay: 1000, minDuration: 0 });
-	// The server answers for a workspace admin, and only where the workspace publishes public activity.
-	const showsPublicActivity = members.some(({ membership }) => membership.publicActivity !== null);
 	const [columnVisibility, setColumnVisibility] = useState<ColumnVisibilityState>({});
 	// Identity matters as much as the value: `useTable` republishes controlled state on every render,
 	// so a fresh array here writes the sorting atom every time the parent re-renders.
@@ -421,15 +392,6 @@ export function WorkspaceMembersTable({
 					</span>
 				),
 			}),
-			...(showsPublicActivity
-				? [
-						columnHelper.display({
-							id: "public activity",
-							header: () => "Public activity",
-							cell: ({ row }) => <PublicActivityStatus row={row.original} />,
-						}),
-					]
-				: []),
 			...(onToggleHidden
 				? [
 						columnHelper.display({
@@ -490,7 +452,6 @@ export function WorkspaceMembersTable({
 		hasRoster,
 		onFollowProvider,
 		pendingFollowAccountId,
-		showsPublicActivity,
 		onRemove,
 		onAddBack,
 		readerAccountId,

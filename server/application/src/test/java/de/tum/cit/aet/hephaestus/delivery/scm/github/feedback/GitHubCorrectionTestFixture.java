@@ -29,6 +29,16 @@ public final class GitHubCorrectionTestFixture {
                 ScmFeedbackFixtures.formatter());
     }
 
+    /** A writer of line notes for a test outside this package, with the real lookup of the work's node. */
+    public static InlineCommentWriter lineNoteWriter(GitHubCalls gitHub, ScmCommentTargetResolver targets) {
+        return new GitHubLineNoteWriter(
+                gitHub,
+                new GitHubPrNodeIdResolver(),
+                mock(OutboundEgressGuard.class),
+                targets,
+                ScmFeedbackFixtures.formatter());
+    }
+
     /** A summary writer for a test outside this package. */
     public static GitHubSummaryWriter summaryWriter(
             GitHubCalls gitHub, OutboundEgressGuard egressGuard, ScmCommentTargetResolver targets) {

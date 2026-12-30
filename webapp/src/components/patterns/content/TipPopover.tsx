@@ -10,6 +10,8 @@ export interface TipPopoverProps {
 	/** The panel. It starts with a `PopoverTitle`, which names the panel for a screen reader. */
 	content: ReactNode;
 	align?: "start" | "center" | "end";
+	/** A separate host for the panel when the trigger sits inside a paragraph. */
+	container?: HTMLElement;
 }
 
 /**
@@ -19,11 +21,18 @@ export interface TipPopoverProps {
  *
  * **Not for** one plain sentence: use `Tooltip` with `toggleable`.
  */
-export function TipPopover({ trigger, children, content, align = "center" }: TipPopoverProps) {
+export function TipPopover({
+	trigger,
+	children,
+	content,
+	container,
+	align = "center",
+}: TipPopoverProps) {
 	return (
 		<Popover openOnHover delay={150} closeDelay={150}>
 			<PopoverTrigger render={trigger}>{children}</PopoverTrigger>
 			<PopoverContent
+				container={container}
 				align={align}
 				motion="fade"
 				// A panel taller than a phone screen scrolls inside itself.

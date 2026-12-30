@@ -1,0 +1,418 @@
+package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
+
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmManifest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Organizations, groups, teams and repositories of the source-control tools. The manifest names each kind. */
+@Component
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+class ScmPlaces implements PlaceReader {
+    private static final String ROOT = "root";
+    private static final String TEAM = "team";
+    private static final String REPOSITORY = "repository";
+
+    private final WorkspaceMirror mirror;
+    private final ScmReferences references;
+    private final RepositoryReadAccess access;
+    private final RepositoryRepository repositories;
+    private final RepositoryToMonitorRepository monitors;
+    private final TeamRepository teams;
+    private final WorkspaceTeamSettingsService settings;
+    private final WorkspaceAccessService authorization;
+    private final ScmMemberRepository members;
+    private final ScmPlaceRepository places;
+    private final List<ScmManifest> manifests;
+
+    @Override
+    public Set<IntegrationKind> kinds() {
+        return manifests.stream().map(ScmManifest::kind).collect(Collectors.toSet());
+    }
+
+    /** One place while its connections and the work below it are collected. */
+    private static final class Node {
+        private final ScmReferences.Source source;
+        private final String key;
+        private final String kind;
+        private final String referenceKind;
+        private final String id;
+        private final @Nullable String title;
+        private final String path;
+        private final @Nullable String url;
+        private final Set<ProviderReference.Origin> connections = new LinkedHashSet<>();
+        private final List<Coverage> coverage = new ArrayList<>();
+        private @Nullable String parent;
+        private boolean mine;
+        private boolean shown;
+
+        private Node(
+                ScmReferences.Source source,
+                String key,
+                String kind,
+                String referenceKind,
+                String id,
+                @Nullable String title,
+                String path,
+                @Nullable String url) {
+            this.source = source;
+            this.key = key;
+            this.kind = kind;
+            this.referenceKind = referenceKind;
+            this.id = id;
+            this.title = title;
+            this.path = path;
+            this.url = url;
+        }
+    }
+
+    @Override
+    public List<Place> places(long workspaceId, long accountId) {
+        boolean admin = authorization.isAdminWithoutElevation();
+        var page = references.page(workspaceId);
+        var mine = places.placesOf(workspaceId, accountId);
+        var myRoots = ids(mine, true);
+        var myTeams = ids(mine, false);
+        var nodes = new LinkedHashMap<String, Node>();
+        // A path is unique on its server only, so each lookup by path stays within one provider.
+        var byPath = new HashMap<Long, Map<String, Node>>();
+
+        for (var root : mirror.roots(workspaceId)) {
+            var organization = root.organization();
+            long providerId = organization.getProviderId();
+            var source = Objects.requireNonNull(root.page().sources().get(providerId));
+            var manifest = source.manifest();
+            var login = organization.getLogin();
+            var paths = byPath.computeIfAbsent(providerId, ignored -> new HashMap<>());
+            Node top = null;
+            if (admin
+                    || !manifest.rootIsTeam()
+                    || !teams.isHiddenRoot(workspaceId, organization.getId(), providerId, organization.getNativeId())) {
+                top = nodes.computeIfAbsent(
+                        PlaceReader.key(source.kind(), ROOT, organization.getId()),
+                        key -> new Node(
+                                source,
+                                key,
+                                manifest.rootPlace(login),
+                                manifest.rootPage(login).referenceKind(),
+                                organization.getNativeId().toString(),
+                                organization.getName(),
+                                login,
+                                source.pageUrl(login)));
+                top.connections.add(source.origin());
+                top.mine |= myRoots.contains(organization.getId());
+                paths.put(path(login), top);
+            }
+            addTeams(workspaceId, admin, root, source, top, myTeams, nodes, paths);
+        }
+        addRepositories(workspaceId, accountId, page, nodes, byPath);
+
+        for (var node : List.copyOf(nodes.values())) {
+            if (!node.shown && !node.mine && !admin) continue;
+            var seen = new HashSet<String>();
+            for (Node at = node; at != null && seen.add(at.key); at = at.parent == null ? null : nodes.get(at.parent)) {
+                at.shown = true;
+                if (at != node
+                        && node.kind.equals(node.source.manifest().placeCodes().repository()))
+                    at.coverage.addAll(node.coverage);
+            }
+        }
+        return nodes.values().stream()
+                .filter(node -> node.shown)
+                .map(node -> place(node, admin, nodes))
+                .toList();
+    }
+
+    private void addTeams(
+            long workspaceId,
+            boolean admin,
+            WorkspaceMirror.ConnectedRoot root,
+            ScmReferences.Source source,
+            @Nullable Node top,
+            Set<Long> mine,
+            Map<String, Node> nodes,
+            Map<String, Node> paths) {
+        var organization = root.organization();
+        var manifest = source.manifest();
+        var excluded = admin ? Set.<Long>of() : settings.getExcludedTeamIds(workspaceId, organization.getId(), true);
+        var found = teams.findAllByOrganizationIdAndProviderId(organization.getId(), organization.getProviderId());
+        // GitLab keeps the connected group as a team too. Its place is the root.
+        var twin = found.stream()
+                .filter(team -> team.getNativeId().equals(organization.getNativeId()))
+                .map(Team::getId)
+                .collect(Collectors.toSet());
+        var visible = found.stream()
+                .filter(team -> !twin.contains(team.getId()) && !excluded.contains(team.getId()))
+                .collect(Collectors.toMap(Team::getId, Function.identity()));
+        for (var team : visible.values()) {
+            var page = manifest.teamPage(organization.getLogin(), team.getSlug(), false, team.getParentId() != null);
+            var node = nodes.computeIfAbsent(
+                    PlaceReader.key(source.kind(), TEAM, team.getId()),
+                    key -> new Node(
+                            source,
+                            key,
+                            manifest.placeCodes().team(),
+                            "scm.team",
+                            team.getId().toString(),
+                            team.getName(),
+                            page.path(),
+                            source.pageUrl(page.address())));
+            node.connections.add(source.origin());
+            node.mine |= mine.contains(team.getId());
+            var parent = team.getParentId();
+            if (parent == null || twin.contains(parent)) node.parent = top == null ? null : top.key;
+            else if (visible.containsKey(parent)) node.parent = PlaceReader.key(source.kind(), TEAM, parent);
+            if (manifest.rootIsTeam()) paths.put(path(page.path()), node);
+        }
+    }
+
+    private void addRepositories(
+            long workspaceId,
+            long accountId,
+            ScmReferences.Page page,
+            Map<String, Node> nodes,
+            Map<Long, Map<String, Node>> byPath) {
+        var readable = access.features(workspaceId, accountId);
+        if (readable.isEmpty()) return;
+        var states = monitors.findByWorkspaceId(workspaceId).stream()
+                .collect(Collectors.toMap(RepositoryToMonitor::getId, Function.identity()));
+        repositories.findMonitoredRepositories(workspaceId).stream()
+                .filter(row ->
+                        readable.containsKey(new RepositoryReadAccess.Source(row.getConnectionId(), row.getId())))
+                .sorted(Comparator.comparing(MonitoredRepositoryRow::getNameWithOwner)
+                        .thenComparingLong(MonitoredRepositoryRow::getMonitorId))
+                .forEach(row -> {
+                    var source =
+                            page.onConnection(row.getConnectionId()).sources().get(row.getProviderId());
+                    if (source == null) return;
+                    var full = row.getNameWithOwner();
+                    var node = nodes.computeIfAbsent(
+                            PlaceReader.key(source.kind(), REPOSITORY, row.getId()),
+                            key -> new Node(
+                                    source,
+                                    key,
+                                    source.manifest().placeCodes().repository(),
+                                    ScmItemEvents.REPOSITORY.value(),
+                                    Long.toString(row.getId()),
+                                    full.substring(full.lastIndexOf('/') + 1),
+                                    full,
+                                    source.pageUrl(full)));
+                    node.connections.add(source.origin());
+                    node.shown = true;
+                    node.coverage.add(coverage(states.get(row.getMonitorId())));
+                    var parent = byPath.getOrDefault(row.getProviderId(), Map.of())
+                            .get(path(full.substring(0, Math.max(0, full.lastIndexOf('/')))));
+                    node.parent = parent == null ? null : parent.key;
+                });
+    }
+
+    private static Coverage coverage(@Nullable RepositoryToMonitor monitor) {
+        if (monitor == null) return new Coverage(null, null, false, null);
+        var issues = monitor.getIssuesSyncedAt();
+        var reviews = monitor.getPullRequestsSyncedAt();
+        return new Coverage(
+                null,
+                issues == null || reviews == null ? null : issues.isBefore(reviews) ? issues : reviews,
+                monitor.isBackfillComplete() && monitor.getUnavailableSince() == null,
+                null);
+    }
+
+    private static Place place(Node node, boolean admin, Map<String, Node> nodes) {
+        var manifest = node.source.manifest();
+        var noun = manifest.placeKinds().stream()
+                .filter(kind -> kind.code().equals(node.kind))
+                .findFirst()
+                .orElseThrow()
+                .name();
+        boolean repository = node.kind.equals(manifest.placeCodes().repository());
+        var parent = node.parent == null ? null : nodes.get(node.parent);
+        return new Place(
+                node.key,
+                parent != null && parent.shown ? parent.key : null,
+                node.kind,
+                new ProviderReference.Visible(
+                        "AVAILABLE",
+                        node.id,
+                        node.referenceKind,
+                        node.source.origin(),
+                        new ProviderReference.Noun(noun.one(), noun.many()),
+                        null,
+                        node.title,
+                        node.path,
+                        node.url,
+                        null,
+                        null,
+                        null,
+                        null),
+                List.copyOf(node.connections),
+                repository ? either(node.coverage) : Coverage.of(node.coverage),
+                !repository && (admin || node.mine));
+    }
+
+    /** Two connections to one repository: what either of them read is there. */
+    private static Coverage either(List<Coverage> read) {
+        return new Coverage(
+                null,
+                times(read).max(Comparator.naturalOrder()).orElse(null),
+                read.stream().anyMatch(Coverage::complete),
+                null);
+    }
+
+    private static Stream<Instant> times(List<Coverage> read) {
+        return read.stream().flatMap(coverage -> Stream.ofNullable(coverage.lastReadAt()));
+    }
+
+    @Override
+    public List<Member> members(long workspaceId, Collection<Place> asked) {
+        var keys = asked.stream().filter(Place::peopleReadable).map(Place::key).collect(Collectors.toSet());
+        if (keys.isEmpty()) return List.of();
+        var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
+        var result = new LinkedHashMap<List<Object>, Member>();
+        for (var root : mirror.roots(workspaceId)) {
+            var organization = root.organization();
+            long providerId = organization.getProviderId();
+            var source = Objects.requireNonNull(root.page().sources().get(providerId));
+            var tool = source.kind();
+            var top = PlaceReader.key(tool, ROOT, organization.getId());
+            var groups = new HashMap<Long, String>();
+            var wanted = new ArrayList<Long>();
+            for (var team : teams.findAllByOrganizationIdAndProviderId(organization.getId(), providerId)) {
+                var key = PlaceReader.key(tool, TEAM, team.getId());
+                if (team.getNativeId().equals(organization.getNativeId()) || !keys.contains(key)) continue;
+                groups.put(team.getNativeId(), key);
+                wanted.add(team.getId());
+            }
+            if (keys.contains(top)) groups.put(organization.getNativeId(), top);
+            var rows = places.members(
+                    workspaceId,
+                    keys.contains(top) ? new Long[] {organization.getId()} : new Long[0],
+                    wanted.toArray(Long[]::new));
+            for (var row : rows) {
+                if (row.getProviderId() != providerId || hidden.contains(row.getUserId())) continue;
+                var place = row.getRoot() ? top : PlaceReader.key(tool, TEAM, row.getPlaceId());
+                // "This place itself" is a fact of a direct membership, also if the provider sent no group with it.
+                var grantedBy = row.getGrantedBy() != null
+                        ? groups.get(row.getGrantedBy())
+                        : "DIRECT".equals(row.getOrigin()) ? place : null;
+                var member = new Member(
+                        place,
+                        person(row, root.page()),
+                        row.getNativeRole(),
+                        origin(row.getOrigin()),
+                        grantedBy,
+                        row.getExpiresAt());
+                result.merge(List.of(place, row.getUserId()), member, (first, second) -> higher(source, first, second));
+            }
+        }
+        return List.copyOf(result.values());
+    }
+
+    private static @Nullable MembershipOrigin origin(@Nullable String stored) {
+        return Stream.of(MembershipOrigin.values())
+                .filter(origin -> origin.name().equals(stored))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** A direct and an inherited membership can stand side by side. The higher role is the one that counts. */
+    private static Member higher(ScmReferences.Source source, Member first, Member second) {
+        if (first.role() == null) return second;
+        return second.role() != null && source.manifest().inheritedRoleIsHigher(second.role(), first.role())
+                ? second
+                : first;
+    }
+
+    @Override
+    public List<Person> people(long workspaceId, long accountId) {
+        var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
+        var page = references.page(workspaceId);
+        var result = new LinkedHashMap<Long, Person>();
+        var granted = access.features(workspaceId, accountId);
+        var sources =
+                granted.keySet().stream().collect(Collectors.groupingBy(RepositoryReadAccess.Source::connectionId));
+        for (var entry : sources.entrySet()) {
+            var connection = page.onConnection(entry.getKey());
+            var issues = entry.getValue().stream()
+                    .filter(key -> granted.getOrDefault(key, Set.of()).contains(Feature.ISSUES))
+                    .map(RepositoryReadAccess.Source::repositoryId)
+                    .toArray(Long[]::new);
+            var changes = entry.getValue().stream()
+                    .filter(key -> granted.getOrDefault(key, Set.of()).contains(Feature.CHANGES))
+                    .map(RepositoryReadAccess.Source::repositoryId)
+                    .toArray(Long[]::new);
+            if (issues.length == 0 && changes.length == 0) continue;
+            for (var row : places.actors(workspaceId, entry.getKey(), issues, changes)) {
+                if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
+                    result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
+            }
+        }
+        return List.copyOf(result.values());
+    }
+
+    private static Person person(ScmPlaceRepository.Account row, ScmReferences.Page page) {
+        var source = Objects.requireNonNull(page.sources().get(row.getProviderId()));
+        var reference = page.person(
+                row.getProviderId(),
+                row.getUserId(),
+                row.getLogin(),
+                row.getName(),
+                row.getAvatarUrl(),
+                row.getHtmlUrl());
+        if (!(reference instanceof ProviderReference.Visible visible))
+            throw new IllegalStateException("The page has the source of this account");
+        return new Person(
+                PlaceReader.key(source.kind(), "account", row.getUserId()),
+                visible,
+                row.getAutomated(),
+                row.getAccountId());
+    }
+
+    private static Set<Long> ids(List<ScmPlaceRepository.PlaceId> rows, boolean root) {
+        return rows.stream()
+                .filter(row -> row.getRoot() == root)
+                .map(ScmPlaceRepository.PlaceId::getPlaceId)
+                .collect(Collectors.toSet());
+    }
+
+    private static String path(String path) {
+        return path.toLowerCase(Locale.ROOT);
+    }
+}

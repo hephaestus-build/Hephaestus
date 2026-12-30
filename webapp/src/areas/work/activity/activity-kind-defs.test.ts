@@ -5,6 +5,7 @@ import { byProvider } from "@/integrations/registry";
 import {
 	ACTIVITY_CATEGORY_DEFS,
 	activityCategory,
+	activityTile,
 	activityKind,
 	ACTIVITY_KIND_DEFS,
 	UNKNOWN_ACTIVITY_KIND_DEF,
@@ -25,6 +26,10 @@ it.each([
 	expect(activityCategory("pull-requests", grammar).headline.noun.one).toBe(`${noun} merged`);
 	expect(countPhrase("PULL_REQUEST_OPENED", 3, grammar)).toBe(`3 ${noun}s opened`);
 	expect(activityCategory("reviews", grammar).headline.noun.many).toBe(`${noun}s reviewed`);
+	expect(activityTile("pull-requests", grammar).ink).toBe(
+		artwork?.state?.("scm.pull_request", "MERGED")?.ink,
+	);
+	expect(activityTile("issues", grammar).ink).toBe(artwork?.state?.("scm.issue", "OPEN")?.ink);
 	expect(activityKind("PULL_REQUEST_MERGED", { adapter }).icon).toBe(adapter?.mark);
 	expect(activityKind("PULL_REQUEST_MERGED", grammar).icon).toBe(
 		artwork?.state?.("scm.pull_request", "MERGED")?.icon,

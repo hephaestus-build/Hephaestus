@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { DrawerBody, DrawerHeader, DrawerTitle } from "@/components/ui/drawer";
 
 import type { ReviewDetail, ReviewJob } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
@@ -584,28 +585,42 @@ export const CancelByKeyboard = meta.story({
 	beforeEach: () => {
 		cancelAnswer = deferred();
 	},
-	render: (args) => (
+	render: (args, { name }) => (
 		<Stateful initial={{ review: reviewDetailRunning, cancelling: false }}>
 			{({ review, cancelling }, set) => (
 				<InLevelStack entry={reviewLevel(review.id)} path={args.path}>
-					{(level) => (
-						<ReviewLevel
-							{...args}
-							{...level}
-							review={ready(review)}
-							cancellation={{
-								pending: cancelling,
-								onCancel: () => {
-									args.cancellation.onCancel();
-									set({ review, cancelling: true });
-									// The route's answer: the review stopped, and the read shows it.
-									void cancelAnswer.promise.then(() => {
-										set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
-									});
-								},
-							}}
-						/>
-					)}
+					{(level) => {
+						const inline = name === "Cancel inline by keyboard";
+						const content = (
+							<ReviewLevel
+								{...args}
+								{...level}
+								path={inline ? undefined : level.path}
+								review={ready(review)}
+								cancellation={{
+									pending: cancelling,
+									onCancel: () => {
+										args.cancellation.onCancel();
+										set({ review, cancelling: true });
+										// The route's answer: the review stopped, and the read shows it.
+										void cancelAnswer.promise.then(() => {
+											set({ review: { ...review, status: "CANCELLED" }, cancelling: false });
+										});
+									},
+								}}
+							/>
+						);
+						return inline ? (
+							<>
+								<DrawerHeader>
+									<DrawerTitle>Review</DrawerTitle>
+								</DrawerHeader>
+								<DrawerBody>{content}</DrawerBody>
+							</>
+						) : (
+							content
+						);
+					}}
 				</InLevelStack>
 			)}
 		</Stateful>
@@ -654,6 +669,10 @@ export const CancelByKeyboard = meta.story({
 			expect(panel.getByRole("button", { name: "Request another review" })).toHaveFocus(),
 		);
 	},
+});
+
+export const CancelInlineByKeyboard = CancelByKeyboard.extend({
+	name: "Cancel inline by keyboard",
 });
 
 export const Queued = meta.story({

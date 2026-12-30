@@ -23,12 +23,12 @@ export function LinkedWork({ links, level = 2 }: { links: readonly WorkLink[]; l
 				<ul className="@container/links divide-y border-y text-sm">
 					{links.map(({ label, reference, link }) => (
 						<li key={label + refKey(reference)}>
-							<InlineLink render={link} className="block">
-								<span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-2 py-3 hover:bg-muted/50 @sm/links:grid-cols-[7rem_minmax(0,1fr)_auto]">
+							<InlineLink render={link} className="block" size="sm">
+								<span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 hover:bg-muted/50 @sm/links:grid-cols-[7rem_minmax(0,1fr)_auto]">
 									<span className="col-span-full text-xs text-muted-foreground @sm/links:col-span-1">
 										{label} {reference.noun.one}
 									</span>
-									<ItemReference to={reference} level="rich" interactive={false} />
+									<ItemReference to={reference} level="named" interactive={false} />
 									<ChevronRightIcon
 										aria-hidden
 										className="size-4 text-muted-foreground rtl:rotate-180"

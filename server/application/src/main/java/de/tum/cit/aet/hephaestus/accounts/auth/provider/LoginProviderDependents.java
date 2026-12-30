@@ -21,8 +21,8 @@ public class LoginProviderDependents {
     /**
      * How many active accounts have no other way to sign in than this provider. Another way is an enabled link to
      * another provider that is enabled and approved. An OpenID Connect provider counts as one even while its issuer
-     * cannot be read. A link-only provider is none, and neither is a passkey: it only confirms an account that is
-     * signed in already.
+     * cannot be read. A link-only provider cannot sign anyone in. Passkey sign-in also requires
+     * a link to a provider that still accepts sign-in.
      */
     @Transactional(readOnly = true)
     public long countAccountsWithoutOtherSignIn(String registrationId) {

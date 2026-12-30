@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivitySourcePeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OwnActivitySourceDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -86,7 +87,12 @@ class ActivityBySourceService {
                     current,
                     previous,
                     openWork.read(
-                            workspaceId, source.connectionId(), scope.repositoryIds(), userId, scope.page(page))));
+                            workspaceId,
+                            source.connectionId(),
+                            scope.repositories(Feature.CHANGES),
+                            scope.repositories(Feature.ISSUES),
+                            userId,
+                            scope.page(page))));
         }
         return List.copyOf(result);
     }

@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
+import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmCommentFormatter;
 import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabMrResolver.MrCoordinates;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.CopyUpdateReceipt;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,6 +76,18 @@ final class GitLabOwnNotes {
         });
     }
 
+    @Nullable
+    CopyReceipt confirm(WorkspaceConnectionRef source, String subject, CopyReceipt copy, String marker) {
+        var read = correct(
+                source,
+                subject,
+                List.of(copy),
+                (address, note, body) -> ScmCommentFormatter.carries(body, marker)
+                        ? GitLabDiscussionNotes.edited(address)
+                        : GitLabDiscussionNotes.unsupported(address, "The edit marker was not found"));
+        return read.getFirst().kind() == CopyUpdateKind.EDITED ? copy : null;
+    }
+
     /** One note that this account wrote, with its address and the account. */
     private record OwnNote(
             GitLabNotesApi.Request address, GitLabCalls.Access access, long id, String type, long author) {}
@@ -106,12 +120,19 @@ final class GitLabOwnNotes {
             GitLabNotesApi.Request note;
             GitLabNotesApi.Request user;
             GitLabNotesApi.Request parent;
+            boolean issue = GitLabMrResolver.isIssueSubject(subject);
+            int iid;
             try {
-                MrCoordinates mr = GitLabMrResolver.parseSubjectExternalId(subject);
+                MrCoordinates item = issue
+                        ? GitLabMrResolver.parseIssueSubjectExternalId(subject)
+                        : GitLabMrResolver.parseSubjectExternalId(subject);
+                iid = item.iid();
                 if (access == null) access = gitlab.ofWorkspace(source.workspaceId(), source.connectionId());
-                note = GitLabNotesApi.mergeRequest(access, mr, GitLabNotesApi.NOTE, noteId);
+                note = issue
+                        ? GitLabNotesApi.issue(access, item, "/notes/{note}", noteId)
+                        : GitLabNotesApi.mergeRequest(access, item, GitLabNotesApi.NOTE, noteId);
                 user = GitLabNotesApi.account(access);
-                parent = GitLabNotesApi.mergeRequest(access, mr, "");
+                parent = issue ? GitLabNotesApi.issue(access, item, "") : GitLabNotesApi.mergeRequest(access, item, "");
             } catch (RuntimeException unavailable) {
                 outcomes.add(CopyUpdateReceipt.transientFailure(
                         copy.copyId(), "The correction request could not be prepared"));
@@ -121,7 +142,6 @@ final class GitLabOwnNotes {
                 if (author == null) author = http.currentUser(user);
                 GitLabNotesApi.Answer read = http.exchange(HttpMethod.GET, note, null);
                 if (GitLabNotesApi.notFound(read)) {
-                    int iid = GitLabMrResolver.parseSubjectExternalId(subject).iid();
                     outcomes.add(
                             http.readable(parent, iid)
                                     ? CopyUpdateReceipt.gone(copy.copyId(), "The provider copy no longer exists")

@@ -53,8 +53,8 @@ const meta = preview.meta({
 		onTeamChange: fn(),
 		repo: [],
 		onRepoChange: fn(),
-		order: { sort: "last-work", desc: true },
-		onOrderChange: fn(),
+		byName: false,
+		onByNameChange: fn(),
 		people: readyPeople(peopleOf(PEOPLE, { automation: AUTOMATION })),
 		facets: { teams: TEAMS, repositories: REPOSITORIES },
 		timeline: {
@@ -76,7 +76,7 @@ const meta = preview.meta({
 				team: args.team,
 				repo: args.repo,
 				period: args.period,
-				order: args.order,
+				byName: args.byName,
 			}}
 		>
 			{(filters, update) => (
@@ -101,9 +101,9 @@ const meta = preview.meta({
 							update({ period });
 							args.onPeriodChange(period);
 						}}
-						onOrderChange={(order) => {
-							update({ order });
-							args.onOrderChange(order);
+						onByNameChange={(byName) => {
+							update({ byName });
+							args.onByNameChange(byName);
 						}}
 					/>
 				</ActivityProvider>
@@ -113,16 +113,19 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
-	args: { view: "timeline" },
 	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("tab", { name: "People", selected: true })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
 		await expect(args.onViewChange).toHaveBeenCalledWith("trends");
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
 		await expect(canvas.getByRole("region", { name: "Last 90 days" })).toBeVisible();
-		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
-		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+		await expect(canvas.getByRole("button", { name: "Show as table" })).toBeVisible();
+		await expect(canvas.queryByText(/Contributions total/u)).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: /How contributions are counted/u }));
+		await expect(await screen.findByText(/Contributions total/u)).toBeVisible();
 	},
 });
 
@@ -131,17 +134,14 @@ export const People = meta.story({
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
 			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual(["Activity by person", "Latest activity", "Automation"]);
+		await expect(headings).toStrictEqual(["Activity by person", "Latest activity"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
 		const people = canvas.getByRole("table", { name: "People" });
 		// A wide screen keeps the page to its readable width, so names and figures stay close.
 		await expect(people.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
 		// Automation stays out of the people.
 		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
-		const automation = within(canvas.getByRole("region", { name: "Automation" }));
-		await expect(automation.getByText("Bot")).toBeVisible();
-		await expect(automation.getByText("Treated as automation")).toBeVisible();
-		await expect(automation.getByText("14 contributions")).toBeVisible();
+		await expect(canvas.getByText("Automation · 2")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
@@ -172,8 +172,7 @@ export const Stale = meta.story({
 			"aria-busy",
 			"true",
 		);
-		const automation = canvas.getByRole("region", { name: "Automation" });
-		await expect(automation.querySelector("[aria-busy='true']")).not.toBeNull();
+		await expect(canvas.getByText("Automation · 2")).toHaveAttribute("aria-busy", "true");
 	},
 });
 
@@ -232,7 +231,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		// The people say it once; recent activity does not say it again.
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity from people in this period")).toBeVisible();
 		await expect(
 			canvas.queryByRole("heading", { name: "Latest activity" }),
 		).not.toBeInTheDocument();
@@ -367,14 +366,24 @@ export const MixedSources = meta.story({
 		</StatefulPatch>
 	),
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
+		await expect(
+			within(canvas.getByRole("table", { name: "People" })).getByRole("columnheader", {
+				name: /Pull requests/u,
+			}),
+		).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
-		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
+		await expect(latest.getByRole("link", { name: /Retry webhook delivery/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Tool" }));
 		await userEvent.click(await screen.findByRole("option", { name: /GitLab/u }));
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
-		await expect(canvas.queryByRole("link", { name: /#2301.*GitHub/u })).not.toBeInTheDocument();
+		await expect(
+			within(canvas.getByRole("list", { name: "Latest activity" })).getByRole("link", {
+				name: /Group the timeline/u,
+			}),
+		).toBeVisible();
+		await expect(
+			canvas.queryByRole("link", { name: /Retry webhook delivery/u }),
+		).not.toBeInTheDocument();
 	},
 });
 
@@ -417,7 +426,7 @@ export const FilteredReflow = meta.story({
 export const Loading = meta.story({
 	args: { people: { status: "loading" }, facets: undefined, timeline: { status: "loading" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("table", { name: "People" })).toHaveAttribute(
+		await expect(canvas.getByRole("table", { name: "Loading people" })).toHaveAttribute(
 			"aria-busy",
 			"true",
 		);
@@ -469,13 +478,13 @@ export const SwitchViews = meta.story({
 		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
-		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "Items" }));
+		await expect(canvas.getByRole("tab", { name: "Items" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "Items" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
@@ -578,7 +587,7 @@ export const Slack = meta.story({
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toBeVisible();
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		await expect(canvas.queryByText(/History since/u)).toBeNull();
-		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("Slack");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		const replies = await canvas.findByRole("button", {
@@ -606,7 +615,8 @@ export const TrendsByTool = meta.story({
 		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
-		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(2);
+		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(1);
+		await expect(canvas.getAllByLabelText("Search people")).toHaveLength(1);
 		await expectNoPageOverflow();
 	},
 });

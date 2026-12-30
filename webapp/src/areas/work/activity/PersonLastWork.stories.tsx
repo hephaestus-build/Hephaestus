@@ -23,14 +23,21 @@ const meta = preview.meta({
 	args: { lastWork: pullRequest },
 });
 
-/** The title opens the work at the provider. Under it stand its place and the time. */
+/**
+ * The title opens the work at the provider. Under it stand its place and the time. A long title
+ * stays on its line, so every row of a people table has the same height.
+ */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link")).toHaveAttribute(
+		const link = canvas.getByRole("link");
+		await expect(link).toHaveAttribute(
 			"href",
 			"https://github.com/hephaestus-build/Hephaestus/pull/2301",
 		);
-		await expect(canvas.getByRole("link", { name: /#2301.*Pull request.*Open/u })).toBeVisible();
+		await expect(link.getBoundingClientRect().height).toBeLessThan(28);
+		await expect(canvas.getByText("hephaestus-build/Hephaestus")).toBeVisible();
+		await expect(canvas.getByText(/ago$/u)).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Pull request · Open.*#2301/u })).toBeVisible();
 	},
 });
 
@@ -48,10 +55,11 @@ export const Gone = meta.story({
 export const GitLab = meta.story({
 	args: { lastWork: lastWorkOn(gitLabMergeRequest, daysBefore(2)) },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /!42.*aet\/pipelines/u })).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /Merge request.*!42/u })).toHaveAttribute(
 			"href",
 			"https://gitlab.example.com/aet/pipelines/-/merge_requests/42",
 		);
+		await expect(canvas.getByText("aet/pipelines")).toBeVisible();
 	},
 });
 

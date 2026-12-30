@@ -6,7 +6,10 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.work.events.WorkEventHandling;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimeline;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
@@ -24,6 +27,7 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
 
     private static final Logger log = LoggerFactory.getLogger(GitHubPullRequestEventHandler.class);
 
+    private final GitHubTimelineRecorder timelines;
     private final ProcessingContextFactory contextFactory;
     private final GitHubPullRequestProcessor prProcessor;
     private final GitHubPullRequestSyncService syncService;
@@ -33,11 +37,13 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
             ProcessingContextFactory contextFactory,
             GitHubPullRequestProcessor prProcessor,
             GitHubPullRequestSyncService syncService,
-            TransactionTemplate transactionTemplate) {
+            TransactionTemplate transactionTemplate,
+            GitHubTimelineRecorder timelines) {
         this.contextFactory = contextFactory;
         this.prProcessor = prProcessor;
         this.syncService = syncService;
         this.transactionTemplate = transactionTemplate;
+        this.timelines = timelines;
     }
 
     @Override
@@ -118,10 +124,12 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
                     GitHubEventAction.PullRequest.AUTO_MERGE_DISABLED,
                     GitHubEventAction.PullRequest.REVIEW_REQUEST_REMOVED,
                     GitHubEventAction.PullRequest.ENQUEUED,
-                    GitHubEventAction.PullRequest.DEQUEUED,
-                    GitHubEventAction.PullRequest.REVIEW_REQUESTED -> prProcessor.process(prDto, context);
+                    GitHubEventAction.PullRequest.DEQUEUED -> prProcessor.process(prDto, context);
+            case GitHubEventAction.PullRequest.REVIEW_REQUESTED ->
+                recordAct(prProcessor.process(prDto, context), requested(event, prDto), context);
             case GitHubEventAction.PullRequest.REOPENED -> prProcessor.processReopened(prDto, context);
-            case GitHubEventAction.PullRequest.CLOSED -> prProcessor.processClosed(prDto, context);
+            case GitHubEventAction.PullRequest.CLOSED ->
+                recordAct(prProcessor.processClosed(prDto, context), closed(event, prDto), context);
             case GitHubEventAction.PullRequest.READY_FOR_REVIEW -> prProcessor.processReadyForReview(prDto, context);
             case GitHubEventAction.PullRequest.CONVERTED_TO_DRAFT ->
                 prProcessor.processConvertedToDraft(prDto, context);
@@ -146,5 +154,24 @@ public class GitHubPullRequestEventHandler extends WorkEventHandling<GitHubPullR
                 prProcessor.process(prDto, context);
             }
         }
+    }
+
+    private void recordAct(@Nullable PullRequest stored, GitHubTimeline.@Nullable Act act, ProcessingContext context) {
+        if (stored != null && act != null) {
+            timelines.record(stored, GitHubTimeline.of(act), context);
+        }
+    }
+
+    private static GitHubTimeline.@Nullable Act closed(GitHubPullRequestEventDTO event, GitHubPullRequestDTO prDto) {
+        return prDto.closedAt() == null ? null : new GitHubTimeline.Closed(event.sender(), prDto.closedAt());
+    }
+
+    /** The webhook dates the request only by the pull request's own update. */
+    private static GitHubTimeline.@Nullable Act requested(GitHubPullRequestEventDTO event, GitHubPullRequestDTO prDto) {
+        var team = event.requestedTeam();
+        return prDto.updatedAt() == null
+                ? null
+                : new GitHubTimeline.Requested(
+                        event.requestedReviewer(), team == null ? null : team.id(), event.sender(), prDto.updatedAt());
     }
 }

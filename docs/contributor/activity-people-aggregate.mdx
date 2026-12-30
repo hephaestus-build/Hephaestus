@@ -17,9 +17,6 @@ Seven earlier kinds stay in `activity_event`.
 They record changes to a pull request's open or draft state, an issue reopening, a review dismissal, or a review thread resolution or reopening.
 The shared filter selects the ten kinds that Activity shows.
 Thus, a stored event of another kind gives no count, no date, no repository filter and no access to a page.
-The public queries read the six kinds in `PublicActivityPersonDetailDTO.SUPPORTED_KINDS`.
-This list excludes comments on issues and code, and closes of issues and pull requests.
-A kind that you add there changes who has a public page, and also the public counts and dates.
 The export and the erasure of a person read every kind.
 
 ## Scope and access
@@ -29,7 +26,6 @@ Provider bots and accounts classified as automation appear in a separate list.
 Hidden members and hidden former members are absent from both lists.
 A signed-in member can still read their own detail and work list.
 Every activity endpoint requires sign-in and workspace membership.
-Public pages ask the [`person_view` of Accounts](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) what a person shows.
 
 Team keys use the provider's team slug.
 Repository keys use the full provider path, such as `ls1intum/Artemis`.
@@ -43,13 +39,12 @@ Aggregate, detail and work reads use one repeatable-read snapshot per request.
 Counts, metadata and coverage cannot mix states from concurrent repository changes or backfill commits.
 The selected repository identifiers constrain range counts, first-contribution dates, earliest history and coverage.
 An empty repository scope returns no repository activity.
-A future public reader can supply only public repository identifiers without changing these queries.
 First-contribution highlights require complete selected-repository coverage and a range start after its known start.
 Their lifetime lookup uses the same team and repository filters as the range counts.
 
 A person page opens for other readers only if the person has a shown event in a repository that the reader may see.
 
-An admin can classify a person, or record their objection to public activity, if one of these conditions is true:
+An admin can classify a person, or hide them from activity, if one of these conditions is true:
 
 - The person has a shown event in the workspace.
 - The person has a membership of the workspace.
@@ -75,7 +70,6 @@ The OpenAPI contract enumerates the accepted preset values.
 
 The list carries headline counts, each person's last work, and a sparse UTC weekly contribution series.
 The last work uses the same event read as the counts. An automation has none.
-The public response has no last work: that page names no work in its list.
 The browser puts equal values in name order.
 It does not carry per-type or per-repository breakdowns.
 `/activity/people/{userId}` supplies weekly counts and breakdowns by type and repository.
@@ -137,5 +131,4 @@ The production schema contract verifies its keys, included columns and removal o
 - [PostgreSQL: transaction isolation](https://www.postgresql.org/docs/current/transaction-iso.html).
 - [Hibernate: HQL common table expressions](https://docs.hibernate.org/orm/7.4/querylanguage/html_single/).
 - [Spring Data: native projections](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html).
-- [Spring Security: anonymous authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/anonymous.html).
 - [Liquibase: object filters](https://docs.liquibase.com/community/user-guide-5-0/how-do-i-include-and-exclude-database-objects).

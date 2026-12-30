@@ -107,7 +107,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
             w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter,
             w.deletionRequestedAt, w.accountLogin, w.createdAt,
-            w.features.practicesEnabled, w.publicActivityEnabled)
+            w.features.practicesEnabled)
         FROM Workspace w
         WHERE w.id IN :ids
         """)
@@ -217,13 +217,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         FROM Workspace w WHERE w.status = :status ORDER BY w.id
         """)
     List<Facts> findFactsByStatus(@Param("status") Workspace.WorkspaceStatus status);
-
-    @Query("""
-        SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.publicActivityEnabled = true
-            AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM
-            AND w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.ACTIVE
-        """)
-    Optional<Workspace> findPublicActivityWorkspace(@Param("slug") String slug);
 
     long countByIdInAndStatusAndKind(List<Long> ids, Workspace.WorkspaceStatus status, WorkspaceKind kind);
 

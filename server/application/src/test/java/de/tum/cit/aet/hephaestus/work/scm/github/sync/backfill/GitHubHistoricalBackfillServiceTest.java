@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -203,7 +204,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 Runnable::run // synchronous executor for tests
                 ,
                 mock(ActivityLedgerRepair.class),
-                backfillRepair);
+                backfillRepair,
+                mock(GitHubTimelineRecorder.class));
     }
 
     private SyncTarget createTargetWithIncrementalComplete(Long id, String repoName) {

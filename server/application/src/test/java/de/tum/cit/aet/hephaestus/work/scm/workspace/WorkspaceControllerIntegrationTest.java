@@ -1012,7 +1012,6 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "workspaceSlug",
                         "workspaceAddress",
                         "displayName",
-                        "publicActivityEnabled",
                         "status",
                         "accountLogin",
                         "kind",

@@ -49,16 +49,7 @@ public interface CommentPlacements {
     int recoverPosted(long workspaceId, UUID ownerId, UUID copyId, DeliveryMarkers.Marker marker, Instant observedAt);
 
     interface Writes {
-        int beginWrite(
-                long workspaceId,
-                UUID ownerId,
-                UUID copyId,
-                Instant startedAt,
-                @Nullable String editedRef,
-                @Nullable String editedUrl);
-
-        int nameEditedComment(
-                long workspaceId, UUID ownerId, UUID copyId, String editedRef, @Nullable String editedUrl);
+        int beginWrite(long workspaceId, UUID ownerId, UUID copyId, Instant startedAt);
 
         int recordWriteSent(long workspaceId, UUID ownerId, Instant at);
 
@@ -70,8 +61,6 @@ public interface CommentPlacements {
         int recordAbsent(long workspaceId, UUID ownerId, UUID copyId, String error);
 
         int recordNotWritten(long workspaceId, UUID ownerId, UUID copyId, String error);
-
-        int planRefused(long workspaceId, UUID ownerId, UUID copyId, boolean removed);
     }
 
     interface Plans {
@@ -80,8 +69,6 @@ public interface CommentPlacements {
         int withholdPlanned(long workspaceId, UUID ownerId);
 
         int withholdCopy(long workspaceId, UUID ownerId, UUID copyId);
-
-        int withholdUnwritten(long workspaceId, UUID ownerId, UUID copyId);
 
         int recordPlannedError(long workspaceId, UUID ownerId, Collection<UUID> copyIds, @Nullable String detail);
 

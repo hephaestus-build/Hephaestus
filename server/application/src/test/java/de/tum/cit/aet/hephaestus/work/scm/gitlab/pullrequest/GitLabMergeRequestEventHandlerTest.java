@@ -439,6 +439,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     attrs,
                     null,
                     null,
+                    null,
                     null);
 
             handle(handler, event);
@@ -458,7 +459,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
         @Test
         void missingObjectAttributes_skipsProcessing() {
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), createProject(), null, null, null, null);
+                    "merge_request", "merge_request", createUser(), createProject(), null, null, null, null, null);
 
             handle(handler, event);
 
@@ -491,7 +492,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                     null,
                     null);
             GitLabMergeRequestEventDTO event = new GitLabMergeRequestEventDTO(
-                    "merge_request", "merge_request", createUser(), null, attrs, null, null, null);
+                    "merge_request", "merge_request", createUser(), null, attrs, null, null, null, null);
 
             handle(handler, event);
 
@@ -551,6 +552,7 @@ class GitLabMergeRequestEventHandlerTest extends BaseUnitTest {
                 createProject(),
                 attrs,
                 List.of(new GitLabWebhookLabel(101L, "feature", "#0075ca")),
+                null,
                 null,
                 null);
     }

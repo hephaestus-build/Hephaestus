@@ -92,23 +92,12 @@ public class FeedbackSendTransactions {
                     .toList();
         }
 
-        /**
-         * Whether an earlier attempt, also one of an earlier action, wrote a copy or ended without writing it. A copy
-         * that the provider did not take has no write fence, and only its readback tells of that end. A copy that ended
-         * before its first write has the same readback and counts too, so its edit fails and can be retried.
-         */
-        boolean triedBefore() {
-            return copies.stream()
-                    .anyMatch(copy ->
-                            copy.getWriteStartedAt() != null || copy.getReadback() == FeedbackCopyReadback.ABSENT);
-        }
-
         /** Whether the send acts on what can be on the work already, whatever the version of the work is now. */
         boolean actsOnTheWork() {
             return switch (action) {
                 case RETRACT -> true;
-                case EDIT -> triedBefore();
-                case POST, READBACK -> copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
+                case EDIT, READBACK -> throw new IllegalStateException("A retired feedback action is still open.");
+                case POST -> copies.stream().anyMatch(copy -> copy.getWriteStartedAt() != null);
             };
         }
     }
@@ -149,33 +138,7 @@ public class FeedbackSendTransactions {
             ActionAttempt owner,
             List<UUID> attempting,
             List<CopyReceipt> completed) {
-        return admit(workspaceId, feedbackId, owner, attempting, null, completed);
-    }
-
-    /** The comment that an edit changes. */
-    public record EditedComment(
-            String externalRef, @Nullable String externalUrl) {}
-
-    /**
-     * {@link #fence} for the edit of one comment. The copy names that comment from the start of its write, so an
-     * erasure can ask for its removal also when no read can prove the edit, and when the edited feedback is gone.
-     */
-    @Transactional
-    public boolean fenceEdit(
-            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, EditedComment comment) {
-        return admit(workspaceId, feedbackId, owner, List.of(copyId), comment, List.of());
-    }
-
-    /**
-     * Names the comment of an edit that the previous release started during an upgrade, because that release does not
-     * record it. Without the comment, an edit that no read can prove holds an erasure for good.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void nameEditedComment(
-            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, EditedComment comment) {
-        store.lock(workspaceId, feedbackId);
-        if (!actions.holds(owner)) return;
-        copies.nameEditedComment(workspaceId, feedbackId, copyId, comment.externalRef(), comment.externalUrl());
+        return admit(workspaceId, feedbackId, owner, attempting, completed);
     }
 
     /** {@link #fence}'s decision, in the caller's transaction. */
@@ -184,7 +147,6 @@ public class FeedbackSendTransactions {
             UUID feedbackId,
             ActionAttempt owner,
             List<UUID> attempting,
-            @Nullable EditedComment edited,
             List<CopyReceipt> completed) {
         if (!attempting.isEmpty())
             publication.itemOf(workspaceId, feedbackId).ifPresent(itemId -> itemLocks.lock(workspaceId, itemId));
@@ -202,35 +164,6 @@ public class FeedbackSendTransactions {
             return false;
         }
         if (visibility.withdrawn(workspaceId, feedbackId)) return false;
-        if (row.getComposition().hasNonNull("editOf")) {
-            var previous = store.lock(
-                    workspaceId,
-                    UUID.fromString(row.getComposition().path("editOf").asString()));
-            if (visibility.withdrawn(workspaceId, previous.getId())
-                    || previous.getComposition().path("humanControlled").asBoolean()) {
-                store.withhold(row, FeedbackStopReason.DELIVERY_UNCONFIRMED);
-                return false;
-            }
-            // ADR 0184 rule 5: no new write goes into a lineage that closed after the edit was decided, also not a
-            // retry after a write was proven absent. A write that started and was not proven absent may be on the
-            // provider, so its receipt is still recorded.
-            if (visibility.closedToEdits(workspaceId, previous.getId())) {
-                boolean live = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId).stream()
-                        .anyMatch(copy -> copy.getPostedAt() != null
-                                || (copy.getWriteStartedAt() != null
-                                        && copy.getReadback() != FeedbackCopyReadback.ABSENT));
-                if (!attempting.isEmpty() || !live) {
-                    for (UUID id : attempting) {
-                        copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.LINEAGE_CLOSED.name());
-                        if (evaluation != null)
-                            evaluation.record(new EvaluationObservations.Silence(
-                                    workspaceId, id, FeedbackStopReason.LINEAGE_CLOSED));
-                    }
-                    if (!live) store.withhold(row, FeedbackStopReason.LINEAGE_CLOSED);
-                    return false;
-                }
-            }
-        }
         if (!attempting.isEmpty() && !store.hold(row)) throw new FirstWrite.DeveloperBusy();
         var refused = refusalOfUnposted(row);
         if (refused != null) {
@@ -238,7 +171,7 @@ public class FeedbackSendTransactions {
             return false;
         }
         var action = FeedbackSendQueue.actionOf(owner.idempotencyKey());
-        if (!attempting.isEmpty() && (action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT)) {
+        if (!attempting.isEmpty() && action == FeedbackSendAction.POST) {
             var refusal = publication.refusal(row);
             if (refusal.isPresent()) {
                 store.withhold(row, refusal.get());
@@ -246,30 +179,9 @@ public class FeedbackSendTransactions {
             }
         }
         if (sendQueue.overtaken(workspaceId, owner)) return false;
-        if (edited != null && copies.removalAskedOfComment(workspaceId, feedbackId, edited.externalRef())) {
-            for (UUID id : attempting)
-                copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.REACTED_DISAGREE.name());
-            return false;
-        }
-        // An edit of earlier feedback (editOf) changes a comment that this earlier feedback records. A comment that a
-        // restore check found has no such claim: if other feedback records it, its words stay. Only this part ends,
-        // because each other found comment is checked by itself.
-        if (edited != null
-                && row.getComposition().path("adopted").asBoolean(false)
-                && copies.otherFeedbackRecords(workspaceId, feedbackId, edited.externalRef())) {
-            for (UUID id : attempting)
-                copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.PUBLIC_HISTORY_CHANGED.name());
-            return false;
-        }
         for (UUID id : attempting) {
-            if (copies.beginWrite(
-                            workspaceId,
-                            feedbackId,
-                            id,
-                            clock.instant(),
-                            edited == null ? null : edited.externalRef(),
-                            edited == null ? null : edited.externalUrl())
-                    != 1) throw new IllegalStateException("A copy is no longer eligible for a write.");
+            if (copies.beginWrite(workspaceId, feedbackId, id, clock.instant()) != 1)
+                throw new IllegalStateException("A copy is no longer eligible for a write.");
         }
         var projection = FeedbackSendStateMachine.project(
                 row, copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId));
@@ -385,29 +297,6 @@ public class FeedbackSendTransactions {
         copies.recordPlannedError(workspaceId, feedbackId, copyIds, detail);
     }
 
-    /** Plans a started edit again that a limit of the provider refused, because the comment still has its old words. */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void editLimited(long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId) {
-        store.lock(workspaceId, feedbackId);
-        if (actions.holds(owner)) copies.planRefused(workspaceId, feedbackId, copyId);
-    }
-
-    /**
-     * Withholds a started edit that did not change the comment, so the comment keeps its earlier words. This edit is
-     * not sent again, because a read cannot tell that it changed nothing. Without a {@code reason}, the edit was stopped
-     * before it left the server, and the gate names the reason.
-     */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void withholdEdit(
-            long workspaceId, UUID feedbackId, ActionAttempt owner, UUID copyId, @Nullable FeedbackStopReason reason) {
-        var row = store.lock(workspaceId, feedbackId);
-        if (!actions.holds(owner)) return;
-        var refusal = reason == null ? store.check(row).reason() : reason;
-        var named = refusal == null ? FeedbackStopReason.DELIVERY_UNCONFIRMED : refusal;
-        copies.withholdNotWritten(workspaceId, feedbackId, copyId, named.name());
-        if (evaluation != null) evaluation.record(new EvaluationObservations.Silence(workspaceId, copyId, named));
-    }
-
     /**
      * Ends a started write that readback cannot confirm: the copy keeps its write evidence, and it is neither posted
      * nor absent. {@code error} says why.
@@ -437,7 +326,7 @@ public class FeedbackSendTransactions {
             ActionAttempt owner,
             List<UUID> attempting,
             List<CopyReceipt> completed) {
-        if (!admit(workspaceId, feedbackId, owner, attempting, null, completed)) return false;
+        if (!admit(workspaceId, feedbackId, owner, attempting, completed)) return false;
         copies.recordWriteSent(workspaceId, feedbackId, clock.instant());
         return true;
     }
@@ -537,8 +426,11 @@ public class FeedbackSendTransactions {
                 row,
                 children,
                 unresolved,
-                !owner.payload().hasNonNull("reconciles"),
-                action == FeedbackSendAction.EDIT || retract);
+                !owner.payload().hasNonNull("reconciles")
+                        && !owner.payload()
+                                .path(FeedbackSendQueue.CHECK_EARLIER_COMMENT)
+                                .asBoolean(false),
+                retract);
         return unresolved ? new ActionResult.Reread(REREAD) : new ActionResult.Done(null);
     }
 
@@ -570,19 +462,16 @@ public class FeedbackSendTransactions {
             long workspaceId, UUID feedbackId, ActionState state, ActionStopReason reason, boolean foundDuringRestore) {
         var row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
         if (row.isEmpty()) {
-            // The feedback was deleted while its edit ran, so nothing can prove that write any more.
+            // The feedback was deleted while its send ran, so nothing can prove that write any more.
             ErasedFeedbackWrites.release(actions, workspaceId, List.of(feedbackId));
             return;
         }
         actions.unresolvedWithKeyPrefix(workspaceId, FeedbackSendQueue.ownerPrefix(feedbackId))
                 .ifPresent(id -> PriorWrites.resolve(
                         actions, workspaceId, id, copies.lockByFeedbackId(workspaceId, feedbackId)));
-        // After the resolution, which needs the marker of the ended write: the record replaces it. What follows decides
-        // from the state that the recorded comments gave the feedback.
-        if (store.recordAdopted(row.get())) row = feedback.lockByIdAndWorkspaceId(feedbackId, workspaceId);
+        if (row.get().getComposition().path("adopted").asBoolean(false)) sendQueue.selectCorrections(row.get());
         var children = copies.lockByFeedbackId(workspaceId, feedbackId);
         if (reason == ActionStopReason.SUPERSEDED) {
-            // A failed or unconfirmed edit can leave a replacement post waiting in the same lane.
             boolean replace = row.get().getState() == FeedbackState.READY
                     || row.get().getDeliveredAt() != null
                     || children.stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.PLANNED);
@@ -637,32 +526,12 @@ public class FeedbackSendTransactions {
             Feedback row, List<FeedbackCopy> children, boolean unresolved, boolean failPlanned, boolean keepDeleted) {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
-        boolean withheld = false;
-        // ADR 0184 rule 5: a closed lineage gets no new write, so a copy that no provider holds ends for that reason,
-        // not as a failure that a retry could write again.
-        if (row.getComposition().hasNonNull("editOf") && visibility.closedToEdits(workspaceId, feedbackId)) {
-            var unwritten = children.stream()
-                    .filter(c -> (c.getState() == FeedbackCopyState.PLANNED || c.getState() == FeedbackCopyState.FAILED)
-                            && c.getExternalRef() == null
-                            && c.getPostedAt() == null
-                            && (c.getWriteStartedAt() == null || c.getReadback() == FeedbackCopyReadback.ABSENT))
-                    .map(FeedbackCopy::getId)
-                    .toList();
-            for (UUID id : unwritten) {
-                copies.withholdUnwritten(workspaceId, feedbackId, id, FeedbackStopReason.LINEAGE_CLOSED.name());
-                if (evaluation != null)
-                    evaluation.record(
-                            new EvaluationObservations.Silence(workspaceId, id, FeedbackStopReason.LINEAGE_CLOSED));
-            }
-            withheld = !unwritten.isEmpty();
-        }
-        // An edit or correction leaves deleted comments for a later post. A recheck leaves all planned copies.
         boolean failed = failPlanned
                 && !unresolved
                 && !visibility.withdrawn(workspaceId, feedbackId)
                 && copies.failUnstarted(workspaceId, feedbackId, keepDeleted) > 0;
         var projection = FeedbackSendStateMachine.project(
-                row, failed || withheld ? copies.lockByFeedbackId(workspaceId, feedbackId) : children);
+                row, failed ? copies.lockByFeedbackId(workspaceId, feedbackId) : children);
         outcomes.update(row, projection.state(), projection.stopReason(), projection.deliveredAt());
     }
 
@@ -713,8 +582,7 @@ public class FeedbackSendTransactions {
             }
             return;
         }
-        if (!owner.payload().hasNonNull("reconciles"))
-            copies.failUnstarted(workspaceId, feedbackId, action == FeedbackSendAction.EDIT);
+        if (!owner.payload().hasNonNull("reconciles")) copies.failUnstarted(workspaceId, feedbackId, false);
         for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId))
             if (copy.getState() == FeedbackCopyState.WRITE_STARTED)
                 copies.recordError(

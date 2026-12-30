@@ -36,7 +36,7 @@ Some information about a person stays visible to admins. Include it in the agree
 | A request for a review, including a board review | Workspace admins and owners | The review details name the requester. |
 | A trial of a practice | Workspace admins and owners | For live trials, the review list shows the work and status. Trials on saved cases stay out of the list. The admin who started the trial can see the findings and cited lines. For a live trial on work in a repository, other admins can see them if they have read access to it. For Slack threads, documents and saved cases, only the admin who started the trial can see them. |
 | Feedback that Hephaestus posted on the work | Everyone who can see that work | [Post on the work](/user/practice-reviews#feedback-mode) must be on for Hephaestus to post. |
-| Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. People who choose it also show on a [public activity page](/user/public-activity#who-is-on-it), which can also name contributors without accounts. |
+| Activity: pull requests, reviews, issues and comments | Members of the workspace | Each member sees only the repositories that Hephaestus can confirm this member may read. |
 | Counts of people | Members and admins | Real counts, also of one person. [Counts of people](./intended-purpose#counts-of-people) says where a floor applies. |
 | Sign-ins and other security events, with IP address and browser | Instance admins, who can export them | 12 months |
 | A research dataset: practice results, answers to feedback except a **Disagree**, and ratings, with a code in place of the name | Instance admins, who export it | Only people who allowed research use. The file is still personal data. [Research program](./research-program) gives the rules. |
@@ -74,7 +74,7 @@ Backups and logs have their own periods.
 Workspace admins see some of these choices.
 The history of the work can show that an AI choice stopped a review or that consent to read the work was missing.
 The reason gives no name, but an admin who knows the work can often tell whose choice it was.
-They also see whose Slack messages Hephaestus excludes and who chose to hide from the workspace's public activity page.
+They also see whose Slack messages Hephaestus excludes.
 [Answer an access or erasure request](./person-data-requests) gives the steps for a request that comes to the operator.
 
 ## Ways to check the agreement
@@ -84,7 +84,7 @@ A staff representation can check each point without access to a person's content
 | Question | Where to look |
 | --- | --- |
 | Which workspace settings changed, when, and who changed them? | **Instance administration → Audit**, configuration changes |
-| Which instance settings changed, such as silent mode, public pages and the instance's AI models? | The same page, authentication events |
+| Which instance settings changed, such as silent mode, the Statistics page and the instance's AI models? | The same page, authentication events |
 | Which retention period and research organization are set? | The environment or Helm values of the server. The employer must show them, because no audit records a change to them. |
 | Which sources are connected? | The connections of each workspace. The authentication event **GitHub installation adopted** shows when an instance admin adopted a GitHub App installation. No audit page shows when another source was added. |
 | Did an instance admin open a workspace that they are not a member of? | The same page, authentication events of the type **Workspace reached as instance admin** |
@@ -116,7 +116,7 @@ the people concerned.
 
 **Settings.** The settings on the date of this agreement are attached. [Employer] tells
 [staff representation] before it changes the retention periods, connects another source, changes the
-AI provider, or turns on work copies, public activity pages or research use.
+AI provider, or turns on work copies or research use.
 
 **Deletion.** The attached retention list applies. Backups are deleted after [period].
 

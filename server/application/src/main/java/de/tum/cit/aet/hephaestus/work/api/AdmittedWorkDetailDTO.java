@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.api;
 
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.MergeRequestDetailDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PullRequestDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes.ActivityOutcomeDTO;
+import de.tum.cit.aet.hephaestus.work.spi.DocumentDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.FigJamDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.GitHubDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.GitLabDetailDTO;
-import de.tum.cit.aet.hephaestus.work.spi.OutlineDetailDTO;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkResultDTO;
 import java.time.Instant;
@@ -19,9 +19,9 @@ public record AdmittedWorkDetailDTO(
         @NonNull List<WorkRelationDTO> relations,
         @Nullable ActivityOutcomeDTO outcome,
         @Nullable WorkDiscussionDTO discussion,
-        @Nullable GitHubDetailDTO github,
-        @Nullable GitLabDetailDTO gitlab,
-        @Nullable OutlineDetailDTO outline,
+        @Nullable PullRequestDetailDTO github,
+        @Nullable MergeRequestDetailDTO gitlab,
+        @Nullable DocumentDetailDTO outline,
         @Nullable FigJamDetailDTO figma,
         @NonNull List<SourceOccurrenceDTO> history,
         @Nullable Integer omitted,

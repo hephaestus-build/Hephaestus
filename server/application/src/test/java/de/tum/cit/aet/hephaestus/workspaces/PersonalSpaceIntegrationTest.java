@@ -167,8 +167,6 @@ class PersonalSpaceIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Optional<Workspace> locked =
                 Objects.requireNonNull(transactions.execute(status -> workspaces.findByWorkspaceSlugForUpdate(slug)));
         assertThat(locked).as("instance budget write").isEmpty();
-        // With the CHECK that keeps a personal space private in place: the CHECK itself is tested above.
-        assertThat(workspaces.findPublicActivityWorkspace(slug)).isEmpty();
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(slug))
                 .as("provider routing")
                 .isEmpty();

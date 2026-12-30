@@ -103,6 +103,19 @@ query GetRepositoryIssuesHistorical(
                     url
                 }
 
+                # Who closed it
+                timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) {
+                    nodes {
+                        __typename
+                        ... on ClosedEvent {
+                            createdAt
+                            actor {
+                                ...ActorFields
+                            }
+                        }
+                    }
+                }
+
                 # Assignees
                 assignees(first: 20) {
                     totalCount

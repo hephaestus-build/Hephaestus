@@ -28,7 +28,6 @@ const workspace: WorkspaceListItem = {
 	displayName: "Acme",
 	id: 1,
 	practicesEnabled: false,
-	publishesPublicActivity: false,
 	onlyOwner: false,
 	linkHosts: [],
 	sites: [],
@@ -47,7 +46,6 @@ const detail: Workspace = {
 	practiceReviewEventEnabled: true,
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
-	publicActivityEnabled: false,
 	updatedAt: workspace.createdAt,
 };
 const updated = { ...detail, practicesEnabled: true, practiceReviewEventEnabled: false };

@@ -381,7 +381,6 @@ await test("the server's operator settings reach the server alone", () => {
 		"HEPHAESTUS_RESEARCH_ORGANIZATION",
 		"HEPHAESTUS_RESEARCH_MIN_PEOPLE",
 		"HEPHAESTUS_WORKSPACE_CREATIONPOLICY",
-		"HEPHAESTUS_PUBLIC_ACTIVITY_ENABLED",
 		"HEPHAESTUS_PUBLIC_ACTIVITY_REPOSITORY_VISIBILITY_MAX_AGE",
 		"HEPHAESTUS_LLM_DISPLAY_CURRENCY",
 		"HEPHAESTUS_AUTH_PASSKEYS_INSTANCE_ADMIN_REQUIRED",
@@ -406,7 +405,6 @@ await test("the server's operator settings reach the server alone", () => {
 			"",
 			"20",
 			"ADMIN_ONLY",
-			"false",
 			"48h",
 			"",
 			"true",
@@ -431,7 +429,7 @@ await test("the server's operator settings reach the server alone", () => {
 				researchOrganization: "A research group",
 				researchMinPeople: 25,
 				workspaceCreationPolicy: "SELF_SERVICE",
-				publicActivity: { enabled: true, repositoryVisibilityMaxAge: "12h" },
+				publicActivity: { repositoryVisibilityMaxAge: "12h" },
 				llmDisplayCurrency: "EUR",
 				auth: {
 					passkeys: {
@@ -462,7 +460,6 @@ await test("the server's operator settings reach the server alone", () => {
 			"A research group",
 			"25",
 			"SELF_SERVICE",
-			"true",
 			"12h",
 			"EUR",
 			"false",

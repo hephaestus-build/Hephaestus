@@ -160,8 +160,13 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
             write(HttpMethod.POST, "/github-installations/{installationId}/claim", null));
 
-    /** A member's own Slack choices in the workspace. */
-    private static final List<Operation> OWN_CHOICE = List.of(
+    /** A member's own Slack choices and comparisons of documents they can read. */
+    private static final List<Operation> PERSONAL = List.of(
+            new Operation(
+                    HttpMethod.GET,
+                    WORKSPACE + "/work/outline/{itemId}/comparison",
+                    "?from=" + UNKNOWN_ID + "&to=00000000-0000-4000-8000-000000000001",
+                    null),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/me/preferences", null),
             write(HttpMethod.PUT, WORKSPACE + "/slack/me/personal-context", null),
             write(HttpMethod.DELETE, WORKSPACE + "/slack/me/personal-context", null));
@@ -206,7 +211,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNameARoleForEveryOperationOfAConnection() {
         var named = new ArrayList<>(PROVIDER);
-        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, ANYONE, SIGNED_IN, OWN_CHOICE)
+        Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, ANYONE, SIGNED_IN, PERSONAL)
                 .flatMap(List::stream)
                 .map(Operation::name)
                 .forEach(named::add);
@@ -223,7 +228,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The sign-in check answers before the operation, so no operation of the specification names this status.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, SIGNED_IN, OWN_CHOICE))
+        assertThat(Stream.of(WORKSPACE_ADMIN, INSTANCE_ADMIN, MEMBER, SIGNED_IN, PERSONAL))
                 .allSatisfy(operations ->
                         assertThat(answersOtherThan(401, signedOut, operations)).isEmpty());
     }
@@ -244,8 +249,10 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                                 || name.equals("POST /workspaces/providers/without-source"))
                                         ? "isAuthenticated() and @workspaceSecure.canCreate()"
                                         : "isAuthenticated()"));
-        assertThat(rulesOf(OWN_CHOICE))
+        assertThat(rulesOf(PERSONAL))
                 .isEqualTo(Map.of(
+                        "GET " + WORKSPACE + "/work/outline/{itemId}/comparison",
+                        "@workspaceSecure.isMemberWithoutElevation()",
                         "PATCH " + WORKSPACE + "/slack/me/preferences",
                         "@workspaceSecure.isMember()",
                         "PUT " + WORKSPACE + "/slack/me/personal-context",
@@ -271,7 +278,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // The membership check answers before the operation, as the sign-in check does.
         webTestClient = webTestClient.mutate().filters(List::clear).build();
 
-        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, OWN_CHOICE))
+        assertThat(Stream.of(WORKSPACE_ADMIN, MEMBER, PERSONAL))
                 .allSatisfy(operations -> assertThat(answersOtherThan(404, bearer(outsiderToken), operations))
                         .isEmpty());
     }

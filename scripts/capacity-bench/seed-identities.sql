@@ -6,8 +6,8 @@ DO $$ BEGIN
         RAISE EXCEPTION 'Refusing a database with non-synthetic workspaces or accounts';
     END IF;
 END $$;
-INSERT INTO workspace (id, account_login, account_type, display_name, slug, status, public_activity_enabled)
-SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE', false
+INSERT INTO workspace (id, account_login, account_type, display_name, slug, status)
+SELECT 986600, 'capacity-bench', 'ORG', 'Synthetic capacity course', 'capacity-bench-course', 'ACTIVE'
 WHERE NOT EXISTS (SELECT FROM workspace WHERE id = 986600)
 ON CONFLICT DO NOTHING;
 INSERT INTO practice_settings (workspace_id, version) VALUES (986600, 0) ON CONFLICT DO NOTHING;
@@ -21,8 +21,8 @@ END $$;
 INSERT INTO identity_provider (type, server_url)
 VALUES ('GITLAB', 'http://127.0.0.1:18080')
 ON CONFLICT (type, server_url) DO NOTHING;
-INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, public_activity_seen, joined_at)
-SELECT 986600, id, CASE WHEN app_role = 'APP_ADMIN' THEN 'OWNER' ELSE 'MEMBER' END, 'PERSON', false, true, 0, false, now()
+INSERT INTO membership (workspace_id, account_id, role, role_source, hidden, review_selected, onboarding_seen_revision, joined_at)
+SELECT 986600, id, CASE WHEN app_role = 'APP_ADMIN' THEN 'OWNER' ELSE 'MEMBER' END, 'PERSON', false, true, 0, now()
 FROM account WHERE display_name ~ '^capacity-bench-[0-9]{3}$'
 ON CONFLICT DO NOTHING;
 UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now()

@@ -870,7 +870,7 @@ describe("Outline integration — managed collections read and Remove", () => {
 			await rereadCollections(queryClient);
 			expect(collections.reads).toBe(readsBefore + 1);
 			await screen.findByText("The mirrored collections may be out of date");
-			screen.getByText("Engineering");
+			screen.getByRole("button", { name: "Actions for Engineering" });
 			expect(screen.queryByText("We could not load the mirrored collections")).toBeNull();
 			expect(screen.queryByText("No collections mirrored yet")).toBeNull();
 			const kept = screen.getByRole("alertdialog", {
@@ -885,7 +885,7 @@ describe("Outline integration — managed collections read and Remove", () => {
 			const retrying = await screen.findByRole("button", { name: "Retrying…" });
 			expect(retrying.getAttribute("aria-disabled")).toBe("true");
 			await waitFor(() => expect(collections.reads).toBe(readsBefore + 2));
-			screen.getByText("Engineering");
+			screen.getByRole("button", { name: "Actions for Engineering" });
 
 			collections.status = 200;
 			collections.rows = [{ ...engineering, documentCount: 30 }];

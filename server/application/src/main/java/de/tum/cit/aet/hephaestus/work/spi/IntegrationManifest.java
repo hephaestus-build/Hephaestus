@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -27,6 +28,16 @@ public interface IntegrationManifest {
     /** Work a member submits directly, without a connection or a provider event. */
     default Set<ItemKind> submittedKinds() {
         return Set.of();
+    }
+
+    /** The tool's structure, outermost first. A tool without one has its connection as its only place. */
+    default List<PlaceKind> placeKinds() {
+        return List.of();
+    }
+
+    /** Every kind of activity that the tool's reads send, in the tool's words. */
+    default List<ActivityWord> activityWords() {
+        return List.of();
     }
 
     default ItemDescriptor.Words nameFor(ItemDescriptor descriptor) {

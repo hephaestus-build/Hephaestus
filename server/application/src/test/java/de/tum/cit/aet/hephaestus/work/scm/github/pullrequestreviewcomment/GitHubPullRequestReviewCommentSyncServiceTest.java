@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -24,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubReviewThreadDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
@@ -57,6 +59,33 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
             mock(GitHubExceptionClassifier.class),
             mock(GitHubGraphQlSyncCoordinator.class),
             SourceWritesFixture.over(mock(TransactionTemplate.class)));
+
+    @Test
+    void shouldWaitForSubmissionBeforeStoringAThreadAndItsComments() {
+        var dto = read("PRRT_new", false);
+        var nodes = Objects.requireNonNull(dto.commentsConnection());
+        var root = nodes.getNodes().getFirst();
+        root.setState(GHPullRequestReviewCommentState.PENDING);
+        var unknown = new GHPullRequestReviewComment();
+        unknown.setFullDatabaseId(BigInteger.TEN);
+        nodes.setNodes(List.of(root, unknown));
+        var request = pullRequest();
+        var result = service.processThread(dto, request, 1L, SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThat(result.comments()).isZero();
+        assertThat(result.read()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        verifyNoInteractions(threads, comments, users);
+
+        root.setState(GHPullRequestReviewCommentState.SUBMITTED);
+        var stored = storedThread(null);
+        var saved = new PullRequestReviewComment();
+        saved.setThread(stored);
+        when(comments.processCreated(any(), eq(request), eq(stored), any())).thenReturn(saved);
+        assertThat(service.processThread(dto, request, 1L, SyncResult.Status.COMPLETED)
+                        .comments())
+                .isOne();
+        verify(comments).processCreated(any(), eq(request), eq(stored), any());
+        verify(threads).completeRootComment(THREAD_ID, saved);
+    }
 
     @Test
     void shouldRecordTheNodeIdWhenTheWebhookStoredTheThreadWithoutOne() {
@@ -139,6 +168,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
 
     private static GitHubReviewThreadDTO read(String nodeId, boolean resolved, @Nullable GitHubUserDTO resolvedBy) {
         var comment = new GHPullRequestReviewComment();
+        comment.setState(GHPullRequestReviewCommentState.SUBMITTED);
         comment.setId("PRRC_root");
         comment.setFullDatabaseId(BigInteger.valueOf(ROOT_COMMENT_ID));
         var comments = new GHPullRequestReviewCommentConnection();

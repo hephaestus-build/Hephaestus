@@ -5,7 +5,7 @@ import type { SettingId } from "@/lib/commands/settings-pages";
 
 import { findMatch, findSettings } from "./find-settings";
 
-const AVAILABLE: SettingId[] = ["connected-accounts", "export", "public-activity", "research"];
+const AVAILABLE: SettingId[] = ["connected-accounts", "export", "research"];
 const labels = (query: string) => findSettings(query, AVAILABLE).map(({ label }) => label);
 
 describe("findSettings", () => {
@@ -15,7 +15,7 @@ describe("findSettings", () => {
 
 	it("puts a name that starts with the words before a word inside a name", () => {
 		const found = labels("a");
-		expect(found.indexOf("Account")).toBeLessThan(found.indexOf("Public activity"));
+		expect(found.indexOf("Account")).toBeLessThan(found.indexOf("Connected accounts"));
 	});
 
 	it("finds nothing for one letter inside a word", () => {
@@ -36,7 +36,7 @@ const marked = (name: string, query: string) => {
 
 describe("findMatch", () => {
 	it.each([
-		["Public activity", "a", "Public [a]ctivity"],
+		["Connected accounts", "a", "Connected [a]ccounts"],
 		["Export data", "da", "Export [da]ta"],
 		["Export data", "port", "Ex[port] data"],
 		["Export data", "x", "Export data"],

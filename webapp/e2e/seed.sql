@@ -1,8 +1,8 @@
 BEGIN;
 
-INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
+INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-SELECT 1, 'hephaestustest', 'ORG', now(), 'E2E Practice Review', false, 'e2e', 'ACTIVE',
+SELECT 1, 'hephaestustest', 'ORG', now(), 'E2E Practice Review', 'e2e', 'ACTIVE',
   true, true, true
 WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 1);
 
@@ -121,127 +121,5 @@ SELECT setval(pg_get_serial_sequence('llm_connection', 'id'), 10, true);
 SELECT setval(pg_get_serial_sequence('llm_model', 'id'), 10, true);
 SELECT setval(pg_get_serial_sequence('workspace_model_assignment', 'id'), 10, true);
 SELECT setval(pg_get_serial_sequence('workspace', 'id'), 10, true);
-
--- Isolated public activity: two published repositories, one private repository and one hidden person.
--- The source has no credentials or enabled streams. Use the playwright profile for this fixture.
-INSERT INTO public_activity_policy (id, allowed, version)
-VALUES (1, true, 0)
-ON CONFLICT (id) DO UPDATE SET allowed = true;
-
-INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
-  practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-SELECT 9, 'e2e-public', 'ORG', now(), 'E2E Public Workspace', true, 'e2e-public', 'ACTIVE',
-  false, false, false
-WHERE NOT EXISTS (SELECT 1 FROM workspace WHERE id = 9);
-
-INSERT INTO practice_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
-INSERT INTO review_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
-INSERT INTO feedback_settings (workspace_id, version) VALUES (9, 0) ON CONFLICT DO NOTHING;
-
-INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin, config, created_at, updated_at, version)
-VALUES (9, 'GITHUB', 'e2e-public', 'ACTIVE', 'https://github.com', 'https://github.com',
-  '{"mode":"GITHUB_PAT"}'::jsonb,
-  now(), now(), 0)
-ON CONFLICT DO NOTHING;
-
-INSERT INTO "user" (id, native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
-SELECT fixture.id, fixture.id, p.id, fixture.login, fixture.name, 'USER', '',
-  'https://github.com/' || fixture.login, now(), now()
-FROM identity_provider p
-CROSS JOIN (VALUES
-  (930001, 'e2e-public-river', 'E2E River'),
-  (930002, 'e2e-public-hidden', 'E2E Hidden')
-) AS fixture(id, login, name)
-WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
-ON CONFLICT (id) DO NOTHING;
-
--- Both chose to show on public pages: a member who has not answered is hidden, and E2E Hidden must
--- stay off the page because an admin hid them, not because of that default. A database seeded before
--- the upgrade that hid unanswered members gets the choice back on the next seed.
-INSERT INTO account (id, display_name, status, created_at, updated_at, public_activity_visible)
-VALUES (940001, 'E2E River', 'UNCLAIMED', now(), now(), true),
-  (940002, 'E2E Hidden', 'UNCLAIMED', now(), now(), true)
-ON CONFLICT (id) DO UPDATE SET public_activity_visible = EXCLUDED.public_activity_visible;
-
-INSERT INTO identity (account_id, provider_id, provider_user_key, linked_via, linked_at)
-SELECT fixture.account_id, p.id, fixture.provider_user_key, 'ROSTER', now()
-FROM identity_provider p
-CROSS JOIN (VALUES (940001, '930001'), (940002, '930002')) AS fixture(account_id, provider_user_key)
-WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
-ON CONFLICT DO NOTHING;
-
-INSERT INTO membership (workspace_id, account_id, role, hidden, public_activity_seen)
-VALUES (9, 940001, 'MEMBER', false, true), (9, 940002, 'MEMBER', true, true)
-ON CONFLICT DO NOTHING;
-UPDATE membership SET public_activity_seen = true WHERE workspace_id = 9 AND account_id IN (940001, 940002);
-
-INSERT INTO repository (id, native_id, provider_id, created_at, updated_at, html_url, is_archived, is_disabled,
-  is_private, name, name_with_owner, visibility)
-SELECT fixture.id, fixture.id, p.id, now(), now(), 'https://github.com/e2e-public/' || fixture.name,
-  false, false, fixture.is_private, fixture.name, 'e2e-public/' || fixture.name, fixture.visibility
-FROM identity_provider p
-CROSS JOIN (VALUES
-  (930001, 'api', false, 'PUBLIC'),
-  (930002, 'web', false, 'PUBLIC'),
-  (930003, 'private', true, 'PRIVATE')
-) AS fixture(id, name, is_private, visibility)
-WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
-ON CONFLICT (id) DO NOTHING;
-
--- Public reads require a current confirmation from a public observation of the same monitor, through the current access.
-INSERT INTO repository_to_monitor (id, name_with_owner, workspace_id, connection_id, provider_id, native_id, generated_paths,
-  repository_visibility_confirmed_at, public_observation_at, proof_connection_id, proof_access_generation)
-SELECT r.id, r.name_with_owner, 9, source.connection_id, source.provider_id, r.native_id, '[]'::jsonb, statement_timestamp(), statement_timestamp(),
-  source.connection_id, source.repository_access_generation
-FROM repository r JOIN workspace_source_provider source ON source.workspace_id = 9 AND source.provider_id = r.provider_id
-WHERE r.id IN (930001, 930002, 930003)
-ON CONFLICT (id) DO UPDATE SET
-  proof_connection_id = EXCLUDED.proof_connection_id,
-  proof_access_generation = EXCLUDED.proof_access_generation,
-  repository_visibility_confirmed_at = EXCLUDED.repository_visibility_confirmed_at,
-  public_observation_at = EXCLUDED.public_observation_at;
-
-INSERT INTO issue (issue_type, id, native_id, provider_id, created_at, updated_at, comments_count, html_url,
-  is_locked, number, state, title, is_draft, is_merged, commits, additions, deletions, changed_files,
-  author_id, repository_id, closed_at, merged_at, merged_by_id)
-SELECT 'PULL_REQUEST', fixture.id, fixture.id, p.id, '2026-01-10T12:00:00Z', '2026-01-10T13:00:00Z', 0,
-  fixture.url, false, fixture.number, fixture.state, fixture.title, false, fixture.merged, 1, 4, 0, 1,
-  fixture.author, fixture.repository,
-  CASE WHEN fixture.merged THEN '2026-01-10T13:00:00Z'::timestamptz END,
-  CASE WHEN fixture.merged THEN '2026-01-10T13:00:00Z'::timestamptz END,
-  CASE WHEN fixture.merged THEN fixture.author END
-FROM identity_provider p
-CROSS JOIN (VALUES
-  (930011, 11, 'CLOSED', 'Document the public API', true, 930001, 930001,
-    'https://github.com/e2e-public/api/pull/11'),
-  (930012, 12, 'OPEN', 'Update the public web page', false, 930001, 930002,
-    'https://github.com/e2e-public/web/pull/12'),
-  (930013, 13, 'OPEN', 'Private repository work must stay private', false, 930001, 930003,
-    'https://github.com/e2e-public/private/pull/13'),
-  (930014, 14, 'OPEN', 'Hidden contributor work must stay private', false, 930002, 930001,
-    'https://github.com/e2e-public/api/pull/14')
-) AS fixture(id, number, state, title, merged, author, repository, url)
-WHERE p.type = 'GITHUB' AND p.server_url = 'https://github.com'
-ON CONFLICT (id) DO NOTHING;
-
-INSERT INTO activity_event (id, event_key, event_type, occurred_at, actor_id, workspace_id, repository_id,
-  target_type, target_id, ingested_at, connection_id)
-SELECT e.id::uuid, e.event_key, e.event_type, e.occurred_at::timestamptz, e.actor_id, e.workspace_id,
-       e.repository_id, e.target_type, e.target_id, now(), m.connection_id
-FROM (VALUES
-  ('93000000-0000-4000-8000-000000000001', 'e2e-public:api:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930001, 'pull_request', 930011),
-  ('93000000-0000-4000-8000-000000000002', 'e2e-public:api:merged', 'PULL_REQUEST_MERGED',
-    '2026-01-10T13:00:00Z', 930001, 9, 930001, 'pull_request', 930011),
-  ('93000000-0000-4000-8000-000000000003', 'e2e-public:web:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930002, 'pull_request', 930012),
-  ('93000000-0000-4000-8000-000000000004', 'e2e-public:private:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930001, 9, 930003, 'pull_request', 930013),
-  ('93000000-0000-4000-8000-000000000005', 'e2e-public:hidden:opened', 'PULL_REQUEST_OPENED',
-    '2026-01-10T12:00:00Z', 930002, 9, 930001, 'pull_request', 930014)) AS e(id, event_key, event_type, occurred_at, actor_id, workspace_id, repository_id, target_type, target_id)
-JOIN repository_to_monitor m ON m.workspace_id = e.workspace_id AND m.id = e.repository_id
-ON CONFLICT (id) DO NOTHING;
-
-SELECT setval(pg_get_serial_sequence('account', 'id'), (SELECT max(id) FROM account), true);
 
 COMMIT;

@@ -42,7 +42,6 @@ class AuthRateLimitPropertiesTest extends BaseUnitTest {
                         "syncTrigger",
                         "gitlabTokenValidation",
                         "mcpCall",
-                        "publicActivity",
                         "browserReports")));
     }
 

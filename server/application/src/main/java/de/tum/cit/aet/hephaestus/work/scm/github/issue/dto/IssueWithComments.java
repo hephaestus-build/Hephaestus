@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.issue.dto;
 
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -14,7 +15,7 @@ import org.jspecify.annotations.Nullable;
  *   <li>{@code embeddedComments} - First 10 comments (pagination for issues with more)</li>
  * </ul>
  */
-public record IssueWithComments(GitHubIssueDTO issue, EmbeddedCommentsDTO embeddedComments) {
+public record IssueWithComments(GitHubIssueDTO issue, EmbeddedCommentsDTO embeddedComments, GitHubTimeline timeline) {
     /**
      * Creates an IssueWithComments from a GraphQL GHIssue model.
      *
@@ -32,6 +33,6 @@ public record IssueWithComments(GitHubIssueDTO issue, EmbeddedCommentsDTO embedd
         GitHubIssueDTO dto = Objects.requireNonNull(GitHubIssueDTO.fromIssue(ghIssue));
         EmbeddedCommentsDTO comments = EmbeddedCommentsDTO.fromConnection(ghIssue.getComments(), context);
 
-        return new IssueWithComments(dto, comments);
+        return new IssueWithComments(dto, comments, GitHubTimeline.of(ghIssue));
     }
 }

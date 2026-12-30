@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser.RepositoryOwnerAndName;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads.Query;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
@@ -63,6 +64,7 @@ public class GitHubIssueSyncService {
     private final RepositoryRepository repositoryRepository;
     private final GitHubReads reads;
     private final GitHubIssueProcessor issueProcessor;
+    private final GitHubTimelineRecorder timelines;
     private final GitHubIssueCommentProcessor commentProcessor;
     private final GitHubIssueCommentSyncService commentSyncService;
     private final SourceWrites sourceWrites;
@@ -279,6 +281,7 @@ public class GitHubIssueSyncService {
             if (entity == null) {
                 continue;
             }
+            timelines.record(entity, issueWithComments.timeline(), context);
             issuesSynced++;
 
             // Process embedded comments

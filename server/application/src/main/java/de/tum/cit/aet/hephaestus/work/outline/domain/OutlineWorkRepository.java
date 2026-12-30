@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.work.outline.documentation.OutlineReaders.Reade
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.NativeQuery;
 import org.springframework.data.repository.Repository;
@@ -23,8 +24,9 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         """ + OutlineDocumentRepository.SELECTED;
 
     String WRITERS = """
-        SELECT d.created_by_subject AS subject UNION ALL SELECT d.updated_by_subject
-        UNION ALL SELECT jsonb_array_elements_text(d.collaborator_subjects)
+        SELECT d.connection_id, d.created_by_subject AS subject
+        UNION ALL SELECT d.connection_id, d.updated_by_subject
+        UNION ALL SELECT d.connection_id, jsonb_array_elements_text(d.collaborator_subjects)
         """;
 
     String REVISIONS = """
@@ -37,9 +39,17 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
 
     /** Ask for the writers once. The second read refuses any new subject until it too has permission. */
     @NativeQuery("SELECT DISTINCT w.subject " + IMPORTED + " CROSS JOIN LATERAL ( " + WRITERS
-            + " UNION ALL SELECT e.value->>'author' " + REVISIONS + ") w " + SELECTED
+            + " UNION ALL SELECT d.connection_id, e.value->>'author' " + REVISIONS + ") w " + SELECTED
             + " AND btrim(w.subject)<>''")
     List<String> subjects(
+            @Param("workspaceId") long workspaceId,
+            @Param("source") Server source,
+            @Param("reader") Reader reader,
+            @Param("item") long item);
+
+    /** The registrations of the collections in which this reader may list a document. */
+    @NativeQuery("SELECT DISTINCT d.reader_registration " + IMPORTED + SELECTED)
+    Set<Long> registrations(
             @Param("workspaceId") long workspaceId,
             @Param("source") Server source,
             @Param("reader") Reader reader,
@@ -95,7 +105,8 @@ public interface OutlineWorkRepository extends Repository<OutlineDocument, Long>
         """ + SELECTED + """
           AND NOT EXISTS (SELECT 1 FROM (
         """ + WRITERS + """
-          ) w WHERE btrim(w.subject)<>'' AND NOT w.subject=ANY(CAST(:allowed AS text[])))
+          ) w WHERE w.connection_id=d.connection_id AND btrim(w.subject)<>''
+            AND NOT w.subject=ANY(CAST(:allowed AS text[])))
           AND f.occurred<=:#{#reader.now()}
           AND f.occurred>=COALESCE(CAST(:#{#window.startAt()} AS timestamptz),'-infinity')
           AND f.occurred<COALESCE(CAST(:#{#window.endAt()} AS timestamptz),'infinity')

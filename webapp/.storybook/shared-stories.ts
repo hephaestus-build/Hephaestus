@@ -23,8 +23,24 @@ const providerNames = new Map([
 	["figma", "Figma"],
 ]);
 
-function integrationGroup(relative: string) {
+const itemPages = ["WorkPage", "ThreadPage"];
+
+function storyFiles(prefix: string, stems: string[]) {
+	if (prefix.startsWith("integrations/")) {
+		// Item pages live beside the tool components, but belong to Work in the sidebar.
+		return `!(${itemPages.join("|")}).stories.@(ts|tsx)`;
+	}
+	return prefix.startsWith("patterns/")
+		? "*.stories.@(ts|tsx)"
+		: `@(${stems.join("|")}).stories.@(ts|tsx)`;
+}
+
+function integrationGroup(relative: string, stem: string) {
 	const parts = relative.split("/").slice(0, -1);
+	const provider = providerNames.get(parts[0] ?? "");
+	if (provider !== undefined && itemPages.includes(stem)) {
+		return `product/work/${provider}`;
+	}
 	const labels = new Map([
 		...providerNames,
 		["pull-request", parts[0] === "gitlab" ? "Merge request" : "Pull request"],
@@ -68,7 +84,7 @@ export function sharedStories() {
 			if (tree === "patterns") {
 				prefix = patternGroup(task ?? "");
 			} else if (root === "integrations") {
-				prefix = integrationGroup(relative);
+				prefix = integrationGroup(relative, stem);
 			} else if (tree === "practice-vocabulary") {
 				prefix = patternGroup(tree);
 			} else {
@@ -98,10 +114,7 @@ export function sharedStories() {
 		[...folders].map(([folder, stems]) => ({
 			directory: `../src/${folder}`,
 			titlePrefix,
-			files:
-				titlePrefix.startsWith("patterns/") || titlePrefix.startsWith("integrations/")
-					? "*.stories.@(ts|tsx)"
-					: `@(${stems.join("|")}).stories.@(ts|tsx)`,
+			files: storyFiles(titlePrefix, stems),
 		})),
 	);
 	for (const [folder, tool] of providerNames) {

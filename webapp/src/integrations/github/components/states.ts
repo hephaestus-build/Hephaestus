@@ -134,7 +134,7 @@ export const decisions = {
 // GitHub reports the head rollup independently of individual check runs.
 export const rollup = {
 	PENDING: signal("Some checks haven’t completed yet", ClockIcon, s.amber, "check"),
-	FAILURE: signal("Some checks were not successful", XCircleFillIcon, s.red, "check"),
+	FAILURE: signal("Checks failing", XCircleFillIcon, s.red, "check"),
 	SUCCESS: signal("All checks have passed", CheckCircleFillIcon, s.green, "check"),
 	CANCELLED: signal("Checks cancelled", CircleSlashIcon, s.gray, "check"),
 	NONE: signal("No checks", DashIcon, s.gray),

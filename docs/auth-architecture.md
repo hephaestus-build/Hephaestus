@@ -49,7 +49,8 @@ itself, `linked_at` is the later of the server's time and the provider's date. S
 this key rather than comparing login names.
 
 A SQL statement of another module reads `person_view`, a view that Accounts owns.
-For a key, the view says what public pages show, whether AI may read the person's text, and whether anything new may be recorded.
+For a key, the view says whether AI may read the person's text and whether anything new may be recorded.
+It also holds the stored choice about the removed public activity pages, which no page shows.
 It holds no name, email address or login, no status of an account and no kind of a restriction.
 A key can have several rows, and one row that refuses is sufficient. A key without a row has no answer.
 A link that the person removed can still have a row. A statement that needs the current link must ask for it.
@@ -61,8 +62,6 @@ A statement that needs the provider accounts that an account has linked now read
 A link that the person removed is not in `standing_link_view`, so an erasure or an export must never read it. Accounts owns both views.
 Workspaces publishes `member_view` for the member search and activity pages.
 The member search includes people who joined and left. It omits contributors who never joined.
-Activity also needs the visibility choice for those contributors.
-A current membership in any workspace counts when a person has not answered the public activity question.
 The view grants no access. Each workspace checks access before it lists people.
 
 An active link to a claimed account prevents another account from linking the same identity.
@@ -74,6 +73,19 @@ Slack replies, edits and votes use the current account. A signed Slack deletion 
 question or thread reply by workspace, team, DM channel and message timestamp. It redacts that message
 even if the account now uses another DM or Slack omits the author. If Slack names an author, the
 author must agree with any remaining account binding for that DM.
+
+### Browser sign-in with a passkey
+
+`POST /auth/passkey/options` starts a challenge without an account or a list of credentials.
+The server binds the challenge to a random HttpOnly cookie and a separate sign-in purpose.
+Tabs share the cookie for five minutes after the latest request for a challenge. Each challenge expires independently.
+`POST /auth/passkey` consumes the challenge before Spring Security verifies the assertion.
+The credential and user handle must identify the same active account. The authenticator must verify the user.
+The account must still have a link to a provider that permits sign-in.
+
+The server issues a new browser session and checks the return path as for provider sign-in.
+It sets `auth_time`, so it counts as a recent sign-in. It does not set `passkey_time` or `passkey_credential`.
+A passkey policy or personal protection can still require separate confirmation.
 
 ## Key properties
 
@@ -93,7 +105,7 @@ author must agree with any remaining account binding for that DM.
   re-checks `issued_jwt(jti)` on every request, so revocation takes effect on every pod within
   DB visibility lag. The cache is a *negative* cache (REVOKED verdicts only) that merely sheds
   replay load; no cross-pod cache invalidation is needed.
-- **Account lookup is `(provider, subject)`, never email.** This is the structural defence
+- **Provider account lookup is `(provider, subject)`, never email.** This is the structural defence
   against the nOAuth (Descope 2023) account-takeover class. `IdentityRepository` has no
   `findByEmail`.
 - **Login providers are instance-scoped.**

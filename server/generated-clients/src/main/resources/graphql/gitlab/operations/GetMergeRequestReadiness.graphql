@@ -25,6 +25,10 @@ query GetMergeRequestReadiness($fullPath: ID!, $iid: String!) {
             headPipeline {
                 status
                 sha
+                path
+            }
+            testPipeline: headPipeline {
+                ...GitLabPipelineTests
             }
             workPipeline: headPipeline {
                 sha

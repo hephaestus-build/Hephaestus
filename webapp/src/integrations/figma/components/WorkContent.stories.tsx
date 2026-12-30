@@ -4,6 +4,7 @@ import type { FigJamSection } from "@/api/types.gen";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { hoursBefore } from "@/stories/story-clock";
+import { boardDetail } from "./work-example";
 import { WorkContent } from "./WorkContent";
 
 const submittedBy = exampleReference({
@@ -86,33 +87,49 @@ const meta = preview.meta({
 	args: { level: 2, detail: { submittedBy, submittedAt, sections } },
 });
 
+/** Each note stands where it is on the board, with its own words and its writer. */
+export const Complete = meta.story({
+	args: { detail: boardDetail },
+	play: async ({ canvas }) => {
+		const heard = within(canvas.getByRole("list", { name: "What riders told us" }));
+		await expect(heard.getAllByRole("listitem")).toHaveLength(6);
+		const gate = heard.getByText("I walked to the stop and the gate was locked.");
+		const open = heard.getByText("The map still showed the stop as open.");
+		const reopen = heard.getByText("Tell me when it opens again.");
+		// The second note is beside the first. The fourth is below it.
+		await expect(open.getBoundingClientRect().left).toBeGreaterThan(
+			gate.getBoundingClientRect().right,
+		);
+		await expect(reopen.getBoundingClientRect().top).toBeGreaterThan(
+			gate.getBoundingClientRect().bottom,
+		);
+		await expect(heard.getAllByText("Eli West")).toHaveLength(2);
+		await expect(
+			canvas.getByText("Test with three riders on Thursday").closest('[data-kind="other"]'),
+		).not.toBeNull();
+		// No numbers and no legend stand for the notes.
+		await expect(canvas.queryByRole("img")).toBeNull();
+		await expect(canvas.queryByText("1")).toBeNull();
+		await expect(canvas.queryByText(/no position/u)).toBeNull();
+	},
+});
+
+/** A submission of words alone has no positions. Its notes stand in reading order. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /Mina Park/u })).toHaveAttribute(
-			"href",
-			submittedBy.url,
-		);
-		await expect(canvas.getByText("Mina Park").closest("[data-agent-hidden]")).not.toBeNull();
-		await expect(canvas.getByRole("time")).toHaveAttribute("datetime", submittedAt.toISOString());
 		const notes = canvas.getByRole("list", { name: "What to try next" });
 		await expect(notes.closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(within(notes).getAllByRole("listitem")).toHaveLength(3);
 		await expect(notes.querySelector("[data-paper]")).toBeNull();
 		await expect(notes).not.toHaveTextContent("I lost my place");
+		await expect(canvas.queryByText("Mina Park")).toBeNull();
+		await expect(canvas.queryByRole("time")).toBeNull();
 	},
 });
 
-export const Drawer = meta.story({ args: { level: 3 }, globals: { theme: "dark" } });
-
-export const SubmissionOnly = meta.story({
-	args: {
-		detail: { submittedAt, submittedBy: { ...submittedBy, availability: "REMOVED" }, sections: [] },
-	},
-	play: async ({ canvas }) => {
-		await expect(canvas.queryByText("Mina Park")).toBeNull();
-		await expect(canvas.getByRole("time")).toBeVisible();
-		await expect(canvas.queryByRole("list")).toBeNull();
-	},
+export const Drawer = meta.story({
+	args: { level: 3, detail: boardDetail },
+	globals: { theme: "dark" },
 });
 
 export const Untitled = meta.story({
@@ -133,7 +150,7 @@ export const Untitled = meta.story({
 });
 
 export const Empty = meta.story({
-	args: { detail: { sections: [] } },
+	args: { detail: { submittedBy, submittedAt, sections: [] } },
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading")).toBeNull();
 	},
@@ -143,7 +160,6 @@ export const Reflow = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: {
 		detail: {
-			submittedBy: { ...submittedBy, title: undefined, nativeLabel: "mina.park" },
 			sections: [
 				{
 					title: "Filter behavior on a phone in portrait mode",
@@ -156,7 +172,7 @@ export const Reflow = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("mina.park")).toBeVisible();
+		await expect(canvas.getByText(/chart_axis_stays_fixed/u)).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -164,57 +180,80 @@ export const Reflow = meta.story({
 export const Board = meta.story({
 	args: { detail: { submittedBy, submittedAt, sections: [plan] } },
 	play: async ({ canvas }) => {
-		const layout = canvas.getByRole("img", { name: "Board layout by item number" });
-		const boxes = layout.querySelectorAll("rect");
-		await expect(boxes).toHaveLength(4);
-		await expect(boxes[1]).toHaveAttribute("x", "-160");
-		await expect(boxes[1]).toHaveAttribute("y", "210");
-		await expect(boxes[1]).toHaveAttribute("fill", "#FFE299");
 		const entries = within(canvas.getByRole("list", { name: plan.title }));
 		await expect(entries.getAllByRole("listitem")).toHaveLength(4);
 		await expect(entries.getByText("Eli West")).toBeVisible();
-		await expect(entries.getByText("Keep the scale fixed.")).toBeVisible();
+		const fixed = entries.getByText("Keep the scale fixed.").closest("li");
+		const keyboard = entries.getByText("Try the same filter with the keyboard.").closest("li");
+		await expect(fixed).toHaveStyle({ position: "absolute" });
+		// The two notes keep the gap that the board gives them.
+		await expect(keyboard?.getBoundingClientRect().left).toBeGreaterThan(
+			fixed?.getBoundingClientRect().right ?? Infinity,
+		);
 		await expect(
-			entries.getByText("Check the legend").closest('[data-kind="shape"]'),
-		).not.toBeNull();
+			entries.getByText("Check the legend").closest("li")?.getBoundingClientRect().left,
+		).toBeGreaterThan(keyboard?.getBoundingClientRect().right ?? Infinity);
+		await expect(entries.getByText("Check the legend")).toHaveAttribute("data-kind", "shape");
 	},
 });
 
+/** A phone keeps the layout. The section scrolls inside its frame, and the keyboard can reach it. */
 export const BoardPhone = meta.story({
-	args: { detail: { submittedBy, submittedAt, sections: [plan] } },
+	args: { detail: boardDetail },
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Lin Shah")).toBeVisible();
-		await expect(canvas.getByText("Try the same filter with the keyboard.")).toBeVisible();
+		const layout = canvas.getByRole("group", { name: "Layout of What riders told us" });
+		await expect(layout).toHaveAttribute("tabindex", "0");
+		await expect(layout.scrollWidth).toBeGreaterThan(layout.clientWidth);
+		await expect(canvas.getByText("Tell me when it opens again.")).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
 
+/** A long note makes its section larger. Its words stay inside its own paper. */
+export const LongNote = meta.story({
+	args: {
+		detail: {
+			sections: [
+				{
+					...plan,
+					elements: plan.elements.map((element) =>
+						element.id === "b"
+							? {
+									...element,
+									text: "Keep the scale fixed for the dates that the reader picked. When a series is hidden, leave every tick mark where it is, and say in the legend which series is hidden. A reader who compares two weeks must see the same axis in both, or a quiet week looks as busy as the release week.",
+								}
+							: element,
+					),
+				},
+			],
+		},
+	},
+	play: async ({ canvas }) => {
+		const note = canvas.getByText(/A reader who compares two weeks/u);
+		const paper = note.closest("li");
+		await expect(note.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+			paper?.getBoundingClientRect().bottom ?? 0,
+		);
+	},
+});
+
+/** Notes without a usable position follow the board, and the page says so. */
 export const PartialSubmission = meta.story({
 	args: {
 		detail: {
 			sections: [
 				{
-					notes: ["Test twice", "Test twice", "Check the legend"],
+					...plan,
+					notes: [...plan.notes, "Ask two more readers."],
 					elements: [
+						...plan.elements,
 						{
-							id: "1",
+							id: "e",
 							kind: "sticky",
-							text: "Test twice",
+							text: "Try another browser.",
 							color: "red",
 							bounds: { x: 0, y: 0, width: 0, height: 10 },
-						},
-						{
-							id: "2",
-							kind: "text",
-							text: "Try another browser.",
-							bounds: { x: 0, y: 1, height: 5 },
-						},
-						{
-							id: "3",
-							kind: "sticky",
-							text: "Check the legend",
-							bounds: { x: 1, y: 2, width: 10, height: 10 },
 						},
 					],
 				},
@@ -222,9 +261,28 @@ export const PartialSubmission = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getAllByText("Test twice")).toHaveLength(2);
-		await expect(canvas.getByText("Check the legend")).toBeVisible();
-		await expect(canvas.getByText("Try another browser.")).toBeVisible();
-		await expect(canvas.queryByRole("img", { name: "Board layout by item number" })).toBeNull();
+		await expect(canvas.getByText("The board gave no position for these notes.")).toBeVisible();
+		const loose = canvas.getByText("Try another browser.").closest("li");
+		await expect(loose).not.toHaveStyle({ position: "absolute" });
+		await expect(canvas.getByText("Ask two more readers.")).toBeVisible();
+		await expect(canvas.getByText("Keep the scale fixed.").closest("li")).toHaveStyle({
+			position: "absolute",
+		});
+	},
+});
+
+/** One box without its section says nothing about where the note is. */
+export const OnePositionedNote = meta.story({
+	args: {
+		detail: {
+			sections: [{ notes: [], elements: plan.elements.slice(1, 2) }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Keep the scale fixed.").closest("li")).not.toHaveStyle({
+			position: "absolute",
+		});
+		await expect(canvas.getByText("Eli West")).toBeVisible();
+		await expect(canvas.queryByRole("group")).toBeNull();
 	},
 });
