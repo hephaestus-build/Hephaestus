@@ -65,6 +65,7 @@ class GitHubSourceReader implements SourceOperationManifest.Reader {
         for (var writer : current.contributors()) {
             var account = identities.accountFor(writer);
             account.ifPresent(accounts::add);
+            dependencies.add(SourceDependencies.writer(writer));
             dependencies.add(ScmVersion.ofContentDigest(
                             Long.toString(writer.providerId()),
                             writer.subject(),

@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.StoppedReviewEvidence;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRetentionProperties;
 import de.tum.cit.aet.hephaestus.reviews.runtime.StoppedReviewHistory;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.pin.StoppedEvidenceImport;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
@@ -53,9 +55,7 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             log.info("The review history has already left the database. Nothing to transfer.");
             return;
         }
-        var retention = Binder.get(environment)
-                .bindOrCreate("hephaestus.agent", ReviewRetentionProperties.class)
-                .payloadRetention();
+        var retention = retention(environment);
         var bucket = environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_BUCKET");
         var workspaces = new ArrayList<Long>();
         try (var statement = session.createStatement();
@@ -80,6 +80,14 @@ final class StoppedReviewTransfer implements DatabaseMigration.Transfer {
             record(session);
             log.info("Review history transfer verified for {} workspaces.", workspaces.size());
         }
+    }
+
+    /** The previous server could keep the steps of a review longer than the evidence store keeps any copied text. */
+    static Duration retention(Environment environment) {
+        var configured = Binder.get(environment)
+                .bindOrCreate("hephaestus.agent", ReviewRetentionProperties.class)
+                .payloadRetention();
+        return configured.compareTo(PinnedEvidence.LONGEST) < 0 ? configured : PinnedEvidence.LONGEST;
     }
 
     static boolean dropped(Connection session) throws SQLException {

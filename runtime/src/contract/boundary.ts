@@ -131,7 +131,17 @@ export interface Java {
 		},
 		Detail<Ref | Executable | { text: string; cursor?: string }>
 	>;
-	detail: Pair<{ owner: Run; part: number; parts: number; text: string } & Ref, Ref>;
+	// `continued` names the steps of the earlier run whose texts this run read before it wrote this one.
+	detail: Pair<
+		{
+			owner: Run;
+			part: number;
+			parts: number;
+			text: string;
+			continued?: readonly string[];
+		} & Ref,
+		Ref
+	>;
 	tools: Pair<{ owner: Owner }, { tools: readonly Tool[] }>;
 	profile: Pair<{ owner: Mentor }, Profile>;
 	cancel: Pair<

@@ -1,5 +1,5 @@
-import { DurableObject } from "cloudflare:workers";
 import type { Pin } from "#src/contract/kit.ts";
+import { Erasable } from "./erasable.ts";
 import { start, equal } from "./schema.ts";
 import { matches, type Signal, type Subscription } from "./signals.ts";
 import { sha, type Env, type Binding } from "./transport.ts";
@@ -21,7 +21,7 @@ function permits(binding: Binding, auth: Binding, op: string) {
 	}
 	return equal(binding, auth);
 }
-export class Run extends DurableObject<Env> {
+export class Run extends Erasable<Env> {
 	async watch(type: string, w: Subscription) {
 		return this.ctx.blockConcurrencyWhile(async () => {
 			if (await this.stopped()) {
@@ -130,18 +130,17 @@ export class Run extends DurableObject<Env> {
 		}
 	}
 	async erase(instance: string) {
-		const { storage } = this.ctx;
+		// The engine ends only a live instance after it deletes the state. This also ends a finished one.
+		try {
+			await this.env.INSTANCES.getByName(instance).abort();
+		} catch {
+			// The next request starts the empty object, and tells whether this one failed.
+		}
 		const deleted = await this.env.FLOW.deleteBatch([instance]);
 		if (deleted.errors.some((e) => e.code !== 10_400)) {
 			throw new Error("Erase failed");
 		}
-		await storage.transaction(async (tx) => {
-			const keys = await tx.list();
-			for (const key of keys.keys()) {
-				await tx.delete(key);
-			}
-			await tx.put("erased", true);
-		});
+		await this.clear("erased");
 	}
 	async accept(instance: string, auth: Binding, op: string, raw: string) {
 		return this.ctx.blockConcurrencyWhile(async () => {
