@@ -1,0 +1,112 @@
+import { Link, linkOptions, useLocation } from "@tanstack/react-router";
+import { expect, screen, userEvent, waitFor, within } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { expectSettledVisible } from "@/stories/overlay";
+import {
+	DetailBoundary,
+	type DetailAddress,
+	type DetailView,
+	useDetailLink,
+} from "./DetailBoundary";
+
+function ItemLink({ itemId, title }: { itemId: string; title: string }) {
+	const detailLink = useDetailLink();
+	return (
+		<Link
+			{...detailLink(
+				linkOptions({
+					to: "/w/$workspaceSlug/work/items/$itemId",
+					params: { workspaceSlug: "acme", itemId },
+				}),
+			)}
+		>
+			{title}
+		</Link>
+	);
+}
+const list = "/w/acme/work?repo=acme/web";
+const first = "/w/acme/work/items/12";
+const second = "/w/acme/work/items/15";
+function resolve({ pathname }: DetailAddress): DetailView | undefined {
+	if (pathname === first) {
+		return {
+			title: "Fix the login form",
+			content: <ItemLink itemId="15" title="Update the tests" />,
+		};
+	}
+	if (pathname === second) {
+		return {
+			title: "Update the tests",
+			content: <p>Check that the form keeps the email address.</p>,
+		};
+	}
+	return undefined;
+}
+
+function Work() {
+	const location = useLocation();
+	return (
+		<DetailBoundary workspaceSlug="acme" resolve={resolve}>
+			<output>{location.maskedLocation?.href ?? location.href}</output>
+			<p>
+				<ItemLink itemId="12" title="Fix the login form" />
+			</p>
+		</DetailBoundary>
+	);
+}
+
+const meta = preview.meta({
+	component: DetailBoundary,
+	parameters: { router: { initialUrl: list }, docs: isolatedDocs },
+	args: { workspaceSlug: "acme", resolve, children: null },
+	render: () => <Work />,
+});
+async function openItem() {
+	const link = screen.getByRole("link", { name: "Fix the login form" });
+	await expect(link).toHaveAttribute("href", first);
+	await userEvent.click(link);
+	const dialog = await screen.findByRole("dialog", { name: "Fix the login form" });
+	await expectSettledVisible(dialog);
+	return within(dialog);
+}
+export const Open = meta.story({
+	play: async () => {
+		const item = await openItem();
+		item.getByRole("button", { name: "Close" });
+	},
+});
+export const History = meta.story({
+	play: async ({ canvas }) => {
+		const item = await openItem();
+		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
+		const next = await screen.findByRole("dialog", { name: "Update the tests" });
+		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
+		canvas.getByText(second);
+		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
+		const previous = await screen.findByRole("dialog", { name: "Fix the login form" });
+		await userEvent.click(within(previous).getByRole("link", { name: "Update the tests" }));
+		await screen.findByRole("dialog", { name: "Update the tests" });
+		await userEvent.keyboard("{Escape}");
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(canvas.getByText(list)).toBeVisible();
+	},
+});
+export const Expand = meta.story({
+	play: async ({ canvas }) => {
+		const item = await openItem();
+		const expand = item.getByRole("link", { name: "Expand" });
+		await expect(expand).toHaveAttribute("href", first);
+		await userEvent.click(expand);
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(canvas.getByText(first)).toBeVisible();
+	},
+});
+
+export const Phone = meta.story({
+	globals: { viewport: { value: "phone390", isRotated: false } },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
+		await canvas.findByText(first);
+		await expect(screen.queryByRole("dialog")).toBeNull();
+	},
+});
