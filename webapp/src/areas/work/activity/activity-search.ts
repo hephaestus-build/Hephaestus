@@ -78,7 +78,7 @@ function isActivityCategory(value: string): value is ActivityCategory {
 	return ACTIVITY_CATEGORIES.some((category) => category === value);
 }
 
-/** A day of a custom range, as the calendar offers them; any other day drops to the preset. */
+/** A day of a custom period, as the calendar offers them; any other day drops to the preset. */
 const customDay = z.iso
 	.date()
 	.refine((day) => day >= toDayParam(EARLIEST_CUSTOM_DAY) && day <= toDayParam(new Date()))
@@ -86,7 +86,7 @@ const customDay = z.iso
 	.catch(undefined);
 
 /**
- * The period every activity page counts: a preset, `?range=1y`, or the days of a custom range,
+ * The period every activity page counts: a preset, `?range=1y`, or the days of a custom period,
  * `?from=2026-01-01&to=2026-03-31`, which win over the preset when both are valid.
  */
 const periodSearchSchema = z.object({

@@ -614,7 +614,7 @@ describe("practice profile route", () => {
 		await waitFor(() =>
 			expect(listed.at(-1)).toStrictEqual({ itemId: tracked, status: "PARTIAL", since: null }),
 		);
-		fireEvent.click(await screen.findByRole("button", { name: /^Reset/u }));
+		fireEvent.click(await screen.findByRole("button", { name: "Clear" }));
 		await waitFor(() =>
 			expect(listed.at(-1)).toStrictEqual({ itemId: null, status: null, since: null }),
 		);

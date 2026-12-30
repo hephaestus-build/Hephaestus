@@ -191,7 +191,9 @@ export function TrendPlot({
 								/>
 							))}
 						</ul>
-						{plottedKinds.length === 0 && <EmptyState variant="plain" title="None in this range" />}
+						{plottedKinds.length === 0 && (
+							<EmptyState variant="plain" title="None in this period" />
+						)}
 					</div>
 				</div>
 				<figcaption id={summaryId} className="sr-only">

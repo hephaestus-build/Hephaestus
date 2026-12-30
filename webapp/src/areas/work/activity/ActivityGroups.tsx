@@ -50,7 +50,7 @@ export function ActivityGroups<T extends { source: ProviderReference }>({
 	}
 	const choices = toolOptions(activitySources(state.groups.map((group) => group.source)));
 	if (choices.length === 0) {
-		return <p className="text-sm text-muted-foreground">No code activity in this range.</p>;
+		return <p className="text-sm text-muted-foreground">No code activity in this period.</p>;
 	}
 	return (
 		<div className="space-y-8">
@@ -89,7 +89,7 @@ export function NativeTrends({ state, period }: { state: SummaryState; period: A
 	);
 	if (origins.size === 0) {
 		return (
-			<p className="text-sm text-muted-foreground">No activity from other tools in this range.</p>
+			<p className="text-sm text-muted-foreground">No activity from other tools in this period.</p>
 		);
 	}
 	return (

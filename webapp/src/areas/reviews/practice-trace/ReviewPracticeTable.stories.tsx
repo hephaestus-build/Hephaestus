@@ -139,7 +139,7 @@ export const FilterByOutcome = meta.story({
 		await expect(canvas.queryByText("Product language")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("Descriptive pull requests")).not.toBeInTheDocument();
 		// The admin Observations tab's Outcome facet, with its Reset.
-		await userEvent.click(canvas.getByRole("button", { name: /^Reset/u }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await expect(args.onFiltersChange).toHaveBeenCalledWith({});
 	},
 });

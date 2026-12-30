@@ -19,7 +19,7 @@ export interface ReviewFilterBarProps extends ScopeFiltersProps {
 	pills: AppliedFacetPill[];
 	/** Pills for filters with no control in the row, such as one a link set: "Finished after merge: Only". */
 	referencePills?: ReactNode;
-	/** Whether one of the tab's own facets narrows the list, which offers "Reset". */
+	/** Whether one of the tab's own facets narrows the list, which offers "Clear". */
 	hasFacet: boolean;
 	/** Clears the tab's own facets. The shared scope stays. */
 	onReset: () => void;
