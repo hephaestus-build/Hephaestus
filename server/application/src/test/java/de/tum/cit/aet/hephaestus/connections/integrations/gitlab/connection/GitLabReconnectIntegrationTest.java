@@ -104,6 +104,25 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldNotReconnectAGroupThatAnotherConnectionReads() {
+        var workspace = workspace();
+        long ended = disconnected(workspace, 41L);
+        var active = new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(SERVER, 41L, null));
+        active.setCredentials(new BearerToken("other-credential", null), converter);
+        ConnectionFixtures.reachState(active, ConnectionState.ACTIVE);
+        connections.saveAndFlush(active);
+
+        assertThatThrownBy(() -> reconnect(workspace, 41L))
+                .hasMessageContaining("This workspace already has a connection to this GitLab account.");
+
+        assertThat(connections
+                        .findByIdAndWorkspaceId(ended, workspace.getId())
+                        .orElseThrow()
+                        .getState())
+                .isEqualTo(ConnectionState.DISCONNECTED);
+    }
+
+    @Test
     void shouldNotFindTheDisconnectedConnectionOfAnotherWorkspace() {
         var other = workspace();
         long foreign = disconnected(other, 41L);
