@@ -177,6 +177,12 @@ public class OutlineDocument {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** A delivery or metadata change cannot grant the next version the previous listing's audience. */
+    public void withdrawListing() {
+        readerRegistration = null;
+        readerGeneration = null;
+    }
+
     /** Whether the document has been tombstoned (removed upstream). */
     public boolean isDeleted() {
         return deletedAt != null;

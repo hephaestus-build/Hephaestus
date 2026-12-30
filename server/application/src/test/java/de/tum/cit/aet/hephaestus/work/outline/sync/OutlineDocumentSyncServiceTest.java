@@ -1277,6 +1277,23 @@ class OutlineDocumentSyncServiceTest extends BaseUnitTest implements ListingCont
     }
 
     @Test
+    void shouldNotTransferAListingToAnEditedDocumentBeforeItIsListedAgain() {
+        var row = mirrored("doc-1");
+        row.setOutlineUpdatedAt(T1);
+        row.setReaderRegistration(7L);
+        row.setReaderGeneration(3L);
+        inMirror(row);
+        when(outlineApiClient.getDocumentInfo(SERVER_URL, "token", "doc-1")).thenReturn(Optional.of(meta("doc-1", T2)));
+        when(outlineApiClient.exportDocument(SERVER_URL, "token", "doc-1")).thenReturn("Edited");
+
+        service(10).refreshDocument(REF, "documents.update", "doc-1", UNDATED, EventSteps.untracked());
+
+        assertThat(row.getBodyMarkdown()).isEqualTo("Edited");
+        assertThat(row.getReaderRegistration()).isNull();
+        assertThat(row.getReaderGeneration()).isNull();
+    }
+
+    @Test
     void refreshDocument_storesTheFullUrlSlug_matchingTheFullReconcilePath() {
         // The webhook targeted-refresh path must store the same slug format as full reconcile — the
         // full "<title-slug>-<urlId>" trailing URL segment, not the bare urlId — or a document linked

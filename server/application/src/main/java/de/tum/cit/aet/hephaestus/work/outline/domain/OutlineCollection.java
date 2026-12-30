@@ -139,6 +139,12 @@ public class OutlineCollection {
                 || readers.getReadersSyncedAt() == null
                 || subject.isBlank()
                 || subject.length() > 64) return false;
+        // A pending collection can finish under a later grant. It cannot inherit documents listed by the old one.
+        if (readerLifecycle != null
+                && (!subject.equals(readerSubject)
+                        || readerLifecycle != lifecycle
+                        || readerCredential == null
+                        || readerCredential != credential)) return false;
         readerSubject = subject;
         readerLifecycle = lifecycle;
         readerCredential = credential;
@@ -194,7 +200,11 @@ public class OutlineCollection {
     public void recordTeamAccess(Selection selection, Instant requestedAt, @Nullable String permission) {
         if (!isEnabled() || selection.registrationId() != id || !collectionId.equals(selection.collectionId())) return;
         if ("read".equals(permission) || "read_write".equals(permission)) {
-            if (readers.confirmedOpenToTeam(selection.generation(), requestedAt)) readerSubject = null;
+            if (readers.confirmedOpenToTeam(selection.generation(), requestedAt)) {
+                readerSubject = null;
+                readerLifecycle = null;
+                readerCredential = null;
+            }
         } else {
             withdrawTeamAccess();
         }

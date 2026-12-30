@@ -46,6 +46,20 @@ class OutlineCollectionTest {
     }
 
     @Test
+    void shouldRequireANewCatalogBeforeAnotherCredentialCanUseTheCollection() {
+        var collection = selected(1L);
+        collection.recordTeamAccess(collection.selection(), REQUESTED, "read");
+        var listed = collection.selection();
+        assertThat(collection.confirmReader(listed, "reader", 1, 2)).isTrue();
+        assertThat(collection.confirmReader(listed, "other", 1, 2)).isFalse();
+        assertThat(collection.confirmReader(listed, "reader", 1, 3)).isFalse();
+        assertThat(collection.confirmReader(listed, "reader", 2, 2)).isFalse();
+        collection.recordTeamAccess(listed, REQUESTED.plusSeconds(1), "read");
+        assertThat(collection.confirmReader(collection.selection(), "other", 2, 3))
+                .isTrue();
+    }
+
+    @Test
     void shouldRequireANewAnswerAfterPauseAndIgnoreRepliesForARemovedSelection() {
         var collection = selected(1L);
         collection.recordTeamAccess(collection.selection(), REQUESTED, "read");

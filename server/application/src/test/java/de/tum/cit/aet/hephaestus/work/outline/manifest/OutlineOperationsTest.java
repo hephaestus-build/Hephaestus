@@ -101,6 +101,7 @@ class OutlineOperationsTest {
         when(permission.identities(7, 19)).thenReturn(List.of(new PersonIdentity(1, "writer", "team")));
         doc.setOutlineRevision(5L);
         assertThat(operations.read(access, pinned)).isEmpty();
+        selection.recordTeamAccess(selection.selection(), now, "read");
         selection.confirmReader(selection.selection(), "reader", 3, 5);
         assertThat(operations.authorize(access, item, version.value())).isEmpty();
         selection.recordTeamAccess(selection.selection(), viewer.since(), "read");

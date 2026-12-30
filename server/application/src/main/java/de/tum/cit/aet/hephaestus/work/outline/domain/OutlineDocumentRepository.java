@@ -95,7 +95,8 @@ public interface OutlineDocumentRepository extends JpaRepository<OutlineDocument
      */
     @Query(value = """
             UPDATE outline_document d
-            SET deleted_at = now(), outline_revision = NULL, published_at = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
+            SET deleted_at = now(), outline_revision = NULL, published_at = NULL, reader_registration = NULL,
+                reader_generation = NULL, body_markdown = NULL, content_hash = NULL, created_by_subject = NULL,
                 created_by_name = NULL, updated_by_subject = NULL, updated_by_name = NULL,
                 collaborator_subjects = NULL, updated_at = now(), version = d.version + 1
             FROM (SELECT id FROM outline_document

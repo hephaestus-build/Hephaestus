@@ -117,6 +117,7 @@ public class OutlineMirrorRetentionService {
     static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {
         if (sourceUpdatedAt != null && ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt())) return;
         if (sourceUpdatedAt != null) doc.setOutlineUpdatedAt(sourceUpdatedAt);
+        doc.withdrawListing();
         doc.setDeletedAt(now);
         doc.setOutlineRevision(null);
         doc.setPublishedAt(null);

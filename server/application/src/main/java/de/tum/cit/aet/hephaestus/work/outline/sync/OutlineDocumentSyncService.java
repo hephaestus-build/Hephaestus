@@ -455,6 +455,7 @@ public class OutlineDocumentSyncService {
                         documentId,
                         payloadUpdatedAt,
                         doc -> {
+                            doc.withdrawListing();
                             doc.setArchivedAt(archivedAt);
                             doc.setOutlineRevision(null);
                             doc.setOutlineUpdatedAt(payloadUpdatedAt);
@@ -872,6 +873,7 @@ public class OutlineDocumentSyncService {
                     if (existingRow != null
                             && ProviderStateVersion.cannotReplace(upstreamUpdatedAt, doc.getOutlineUpdatedAt())
                             && !Objects.equals(existingRow.version(), doc.getVersion())) return;
+                    doc.withdrawListing();
                     doc.setCollectionId(desiredCollectionId);
                     doc.setCollectionSlug(desiredCollectionSlug);
                     doc.setParentDocumentId(desiredParentDocumentId);
@@ -986,6 +988,7 @@ public class OutlineDocumentSyncService {
                             && ProviderStateVersion.cannotReplace(meta.updatedAt(), doc.getOutlineUpdatedAt())
                             && !Objects.equals(snapshot.version(), doc.getVersion())) return;
                     doc.setOutlineUpdatedAt(meta.updatedAt());
+                    doc.withdrawListing();
                     doc.setCollectionId(collection.getCollectionId());
                     doc.setCollectionSlug(OutlineSyncMapping.collectionSlug(collection));
                     doc.setParentDocumentId(meta.parentDocumentId());
