@@ -345,6 +345,8 @@ erDiagram
         BIGINT organization_id PK,FK
         BIGINT user_id PK,FK
         VARCHAR(32) role "NOT NULL"
+        VARCHAR(255) membership_origin
+        VARCHAR(255) native_role
     }
 
     OutlineCollection {
@@ -633,10 +635,18 @@ erDiagram
         TIMESTAMPTZ organization_missing_since
     }
 
+    TeamInheritedMember {
+        VARCHAR(255) native_role "NOT NULL"
+        BIGINT team_id PK,FK
+        BIGINT user_id PK,FK
+    }
+
     TeamMembership {
         VARCHAR(32) role
         BIGINT user_id PK,FK
         BIGINT team_id PK,FK
+        VARCHAR(255) membership_origin
+        VARCHAR(255) native_role
     }
 
     TeamRepositoryPermission {
@@ -747,6 +757,8 @@ erDiagram
     User ||--o{ Milestone : created_by
     IdentityProvider ||--o{ Milestone : references
     IdentityProvider ||--o{ Organization : references
+    Organization ||--o{ OrganizationMembership : belongs_to
+    User ||--o{ OrganizationMembership : belongs_to
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
     Workspace ||--o{ OutlineCollection : has
@@ -780,6 +792,8 @@ erDiagram
     Workspace ||--o{ SyncJob : has
     Organization ||--o{ Team : has
     IdentityProvider ||--o{ Team : references
+    User ||--o{ TeamMembership : belongs_to
+    Team ||--o{ TeamMembership : belongs_to
     IdentityProvider ||--o{ User : references
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
@@ -797,8 +811,6 @@ erDiagram
     Issue }o--o{ IssueBlocking : blocking_issue_id
     Issue }o--o{ IssueLabel : labeled
     Label }o--o{ IssueLabel : labeled
-    Organization }o--o{ OrganizationMembership : belongs_to
-    User }o--o{ OrganizationMembership : belongs_to
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
     Issue }o--o{ PullRequestClosingIssue : has
@@ -809,8 +821,8 @@ erDiagram
     Team }o--o{ PullRequestRequestedTeam : has
     Repository }o--o{ RepositoryCollaborator : has
     User }o--o{ RepositoryCollaborator : has
-    User }o--o{ TeamMembership : belongs_to
-    Team }o--o{ TeamMembership : belongs_to
+    Team }o--o{ TeamInheritedMember : belongs_to
+    User }o--o{ TeamInheritedMember : belongs_to
     Team }o--o{ TeamRepositoryPermission : has
     Repository }o--o{ TeamRepositoryPermission : has
     Connection }o--o{ WorkspaceOrganization : has

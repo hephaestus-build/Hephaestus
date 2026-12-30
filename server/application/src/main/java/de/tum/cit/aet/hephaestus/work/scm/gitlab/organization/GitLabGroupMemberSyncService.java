@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabMembershipEvidence;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabAccessLevel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse.GitLabMemberUser;
@@ -276,8 +277,11 @@ public class GitLabGroupMemberSyncService {
                 Thread.sleep(gitLabProperties.paginationThrottle().toMillis());
             } while (pageCount < MAX_PAGINATION_PAGES);
 
-            Map<Long, OrganizationMemberRole> syncedRoles = new HashMap<>();
-            Map<Long, Long> nativeIds = new HashMap<>();
+            var evidence = syncCompletedNormally && everyMemberIdentified && !listedByNativeId.isEmpty()
+                    ? GitLabMembershipEvidence.read(
+                            client, graphQlClientProvider, responseHandler, scopeId, groupFullPath, groupId)
+                    : Optional.<GitLabMembershipEvidence>empty();
+            Map<Long, ListedMember> syncedMembers = new HashMap<>();
             Set<Long> kept = new HashSet<>();
             boolean complete = syncCompletedNormally && everyMemberIdentified;
             if (complete) {
@@ -290,8 +294,7 @@ public class GitLabGroupMemberSyncService {
                         complete = false;
                         break;
                     }
-                    syncedRoles.put(userId, mapAccessLevel(listed.accessLevel()));
-                    nativeIds.put(userId, listed.nativeId());
+                    syncedMembers.put(userId, listed);
                 }
             }
             if (complete) {
@@ -303,11 +306,21 @@ public class GitLabGroupMemberSyncService {
                     }
                     // A row the database refused for an erasure is not kept, so stale removal deletes a stored one.
                     kept.clear();
-                    syncedRoles.forEach((userId, role) -> {
+                    syncedMembers.forEach((userId, listed) -> {
                         // Checked again in the transaction that writes: an erasure admitted since the first check
                         // keeps the row out, and the check wakes the restricted-identity sweep after this commit.
-                        if (erased.erased(providerId, Objects.requireNonNull(nativeIds.get(userId)))) return;
-                        if (organizationMembershipRepository.upsertMembership(organization.getId(), userId, role) > 0) {
+                        if (erased.erased(providerId, listed.nativeId())) return;
+                        if (organizationMembershipRepository.upsertMembership(
+                                        organization.getId(),
+                                        userId,
+                                        mapAccessLevel(listed.accessLevel()),
+                                        listed.accessLevel().stringValue(),
+                                        evidence.map(e -> e.origin(
+                                                        listed.nativeId(),
+                                                        listed.accessLevel().stringValue(),
+                                                        true))
+                                                .orElse(null))
+                                > 0) {
                             kept.add(userId);
                         }
                     });

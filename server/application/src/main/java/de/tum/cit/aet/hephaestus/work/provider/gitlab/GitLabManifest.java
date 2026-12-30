@@ -61,6 +61,39 @@ new PlaceKind.Role("MINIMAL_ACCESS", "Minimal access"));
     }
 
     @Override
+    public boolean rootIsTeam() {
+        return true;
+    }
+
+    private static final List<String> GROUP_ROLES =
+            List.of("GUEST", "PLANNER", "REPORTER", "DEVELOPER", "MAINTAINER", "OWNER", "ADMIN");
+
+    @Override
+    public boolean inheritedRoleIsHigher(String inherited, String direct) {
+        int level = GROUP_ROLES.indexOf(direct);
+        return level >= 0 && GROUP_ROLES.indexOf(inherited) > level;
+    }
+
+    @Override
+    public RootPage rootPage(String path) {
+        return new RootPage(groupKind(path), "scm.group", teamName(), members(path));
+    }
+
+    @Override
+    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
+        String path = sameNativeId ? root : root + "/" + slug;
+        return new TeamPage(groupKind(path), path, path, members(path));
+    }
+
+    private static String groupKind(String path) {
+        return path.contains("/") ? "GITLAB_SUBGROUP" : "GITLAB_GROUP";
+    }
+
+    private static String members(String path) {
+        return "groups/" + path + "/-/group_members";
+    }
+
+    @Override
     public boolean isReviewAnchor(String fragment) {
         return fragment.equals("discussion");
     }

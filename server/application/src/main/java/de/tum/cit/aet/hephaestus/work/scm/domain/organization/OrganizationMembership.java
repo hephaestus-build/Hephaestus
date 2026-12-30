@@ -9,6 +9,7 @@ import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
+import org.jspecify.annotations.Nullable;
 
 @Entity
 @Table(name = "organization_membership")
@@ -33,4 +34,10 @@ public class OrganizationMembership {
     @Enumerated(EnumType.STRING)
     @Column(name = "role", length = 32, nullable = false)
     private OrganizationMemberRole role;
+
+    @Nullable
+    private String nativeRole;
+
+    @Nullable
+    private String membershipOrigin;
 }

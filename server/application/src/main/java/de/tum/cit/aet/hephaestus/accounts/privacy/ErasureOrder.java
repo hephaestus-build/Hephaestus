@@ -116,6 +116,7 @@ final class ErasureOrder {
             new Step(WORK, "pull_request_requested_reviewers"),
             new Step(WORK, "repository_collaborator"),
             new Step(WORK, "resource_reader"),
+            new Step(WORK, "team_inherited_member"),
             new Step(WORK, "team_membership"),
             new Step(WORK, "git_commit_authored_content"),
             new Step(WORK, "commit_file_change"),

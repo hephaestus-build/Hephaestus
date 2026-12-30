@@ -94,6 +94,7 @@ enum TableScope {
                         "silent_mode",
                         "system_secret",
                         "team",
+                        "team_inherited_member",
                         "team_membership",
                         "team_repository_permission",
                         "user",

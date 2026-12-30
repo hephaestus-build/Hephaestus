@@ -65,6 +65,12 @@ public class TeamMembership implements Persistable<TeamMembership.Id> {
     @Enumerated(EnumType.STRING)
     private Role role;
 
+    @Nullable
+    private String nativeRole;
+
+    @Nullable
+    private String membershipOrigin;
+
     /**
      * Tracks whether this entity is new (not yet persisted).
      * Used by {@link #isNew()} to help JPA decide between persist vs merge.

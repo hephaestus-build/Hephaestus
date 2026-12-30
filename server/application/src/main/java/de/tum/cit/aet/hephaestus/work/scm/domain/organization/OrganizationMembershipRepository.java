@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -17,12 +18,35 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface OrganizationMembershipRepository
         extends JpaRepository<OrganizationMembership, OrganizationMembershipId> {
+    record Member(
+            Long id,
+            Long nativeId,
+            String login,
+            @Nullable String name,
+            @Nullable String avatarUrl,
+            @Nullable String htmlUrl,
+            @Nullable String nativeRole,
+            @Nullable String origin) {}
+
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository$Member(
+            u.id, u.nativeId, u.login, u.name, u.avatarUrl, u.htmlUrl, m.nativeRole, m.membershipOrigin)
+        FROM OrganizationMembership m JOIN User u ON u.id = m.userId
+        WHERE m.organizationId = :orgId AND u.providerId = :providerId AND u.type = 'USER'
+        ORDER BY u.login, u.id
+        """)
+    List<Member> roster(long orgId, long providerId);
+
     @Query("SELECT m.userId FROM OrganizationMembership m WHERE m.organizationId = :orgId")
     List<Long> findUserIdsByOrganizationId(@Param("orgId") Long organizationId);
 
     List<OrganizationMembership> findByOrganizationId(Long organizationId);
 
     Optional<OrganizationMembership> findByOrganizationIdAndUserId(Long organizationId, Long userId);
+
+    default int upsertMembership(Long organizationId, Long userId, OrganizationMemberRole role) {
+        return upsertMembership(organizationId, userId, role, null, null);
+    }
 
     /**
      * Stores the membership and returns the row count: 0 when the database refused the row because an erasure
@@ -31,19 +55,21 @@ public interface OrganizationMembershipRepository
     @Modifying
     @Transactional
     @Query(value = """
-        INSERT INTO organization_membership (organization_id, user_id, role)
-        VALUES (:orgId, :userId, :#{#role.name()})
+        INSERT INTO organization_membership (organization_id, user_id, role, native_role, membership_origin)
+        VALUES (:orgId, :userId, :#{#role.name()}, :nativeRole, :origin)
         ON CONFLICT (organization_id, user_id)
-        DO UPDATE SET role = EXCLUDED.role
+        DO UPDATE SET role = EXCLUDED.role, native_role = EXCLUDED.native_role, membership_origin = EXCLUDED.membership_origin
         """, nativeQuery = true)
     int upsertMembership(
             @Param("orgId") Long organizationId,
             @Param("userId") Long userId,
-            @Param("role") OrganizationMemberRole role);
+            @Param("role") OrganizationMemberRole role,
+            @Param("nativeRole") @Nullable String nativeRole,
+            @Param("origin") @Nullable String origin);
 
     /**
      * Stores the membership of a person whose role the provider does not name: a stored role stays, and a new membership
-     * gets {@code MEMBER}. Returns the row count like {@link #upsertMembership}.
+     * gets {@code MEMBER}. Returns the row count like the role upsert.
      */
     @Modifying
     @Transactional

@@ -57,6 +57,9 @@ class GuardTriggerTimingDatabaseTest {
                     "organization_membership.trg_organization_membership_skips_erased_user",
                     "skips an erased person's row by returning NULL; no foreign key references the table"),
             Map.entry(
+                    "team_inherited_member.trg_team_inherited_member_skips_erased_user",
+                    "skips an erased person's row by returning NULL; no foreign key references the table"),
+            Map.entry(
                     "team_membership.trg_team_membership_skips_erased_user",
                     "skips an erased person's row by returning NULL; no foreign key references the table"),
             Map.entry(

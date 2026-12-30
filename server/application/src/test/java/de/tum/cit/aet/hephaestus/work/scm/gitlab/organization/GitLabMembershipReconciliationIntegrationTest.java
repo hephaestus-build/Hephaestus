@@ -760,6 +760,9 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldAdmitAnInheritedStudentAndHoldEachMembersHighestGrant() {
+        answer("GetGroupMembers " + COURSE + " DIRECT", page(false, member(ASSISTANT, "assistant", 30)));
+        answer("GetGroupMembers " + COURSE + " INHERITED", page(false, member(STUDENT, "student", 30)));
+        answer("GetGroupMembers " + COURSE + " SHARED_FROM_GROUPS", page(false, member(ASSISTANT, "assistant", 40)));
         answer(
                 "GetGroupMembers " + COURSE,
                 page(
@@ -771,6 +774,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(memberSync.syncGroupMemberships(workspace.getId(), COURSE, course))
                 .isEqualTo(2);
 
+        assertThat(roster.findByOrganizationIdAndUserId(course.getId(), userId(STUDENT))
+                        .orElseThrow()
+                        .getMembershipOrigin())
+                .isEqualTo("INHERITED");
+        assertThat(roster.findByOrganizationIdAndUserId(course.getId(), userId(ASSISTANT))
+                        .orElseThrow()
+                        .getMembershipOrigin())
+                .isEqualTo("INVITED");
         assertThat(relationsAsked.get("GetGroupMembers " + COURSE))
                 .as("the connected group's effective members, as GET /groups/:id/members/all" + " lists them")
                 .isEqualTo(List.of("DIRECT", "INHERITED", "SHARED_FROM_GROUPS"));
@@ -778,6 +789,50 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         assertThat(groupRoleOf(ASSISTANT)).contains(OrganizationMemberRole.ADMIN);
         assertThat(workspaceRoleOf(ASSISTANT)).contains(WorkspaceRole.ADMIN);
         assertThat(eligibleAccounts()).contains(accountId(userId(STUDENT)), accountId(userId(ASSISTANT)));
+    }
+
+    @Test
+    void shouldShowInheritedSubgroupMembershipWithoutGrantingWorkspaceAccess() {
+        String subgroup = "GetGroupMembers " + COURSE + "/team-1 ";
+        answerTeamSync(page(false), page(false, member(ASSISTANT, "assistant", 40)));
+        answer(subgroup + "DIRECT", groupPage(TEAM_1, page(false, member(ASSISTANT, "assistant", 40))));
+        answer(
+                subgroup + "INHERITED",
+                groupPage(TEAM_1, page(true, member(STUDENT, "student", 30))),
+                groupPage(TEAM_1, page(false)));
+        teamSync.syncTeamsForGroup(workspace.getId(), COURSE);
+        var teamId = teams.findByNativeIdAndProviderId(TEAM_1, Objects.requireNonNull(gitLab.getId()))
+                .orElseThrow()
+                .getId();
+        var studentId = userId(STUDENT);
+        assertThat(teamMemberships
+                        .findByTeam_IdAndUser_Id(teamId, userId(ASSISTANT))
+                        .orElseThrow()
+                        .getMembershipOrigin())
+                .isEqualTo("DIRECT");
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamId, studentId)).isFalse();
+        assertThat(workspaceRoleOf(STUDENT)).isEmpty();
+        assertThat(inheritedRoles(teamId, studentId)).containsExactly("DEVELOPER");
+
+        answerTeamSync(page(false), page(false));
+        answer(
+                subgroup + "INHERITED",
+                groupPage(TEAM_1, page(true, member(STUDENT, "student", 40))),
+                "{\"data\":{\"group\":null}}");
+        teamSync.syncTeamsForGroup(workspace.getId(), COURSE);
+        assertThat(inheritedRoles(teamId, studentId)).containsExactly("DEVELOPER");
+
+        answerTeamSync(page(false), page(false));
+        teamSync.syncTeamsForGroup(workspace.getId(), COURSE);
+        assertThat(inheritedRoles(teamId, studentId)).isEmpty();
+    }
+
+    private List<@Nullable String> inheritedRoles(long teamId, long userId) {
+        return jdbc.queryForList(
+                "SELECT native_role FROM team_inherited_member WHERE team_id=? AND user_id=?",
+                String.class,
+                teamId,
+                userId);
     }
 
     @Test
@@ -2499,6 +2554,20 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     }
                 }
                 Object relations = request.getVariables().get("relations");
+                if (lastRequest.startsWith("GetGroupMembers ")
+                        && relations instanceof List<?> list
+                        && list.size() == 1) {
+                    lastRequest += " " + list.getFirst();
+                    if (answers.getOrDefault(lastRequest, new ArrayDeque<>()).isEmpty()) {
+                        answer(
+                                lastRequest,
+                                groupPage(
+                                        lastRequest.startsWith("GetGroupMembers " + COURSE + "/team-1 ")
+                                                ? TEAM_1
+                                                : COURSE_ID,
+                                        page(false)));
+                    }
+                }
                 if (relations != null) {
                     relationsAsked.put(lastRequest, relations);
                 }

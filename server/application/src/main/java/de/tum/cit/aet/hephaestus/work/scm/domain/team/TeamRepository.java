@@ -25,6 +25,28 @@ import org.springframework.stereotype.Repository;
 @Repository
 @WorkspaceAgnostic("SCM mirror rows are shared across workspaces; callers validate the provider or monitored scope")
 public interface TeamRepository extends JpaRepository<Team, Long> {
+    @Query("""
+        SELECT count(s) > 0 FROM WorkspaceTeamSettings s JOIN s.team t
+        WHERE s.id.workspaceId = :workspaceId AND t.organization.id = :organizationId
+          AND t.providerId = :providerId AND t.nativeId = :nativeId AND s.hidden
+        """)
+    boolean isHiddenRoot(long workspaceId, long organizationId, long providerId, long nativeId);
+
+    @Modifying
+    @Query(value = "DELETE FROM team_inherited_member WHERE team_id = :teamId", nativeQuery = true)
+    void clearInherited(long teamId);
+
+    @Modifying
+    @Query(value = """
+        INSERT INTO team_inherited_member (team_id, user_id, native_role)
+        VALUES (:teamId, :userId, :nativeRole)
+        ON CONFLICT (team_id, user_id) DO UPDATE SET native_role = EXCLUDED.native_role
+        """, nativeQuery = true)
+    void insertInherited(long teamId, long userId, String nativeRole);
+
+    @EntityGraph(attributePaths = {"inheritedMembers", "inheritedMembers.user"})
+    List<Team> findWithInheritedMembersByOrganizationIdAndProviderId(long organizationId, long providerId);
+
     Optional<Team> findByNativeIdAndProviderId(Long nativeId, Long providerId);
 
     /**

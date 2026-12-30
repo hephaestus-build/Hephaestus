@@ -47,6 +47,22 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
     @Override
+    public RootPage rootPage(String path) {
+        return new RootPage(
+                "GITHUB_ORGANIZATION",
+                "scm.organization",
+                new ItemDescriptor.Words("organization", "organizations"),
+                "orgs/" + path + "/people");
+    }
+
+    @Override
+    public TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child) {
+        var address = "orgs/" + root + "/teams/" + slug;
+        return new TeamPage(
+                child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
+    }
+
+    @Override
     public boolean isReviewAnchor(String fragment) {
         return fragment.matches("pullrequestreview-[1-9][0-9]{0,18}");
     }

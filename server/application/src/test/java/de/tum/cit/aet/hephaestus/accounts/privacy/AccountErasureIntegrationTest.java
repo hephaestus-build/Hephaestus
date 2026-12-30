@@ -3093,6 +3093,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
+        assertThat(export.path("stores").path("team_inherited_member"))
+                .extracting(row -> row.path("native_role").asString())
+                .containsExactly("DEVELOPER", "DEVELOPER");
+        for (String store : List.of("organization_membership", "team_membership")) {
+            assertThat(export.path("stores").path(store)).anySatisfy(row -> {
+                assertThat(row.path("native_role").asString()).isEqualTo("REPORTER");
+                assertThat(row.path("membership_origin").asString()).isEqualTo("INVITED");
+            });
+        }
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);

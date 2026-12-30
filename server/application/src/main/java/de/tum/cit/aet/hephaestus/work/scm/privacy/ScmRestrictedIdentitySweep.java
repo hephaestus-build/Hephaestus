@@ -79,7 +79,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
     static final String PROFILE = "user";
     private static final Pattern NATIVE_ID = Pattern.compile("[0-9]{1,19}");
     static final List<String> MEMBERSHIPS =
-            List.of("organization_membership", "team_membership", "repository_collaborator");
+            List.of("organization_membership", "team_membership", "team_inherited_member", "repository_collaborator");
     /** The item event actor store. The sweep uses the same predicate as the erasure request. */
     static final String ACTOR = "item_event";
     /** The stores that link a person to an item: assignee, reviewer, merger, thread resolver and actor (#6188). */
@@ -267,6 +267,7 @@ public class ScmRestrictedIdentitySweep implements RestrictedRowRepair, ScmPerso
                   ((u.login IS DISTINCT FROM 'erased:' || u.id OR u.name IS NOT NULL OR u.email IS NOT NULL
                         OR COALESCE(u.avatar_url, '') <> '' OR COALESCE(u.html_url, '') <> '')
                     OR EXISTS (SELECT 1 FROM organization_membership m WHERE m.user_id = u.id)
+                    OR EXISTS (SELECT 1 FROM team_inherited_member m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM team_membership m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM repository_collaborator m WHERE m.user_id = u.id)
                     OR EXISTS (SELECT 1 FROM issue_assignee m WHERE m.user_id = u.id)

@@ -56,6 +56,22 @@ public interface ScmManifest extends IntegrationManifest {
         return new Words(outcome + " " + work.one(), outcome + " " + work.many());
     }
 
+    record TeamPage(String kind, String path, String address, String members) {}
+
+    record RootPage(String kind, String referenceKind, ItemDescriptor.Words noun, String members) {}
+
+    RootPage rootPage(String path);
+
+    TeamPage teamPage(String root, String slug, boolean sameNativeId, boolean child);
+
+    default boolean rootIsTeam() {
+        return false;
+    }
+
+    default boolean inheritedRoleIsHigher(String inherited, String direct) {
+        return false;
+    }
+
     boolean isReviewAnchor(String fragment);
 
     String reviewPrefix();

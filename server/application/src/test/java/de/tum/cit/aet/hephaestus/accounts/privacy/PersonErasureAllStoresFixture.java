@@ -1028,8 +1028,31 @@ final class PersonErasureAllStoresFixture {
                 base,
                 "name_with_owner",
                 "shared/repository-" + base);
-        row("organization_membership", "organization_id", base, "user_id", user, "role", "MEMBER");
-        row("team_membership", "team_id", base + 1, "user_id", user, "role", "MEMBER");
+        row(
+                "organization_membership",
+                "organization_id",
+                base,
+                "user_id",
+                user,
+                "role",
+                "MEMBER",
+                "native_role",
+                "REPORTER",
+                "membership_origin",
+                "INVITED");
+        row("team_inherited_member", "team_id", base + 1, "user_id", user, "native_role", "DEVELOPER");
+        row(
+                "team_membership",
+                "team_id",
+                base + 1,
+                "user_id",
+                user,
+                "role",
+                "MEMBER",
+                "native_role",
+                "REPORTER",
+                "membership_origin",
+                "INVITED");
         row("team_repository_permission", "team_id", base + 1, "repository_id", base + 2, "permission", "READ");
         row("repository_collaborator", "repository_id", base + 2, "user_id", user, "permission", "READ");
         row(

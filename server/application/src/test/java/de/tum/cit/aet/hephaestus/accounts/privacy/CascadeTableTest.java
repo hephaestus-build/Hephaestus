@@ -761,6 +761,7 @@ class CascadeTableTest extends BaseUnitTest {
             "slack_thread",
             "sync_job",
             "team",
+            "team_inherited_member",
             "team_membership",
             "team_repository_permission",
             "trial",

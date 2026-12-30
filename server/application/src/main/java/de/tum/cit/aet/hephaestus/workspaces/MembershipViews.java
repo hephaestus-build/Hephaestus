@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPublicActivity;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.dto.DirectoryAccountDTO;
 import de.tum.cit.aet.hephaestus.workspaces.dto.PublicActivityAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.dto.WorkspaceMembershipDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberReviewScope;
@@ -29,6 +31,21 @@ public class MembershipViews {
     private final AccountPublicActivity publicActivityChoices;
     private final MembershipReviewSelection selections;
     private final MemberReviewScope memberScope;
+
+    public List<DirectoryAccountDTO> directory(long workspaceId) {
+        var ids = memberships.directoryAccountIds(workspaceId);
+        return accounts.references(workspaceId, ids).values().stream()
+                .filter(account ->
+                        account.displayName() != null || !account.identities().isEmpty())
+                .map(account -> new DirectoryAccountDTO(
+                        account.id(),
+                        account.displayName(),
+                        account.avatarUrl(),
+                        account.identities().stream()
+                                .map(ProviderIdentityRefDTO::reference)
+                                .toList()))
+                .toList();
+    }
 
     public Page<WorkspaceMembershipDTO> page(long workspaceId, Page<Membership> page) {
         var accountIds = page.getContent().stream()
