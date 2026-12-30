@@ -12,7 +12,11 @@ public record ArtifactsRetiring(long workspaceId, List<Link> links, Reason reaso
         links = List.copyOf(links);
     }
 
-    public record Link(UUID reviewId, UUID manifestId) {}
+    public record Link(UUID reviewId, UUID manifestId, boolean historical) {
+        public Link(UUID reviewId, UUID manifestId) {
+            this(reviewId, manifestId, false);
+        }
+    }
 
     public enum Reason {
         EXPIRED,

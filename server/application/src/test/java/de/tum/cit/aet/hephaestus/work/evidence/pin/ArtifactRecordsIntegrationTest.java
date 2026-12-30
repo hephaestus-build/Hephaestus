@@ -150,7 +150,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 assertThat(records.due(workspace, 20)).isEmpty();
             }
             assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
-            var expiredKey = UUID.randomUUID().toString();
+            var expiredKey = "history:" + expired;
             assertThat(records.begin(left, expiredKey, expired, expiry, metadata))
                     .isTrue();
             assertThat(records.publish(left, expired, "old")).isTrue();
@@ -162,7 +162,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                         """, left, expired);
             });
             var address = new ArtifactRecords.Address(left, expired);
-            var expiredLink = new ArtifactsRetiring.Link(review, expired);
+            var expiredLink = new ArtifactsRetiring.Link(review, expired, true);
             assertThat(records.due(left, 20)).containsExactly(address);
             assertThat(records.due(left, 20)).containsExactly(address);
             records.removed(address);

@@ -165,10 +165,15 @@ class ArtifactRecords implements ArtifactIndex {
                 """, version, workspaceId, id) == 1;
     }
 
-    private record Candidate(UUID id, @Nullable UUID review) {
+    static String historyKey(UUID id) {
+        return "history:" + id;
+    }
+
+    private record Candidate(UUID id, @Nullable UUID review, boolean historical) {
         static Candidate of(ResultSet rs, int row) throws SQLException {
+            UUID id = Objects.requireNonNull(rs.getObject("id", UUID.class));
             return new Candidate(
-                    Objects.requireNonNull(rs.getObject("id", UUID.class)), rs.getObject("review_id", UUID.class));
+                    id, rs.getObject("review_id", UUID.class), historyKey(id).equals(rs.getString("request_key")));
         }
     }
 
@@ -177,7 +182,7 @@ class ArtifactRecords implements ArtifactIndex {
         if (candidates.isEmpty()) return 0;
         var links = candidates.stream()
                 .filter(c -> c.review() != null)
-                .map(c -> new ArtifactsRetiring.Link(Objects.requireNonNull(c.review()), c.id()))
+                .map(c -> new ArtifactsRetiring.Link(Objects.requireNonNull(c.review()), c.id(), c.historical()))
                 .toList();
         if (!links.isEmpty()) events.publishEvent(new ArtifactsRetiring(workspaceId, links, reason));
         return jdbc.update(
@@ -207,7 +212,7 @@ class ArtifactRecords implements ArtifactIndex {
         return retire(
                 workspaceId,
                 jdbc.query("""
-                SELECT a.id,a.review_id FROM artifact a
+                SELECT a.id,a.review_id,a.request_key FROM artifact a
                 WHERE a.workspace_id=? AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
                   WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.source_key=?
@@ -225,7 +230,7 @@ class ArtifactRecords implements ArtifactIndex {
         return retire(
                 workspaceId,
                 jdbc.query("""
-                SELECT a.id,a.review_id FROM artifact a
+                SELECT a.id,a.review_id,a.request_key FROM artifact a
                 WHERE a.workspace_id=? AND a.id=ANY(?) AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
                   WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id=?
@@ -239,7 +244,7 @@ class ArtifactRecords implements ArtifactIndex {
         retire(
                 workspaceId,
                 jdbc.query(
-                        "SELECT id,review_id FROM artifact WHERE workspace_id=? AND (metadata IS NOT NULL OR review_id IS NOT NULL)",
+                        "SELECT id,review_id,request_key FROM artifact WHERE workspace_id=? AND (metadata IS NOT NULL OR review_id IS NOT NULL)",
                         Candidate::of,
                         workspaceId),
                 Reason.PURGED);
@@ -251,7 +256,7 @@ class ArtifactRecords implements ArtifactIndex {
     List<Address> due(long workspaceId, int limit) {
         bind(workspaceId);
         var candidates = jdbc.query("""
-                  SELECT id,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
+                  SELECT id,request_key,CASE WHEN state='ready' THEN review_id END AS review_id FROM artifact
                   WHERE workspace_id=? AND erased_at IS NULL AND (state IN ('deleted','expired') OR expires_at<=now()
                     OR (state='pending' AND created_at<now()-interval '5 minutes'))
                   ORDER BY expires_at,id LIMIT ?
