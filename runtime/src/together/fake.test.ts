@@ -935,6 +935,18 @@ await test("not now: every session holds back until the day, and something serio
 		pictureText(db.call("look", { session: work7, matter: pr7 })),
 		/P2\|maya\|work: for maya on the work, planned \(serious/u,
 	);
+	// Her own Mentor holds back too, unless she asks.
+	const taken = (more: { asked?: true }) =>
+		db.call("take", {
+			item: "pr-7",
+			mentor: mayas,
+			token: "m1",
+			entries: ["P1|maya|private"],
+			...more,
+		});
+	assert.partialDeepStrictEqual(taken({}), { ok: false, reason: "quiet" });
+	assert.equal(taken({ asked: true }).ok, true);
+	db.call("spoken", { item: "pr-7", mentor: mayas, token: "m1", outcome: "free" });
 	assert.equal(tell(db, "w2", ["P2|maya|work"]).ok, true);
 	db.takeWakes();
 	db.quietEnds("maya", "q1:ends");
@@ -953,6 +965,11 @@ await test("a new work session knows what its author was asked and answered on o
 	assert.deepEqual(
 		onPr7.asked.map((one) => one.answer),
 		["Yes, on purpose."],
+	);
+	// What was said here is in the plan of this work, not in the list of other work.
+	assert.deepEqual(
+		db.call("person", { session: "work:pr-9", item: "pr-9", person: "maya" }).asked,
+		[],
 	);
 	assert.match(
 		personText(onPr7),
