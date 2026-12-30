@@ -2,13 +2,13 @@
 	"accepted": [
 		{
 			"load": "entry",
-			"growthBytes": 12343,
+			"growthBytes": 12536,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/figma/artwork.ts",
-			"growthBytes": 8283,
+			"growthBytes": 8295,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
@@ -20,13 +20,13 @@
 		},
 		{
 			"load": "src/integrations/figma/items/board/Preview.tsx",
-			"growthBytes": 25365,
+			"growthBytes": 25370,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/github/artwork.ts",
-			"growthBytes": 27189,
+			"growthBytes": 27205,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
@@ -38,37 +38,37 @@
 		},
 		{
 			"load": "src/integrations/github/components/WorkContent.tsx",
-			"growthBytes": 11572,
+			"growthBytes": 11578,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/gitlab/artwork.ts",
-			"growthBytes": 19458,
+			"growthBytes": 19470,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/gitlab/components/Preview.tsx",
-			"growthBytes": 1236,
+			"growthBytes": 1240,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/gitlab/components/WorkContent.tsx",
-			"growthBytes": 13328,
+			"growthBytes": 13337,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/outline/artwork.ts",
-			"growthBytes": 25891,
+			"growthBytes": 25955,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/integrations/outline/components/WorkContent.tsx",
-			"growthBytes": 5505,
+			"growthBytes": 3918,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
@@ -86,43 +86,43 @@
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-WorkspaceActivity.tsx",
-			"growthBytes": 17552,
+			"growthBytes": 17590,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/-YourActivity.tsx",
-			"growthBytes": 22321,
+			"growthBytes": 22348,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/integrations/scm.tsx?tsr-split=component",
-			"growthBytes": 6259,
+			"growthBytes": 6281,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals.tsx",
-			"growthBytes": 13851,
+			"growthBytes": 13870,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/w/$workspaceSlug/work_.items.$itemId.tsx?tsr-split=component",
-			"growthBytes": 43791,
+			"growthBytes": 43804,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/_authenticated/workspaces/new/gitlab.tsx?tsr-split=component",
-			"growthBytes": 1950,
+			"growthBytes": 1958,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		},
 		{
 			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
-			"growthBytes": 2054,
+			"growthBytes": 2091,
 			"acceptedBy": "branch feat/integrations-experience",
 			"reason": "Sign-in and navigation identify connected tools. Work shows authorized activity on one timeline. Opening an item loads its tool-specific content, history and review results on demand. The setup wizard lets admins choose the projects to monitor."
 		}
