@@ -328,7 +328,7 @@ function sample(
 		const reviewOnly = code && index === 1;
 		const changesNow =
 			code && !reviewOnly
-				? Array.from({ length: index === 6 ? 3 : 1 }, (_, i) => codeItem(base, index + i))
+				? Array.from({ length: index === 6 ? 5 : 1 }, (_, i) => codeItem(base, index + i))
 				: [];
 		const reference = changesNow[0] ?? nativeItem(base, Math.floor(index / sources.length));
 		const cells = [
@@ -576,13 +576,17 @@ function sample(
 		const related =
 			group?.items.slice(1).map((reference) => {
 				const common = { reference, participants: participants(reference) };
-				if (reference.kind === ITEM_KIND.issue || reference.url === undefined) {
-					return { ...common, label: "Closes" };
+				const target = latest.reference.noun.one;
+				if (reference.kind === ITEM_KIND.issue) {
+					return { ...common, label: `This ${target} closes the issue` };
+				}
+				if (reference.url === undefined) {
+					return { ...common, label: `Links to this ${target}` };
 				}
 				if (reference.kind === thread.kind) {
 					return {
 						...common,
-						label: "Linked from message",
+						label: `Slack message links to this ${target}`,
 						url: `${reference.url}#message-${reference.id}`,
 						excerpt: messages[Number(reference.id)],
 					};
@@ -590,14 +594,14 @@ function sample(
 				if (reference.kind === notes.kind) {
 					return {
 						...common,
-						label: "Linked from document",
+						label: `Outline document links to this ${target}`,
 						url: reference.url,
 						excerpt: paragraphs[Number(reference.id)],
 					};
 				}
 				return {
 					...common,
-					label: "Linked from description",
+					label: `${reference.origin.name} ${reference.noun.one} links to this ${target}`,
 					url: `${reference.url}#description`,
 					excerpt: words.get(refKey(reference)),
 				};
@@ -808,7 +812,7 @@ export const ActivityColumn = meta.story({
 export const MoreOpenWork = meta.story({
 	parameters: { docs: isolatedDocs },
 	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "2 more" }));
+		await userEvent.click(canvas.getByRole("button", { name: "+4 more open items" }));
 		const panel = within(await settledDrawerPanel());
 		await expect(panel.getByRole("heading", { name: "Imani Cole" })).toBeVisible();
 		await expect(panel.getByText("Places")).toBeVisible();
@@ -953,17 +957,32 @@ export const Items = meta.story({
 	args: { view: "timeline" },
 	play: async ({ canvas, userEvent }) => {
 		const list = within(canvas.getByRole("list", { name: "Work items" }));
-		await expect(list.getByText("Closes")).toBeVisible();
+		const more = canvas.getByRole("button", { name: "Show more" });
+		await expect(
+			list
+				.getAllByRole("listitem")
+				.filter((item) => item.parentElement?.getAttribute("aria-label") === "Work items"),
+		).toHaveLength(15);
+		await userEvent.click(more);
+		await userEvent.click(more);
+		await expect(canvas.queryByRole("button", { name: "Show more" })).toBeNull();
+		await expect(list.getByText("This pull request closes the issue")).toBeVisible();
 		await expect(list.getByText("Offline maps guide")).toBeVisible();
-		await expect(list.getAllByRole("link", { name: /Linked from message/u })).toHaveLength(5);
+		await expect(
+			list.getAllByRole("link", { name: /Slack message links to this pull request/u }),
+		).toHaveLength(5);
 		await expect(list.getAllByText("New", { exact: true }).length).toBeGreaterThan(1);
-		const documentLinks = list.getAllByRole("link", { name: "Linked from document" });
+		const documentLinks = list.getAllByRole("link", {
+			name: "Outline document links to this pull request",
+		});
 		await expect(
 			documentLinks
 				.map((link) => link.getAttribute("href") ?? "")
 				.sort((a, b) => a.localeCompare(b)),
 		).toEqual([0, 1, 2, 3, 4].map((id) => `https://notes.example.org/river/${id}`));
-		const firstMessage = list.getAllByRole("link", { name: /Linked from message/u })[0];
+		const firstMessage = list.getAllByRole("link", {
+			name: /Slack message links to this pull request/u,
+		})[0];
 		await expect(firstMessage).toHaveAttribute(
 			"href",
 			"https://chat.example.org/maps/p41/0#message-0",
@@ -990,6 +1009,9 @@ export const Trends = meta.story({
 		const pulls = within(canvas.getByRole("group", { name: "GitHub · Pull requests" }));
 		await expect(canvas.getByRole("group", { name: "GitLab · Approvals" })).toBeVisible();
 		const reviews = within(canvas.getByRole("group", { name: "GitHub · Time to first review" }));
+		await expect(
+			reviews.getByText(weekStarts(from, to).length === 5 ? "10.3 h" : "9 h"),
+		).toBeVisible();
 		await expect(reviews.getByRole("button", { name: /No events/u })).toHaveAttribute(
 			"aria-disabled",
 			"true",
@@ -1008,6 +1030,9 @@ export const Trends = meta.story({
 		}
 		await userEvent.hover(week);
 		await expect(week).toHaveTextContent(/\d/u);
+		week.focus();
+		await expect(pulls.getByText(/Scale 0/u)).toBeVisible();
+		await expect(merges.getByText(/Scale 0/u)).not.toBeVisible();
 		const approvals = within(canvas.getByRole("group", { name: "GitLab · Approvals" }));
 		await expect(approvals.getAllByRole("button")[index]).toHaveTextContent(/\d/u);
 		await userEvent.click(week);

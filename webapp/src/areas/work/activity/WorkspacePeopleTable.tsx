@@ -105,7 +105,7 @@ export interface WorkspacePeople {
 const Tools = createContext<readonly LibraryAdapter[]>([]);
 const ShowPlaces = createContext(false);
 const OpenItem = createContext<((item: VisibleReference) => void) | undefined>(undefined);
-function NamedWork({ item }: { item: VisibleReference }) {
+function NamedWork({ item, compact = false }: { item: VisibleReference; compact?: boolean }) {
 	const tool = use(Tools).find((candidate) => candidate.provider === item.origin.provider);
 	const { icon, ink, label: state } = usePresentation(item);
 	const Glyph = tool?.activityMeasures?.find((measure) => measure.kind === item.kind)?.icon ?? icon;
@@ -115,7 +115,7 @@ function NamedWork({ item }: { item: VisibleReference }) {
 			<span className="flex h-5 w-4 shrink-0 items-center justify-center" title={state}>
 				<Glyph aria-hidden size={16} className={ink} />
 			</span>
-			<span>
+			<span className={compact ? "truncate" : undefined}>
 				{label}
 				{suffix !== undefined && (
 					<span className="font-normal text-muted-foreground">&nbsp;{suffix}</span>
@@ -128,9 +128,11 @@ function NamedWork({ item }: { item: VisibleReference }) {
 function WorkTitle({
 	item,
 	includePlace = true,
+	compact = false,
 }: {
 	item: ProviderReference;
 	includePlace?: boolean;
+	compact?: boolean;
 }) {
 	const open = use(OpenItem);
 	const showPlace = use(ShowPlaces);
@@ -138,8 +140,12 @@ function WorkTitle({
 		return <ItemReference to={item} level="named" />;
 	}
 	return (
-		<InlineLink onClick={() => open(item)}>
-			<NamedWork item={item} />
+		<InlineLink
+			onClick={() => open(item)}
+			className="max-w-full"
+			title={compact ? refText(item, "named") : undefined}
+		>
+			<NamedWork item={item} compact={compact} />
 			{includePlace && showPlace && placeName(item) !== undefined && (
 				<span className="block ps-5 text-xs font-normal text-muted-foreground">
 					{placeName(item)}
@@ -165,7 +171,7 @@ function Identity({
 			: undefined;
 	const handles = accounts.map((account) => account.nativeLabel).join(" · ");
 	return (
-		<div className="flex items-center gap-2 @min-2xl/people:w-32 @5xl/people:w-40">
+		<div className="flex items-center gap-2">
 			<span className="relative shrink-0">
 				<PersonAvatar size="sm" person={{ name, avatarUrl: accounts[0]?.avatarUrl }} />
 				{Mark && (
@@ -181,24 +187,24 @@ function Identity({
 					</InlineLink>
 					{row.own && <span className="text-xs text-muted-foreground">You</span>}
 				</div>
-				{(repeated || accounts.length > 1) && (
-					<div
-						className="text-xs wrap-anywhere whitespace-normal text-muted-foreground"
-						title={handles}
-					>
-						{handles}
-					</div>
-				)}
-				{row.own && row.linkAccount !== undefined && (
-					<InlineLink
-						size="xs"
-						tone="muted"
-						className="block whitespace-normal"
-						render={<Link {...settingsLink("account", "connected-accounts")} />}
-					>
-						Link your {row.linkAccount} account
-					</InlineLink>
-				)}
+				<div className="flex items-center gap-1 text-xs text-muted-foreground">
+					{(repeated || accounts.length > 1) && (
+						<span className="truncate" title={handles}>
+							{handles}
+						</span>
+					)}
+					{row.own && row.linkAccount !== undefined && (
+						<InlineLink
+							size="xs"
+							tone="muted"
+							lines={1}
+							title={`Link your ${row.linkAccount} account`}
+							render={<Link {...settingsLink("account", "connected-accounts")} />}
+						>
+							Link {row.linkAccount}
+						</InlineLink>
+					)}
+				</div>
 			</div>
 		</div>
 	);
@@ -429,13 +435,20 @@ function CurrentWork({ items, onMore }: { items: Person["current"]; onMore: () =
 		return null;
 	}
 	return (
-		<div className="whitespace-normal @min-2xl/people:min-w-36 @5xl/people:min-w-44">
-			<WorkTitle item={first.reference} includePlace={false} />
-			<div className="flex flex-wrap items-center gap-x-2 ps-5 text-xs text-muted-foreground">
-				{first.waitingSince ? <span>Waiting for review</span> : placeName(first.reference)}
+		<div className="min-w-0 whitespace-normal">
+			<WorkTitle item={first.reference} includePlace={false} compact />
+			<div className="flex items-center gap-x-2 ps-5 text-xs text-muted-foreground">
+				<span className="truncate">
+					{first.waitingSince ? "Waiting for review" : placeName(first.reference)}
+				</span>
 				{items.length > 1 && (
-					<InlineLink size="xs" onClick={onMore}>
-						{formatNumber(items.length - 1)} more
+					<InlineLink
+						size="xs"
+						className="shrink-0"
+						onClick={onMore}
+						aria-label={`+${formatNumber(items.length - 1)} more open items`}
+					>
+						+{formatNumber(items.length - 1)}
 					</InlineLink>
 				)}
 			</div>
@@ -480,12 +493,12 @@ function workColumns(tools: LibraryAdapter[]) {
 	return tools.map((tool) => ({ tool, measures: tool.activityMeasures ?? [] }));
 }
 
-function LastWork({ event }: { event: WorkEvent }) {
+function LastWork({ event, compact = false }: { event: WorkEvent; compact?: boolean }) {
 	const place = use(ShowPlaces) ? placeName(event.reference) : undefined;
 	return (
-		<div className="whitespace-normal @min-2xl/people:min-w-36 @5xl/people:min-w-44">
-			<WorkTitle item={event.reference} includePlace={false} />
-			<div className="ps-5 text-xs text-muted-foreground">
+		<div className="min-w-0 whitespace-normal">
+			<WorkTitle item={event.reference} includePlace={false} compact={compact} />
+			<div className={cn("ps-5 text-xs text-muted-foreground", compact && "truncate")}>
 				<EventMark event={event} textOnly /> · <RelativeTime value={event.occurredAt} />
 				{place !== undefined && <> · {place}</>}
 			</div>
@@ -516,15 +529,17 @@ function PeopleGrid({
 			bordered
 			aria-label={label}
 			containerClassName="@container/people scroll-ps-48"
-			className="@max-2xl/people:block"
+			className="@max-2xl/people:block @2xl/people:table-fixed"
 		>
 			<TableHeader className="@max-2xl/people:sr-only">
 				<TableRow variant="static">
-					<TableHead pinned>{label === "Automation" ? "Account" : "Person"}</TableHead>
+					<TableHead pinned className="@2xl/people:w-40 @5xl/people:w-52">
+						{label === "Automation" ? "Account" : "Person"}
+					</TableHead>
 					<TableHead>Now</TableHead>
-					<TableHead>Last</TableHead>
+					<TableHead className="@2xl/people:w-[30%]">Last</TableHead>
 
-					<TableHead>Activity</TableHead>
+					<TableHead className="@2xl/people:w-44 @5xl/people:w-64">Activity</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody className="@max-2xl/people:block">
@@ -578,7 +593,7 @@ function PeopleGrid({
 								<CurrentWork items={current} onMore={() => onPerson(row)} />
 							</TableCell>
 							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full">
-								{lastWork && <LastWork event={lastWork} />}
+								{lastWork && <LastWork event={lastWork} compact />}
 								{!lastWork && row.events.length === 0 && row.cells.length === 0 && (
 									<span className="text-xs whitespace-normal text-muted-foreground">
 										No activity in {ACTIVITY_RANGE_DEFS[range].inSentence}
@@ -586,9 +601,7 @@ function PeopleGrid({
 								)}
 							</TableCell>
 							<TableCell className="py-1 @max-2xl/people:block">
-								<div className="flex flex-wrap items-center gap-x-3 @min-2xl/people:min-w-32 @5xl/people:min-w-52">
-									{counts}
-								</div>
+								<div className="flex flex-wrap items-center gap-x-2">{counts}</div>
 							</TableCell>
 						</TableRow>
 					);
@@ -641,6 +654,20 @@ function Participants({ people }: { people: Participant[] }) {
 }
 const itemGrid =
 	"grid items-start gap-x-5 gap-y-1 @3xl/items:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)]";
+const pageSize = 15;
+function ItemList({ items, since }: { items: WorkEntry[]; since?: Date }) {
+	const [limit, setLimit] = useState(pageSize);
+	return (
+		<>
+			<ItemRows items={items.slice(0, limit)} since={since} />
+			{items.length > limit && (
+				<Button variant="outline" className="w-full" onClick={() => setLimit(limit + pageSize)}>
+					Show more
+				</Button>
+			)}
+		</>
+	);
+}
 function ItemRows({ items, since }: { items: WorkEntry[]; since?: Date }) {
 	const now = useNow();
 	const today = startOfDay(now);
@@ -739,7 +766,7 @@ interface TrendSeries {
 	points: TrendPoint[];
 }
 const trendGrid =
-	"grid grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-1 @3xl/trends:grid-cols-[12rem_minmax(0,1fr)_5rem_6rem]";
+	"grid grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-1 @3xl/trends:grid-cols-[12rem_minmax(0,1fr)_7rem_6rem]";
 function trendValue(value: number | null, hours: boolean) {
 	if (value === null) {
 		return "—";
@@ -751,11 +778,13 @@ function trendValue(value: number | null, hours: boolean) {
 function TrendRow({
 	starts,
 	series,
+	currentWeek,
 	hours,
 	active,
 	select,
 }: {
 	series: TrendSeries;
+	currentWeek: boolean;
 	starts: Date[];
 	hours: boolean;
 	active?: number;
@@ -764,22 +793,29 @@ function TrendRow({
 	const { tool, measure, points } = series;
 	const name = tool.openIn?.(measure.kind) ?? tool.name;
 	const title = `${name} · ${measure.label}`;
-	const values = points.flatMap(({ value }) => (value === null ? [] : [value]));
+	const values = points.flatMap(({ value, incomplete }, i) =>
+		value === null || incomplete === true || (currentWeek && i === points.length - 1)
+			? []
+			: [value],
+	);
 	const average =
 		values.length === 0 ? null : values.reduce((sum, n) => sum + n, 0) / values.length;
-	const max = Math.max(1, ...values);
+	const max = Math.max(1, ...points.map((point) => point.value ?? 0));
+	const scale = `Scale 0–${trendValue(max, hours)}`;
 	const color = hours ? "var(--color-chart-2)" : "var(--color-chart-1)";
 	return (
 		<div
-			className={cn(trendGrid, "border-b py-2 text-sm tabular-nums")}
+			className={cn(trendGrid, "group/scale relative border-b py-2 text-sm tabular-nums")}
 			role="group"
 			aria-label={title}
 		>
 			<div className="flex items-center gap-2">
 				<tool.mark size={16} aria-label={name} />
-				<div>
+				<div className="@max-3xl/trends:relative @max-3xl/trends:pb-4">
 					{measure.label}
-					<div className="text-xs text-muted-foreground">Scale 0–{trendValue(max, hours)}</div>
+					<span className="absolute start-0 bottom-0 hidden text-xs whitespace-nowrap text-muted-foreground group-focus-within/scale:block group-hover/scale:block">
+						{scale}
+					</span>
 				</div>
 			</div>
 			<div
@@ -826,7 +862,7 @@ function TrendRow({
 								onPointerEnter={() => select(i)}
 								onFocus={() => select(i)}
 								onBlur={() => select(undefined)}
-								aria-label={`${label}, ${hours ? description : value}`}
+								aria-label={`${label}, ${hours ? description : value}, ${scale}`}
 								aria-disabled={!point || point.items.length === 0}
 							>
 								{point?.incomplete === true ? (
@@ -859,7 +895,7 @@ function TrendRow({
 			</div>
 			<div className="text-end font-medium">
 				<span className="block text-xs font-normal text-muted-foreground @3xl/trends:hidden">
-					This week
+					{currentWeek ? "Week so far" : "Last week"}
 				</span>
 				{trendValue(points.at(-1)?.value ?? null, hours)}
 			</div>
@@ -872,6 +908,10 @@ function TrendRow({
 }
 function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] }) {
 	const [active, select] = useState<number>();
+	const now = useNow();
+	const last = starts.at(-1);
+	const currentWeek =
+		last !== undefined && last.getTime() <= now && now < last.getTime() + millisecondsInWeek;
 	const series = data.tools.flatMap((tool) =>
 		(tool.activityMeasures ?? []).map((measure) => ({
 			tool,
@@ -912,11 +952,14 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 						</span>
 					))}
 				</div>
-				<span className="hidden text-end @3xl/trends:block">This week</span>
+				<span className="hidden text-end @3xl/trends:block">
+					{currentWeek ? "This week so far" : "Last week"}
+				</span>
 				<span className="hidden text-end @3xl/trends:block">Weekly avg.</span>
 			</div>
 			{series.map((row) => (
 				<TrendRow
+					currentWeek={currentWeek}
 					key={row.tool.provider + row.measure.kind}
 					series={row}
 					starts={starts}
@@ -930,10 +973,12 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 					<h3 className="mt-5 text-sm font-medium">Time to review and merge</h3>
 					<p className="mb-2 text-xs text-muted-foreground">
 						Median hours from when the change opened to its first review or merge, by week of the
-						event. The weekly average skips weeks with partial data or no events.
+						event. The weekly average skips the current week and weeks with partial data or no
+						events.
 					</p>
 					{data.timings.map((row) => (
 						<TrendRow
+							currentWeek={currentWeek}
 							key={row.tool.provider + row.measure.kind}
 							series={row}
 							starts={starts}
@@ -1093,7 +1138,11 @@ function WorkPanels({ data, detail, view = "people", onViewChange }: PanelProps)
 									</div>
 									{itemsView &&
 										(items.length > 0 ? (
-											<ItemRows items={items} since={data.since} />
+											<ItemList
+												key={JSON.stringify([query, waiting])}
+												items={items}
+												since={data.since}
+											/>
 										) : (
 											<p className="text-sm text-muted-foreground">
 												{query ? "No items match your search." : "No items in this range."}
