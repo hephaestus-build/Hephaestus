@@ -495,7 +495,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE provider_event SET state = 'DEAD', ended_at = now(), error_class = 'x' WHERE id = ?", dead);
         jdbc.update("UPDATE provider_event SET state = 'DONE', ended_at = now() WHERE id = ?", done);
 
-        assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1"))
+        assertThat(storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, null, "message:D9/100.1"))
                 .isEqualTo(2);
 
         for (long ended : List.of(queued, dead)) {
@@ -554,7 +554,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long event = stored(connection, "leased", "D9/100.1");
         var claimed = claim(event);
 
-        storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, "message:D9/100.1");
+        storedEvents.endAbout(connection.getWorkspaceId(), IntegrationKind.SLACK, null, "message:D9/100.1");
 
         assertThatThrownBy(() -> store.claimStep(event, claimed.leaseEpoch(), "slack.message"))
                 .isInstanceOf(ProviderEventFenceException.class);

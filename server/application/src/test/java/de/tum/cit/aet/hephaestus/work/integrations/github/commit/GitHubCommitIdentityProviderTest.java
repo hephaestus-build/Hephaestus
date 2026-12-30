@@ -5,12 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitAuthorEnrichmentService.CommitActor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitActorReader.CommitActor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
@@ -34,7 +35,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     private static final Question QUESTION = new Question(SHA, "someone@example.com");
 
     @Mock
-    private CommitAuthorEnrichmentService commits;
+    private GitHubCommitActorReader commits;
 
     private final ActiveConnection connection = gitHubApp(1L, 1L);
 
@@ -57,7 +58,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
 
     private Map<Question, Answer> ask(List<CommitActor> actors) {
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(SHA, actors), null));
+                .thenReturn(new GitHubCommitActorReader.CommitActors(Map.of(SHA, actors), null));
         return provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers();
     }
 
@@ -115,9 +116,20 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldRecognizeAnErasedPersonByTheirPrivateAddressWithoutAskingGitHub() {
+        var question = new Question(SHA, "5+gone@users.noreply.github.com");
+        when(removals.isRemoved(7L, "5", null)).thenReturn(true);
+
+        assertThat(provider.answer("o/r", 7L, 9L, connection, Set.of(question)).answers())
+                .containsExactlyEntriesOf(Map.of(question, new Answer.Erased()));
+
+        verifyNoInteractions(commits);
+    }
+
+    @Test
     void shouldGiveNoAnswerWhenGitHubDoesNotReturnTheCommit() {
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), null));
+                .thenReturn(new GitHubCommitActorReader.CommitActors(Map.of(), null));
 
         assertThat(provider.answer("o/r", 7L, 9L, connection, Set.of(QUESTION)).answers())
                 .isEmpty();
@@ -128,7 +140,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         // A secondary limit, or a throttle answered with HTTP 200, while the tracked primary quota still has room.
         var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(Map.of(), pause));
+                .thenReturn(new GitHubCommitActorReader.CommitActors(Map.of(), pause));
 
         var batch = provider.answer("o/r", 1L, 9L, connection, Set.of(QUESTION));
         assertThat(batch.answers()).isEmpty();
@@ -144,7 +156,7 @@ class GitHubCommitIdentityProviderTest extends BaseUnitTest {
         var pause = new Pause(Instant.now().plus(Duration.ofMinutes(3)), new CredentialGeneration(1L, 0L));
         // Under the throttle, the committer's null user is no answer, and the author's account is one.
         when(commits.fetchCommitActors("o/r", 9L, connection.fencingToken(), List.of(SHA)))
-                .thenReturn(new CommitAuthorEnrichmentService.CommitActors(
+                .thenReturn(new GitHubCommitActorReader.CommitActors(
                         Map.of(
                                 SHA,
                                 List.of(

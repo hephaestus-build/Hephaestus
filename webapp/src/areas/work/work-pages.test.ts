@@ -169,7 +169,7 @@ describe("the links of the Work page", () => {
 			undefined,
 			undefined,
 		]);
-		// A link without a tool, such as "Show in table" of a list, keeps the connection.
+		// A link without a tool keeps the connection.
 		for (const patch of [{ tool: undefined, type: ["github.issue"] }, { type: ["github.issue"] }]) {
 			const kept = filterLink("acme", page, patch).search;
 			expect([kept.source, kept.repo]).toStrictEqual(["gh", ["acme/web"]]);

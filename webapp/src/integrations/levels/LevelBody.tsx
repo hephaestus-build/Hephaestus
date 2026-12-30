@@ -7,7 +7,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 
 /** The body of a level under its header: its blocks, 24 px apart. */
 export function LevelBody({ className, ...props }: ComponentProps<typeof DrawerBody>) {
-	return <DrawerBody className={cn("flex flex-col pt-2 [&>*+*]:mt-6", className)} {...props} />;
+	return <DrawerBody className={cn("pt-2 [&>*+*]:mt-6", className)} {...props} />;
 }
 
 export interface LevelBlockProps {

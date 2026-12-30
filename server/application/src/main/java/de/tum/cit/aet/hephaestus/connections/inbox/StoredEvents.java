@@ -32,8 +32,10 @@ public interface StoredEvents {
      * an open step of a handler that holds such an event. The handler commits no step after that. So a later read sees
      * all that the event stored. The event that this thread handles stays as it is. Share the workspace before the step
      * of that event is claimed. A purge then waits there, and not for one of these events.
+     *
+     * @param connectionId the connection that the resource belongs to, or null for the events of every connection
      */
-    int endAbout(long workspaceId, IntegrationKind provider, String resource);
+    int endAbout(long workspaceId, IntegrationKind provider, @Nullable Long connectionId, String resource);
 
     /**
      * Ends one provider's unhandled and failed events whose content has one of these names and matches, and empties their

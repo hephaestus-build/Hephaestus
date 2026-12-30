@@ -144,7 +144,7 @@ export const REPAIR_COPY = {
 
 const unknownProblem = ({ name }: NamedTool): ProblemCopy => ({
 	title: `${name} needs attention`,
-	happened: "We could not identify the connection problem. Reload the page for details.",
+	happened: "Couldn’t identify the connection problem. Reload the page for details.",
 });
 
 /** What an admin reads about a problem. A newer server can name a type, action or tool that this build does not know. */

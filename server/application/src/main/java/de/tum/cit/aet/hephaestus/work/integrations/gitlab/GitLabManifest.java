@@ -38,6 +38,11 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
     }
 
     @Override
+    public boolean publishesStandaloneComments() {
+        return true;
+    }
+
+    @Override
     public Optional<Reader> reader(ItemKind kind) {
         if (!kind.equals(ScmItemEvents.ISSUE) && !kind.equals(ScmItemEvents.PULL_REQUEST)) return Optional.empty();
         return operations.get();

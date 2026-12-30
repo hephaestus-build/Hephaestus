@@ -401,15 +401,9 @@ import type {
 	EditPracticeCaseNoteData,
 	EditPracticeCaseNoteErrors,
 	EditPracticeCaseNoteResponses,
-	EndConnectionChannelData,
-	EndConnectionChannelErrors,
-	EndConnectionChannelResponses,
 	EndConnectionCollectionData,
 	EndConnectionCollectionErrors,
 	EndConnectionCollectionResponses,
-	EndConnectionRepositoryData,
-	EndConnectionRepositoryErrors,
-	EndConnectionRepositoryResponses,
 	ExchangeClientSignInData,
 	ExchangeClientSignInErrors,
 	ExchangeClientSignInResponses,
@@ -476,15 +470,9 @@ import type {
 	GetClientSignInConfigurationData,
 	GetClientSignInConfigurationErrors,
 	GetClientSignInConfigurationResponses,
-	GetConnectionChannelData,
-	GetConnectionChannelErrors,
-	GetConnectionChannelResponses,
 	GetConnectionCollectionData,
 	GetConnectionCollectionErrors,
 	GetConnectionCollectionResponses,
-	GetConnectionRepositoryData,
-	GetConnectionRepositoryErrors,
-	GetConnectionRepositoryResponses,
 	GetConnectionSyncStatusData,
 	GetConnectionSyncStatusErrors,
 	GetConnectionSyncStatusResponses,
@@ -821,15 +809,9 @@ import type {
 	GrantSlackPersonalContextData,
 	GrantSlackPersonalContextErrors,
 	GrantSlackPersonalContextResponses,
-	IncludeConnectionChannelsData,
-	IncludeConnectionChannelsErrors,
-	IncludeConnectionChannelsResponses,
 	IncludeConnectionCollectionsData,
 	IncludeConnectionCollectionsErrors,
 	IncludeConnectionCollectionsResponses,
-	IncludeConnectionRepositoriesData,
-	IncludeConnectionRepositoriesErrors,
-	IncludeConnectionRepositoriesResponses,
 	JoinWorkspaceData,
 	JoinWorkspaceErrors,
 	JoinWorkspaceResponses,
@@ -845,30 +827,15 @@ import type {
 	ListAdoptablePracticesData,
 	ListAdoptablePracticesErrors,
 	ListAdoptablePracticesResponses,
-	ListAvailableConnectionChannelsData,
-	ListAvailableConnectionChannelsErrors,
-	ListAvailableConnectionChannelsResponses,
 	ListAvailableConnectionCollectionsData,
 	ListAvailableConnectionCollectionsErrors,
 	ListAvailableConnectionCollectionsResponses,
-	ListAvailableConnectionRepositoriesData,
-	ListAvailableConnectionRepositoriesErrors,
-	ListAvailableConnectionRepositoriesResponses,
-	ListConnectionChannelConsentEventsData,
-	ListConnectionChannelConsentEventsErrors,
-	ListConnectionChannelConsentEventsResponses,
-	ListConnectionChannelsData,
-	ListConnectionChannelsErrors,
-	ListConnectionChannelsResponses,
 	ListConnectionCollectionsData,
 	ListConnectionCollectionsErrors,
 	ListConnectionCollectionsResponses,
 	ListConnectionProviderResourceCleanupsData,
 	ListConnectionProviderResourceCleanupsErrors,
 	ListConnectionProviderResourceCleanupsResponses,
-	ListConnectionRepositoriesData,
-	ListConnectionRepositoriesErrors,
-	ListConnectionRepositoriesResponses,
 	ListConnectionSyncJobsData,
 	ListConnectionSyncJobsErrors,
 	ListConnectionSyncJobsResponses,
@@ -1037,6 +1004,15 @@ import type {
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
+	ListSlackChannelCandidatesData,
+	ListSlackChannelCandidatesErrors,
+	ListSlackChannelCandidatesResponses,
+	ListSlackChannelConsentEventsData,
+	ListSlackChannelConsentEventsErrors,
+	ListSlackChannelConsentEventsResponses,
+	ListSlackChannelsData,
+	ListSlackChannelsErrors,
+	ListSlackChannelsResponses,
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
@@ -1148,6 +1124,9 @@ import type {
 	RegisterPasskeyData,
 	RegisterPasskeyErrors,
 	RegisterPasskeyResponses,
+	RegisterSlackChannelData,
+	RegisterSlackChannelErrors,
+	RegisterSlackChannelResponses,
 	ReleaseConnectionProviderResourceCleanupData,
 	ReleaseConnectionProviderResourceCleanupErrors,
 	ReleaseConnectionProviderResourceCleanupResponses,
@@ -1364,9 +1343,6 @@ import type {
 	UpdateCatalogPracticeData,
 	UpdateCatalogPracticeErrors,
 	UpdateCatalogPracticeResponses,
-	UpdateConnectionChannelData,
-	UpdateConnectionChannelErrors,
-	UpdateConnectionChannelResponses,
 	UpdateConnectionCollectionData,
 	UpdateConnectionCollectionErrors,
 	UpdateConnectionCollectionResponses,
@@ -1433,6 +1409,9 @@ import type {
 	UpdateReviewSettingsData,
 	UpdateReviewSettingsErrors,
 	UpdateReviewSettingsResponses,
+	UpdateSlackChannelConsentData,
+	UpdateSlackChannelConsentErrors,
+	UpdateSlackChannelConsentResponses,
 	UpdateSlackUserPreferencesData,
 	UpdateSlackUserPreferencesErrors,
 	UpdateSlackUserPreferencesResponses,
@@ -7149,180 +7128,6 @@ export const getOutlineApiKeyStatus = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the channels of a Slack connection
- */
-export const listConnectionChannels = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionChannelsData, ThrowOnError>,
-): RequestResult<ListConnectionChannelsResponses, ListConnectionChannelsErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		ListConnectionChannelsResponses,
-		ListConnectionChannelsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels",
-		...options,
-	});
-
-/**
- * Include channels in what a Slack connection reads
- */
-export const includeConnectionChannels = <ThrowOnError extends boolean = false>(
-	options: Options<IncludeConnectionChannelsData, ThrowOnError>,
-): RequestResult<
-	IncludeConnectionChannelsResponses,
-	IncludeConnectionChannelsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		IncludeConnectionChannelsResponses,
-		IncludeConnectionChannelsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Ask Slack which channels the connection can read and does not include
- */
-export const listAvailableConnectionChannels = <ThrowOnError extends boolean = false>(
-	options: Options<ListAvailableConnectionChannelsData, ThrowOnError>,
-): RequestResult<
-	ListAvailableConnectionChannelsResponses,
-	ListAvailableConnectionChannelsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListAvailableConnectionChannelsResponses,
-		ListAvailableConnectionChannelsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/available",
-		...options,
-	});
-
-/**
- * End a channel: withdraw its consent and erase its messages in Hephaestus
- */
-export const endConnectionChannel = <ThrowOnError extends boolean = false>(
-	options: Options<EndConnectionChannelData, ThrowOnError>,
-): RequestResult<EndConnectionChannelResponses, EndConnectionChannelErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		EndConnectionChannelResponses,
-		EndConnectionChannelErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		...options,
-	});
-
-/**
- * Read one channel of a Slack connection, and what its end removes
- */
-export const getConnectionChannel = <ThrowOnError extends boolean = false>(
-	options: Options<GetConnectionChannelData, ThrowOnError>,
-): RequestResult<GetConnectionChannelResponses, GetConnectionChannelErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetConnectionChannelResponses,
-		GetConnectionChannelErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		...options,
-	});
-
-/**
- * Activate, pause or resume a channel. Its messages stay
- */
-export const updateConnectionChannel = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateConnectionChannelData, ThrowOnError>,
-): RequestResult<UpdateConnectionChannelResponses, UpdateConnectionChannelErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdateConnectionChannelResponses,
-		UpdateConnectionChannelErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * The immutable history of the consent for one Slack channel
- */
-export const listConnectionChannelConsentEvents = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionChannelConsentEventsData, ThrowOnError>,
-): RequestResult<
-	ListConnectionChannelConsentEventsResponses,
-	ListConnectionChannelConsentEventsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListConnectionChannelConsentEventsResponses,
-		ListConnectionChannelConsentEventsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events",
-		...options,
-	});
-
-/**
  * List the collections of an Outline connection
  */
 export const listConnectionCollections = <ThrowOnError extends boolean = false>(
@@ -7478,24 +7283,6 @@ export const updateConnectionCollection = <ThrowOnError extends boolean = false>
 		},
 	});
 
-/**
- * List people whose Slack messages Hephaestus excludes
- */
-export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
-	options: Options<ListSlackOptOutsData, ThrowOnError>,
-): RequestResult<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs",
-		...options,
-	});
-
 export const listConnectionProviderResourceCleanups = <ThrowOnError extends boolean = false>(
 	options: Options<ListConnectionProviderResourceCleanupsData, ThrowOnError>,
 ): RequestResult<
@@ -7544,132 +7331,6 @@ export const releaseConnectionProviderResourceCleanup = <ThrowOnError extends bo
 			"Content-Type": "application/json",
 			...options.headers,
 		},
-	});
-
-/**
- * List the repositories of a GitHub connection
- */
-export const listConnectionRepositories = <ThrowOnError extends boolean = false>(
-	options: Options<ListConnectionRepositoriesData, ThrowOnError>,
-): RequestResult<
-	ListConnectionRepositoriesResponses,
-	ListConnectionRepositoriesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListConnectionRepositoriesResponses,
-		ListConnectionRepositoriesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
-		...options,
-	});
-
-/**
- * Include repositories in what a GitHub connection reads
- */
-export const includeConnectionRepositories = <ThrowOnError extends boolean = false>(
-	options: Options<IncludeConnectionRepositoriesData, ThrowOnError>,
-): RequestResult<
-	IncludeConnectionRepositoriesResponses,
-	IncludeConnectionRepositoriesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).post<
-		IncludeConnectionRepositoriesResponses,
-		IncludeConnectionRepositoriesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Ask GitHub for the repository with this full name, if the connection can read it and does not include it
- */
-export const listAvailableConnectionRepositories = <ThrowOnError extends boolean = false>(
-	options: Options<ListAvailableConnectionRepositoriesData, ThrowOnError>,
-): RequestResult<
-	ListAvailableConnectionRepositoriesResponses,
-	ListAvailableConnectionRepositoriesErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		ListAvailableConnectionRepositoriesResponses,
-		ListAvailableConnectionRepositoriesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available",
-		...options,
-	});
-
-/**
- * End a repository and remove its work from Hephaestus
- */
-export const endConnectionRepository = <ThrowOnError extends boolean = false>(
-	options: Options<EndConnectionRepositoryData, ThrowOnError>,
-): RequestResult<EndConnectionRepositoryResponses, EndConnectionRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		EndConnectionRepositoryResponses,
-		EndConnectionRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
-		...options,
-	});
-
-/**
- * Read one repository of a GitHub connection, and what its end removes
- */
-export const getConnectionRepository = <ThrowOnError extends boolean = false>(
-	options: Options<GetConnectionRepositoryData, ThrowOnError>,
-): RequestResult<GetConnectionRepositoryResponses, GetConnectionRepositoryErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetConnectionRepositoryResponses,
-		GetConnectionRepositoryErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
-		...options,
 	});
 
 /**
@@ -12440,6 +12101,152 @@ export const getWorkspaceSetup = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * List the workspace's allow-listed Slack channels with their consent state
+ */
+export const listSlackChannels = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackChannelsData, ThrowOnError>,
+): RequestResult<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListSlackChannelsResponses, ListSlackChannelsErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/slack/channels",
+			...options,
+		},
+	);
+
+/**
+ * Allow-list a Slack channel (lands in PENDING; idempotent on the natural key)
+ */
+export const registerSlackChannel = <ThrowOnError extends boolean = false>(
+	options: Options<RegisterSlackChannelData, ThrowOnError>,
+): RequestResult<RegisterSlackChannelResponses, RegisterSlackChannelErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		RegisterSlackChannelResponses,
+		RegisterSlackChannelErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * List Slack channels available to add to monitoring
+ */
+export const listSlackChannelCandidates = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackChannelCandidatesData, ThrowOnError>,
+): RequestResult<
+	ListSlackChannelCandidatesResponses,
+	ListSlackChannelCandidatesErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListSlackChannelCandidatesResponses,
+		ListSlackChannelCandidatesErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/candidates",
+		...options,
+	});
+
+/**
+ * List people whose Slack messages Hephaestus excludes
+ */
+export const listSlackOptOuts = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackOptOutsData, ThrowOnError>,
+): RequestResult<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListSlackOptOutsResponses, ListSlackOptOutsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs",
+		...options,
+	});
+
+/**
+ * Transition a Slack channel to a target consent state (activate / pause / resume / revoke)
+ */
+export const updateSlackChannelConsent = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateSlackChannelConsentData, ThrowOnError>,
+): RequestResult<
+	UpdateSlackChannelConsentResponses,
+	UpdateSlackChannelConsentErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).patch<
+		UpdateSlackChannelConsentResponses,
+		UpdateSlackChannelConsentErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * The immutable consent-transition audit trail of one Slack channel
+ */
+export const listSlackChannelConsentEvents = <ThrowOnError extends boolean = false>(
+	options: Options<ListSlackChannelConsentEventsData, ThrowOnError>,
+): RequestResult<
+	ListSlackChannelConsentEventsResponses,
+	ListSlackChannelConsentEventsErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).get<
+		ListSlackChannelConsentEventsResponses,
+		ListSlackChannelConsentEventsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
+		...options,
+	});
 
 /**
  * Stop using your personal context in this workspace's Slack direct messages

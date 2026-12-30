@@ -16,17 +16,16 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /** People whose Slack messages are excluded in this workspace. */
 @WorkspaceScopedController
 @TeamOnly
-@RequestMapping("/connections/{connectionId}/opt-outs")
+@RequestMapping("/slack/channels")
 @RequireAtLeastWorkspaceAdmin
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-@Tag(name = "Slack channels", description = "The channels that a Slack connection reads")
+@Tag(name = "Slack channel activation", description = "Per-workspace Slack channel consent + activation")
 @ApiResponse(
         responseCode = "403",
         description = "The account is not an admin of this workspace",
@@ -35,15 +34,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class SlackOptOutController {
     private final SlackOptOuts optOuts;
 
-    @GetMapping
+    @GetMapping("/opt-outs")
     @Operation(operationId = "listSlackOptOuts", summary = "List people whose Slack messages Hephaestus excludes")
     @ApiResponse(responseCode = "200", description = "Excluded senders, most recent exclusion first")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no Slack connection with this ID",
+            description = "The workspace does not exist, or the account cannot open it",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
-    public ResponseEntity<List<SlackOptOutDTO>> listSlackOptOuts(
-            WorkspaceContext workspace, @PathVariable long connectionId) {
-        return ResponseEntity.ok(optOuts.list(workspace.id(), connectionId));
+    public ResponseEntity<List<SlackOptOutDTO>> listSlackOptOuts(WorkspaceContext workspace) {
+        return ResponseEntity.ok(optOuts.list(workspace.id()));
     }
 }

@@ -78,7 +78,6 @@ public class SlackMessageService implements CapabilityImplementation {
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
             .build();
     static final String NO_CONNECTION = "no_active_slack_connection";
-    private static final String NO_CHANNEL = "";
     private static final int CONVERSATIONS_LIST_PAGE_SIZE = 200;
     private static final int CONVERSATIONS_LIST_MAX_PAGES = 20;
 
@@ -660,13 +659,13 @@ public class SlackMessageService implements CapabilityImplementation {
                 });
     }
 
-    /**
-     * Each channel that Slack shows to the app, up to a fixed number of pages.
-     *
-     * @throws SlackSendException if Slack did not give the complete answer, because a part looks like the whole list
-     */
     public List<SlackConversationInfo> listConversations(long workspaceId) {
-        MessageGrant connection = activeConnection(workspaceId, NO_CHANNEL);
+        Optional<MessageGrant> connection = access.find(workspaceId);
+        if (connection.isEmpty()) {
+            log.debug("Slack conversations.list skipped: no connection for workspaceId={}", workspaceId);
+            return List.of();
+        }
+
         List<SlackConversationInfo> channels = new ArrayList<>();
         String cursor = "";
         int pages = 0;
@@ -676,7 +675,7 @@ public class SlackMessageService implements CapabilityImplementation {
                 ConversationsListResponse response = callHonoringRateLimit(
                         SlackBackoff.interactive(time),
                         () -> calls.read(
-                                connection,
+                                connection.get(),
                                 methods -> methods.conversationsList(req -> req.types(List.of(
                                                 ConversationType.PUBLIC_CHANNEL, ConversationType.PRIVATE_CHANNEL))
                                         .excludeArchived(false)
@@ -687,8 +686,7 @@ public class SlackMessageService implements CapabilityImplementation {
                             "Slack conversations.list returned ok=false: workspaceId={}, error={}",
                             workspaceId,
                             response.getError());
-                    throw new SlackSendException(
-                            workspaceId, NO_CHANNEL, response.getError() == null ? "unknown" : response.getError());
+                    return channels;
                 }
                 if (response.getChannels() != null) {
                     response.getChannels().stream()
@@ -714,7 +712,7 @@ public class SlackMessageService implements CapabilityImplementation {
                     workspaceId,
                     channels.size(),
                     e.getClass().getSimpleName());
-            throw new SlackSendException(workspaceId, NO_CHANNEL, "transport_failure", e);
+            return channels;
         }
     }
 

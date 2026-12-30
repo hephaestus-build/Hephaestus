@@ -88,6 +88,35 @@ class ReviewItemCoverage {
         return scopes.admitsRepositoryItem(workspace, itemId);
     }
 
+    /**
+     * What {@link #of} reads, but every linked holder of a role counts, whatever they chose about AI. An answer to
+     * somebody else must not change with that choice (ADR 0125 decision 1).
+     */
+    Covered whateverPeopleChose(ReviewWorkspace workspace, ItemSnapshot pinned) {
+        var accounts = new EnumMap<AboutRole, List<Long>>(AboutRole.class);
+        for (var role : AboutRole.values()) accounts.put(role, accountsOf(pinned, role));
+        return new Covered(
+                pinned,
+                scopes.admission(workspace),
+                scopes.repositoryItemId(workspace.id(), pinned.item().itemId()),
+                accounts,
+                Map.of(),
+                Set.of());
+    }
+
+    private List<Long> accountsOf(ItemSnapshot pinned, AboutRole role) {
+        return pinned.roles().stream()
+                .filter(r -> r.human() && r.role() == role)
+                .map(r -> identities.resolveAccountId(
+                        r.identity().providerId(),
+                        r.identity().subject(),
+                        r.identity().teamId()))
+                .flatMap(Optional::stream)
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
     /** Reads the review scope, the eligible members, the item's repository and its people, once for every practice. */
     Covered of(ReviewWorkspace workspace, ItemSnapshot pinned) {
         var admission = scopes.admission(workspace);
@@ -95,16 +124,7 @@ class ReviewItemCoverage {
         var refused = new EnumMap<AboutRole, List<Long>>(AboutRole.class);
         var excluded = new HashMap<Long, Boolean>();
         for (var role : AboutRole.values()) {
-            var holders = pinned.roles().stream()
-                    .filter(r -> r.human() && r.role() == role)
-                    .map(r -> identities.resolveAccountId(
-                            r.identity().providerId(),
-                            r.identity().subject(),
-                            r.identity().teamId()))
-                    .flatMap(Optional::stream)
-                    .distinct()
-                    .sorted()
-                    .toList();
+            var holders = accountsOf(pinned, role);
             var refusedHolders = holders.stream()
                     .filter(account -> excluded.computeIfAbsent(
                             account,

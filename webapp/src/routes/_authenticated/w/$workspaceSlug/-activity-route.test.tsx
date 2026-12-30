@@ -450,6 +450,35 @@ function threeConnectionsOfWhichOneLeaves() {
 			],
 		},
 	}));
+	// A request for the reader's review in each connection.
+	const own = sites.map((source, index) => ({
+		source,
+		current: personDetail,
+		openWork: {
+			...openWork,
+			reviewRequests: {
+				content: [
+					{
+						id: 80 + index,
+						type: "PULL_REQUEST",
+						reference: exampleWireReference({
+							provider: "GITHUB",
+							kind: "scm.pull_request",
+							id: String(80 + index),
+							sourceKey: source.origin.sourceKey,
+							title: `Pull request ${80 + index}`,
+							nativeLabel: `#${80 + index}`,
+							url: `https://github.com/acme/app/pull/${80 + index}`,
+							state: { code: "OPEN", name: "Open" },
+						}),
+						state: "OPEN",
+						isDraft: false,
+					},
+				],
+				hasMore: false,
+			},
+		},
+	}));
 	const work = sites.map((source, index) => {
 		const item = workItem(70 + index);
 		assert(item.work);
@@ -466,6 +495,7 @@ function threeConnectionsOfWhichOneLeaves() {
 		left: "Zed",
 		stay: ["Yan", "Xia"],
 		groups,
+		own,
 		work,
 		all: workspaceListItem("acme", { activitySources: sites }),
 		without: workspaceListItem("acme", { activitySources: sites.slice(1) }),
@@ -619,6 +649,57 @@ describe("Your activity", () => {
 		expect(activityTable().queryAllByText(left.name)).toHaveLength(0);
 		activityTable().getByText("523");
 		expect(activityTable().getAllByText(stays.name).length).toBeGreaterThan(0);
+	});
+
+	it("drops your open work of a connection that left the workspace, and keeps that of the other connections", async () => {
+		const { keys, own, all, without } = threeConnectionsOfWhichOneLeaves();
+		server.use(
+			http.get("*/workspaces", () => HttpResponse.json([all])),
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({ ...all, hasScmIdentity: true, ownActivitySources: keys }),
+			),
+			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json(own)),
+		);
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
+		await screen.findAllByText("Pull request 80");
+		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
+
+		// The address stays, so the read by connection keeps its answer, which still holds the first.
+		server.use(http.get("*/workspaces", () => HttpResponse.json([without])));
+		await act(async () => {
+			await queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+		});
+		await waitFor(() => expect(screen.queryAllByText("Pull request 80")).toHaveLength(0));
+		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
+		expect(screen.getAllByText("Pull request 82").length).toBeGreaterThan(0);
+	});
+
+	it("starts with the card of your code tool, with your own requests of the period", async () => {
+		listSources(["17"]);
+		server.use(
+			http.get("*/workspaces/acme", () =>
+				HttpResponse.json({
+					...workspaceListItem("acme"),
+					hasScmIdentity: true,
+					ownActivitySources: ["17"],
+				}),
+			),
+			http.get("*/workspaces/acme/activity/me", () =>
+				HttpResponse.json({
+					...personDetail,
+					actionSeries: {
+						weeks: [],
+						days: [{ start: people.from, actions: [{ kind: "PULL_REQUEST_OPENED", count: 7 }] }],
+					},
+				}),
+			),
+		);
+		renderRouteAtWithRouter("/w/acme/work?view=yours");
+		await screen.findByText("pull requests opened", undefined, ROUTE_RENDER_WAIT);
+		const overview = within(screen.getByRole("region", { name: "Overview" }));
+		overview.getByText("GitHub");
+		overview.getByText("7");
 	});
 
 	it("reads your work of a tool with two connections from both together", async () => {
@@ -1734,17 +1815,21 @@ describe("Your activity", () => {
 
 		it("starts with what waits for you, then your open work by type", async () => {
 			serveReviewRequests();
-			const user = userEvent.setup();
 			renderRouteAtWithRouter("/w/acme/work?view=yours");
-			const table = within(await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT));
+			const waiting = within(
+				await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
+			);
 			expect(screen.queryByRole("tab")).toBeNull();
+			// The row is its tool's own row, and says why it waits in the words of its tool.
+			expect(waiting.queryByRole("table")).toBeNull();
+			await expect(waiting.findAllByText("Review requested")).resolves.toHaveLength(1);
+			expect(waiting.getAllByText("Pull request 45").length).toBeGreaterThan(0);
+			// The table holds the rest, by type.
+			const table = within(screen.getByRole("table", { name: "Work" }));
 			table.getByRole("button", { name: "Pull requests" });
 			table.getByRole("button", { name: "Issues" });
-			await user.click(table.getByRole("button", { name: "Needs your attention" }));
-			// The row says why it waits, in the words of its tool.
-			const reasons = await table.findAllByText("Review requested");
-			expect(reasons).toHaveLength(1);
-			expect(table.getAllByText("Pull request 45").length).toBeGreaterThan(0);
+			expect(table.queryByRole("button", { name: "Needs your attention" })).toBeNull();
+			expect(table.queryByRole("columnheader", { name: "Working on" })).toBeNull();
 		});
 
 		it("offers no review of someone else's pull request that asks for your review", async () => {
@@ -2216,6 +2301,19 @@ describe("Workspace activity", () => {
 		expect(router.state.location.search.repo).toBeUndefined();
 		await waitFor(() => expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull());
 		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+	});
+
+	it("reads no list of all connections under a team, which the read cannot combine", async () => {
+		listSources(["17", "18"]);
+		const { queryClient } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=timeline&team=team:12",
+		);
+		await screen.findByRole("combobox", { name: "Tool" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+		expect(readsOf("/activity/work")).toHaveLength(0);
+		// The page does not wait for a list that it does not read.
+		expect(screen.getByRole("main").querySelector('[data-slot="skeleton"]')).toBeNull();
+		expect(screen.queryByRole("button", { name: "Copy as text" })).toBeNull();
 	});
 
 	it("pins the only connection before sharing a filtered work address", async () => {

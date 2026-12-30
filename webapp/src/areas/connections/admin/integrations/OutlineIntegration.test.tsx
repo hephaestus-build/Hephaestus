@@ -48,7 +48,7 @@ function OutlineIntegrationTestContainer() {
 		return (
 			<QueryErrorAlert
 				error={outline.connectionsError}
-				title="We could not load the Outline connection"
+				title="Couldn’t load the Outline connection"
 				{...outline.connectionsRetry}
 			/>
 		);
@@ -58,7 +58,7 @@ function OutlineIntegrationTestContainer() {
 			{outline.tokenState.status === "error" && (
 				<QueryErrorAlert
 					error={outline.tokenState.error}
-					title="We could not verify the Outline key"
+					title="Couldn’t verify the Outline API key"
 					pending={outline.tokenState.pending}
 					onRetry={outline.tokenState.onRetry}
 				/>
@@ -238,7 +238,7 @@ describe("Outline integration — connect", () => {
 		unmount();
 		refuse();
 		await waitFor(() =>
-			expect(toast.error).toHaveBeenCalledWith("We could not connect Outline", {
+			expect(toast.error).toHaveBeenCalledWith("Couldn’t connect Outline", {
 				description: detail,
 			}),
 		);
@@ -470,7 +470,7 @@ describe("Outline integration — token lifecycle", () => {
 
 		renderContainer();
 
-		await screen.findByText(/we could not verify the outline key/iu);
+		await screen.findByText(/couldn’t verify the outline api key/iu);
 		screen.getByRole("button", { name: /retry/iu });
 	});
 
@@ -496,13 +496,13 @@ describe("Outline integration — token lifecycle", () => {
 					queryKey: getOutlineApiKeyStatusQueryKey({ path: { workspaceSlug: "demo" } }),
 				}),
 			);
-			await screen.findByText(/we could not verify the outline key/iu);
+			await screen.findByText(/couldn’t verify the outline api key/iu);
 			expect(screen.queryByText(verdict)).toBeNull();
 
 			server.use(answer);
 			fireEvent.click(screen.getByRole("button", { name: /retry/iu }));
 			await screen.findByText(verdict);
-			expect(screen.queryByText(/we could not verify the outline key/iu)).toBeNull();
+			expect(screen.queryByText(/couldn’t verify the outline api key/iu)).toBeNull();
 		},
 	);
 
@@ -689,7 +689,7 @@ describe("Outline integration — a server at a new address", () => {
 		renderContainer();
 		const user = userEvent.setup();
 
-		await screen.findByText("We could not verify the Outline key");
+		await screen.findByText("Couldn’t verify the Outline API key");
 		screen.getByText(
 			/first ask your instance operator to approve it and to keep the old one approved/u,
 		);
@@ -839,7 +839,7 @@ describe("Outline integration — managed collections read and Remove", () => {
 
 		collections.status = 503;
 		await rereadCollections(queryClient);
-		await screen.findByText("We could not load the mirrored collections");
+		await screen.findByText("Couldn’t load the mirrored collections");
 		expect(screen.queryByText("Engineering")).toBeNull();
 		expect(screen.queryByText("The mirrored collections may be out of date")).toBeNull();
 		expect(screen.queryByRole("alertdialog")).toBeNull();
@@ -871,7 +871,7 @@ describe("Outline integration — managed collections read and Remove", () => {
 			expect(collections.reads).toBe(readsBefore + 1);
 			await screen.findByText("The mirrored collections may be out of date");
 			screen.getByRole("button", { name: "Actions for Engineering" });
-			expect(screen.queryByText("We could not load the mirrored collections")).toBeNull();
+			expect(screen.queryByText("Couldn’t load the mirrored collections")).toBeNull();
 			expect(screen.queryByText("No collections mirrored yet")).toBeNull();
 			const kept = screen.getByRole("alertdialog", {
 				name: "Remove “Engineering” and erase its mirror?",

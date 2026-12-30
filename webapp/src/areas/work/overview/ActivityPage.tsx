@@ -37,7 +37,7 @@ import {
 
 import { ActivityPeriodPicker } from "@/areas/work/activity/ActivityPeriodPicker";
 import type { WorkTableState } from "@/areas/work/work-table";
-import type { WorkListProps } from "@/areas/work/WorkList";
+import { WorkList, type WorkListProps } from "@/areas/work/WorkList";
 import { WorkTable, type WorkTableProps } from "@/areas/work/WorkTable";
 import { Section } from "@/components/patterns/page/Section";
 import { WorkFrame } from "@/integrations/levels/WorkFrame";
@@ -52,7 +52,7 @@ export type ActivityAccount =
 	| { status: "none"; settingsLink?: ReactElement }
 	| { status: "ready" };
 
-/** The page starts with the charts and the table. The other views are the lists at their own address. */
+/** The page starts with what waits for the reader, the charts and the table. The other views are the lists at their own address. */
 export type YourWorkView = "overview" | PersonalActivityView;
 
 export interface ActivityPageProps extends OverviewLinks {
@@ -75,7 +75,10 @@ export interface ActivityPageProps extends OverviewLinks {
 	charts: WorkOverviewData;
 	/** A read of the charts failed: the charts that the other reads give stay. */
 	chartsError?: ReadRetry & { error: unknown };
-	/** The reader's open work in groups. Absent when no read gives it, and then the page has no table. */
+	/**
+	 * The reader's open work: the pinned group is the list of what waits for the reader, over the
+	 * charts, and the other groups are the table under them. Absent when no read gives it.
+	 */
 	table?: WorkTableState;
 	/** The read cut a list, so the table does not hold all open work. */
 	tableCut?: boolean;
@@ -185,8 +188,8 @@ export function ActivityPage({
 		);
 	}
 	if (requestedView === "overview") {
-		const nothingWaits = table?.status === "ready" && table.pinned === undefined;
-		const noOpenWork = nothingWaits && table.groups.length === 0;
+		const attention = table?.status === "ready" ? table.pinned : undefined;
+		const nothingWaits = table?.status === "ready" && attention === undefined;
 		return (
 			<WorkFrame
 				title={PAGE_LABELS.activity}
@@ -202,6 +205,16 @@ export function ActivityPage({
 				summary={notice}
 			>
 				<div className="space-y-8">
+					{/* The open work is one read: while it is not there, the page says so once, here. */}
+					{table && table.status !== "ready" && <WorkList state={table} />}
+					{attention && (
+						<Section size="lg" title={attention.name}>
+							<WorkList state={attention.rows} itemLink={rowItemLink} />
+						</Section>
+					)}
+					{nothingWaits && (
+						<p className="text-sm text-muted-foreground">Nothing needs your attention</p>
+					)}
 					<div className="space-y-3">
 						{chartsError && (
 							<QueryErrorAlert title="We could not load all charts" {...chartsError} />
@@ -218,16 +231,13 @@ export function ActivityPage({
 							{...links}
 						/>
 					</div>
-					{table && (
-						<div className="space-y-3">
-							{nothingWaits && (
-								<p className="text-sm text-muted-foreground">Nothing needs your attention</p>
-							)}
-							{!noOpenWork && (
+					{table?.status === "ready" && (
+						<div className="space-y-3 empty:hidden">
+							{table.groups.length > 0 && (
 								<WorkTable
 									groupBy="type"
 									options={groupings}
-									state={table}
+									state={{ ...table, pinned: undefined }}
 									itemLink={rowItemLink}
 								/>
 							)}

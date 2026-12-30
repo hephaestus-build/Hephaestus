@@ -39,7 +39,7 @@ An operation marked `reserved` is for a later 1.x release.
 Documented operator and automation calls also have a named caller in the registry.
 
 A limit that a release states can go in a minor release.
-[One GitLab instance for each install](./connect-gitlab#gitlab-instances-and-workspaces) is an example.
+[One Slack workspace for each Hephaestus workspace](./connect-slack) is an example.
 
 Other surfaces can change in any release without notice:
 
@@ -104,7 +104,7 @@ The public contract covers these destinations for provider comments, Slack messa
 | Workspace audit log | `/w/<short name>/admin/audit` |
 | Workspace integrations | `/w/<short name>/admin/integrations` |
 | Workspace connection | `/w/<short name>/admin/integrations?detail=connection:<connection>` |
-| Workspace integration, in older emails | `/w/<short name>/admin/integrations/<scm, slack or outline>`. It opens the integrations. |
+| Workspace integration, in older emails | `/w/<short name>/admin/integrations/<scm, slack or outline>`. If exactly one connection matches the former page, the link opens that connection. Otherwise, it opens **Integrations**. |
 | Review details from the extension | `/w/<short name>/admin/practices/reviews/?itemId=<item>&detail=item:<item>` |
 | Instance product feedback | `/admin/feedback` |
 | Instance audit log | `/admin/audit` |

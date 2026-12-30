@@ -11,10 +11,14 @@ import java.util.Map;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class FigJamWorkApiIntegrationTest extends ToolWorkContract {
     @Autowired
     private BoardStorageData boards;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Override
     protected IntegrationKind kind() {
@@ -42,6 +46,13 @@ class FigJamWorkApiIntegrationTest extends ToolWorkContract {
         var other = persistUser("mentor");
         var workspace = createWorkspace("figma-contract", "Contract", "figma-contract", AccountType.ORG, sender);
         ensureMembership(workspace, other, Membership.WorkspaceRole.MEMBER);
+        // A member can send a board only while the workspace takes board reviews and they allow AI for their work.
+        boards.takesBoardReviews(workspace, true);
+        jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", workspace.getId());
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id IN (?, ?)",
+                accountId(sender),
+                accountId(other));
         long board = BoardRows.board(workspace.getId());
         long item = boards.item(workspace, board);
         boards.version(workspace, board, accountId(sender));

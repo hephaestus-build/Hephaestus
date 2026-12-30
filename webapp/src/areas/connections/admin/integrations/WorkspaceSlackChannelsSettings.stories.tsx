@@ -324,7 +324,7 @@ export const LoadError = meta.story({
 	play: async ({ args, canvas }) => {
 		await expect(canvas.queryByText(/no channels monitored yet/iu)).not.toBeInTheDocument();
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/could not load the monitored channels/iu,
+			/couldn’t load the monitored channels/iu,
 		);
 
 		// Retry is wired, not decorative.
@@ -394,7 +394,7 @@ export const CandidatesFailed = meta.story({
 
 		await userEvent.click(canvas.getByRole("button", { name: /add channel/iu }));
 		const dialog = await screen.findByRole("dialog");
-		within(dialog).getByText("We could not load the channels from Slack");
+		within(dialog).getByText("Couldn’t load the channels from Slack");
 		within(dialog).getByLabelText(/paste a channel link or id/iu);
 	},
 });

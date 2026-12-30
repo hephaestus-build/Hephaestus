@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -591,6 +592,27 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(identityRepository.findActiveByAccountId(persistedId(viaGitlab.getId())))
                 .extracting(Identity::getProviderUserKey)
                 .containsExactly("gl-subject-attacker");
+    }
+
+    /** Each GitLab server counts its users from one, so the same number names another person at each of them. */
+    @Test
+    void shouldSignInADifferentPersonAtEachGitLabServerForTheSameUserId() {
+        seedProvider("gitlab-server-one", LoginProvider.ProviderType.GITLAB);
+        seedProvider("gitlab-server-two", LoginProvider.ProviderType.GITLAB);
+        var accounts = new HashMap<String, Long>();
+        for (String server : List.of("gitlab-server-one", "gitlab-server-two", "gitlab-server-one")) {
+            long account = persistedId(service.resolveOrProvision(
+                            server,
+                            "4711",
+                            gitLabUser("4711", server + "@people.example", CONFIRMED),
+                            AuthIntentCookie.Intent.login(null, null))
+                    .account()
+                    .getId());
+            assertThat(accounts.getOrDefault(server, account)).isEqualTo(account);
+            accounts.put(server, account);
+        }
+
+        assertThat(accounts.values()).doesNotHaveDuplicates().hasSize(2);
     }
 
     @Test

@@ -59,15 +59,13 @@ import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumerProperties;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackPublicationContext;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendTransactions;
-import de.tum.cit.aet.hephaestus.mentor.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
-import de.tum.cit.aet.hephaestus.mentor.integrations.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -148,6 +146,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
@@ -157,6 +156,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabIssueCommentProcessor.SyncNoteData;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabHeadPipeline;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.pullrequest.GitLabMergeRequestProcessor;
@@ -200,6 +200,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
@@ -211,8 +212,11 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -396,6 +400,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     ReviewRequestService requests;
 
     @Autowired
+    ItemActions actions;
+
+    @Autowired
     WebTestClient http;
 
     @Autowired
@@ -557,6 +564,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.eventReason()).isEqualTo(reason);
         assertThat(refusal.getBody().getDetail()).isEqualTo("Hephaestus does not review work by bots.");
         assertThat(refusal.getBody().getProperties()).containsEntry("label", ReviewRefusal.BOT_WORK.label());
+        assertThat(actionsForAnAdmin(prepared))
+                .containsExactly(new ItemActions.ItemAction(
+                        "REQUEST_REVIEW", false, ReviewRefusal.BOT_WORK.label().text()));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -643,6 +653,17 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(refusal.getBody().getDetail())
                 .isEqualTo("This work or this person is outside the workspace’s review scope.");
         assertThat(refusal.getBody().getProperties()).containsEntry("label", ReviewRefusal.OUT_OF_REVIEW_SCOPE.label());
+        long author = Objects.requireNonNull(authorScenario(prepared).account().getId());
+        var outOfScope = new ItemActions.ItemAction(
+                "REQUEST_REVIEW",
+                false,
+                ReviewRefusal.OUT_OF_REVIEW_SCOPE.label().text());
+        assertThat(actions.forReader(workspace, author, prepared.item().itemId()))
+                .containsExactly(outOfScope);
+        // The author's choice is private, so an admin reads the same answer for each.
+        assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", author);
+        assertThat(actionsForAnAdmin(prepared)).containsExactly(outOfScope);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id=?", Long.class, workspace))
                 .isZero();
     }
@@ -2169,6 +2190,31 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
+    void shouldOfferTheReviewRequestToTheAuthorOnlyWhileTheRequestItselfIsAccepted() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        var item = prepared.item();
+        long author = Objects.requireNonNull(authorScenario(prepared).account().getId());
+
+        assertThat(actions.forReader(item.workspaceId(), author, item.itemId()))
+                .containsExactly(new ItemActions.ItemAction("REQUEST_REVIEW", true, null));
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(actions.forReader(item.workspaceId(), author + 1_000_000, item.itemId()))
+                .singleElement()
+                .satisfies(action -> assertThat(action.allowed()).isFalse());
+
+        assertThat(requests.request(item.workspaceId(), item.itemId(), author).status())
+                .isEqualTo(ReviewRequestStatus.SUBMITTED);
+
+        var refused = requests.request(item.workspaceId(), item.itemId(), author);
+        assertThat(refused.status()).isEqualTo(ReviewRequestStatus.REFUSED);
+        assertThat(actions.forReader(item.workspaceId(), author, item.itemId()))
+                .containsExactly(new ItemActions.ItemAction(
+                        "REQUEST_REVIEW",
+                        false,
+                        Objects.requireNonNull(refused.reasonLabel()).text()));
+    }
+
+    @Test
     void shouldRefuseAMembersRequestThatAnotherRequestOvertookWhileItReadItsSources() throws Exception {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         var item = prepared.item();
@@ -2950,6 +2996,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     /** The author of the prepared pull request, whose practice the fixture reviews. */
+    private List<ItemActions.ItemAction> actionsForAnAdmin(Prepared prepared) {
+        long workspace = prepared.item().workspaceId();
+        WorkspaceContextHolder.setContext(WorkspaceContext.fromWorkspace(
+                workspaces.findById(workspace).orElseThrow(), Set.of(Membership.WorkspaceRole.ADMIN), null));
+        try {
+            return actions.forReader(
+                    workspace, memberAccount(workspace), prepared.item().itemId());
+        } finally {
+            WorkspaceContextHolder.clearContext();
+        }
+    }
+
     private ReviewIntegrationData.Scenario authorScenario(Prepared prepared) {
         var item = prepared.item();
         var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
@@ -5897,7 +5955,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
     private Prepared prepareWebhookCommand(IdentityProviderType type) {
         if (type != IdentityProviderType.GITLAB) return prepare(type, false);
-        var fixture = fixture(type, context.getBean(GitLabCalls.class).defaultServerUrl());
+        var fixture = fixture(type, context.getBean(GitLabServers.class).require(null));
         return prepare(fixture, false, Map.of(), false, List.of(), null);
     }
 
@@ -5969,7 +6027,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 context.getBean(GitLabProjectAdmission.class),
                 mapper,
                 transactions,
-                context.getBean(GitLabCalls.class).defaultServerUrl(),
+                context.getBean(GitLabServers.class).require(null),
                 context.getBeanProvider(ProviderEventProof.class)
                         .orderedStream()
                         .toList());

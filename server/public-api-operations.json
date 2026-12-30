@@ -76,15 +76,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
 		"access": "internal"
 	},
 	{
@@ -685,22 +677,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels/available",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/collections",
 		"access": "internal"
 	},
@@ -713,23 +689,7 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}",
 		"access": "internal"
 	},
 	{
@@ -1227,6 +1187,22 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/candidates",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/opt-outs",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/slack/scopes",
 		"access": "internal"
 	},
@@ -1334,10 +1310,6 @@
 		]
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}",
-		"access": "internal"
-	},
-	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}",
 		"access": "internal"
 	},
@@ -1419,6 +1391,10 @@
 	},
 	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/repositories/selection",
+		"access": "internal"
+	},
+	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/slack/channels/{slackChannelId}",
 		"access": "internal"
 	},
 	{
@@ -1756,19 +1732,11 @@
 		]
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/channels",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/collections",
 		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup/{cleanupId}/release",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/connections/{connectionId}/repositories",
 		"access": "internal"
 	},
 	{
@@ -1911,6 +1879,10 @@
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/repositories",
+		"access": "internal"
+	},
+	{
+		"operation": "POST /workspaces/{workspaceSlug}/slack/channels",
 		"access": "internal"
 	},
 	{

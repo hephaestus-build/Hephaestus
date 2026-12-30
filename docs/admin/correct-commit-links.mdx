@@ -11,10 +11,14 @@ It runs every 5 minutes and asks about up to 50 emails of one repository. When t
 GitHub answers several emails in one request. GitLab uses one request for each author email.
 GitLab leaves an email that appears only as a committer or a co-author unchanged.
 
-The GitHub sync asks about the emails of new commits itself.
-For GitLab, the job adds a question for each new author email that Hephaestus cannot match.
-It asks about an email again when a new commit arrives, if GitLab named an account for the email before.
+The job adds a question for each new author email that Hephaestus cannot match.
+On GitHub, it also adds one for each committer and co-author email that has no link.
 It does this only for repositories that a usable connection monitors.
+
+It asks about an email again when a new commit arrives, if the provider named an account for the email before.
+On GitHub, it also asks again one day after GitHub named no account.
+After GitHub gave no answer, it asks again when a new commit has the email.
+On GitLab, both results are final.
 
 ## Before you start
 
@@ -70,16 +74,21 @@ The correction job runs by default.
 `commit_identity_change` keeps each changed link for 90 days, with `target`, `row_id`, `old_user_id` and `new_user_id`.
 
 1. Find the row of the wrong correction in `commit_identity_change`.
-2. On GitLab, first end the question about the email.
+2. End the question about the email.
    Otherwise the job asks again and brings the wrong link back.
+   The time `infinity` marks a question that an operator ended.
    The answer is then final for the email in this repository, and the job links no new commit with it:
 
    ```sql
-   UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = now()
+   UPDATE commit_identity_resolution q SET state = 'NO_ACCOUNT', finished_at = 'infinity'
      FROM git_commit asked, git_commit undone
     WHERE undone.id = <row_id> AND asked.id = q.commit_id
       AND q.repository_id = undone.repository_id
-      AND q.source = 'AUTHOR' AND asked.author_email = undone.author_email;
+      AND CASE q.source
+            WHEN 'AUTHOR' THEN asked.author_email
+            WHEN 'COMMITTER' THEN asked.committer_email
+            ELSE (SELECT cc.email FROM commit_contributor cc WHERE cc.id = q.contributor_id)
+          END = undone.author_email;
    ```
 
    For a committer link, compare with `undone.committer_email` instead.
@@ -94,6 +103,7 @@ The correction job runs by default.
 You cannot undo a row with the outcome `erased`. The commit stays without that author or committer.
 
 To stop the job, set `config.commitIdentityResolutionEnabled: false`, and run `helm upgrade`.
+While it is off, a new commit gets a link only if Hephaestus already knows the account.
 To resume it, set the value to `true` again.
 
 ## Troubleshooting

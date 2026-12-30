@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubTokenAcco
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitAuthorEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.CommitMetadataEnrichmentService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.commit.GitHubCommitBackfillService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
@@ -128,7 +127,6 @@ public class GitHubDataSyncService {
     private final GitHubRepositorySyncService repositorySyncService;
     private final GitHubCollaboratorSyncService collaboratorSyncService;
     private final GitHubCommitBackfillService commitBackfillService;
-    private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
     private final GitHubTokenAccounts tokenAccounts;
@@ -155,7 +153,6 @@ public class GitHubDataSyncService {
             GitHubRepositorySyncService repositorySyncService,
             GitHubCollaboratorSyncService collaboratorSyncService,
             GitHubCommitBackfillService commitBackfillService,
-            CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
             GitHubTokenAccounts tokenAccounts,
@@ -182,7 +179,6 @@ public class GitHubDataSyncService {
         this.repositorySyncService = repositorySyncService;
         this.collaboratorSyncService = collaboratorSyncService;
         this.commitBackfillService = commitBackfillService;
-        this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
         this.tokenAccounts = tokenAccounts;
@@ -425,7 +421,7 @@ public class GitHubDataSyncService {
             SyncResult prResult = prPass.result();
             if (prResult.isCompleted()) {
                 pullRequestSyncService.rereadPullRequests(scopeId, repository);
-                // Before the two enrichments below, which bring the people and the text of each new commit.
+                // Before the enrichment below, which brings the text of each new commit.
                 readPullRequestCommits(syncTarget, repository);
             }
             if (!issueResult.isCompleted() || !prResult.isCompleted()) {
@@ -437,24 +433,17 @@ public class GitHubDataSyncService {
                         prResult.status());
             }
 
-            // Enrich unresolved commit authors via stored emails + GitHub GraphQL API. Runs AFTER
-            // collaborator/PR/issue sync so that users imported as a side effect of those syncs are
-            // available for email → user_id resolution on the first cycle. Bounded by unique emails,
-            // not commit count.
-            int commitsEnriched = enrichCommitAuthors(syncTarget, repository, providerId);
-
             // Enrich commits with multi-author contributor data and associated PR links.
-            // Runs AFTER commit author enrichment so that users are already resolved.
+            // The commit identity job links the people whom no stored account matches yet.
             int commitsMetadataEnriched = enrichCommitMetadata(syncTarget, repository);
 
             log.info(
-                    "Completed repository sync: scopeId={}, repoId={}, commitsBackfilled={}, commitsEnriched={},"
+                    "Completed repository sync: scopeId={}, repoId={}, commitsBackfilled={},"
                             + " commitsMetadataEnriched={}, collaborators={}, labels={}, milestones={}, issues={}, prs={},"
                             + " issueStatus={}, prStatus={}",
                     scopeId,
                     repositoryId,
                     commitsBackfilled >= 0 ? commitsBackfilled : "skipped",
-                    commitsEnriched >= 0 ? commitsEnriched : "skipped",
                     commitsMetadataEnriched >= 0 ? commitsMetadataEnriched : "skipped",
                     collaboratorsCount >= 0 ? collaboratorsCount : "skipped",
                     labelsCount >= 0 ? labelsCount : "skipped",
@@ -470,9 +459,6 @@ public class GitHubDataSyncService {
             }
             if (error == null && prResult.status() != SyncResult.Status.COMPLETED) {
                 error = RecentWindows.describe("Pull request sync", prPass);
-            }
-            if (error == null && commitsEnriched < 0) {
-                error = "Commit author enrichment failed";
             }
             if (error == null && commitsMetadataEnriched < 0) {
                 error = "Commit metadata enrichment failed";
@@ -976,7 +962,7 @@ public class GitHubDataSyncService {
         var grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         CollaboratorListing listing;
         try {
-            listing = collaboratorSyncService.listCollaborators(grant, repositoryId, repositoryNativeId);
+            listing = collaboratorSyncService.listCollaborators(scopeId, repositoryId, repositoryNativeId);
         } catch (InstallationNotFoundException | InstallationRefusedException stop) {
             if (readersDue)
                 syncTargetProvider.recordRepositoryReaders(
@@ -1085,32 +1071,6 @@ public class GitHubDataSyncService {
         boolean prsStale = target.lastPullRequestsSyncedAt() == null
                 || target.lastPullRequestsSyncedAt().isBefore(staleThreshold);
         return target.hasUnfinishedRecentRead() || issuesStale || prsStale;
-    }
-
-    /**
-     * Enriches unresolved commit authors/committers for a repository.
-     * <p>
-     * Delegates to {@link CommitAuthorEnrichmentService} with the sync target's scope ID
-     * for GraphQL authentication. Catches all exceptions to avoid failing the entire
-     * sync if enrichment fails.
-     *
-     * @param syncTarget the sync target with auth info
-     * @param repository the repository entity
-     * @param providerId the provider that supplied the repository metadata
-     * @return number of commits enriched, or -1 on error
-     */
-    private int enrichCommitAuthors(SyncTarget syncTarget, Repository repository, long providerId) {
-        try {
-            return commitAuthorEnrichmentService.enrichCommitAuthors(
-                    repository.getId(), repository.getNameWithOwner(), syncTarget.scopeId(), providerId);
-        } catch (Exception e) {
-            rethrowIfStopped(e);
-            log.warn(
-                    "Commit author enrichment failed: repoId={}, error={}",
-                    repository.getId(),
-                    e.getClass().getSimpleName());
-            return -1;
-        }
     }
 
     /**

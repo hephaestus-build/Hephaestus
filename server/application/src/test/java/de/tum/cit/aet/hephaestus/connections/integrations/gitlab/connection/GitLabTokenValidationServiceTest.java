@@ -49,7 +49,7 @@ class GitLabTokenValidationServiceTest extends BaseUnitTest {
             return gitlab.exchange(request);
         });
         tokenValidationService = new GitLabTokenValidationService(
-                calls, new ConfiguredGitLabInstance(new GitLabInstanceProperties("https://gitlab.lrz.de"), true));
+                calls, new GitLabServers(new GitLabInstanceProperties("https://gitlab.lrz.de", List.of()), true));
     }
 
     /** GitLab answers every request with {@code answer}. */

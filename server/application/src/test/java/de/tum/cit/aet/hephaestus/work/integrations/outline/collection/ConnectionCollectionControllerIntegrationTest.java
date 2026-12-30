@@ -114,7 +114,7 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
                 "outline-admin-org",
                 AccountType.ORG,
                 owner);
-        connectionId = seedActiveOutlineConnection(workspace);
+        connectionId = seedOutlineConnection("team-1", ConnectionState.ACTIVE);
 
         // The registration kick runs the real sync service against the mocked client off the request
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
@@ -437,6 +437,47 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         assertThat(registeredCollection().getState()).isEqualTo(MirrorState.ENABLED);
     }
 
+    /** Until its data is erased, an ended connection still holds the collection that a new one includes too. */
+    @Test
+    @WithAdminUser
+    void shouldChangeOnlyTheCollectionOfTheNamedConnection() {
+        ensureAdminMembership(workspace);
+        long ended = seedOutlineConnection("team-before", ConnectionState.DISCONNECTED);
+        seedCollection(ended, MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedDocument(ended, "doc-1");
+
+        availableRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections[0].nativeId")
+                .isEqualTo(COLLECTION_ID);
+        includeRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
+        seedDocument("doc-1");
+        pauseRequest(COLLECTION_ID, true).expectStatus().isOk().expectBody(Void.class);
+        collections(HttpMethod.GET, workspace, ended, "")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections.length()")
+                .isEqualTo(1)
+                .jsonPath("$.collections[0].state")
+                .isEqualTo("reading")
+                .jsonPath("$.collections[0].can")
+                .isEmpty();
+
+        endRequest(COLLECTION_ID, version()).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
+                .isEmpty();
+        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
+                .isEmpty();
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), ended))
+                .hasSize(1);
+        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), ended))
+                .hasSize(1);
+    }
+
     @Test
     @WithAdminUser
     void shouldOfferOnlyWhatIsNotIncludedAndKeepTheListWhenOutlineFails() {
@@ -626,12 +667,12 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
         return registeredCollection().getId().toString();
     }
 
-    private long seedActiveOutlineConnection(Workspace ws) {
+    private long seedOutlineConnection(String team, ConnectionState state) {
         Connection connection =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection).getId();
     }
 
@@ -650,9 +691,13 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private void seedCollection(MirrorState state, SyncStatus syncStatus) {
+        seedCollection(connectionId, state, syncStatus);
+    }
+
+    private void seedCollection(long connection, MirrorState state, SyncStatus syncStatus) {
         OutlineCollection collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
-        collection.setConnectionId(connectionId);
+        collection.setConnectionId(connection);
         collection.setCollectionId(COLLECTION_ID);
         collection.setName("Design");
         collection.setState(state);
@@ -661,9 +706,13 @@ class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceInt
     }
 
     private OutlineDocument seedDocument(String documentId) {
+        return seedDocument(connectionId, documentId);
+    }
+
+    private OutlineDocument seedDocument(long connection, String documentId) {
         OutlineDocument document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
-        document.setConnectionId(connectionId);
+        document.setConnectionId(connection);
         document.setCollectionId(COLLECTION_ID);
         document.setDocumentId(documentId);
         document.setTitle(documentId);

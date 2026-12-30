@@ -41,7 +41,7 @@ public interface Outline {
         }
     }
 
-    Optional<Access> access(long workspaceId);
+    Optional<Access> access(long workspaceId, long connectionId);
 
     boolean accepts(Access access, Check check);
 

@@ -7,9 +7,9 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
@@ -66,7 +66,7 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
     private GitLabGraphQlResponseHandler responseHandler;
 
     @Autowired
-    private GitLabCalls gitLabInstance;
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
     private GitLabSyncProperties gitLabProperties;
@@ -181,7 +181,12 @@ class GitLabUserTypeIntegrationTest extends BaseIntegrationTest {
         GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
         when(clients.forScope(any(), any())).thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(response)));
         GitLabUserService service = new GitLabUserService(
-                userRepository, erased, gitLabInstance, gitLabProperties, provided(clients), provided(responseHandler));
+                userRepository,
+                erased,
+                identityProviders,
+                gitLabProperties,
+                provided(clients),
+                provided(responseHandler));
         return service.fetchCanonicalUsers(
                 1L,
                 nodes.stream()

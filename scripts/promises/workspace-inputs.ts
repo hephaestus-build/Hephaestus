@@ -160,9 +160,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"bindingRevision",
 		"replacesId",
 		"DELETE /admin/mentoring-plans/{planId} revision",
-		"DELETE /connections/{connectionId}/channels/{nativeId} version",
 		"DELETE /connections/{connectionId}/collections/{nativeId} version",
-		"DELETE /connections/{connectionId}/repositories/{nativeId} version",
 		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
@@ -206,10 +204,11 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"The server of this suite runs without Outline.": [
+		"nativeId",
 		"GET /work/outline/{itemId}/comparison from",
 		"GET /work/outline/{itemId}/comparison to",
 	],
-	"No test includes a channel, a collection or a repository in a connection yet.": ["nativeId"],
+	"No test connects a Slack channel yet.": ["slackChannelId"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
 		"POST /failed-events/{id}/replays id",
 	],
@@ -233,7 +232,7 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
-		/\/connections\/\{connectionId\}\/(?:channels|collections|opt-outs|repositories)\S* path connectionId$/u,
+		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
 		/\/practices\/results\/\{resultId\}\/evidence\/\{piece\} query problemId$/u,
 	"An owner reads the same with one of ours and with none, so this test does not show that the filter works.":

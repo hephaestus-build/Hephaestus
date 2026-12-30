@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.spi.WorkDetailReader;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkSources;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,16 +92,16 @@ class OutlineWorkReader
         }
     }
 
-    private Optional<Access> access(long workspace, long account, @Nullable String source) {
-        return server(workspace, source).flatMap(server -> granted(workspace, account, server));
-    }
-
-    private Optional<Server> server(long workspace, @Nullable String source) {
-        return sources.active(workspace).stream()
-                .filter(server -> server.origin() != null)
+    private List<Access> access(long workspace, long account, @Nullable String source) {
+        return servers(workspace)
                 .filter(server ->
                         source == null || Long.toString(server.connectionId()).equals(source))
-                .findFirst();
+                .flatMap(server -> granted(workspace, account, server).stream())
+                .toList();
+    }
+
+    private Stream<Server> servers(long workspace) {
+        return sources.active(workspace).stream().filter(server -> server.origin() != null);
     }
 
     private Optional<Access> granted(long workspace, long account, Server server) {
@@ -112,6 +113,12 @@ class OutlineWorkReader
     }
 
     private static final int EVERYTHING = Integer.MAX_VALUE;
+
+    /** The order of the rows of one connection, so that the entries of several connections make one page. */
+    private static final Comparator<Entry> NEWEST_FIRST = Comparator.comparing(
+                    (Entry entry) -> entry.occurrences().getFirst().occurredAt())
+            .thenComparingLong(entry -> entry.item().itemId())
+            .reversed();
 
     private List<Occurrence> rows(Access access, long item, int items) {
         var server = access.server();
@@ -196,9 +203,12 @@ class OutlineWorkReader
 
     @Override
     public List<Person> people(long workspaceId, long accountId) {
-        var grant = access(workspaceId, accountId, null);
-        if (grant.isEmpty()) return List.of();
-        var access = grant.get();
+        return access(workspaceId, accountId, null).stream()
+                .flatMap(access -> people(access).stream())
+                .toList();
+    }
+
+    private List<Person> people(Access access) {
         var names = new LinkedHashMap<String, @Nullable String>();
         for (var row : rows(access, 0, EVERYTHING)) {
             if (row.creator() != null && !row.creator().isBlank()) names.putIfAbsent(row.creator(), row.creatorName());
@@ -216,18 +226,22 @@ class OutlineWorkReader
 
     @Override
     public List<Origin> forMember(long workspaceId, long accountId) {
-        return access(workspaceId, accountId, null)
+        return access(workspaceId, accountId, null).stream()
                 .filter(grant -> !rows(grant, 0, null).isEmpty())
                 .map(Access::origin)
-                .stream()
                 .toList();
     }
 
     @Override
     public List<Entry> activity(Query query) {
-        var grant = access(query.workspaceId(), query.accountId(), query.source());
-        if (grant.isEmpty()) return List.of();
-        var access = grant.get();
+        return access(query.workspaceId(), query.accountId(), query.source()).stream()
+                .flatMap(access -> activity(access, query).stream())
+                .sorted(NEWEST_FIRST)
+                .limit(query.limit())
+                .toList();
+    }
+
+    private List<Entry> activity(Access access, Query query) {
         var grouped = rows(access, 0, query).stream()
                 .collect(Collectors.groupingBy(Occurrence::itemId, LinkedHashMap::new, Collectors.toList()));
         return grouped.values().stream()
@@ -253,11 +267,18 @@ class OutlineWorkReader
 
     @Override
     public Found activity(long workspaceId, long accountId, Instant from, Instant to) {
-        var server = server(workspaceId, null);
-        if (server.isEmpty()) return Found.NOTHING;
-        var grant = granted(workspaceId, accountId, server.get());
+        var found = servers(workspaceId)
+                .map(server -> activity(workspaceId, accountId, server, from, to))
+                .toList();
+        return new Found(
+                found.stream().flatMap(one -> one.events().stream()).toList(),
+                found.stream().flatMap(one -> one.incomplete().stream()).collect(Collectors.toSet()));
+    }
+
+    private Found activity(long workspaceId, long accountId, Server server, Instant from, Instant to) {
+        var grant = granted(workspaceId, accountId, server);
         // Hephaestus cannot say here whether the reader has no account in the tool or its access could not be proven.
-        if (grant.isEmpty()) return new Found(List.of(), Set.of(origin(server.get())));
+        if (grant.isEmpty()) return new Found(List.of(), Set.of(origin(server)));
         var access = grant.get();
         boolean stale = collections.hasStaleReaders(
                 workspaceId, access.server().connectionId(), access.reader().since());
@@ -303,8 +324,9 @@ class OutlineWorkReader
                 || !(reference.place() instanceof ProviderReference.VisiblePlace place)
                 || !"AVAILABLE".equals(place.availability())
                 || !place.origin().equals(reference.origin())) return Optional.empty();
-        var grant = access(item.workspaceId(), accountId, reference.origin().sourceKey())
-                .filter(value -> value.origin().equals(reference.origin()));
+        var grant = access(item.workspaceId(), accountId, reference.origin().sourceKey()).stream()
+                .filter(value -> value.origin().equals(reference.origin()))
+                .findFirst();
         if (grant.isEmpty()) return Optional.empty();
         var access = grant.get();
         var rows = rows(access, item.itemId(), null);
@@ -381,29 +403,28 @@ class OutlineWorkReader
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Optional<Target> comparison(long workspace, long account, long item, UUID from, UUID to) {
         if (item <= 0 || from.equals(to)) return Optional.empty();
-        return access(workspace, account, null).flatMap(access -> {
-            var rows = rows(access, item, null);
-            var ids = rows.stream()
-                    .filter(row -> "REVISED".equals(row.kind()))
-                    .map(Occurrence::eventId)
-                    .collect(Collectors.toSet());
-            if (!ids.contains(from.toString()) || !ids.contains(to.toString())) return Optional.empty();
-            var first = rows.getFirst();
-            return documents
-                    .content(workspace, access.server(), access.reader(), item, first)
-                    .flatMap(content -> sources.access(workspace)
-                            .filter(grant ->
-                                    grant.connectionId() == access.server().connectionId()
-                                            && grant.grant().credentialGeneration()
-                                                    == access.reader().credential()
-                                            && grant.grant().lifecycleGeneration()
-                                                    == access.reader().lifecycle())
-                            .map(grant -> new Target(
-                                    grant,
-                                    content.subject(),
-                                    content.nativeId(),
-                                    first.registration(),
-                                    first.version())));
-        });
+        return access(workspace, account, null).stream()
+                .flatMap(access -> comparison(access, item, from, to).stream())
+                .findFirst();
+    }
+
+    private Optional<Target> comparison(Access access, long item, UUID from, UUID to) {
+        long workspace = access.server().workspaceId();
+        var rows = rows(access, item, null);
+        var ids = rows.stream()
+                .filter(row -> "REVISED".equals(row.kind()))
+                .map(Occurrence::eventId)
+                .collect(Collectors.toSet());
+        if (!ids.contains(from.toString()) || !ids.contains(to.toString())) return Optional.empty();
+        var first = rows.getFirst();
+        return documents
+                .content(workspace, access.server(), access.reader(), item, first)
+                .flatMap(content -> sources.access(workspace, access.server().connectionId())
+                        .filter(grant -> grant.grant().credentialGeneration()
+                                        == access.reader().credential()
+                                && grant.grant().lifecycleGeneration()
+                                        == access.reader().lifecycle())
+                        .map(grant -> new Target(
+                                grant, content.subject(), content.nativeId(), first.registration(), first.version())));
     }
 }

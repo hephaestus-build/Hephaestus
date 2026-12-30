@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -562,7 +561,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         comment.setBody("Please explain this branch.");
         comment.setPath("src/Main.java");
         comment.setCreatedAt(Instant.now());
-        when(inlineComments.findRecentWithContextByPullRequestId(eq(sourceId), anyBoolean(), any()))
+        when(inlineComments.findRecentWithContextByPullRequestId(eq(sourceId), any(), any()))
                 .thenReturn(inlineCommentPresent ? List.of(comment) : List.of());
         var pullCapture = new PullRequestContentSource(
                 mapper,

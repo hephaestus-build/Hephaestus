@@ -180,7 +180,7 @@ describe("an integration this instance has not enabled", () => {
 				undefined,
 				ROUTE_RENDER_WAIT,
 			);
-			await screen.findByRole("heading", { name: /sync state$/iu });
+			await screen.findByRole("heading", { name: /sync status$/iu });
 			expect(
 				screen.queryByRole("button", {
 					name: /connect|replace|sync now|add channel|add collection/iu,
@@ -198,7 +198,7 @@ describe("an integration this instance has not enabled", () => {
 		renderRouteAt(OVERVIEW_PAGE);
 
 		await screen.findByRole("heading", { name: "Slack" }, ROUTE_RENDER_WAIT);
-		screen.getByRole("link", { name: "Connect to Slack" });
+		screen.getByRole("link", { name: "Connect Slack" });
 		expect(screen.queryByRole("heading", { name: "Outline" })).toBeNull();
 	});
 });

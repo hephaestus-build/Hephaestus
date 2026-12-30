@@ -31,7 +31,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -62,7 +61,7 @@ import org.springframework.stereotype.Service;
  * static document. Only the envelope is assembled: the per-commit selection set lives in
  * {@code graphql/github/fragments/CommitEnrichmentFields.graphql} and is appended verbatim, which is
  * what keeps every field name under the schema validation a checked-in document gets. SHA values are
- * validated against {@link #SHA_PATTERN} before interpolation to prevent injection.
+ * validated against {@link GitHubCommitQuery#readable} before interpolation to prevent injection.
  */
 @Service
 @Slf4j
@@ -74,11 +73,6 @@ public class CommitMetadataEnrichmentService {
 
     /** Timeout for single-commit follow-up GraphQL queries. */
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(30);
-
-    /**
-     * Maximum number of commit SHAs to batch in a single GraphQL query.
-     */
-    private static final int BATCH_SIZE = 50;
 
     /** Maximum retry attempts for GraphQL error classification. */
     private static final int MAX_RETRY_ATTEMPTS = 3;
@@ -92,9 +86,6 @@ public class CommitMetadataEnrichmentService {
 
     /** Maximum pages to fetch in follow-up pagination to prevent runaway loops. */
     private static final int MAX_FOLLOW_UP_PAGES = 10;
-
-    /** Pattern to validate SHA-1 hex strings. */
-    private static final Pattern SHA_PATTERN = Pattern.compile("^[0-9a-f]{40}$");
 
     /** Type reference for deserializing GraphQL fields as {@code Map<String, Object>} without unchecked casts. */
     private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE_REF =
@@ -228,9 +219,7 @@ public class CommitMetadataEnrichmentService {
         }
 
         // Validate SHAs
-        List<String> validShas = unenrichedShas.stream()
-                .filter(sha -> SHA_PATTERN.matcher(sha).matches())
-                .toList();
+        List<String> validShas = GitHubCommitQuery.readable(unenrichedShas);
 
         if (validShas.isEmpty()) {
             return 0;
@@ -255,8 +244,8 @@ public class CommitMetadataEnrichmentService {
         // One removal per email and run: it reads every commit of the provider.
         Set<String> removedEmails = new HashSet<>();
 
-        for (int batchStart = 0; batchStart < validShas.size(); batchStart += BATCH_SIZE) {
-            int batchEnd = Math.min(batchStart + BATCH_SIZE, validShas.size());
+        for (int batchStart = 0; batchStart < validShas.size(); batchStart += GitHubCommitQuery.BATCH_SIZE) {
+            int batchEnd = Math.min(batchStart + GitHubCommitQuery.BATCH_SIZE, validShas.size());
             List<String> batch = validShas.subList(batchStart, batchEnd);
 
             // Check rate limit before each batch
@@ -424,29 +413,8 @@ public class CommitMetadataEnrichmentService {
      * cover, because the alias count is a runtime value.
      */
     static String buildBatchQuery(String owner, String repoName, List<String> shas) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("query {\n");
-        sb.append("  rateLimit { cost limit remaining resetAt }\n");
-        sb.append("  repository(owner: \"")
-                .append(owner)
-                .append("\", name: \"")
-                .append(repoName)
-                .append("\") {\n");
-
-        for (int i = 0; i < shas.size(); i++) {
-            sb.append("    commit")
-                    .append(i)
-                    .append(": object(oid: \"")
-                    .append(shas.get(i))
-                    .append("\") { ...")
-                    .append(GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_NAME)
-                    .append(" }\n");
-        }
-
-        sb.append("  }\n");
-        sb.append("}\n");
-        sb.append(commitEnrichmentFragment());
-        return sb.toString();
+        return GitHubCommitQuery.of(owner, repoName, shas, "..." + GitHubGraphQlFragments.COMMIT_ENRICHMENT_FIELDS_NAME)
+                + commitEnrichmentFragment();
     }
 
     /**
@@ -849,24 +817,6 @@ public class CommitMetadataEnrichmentService {
         // URL
         String url = normalizeString(commitData.get("url"));
 
-        // R2: Expanded signature verification
-        Boolean signatureValid = null;
-        String signatureState = null;
-        Boolean signatureWasSignedByGitHub = null;
-        Object signatureObj = commitData.get("signature");
-        if (signatureObj instanceof Map<?, ?> signatureMap) {
-            Object isValidObj = signatureMap.get("isValid");
-            if (isValidObj instanceof Boolean b) {
-                signatureValid = b;
-            }
-            signatureState = normalizeString(signatureMap.get("state"));
-            signatureWasSignedByGitHub = extractBoolean(signatureMap.get("wasSignedByGitHub"));
-        }
-
-        // Boolean flags
-        Boolean authoredByCommitter = extractBoolean(commitData.get("authoredByCommitter"));
-        Boolean committedViaWeb = extractBoolean(commitData.get("committedViaWeb"));
-
         // R3: Parent count and parent SHAs
         Integer parentCount = null;
         String parentShas = null;
@@ -890,20 +840,6 @@ public class CommitMetadataEnrichmentService {
             }
         }
 
-        // R4: CI status check rollup
-        String statusCheckRollupState = null;
-        Object rollupObj = commitData.get("statusCheckRollup");
-        if (rollupObj instanceof Map<?, ?> rollupMap) {
-            statusCheckRollupState = normalizeString(rollupMap.get("state"));
-        }
-
-        // R6: Organizational commit attribution (direct Organization field, not a connection)
-        String onBehalfOfLogin = null;
-        Object onBehalfOfObj = commitData.get("onBehalfOf");
-        if (onBehalfOfObj instanceof Map<?, ?> onBehalfOfMap) {
-            onBehalfOfLogin = normalizeString(onBehalfOfMap.get("login"));
-        }
-
         // Without text, the update keeps the stored values: the text stays as the erasure left it.
         commitRepository.updateEnrichmentMetadata(
                 commitId,
@@ -915,15 +851,8 @@ public class CommitMetadataEnrichmentService {
                 text == null ? null : text.headline(),
                 text == null ? null : text.body(),
                 url,
-                signatureValid,
-                authoredByCommitter,
-                committedViaWeb,
                 parentCount,
-                signatureState,
-                signatureWasSignedByGitHub,
-                parentShas,
-                statusCheckRollupState,
-                onBehalfOfLogin);
+                parentShas);
     }
 
     /**
@@ -944,13 +873,6 @@ public class CommitMetadataEnrichmentService {
                             null,
                             text.headline(),
                             text.body(),
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
-                            null,
                             null,
                             null,
                             null);
@@ -995,14 +917,6 @@ public class CommitMetadataEnrichmentService {
     private static Integer extractInteger(@Nullable Object value) {
         if (value instanceof Number num) {
             return num.intValue();
-        }
-        return null;
-    }
-
-    @Nullable
-    private static Boolean extractBoolean(@Nullable Object value) {
-        if (value instanceof Boolean b) {
-            return b;
         }
         return null;
     }

@@ -214,16 +214,14 @@ public class Commit {
 
     /**
      * The email address of the commit author (from git metadata).
-     * Stored at ingestion time to enable negative caching for author enrichment.
-     * When author_email is set but author_id is NULL, enrichment was attempted and failed.
+     * While it has a value and the author has no link, the commit identity job can ask the provider about it.
      */
     @Column(name = "author_email", length = EMAIL_LENGTH)
     private String authorEmail;
 
     /**
      * The email address of the committer (from git metadata).
-     * Stored at ingestion time to enable negative caching for committer enrichment.
-     * When committer_email is set but committer_id is NULL, enrichment was attempted and failed.
+     * While it has a value and the committer has no link, the commit identity job can ask GitHub about it.
      */
     @Column(name = "committer_email", length = EMAIL_LENGTH)
     private String committerEmail;

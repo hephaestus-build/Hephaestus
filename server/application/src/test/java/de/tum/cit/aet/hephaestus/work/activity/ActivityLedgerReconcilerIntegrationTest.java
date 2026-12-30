@@ -337,13 +337,32 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
         assertThat(keys(workspaceId)).containsExactly(original);
     }
 
-    private long reviewComment(long pr, long review, long thread, long nativeId, @Nullable Long parent) {
+    private long reviewComment(long pr, @Nullable Long review, long thread, long nativeId, @Nullable Long parent) {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
                 INSERT INTO pull_request_review_comment(native_id,provider_id,pull_request_id,review_id,
                     thread_id,author_id,created_at,in_reply_to_id,line,original_line,path,body,html_url)
                 VALUES (?,?,?,?,?,?,?, ?,1,1,'file.java','Comment','https://example.com/comment') RETURNING id
                 """, Long.class, nativeId, providerId, pr, review, thread, authorId, Timestamp.from(at), parent));
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldRestoreAnInlineCommentWithoutAReviewOnlyWhereItStandsAlone(IdentityProviderType type) {
+        if (type == IdentityProviderType.GITLAB) fixture(type);
+        long pr = issue("PULL_REQUEST", 1, author(4, "pr-author"));
+        long thread = Objects.requireNonNull(jdbc.queryForObject("""
+            INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id)
+            VALUES (1,?,?) RETURNING id
+            """, Long.class, providerId, pr));
+        reviewComment(pr, null, thread, 30, null);
+
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+
+        assertThat(connectionsFor(ActivityEventType.REVIEW_COMMENT_CREATED))
+                .hasSize(type == IdentityProviderType.GITLAB ? 1 : 0);
     }
 
     private static Stream<Arguments> replyReviewCases() {

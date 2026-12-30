@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -31,6 +33,9 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ReviewRequestAdmission {
+    static final String OWN_QUOTA_EXHAUSTED =
+            "You asked for as many reviews in the last hour as one person may. Try again later.";
+
     private final ReviewRepository reviews;
     private final ReviewRequestPolicy policy;
     private final ReviewGate gate;
@@ -107,7 +112,7 @@ class ReviewRequestAdmission {
                 if (policy.quotaExhausted(request.workspaceId(), requester))
                     throw new ReviewRequestRejected(
                             ReviewRequestRejected.Reason.REQUESTER_QUOTA_EXHAUSTED,
-                            "You asked for as many reviews in the last hour as one person may. Try again later.",
+                            OWN_QUOTA_EXHAUSTED,
                             ReviewRequestReason.REQUESTER_QUOTA_EXHAUSTED);
             } else {
                 policy.refusal(workspace, request.itemId(), requester).ifPresent(reason -> {
@@ -141,6 +146,28 @@ class ReviewRequestAdmission {
                 && (request.kind() == ReviewKind.SCAN || request.kind() == ReviewKind.ITEM)
                 && !planner.hasProgramPractice(request.workspaceId())) throw ReviewRequestRejected.budgetUnavailable();
         return new Admission.Admitted(items.require(request.workspaceId(), request.itemId()), available);
+    }
+
+    /**
+     * Refuses as a member's request for {@code pinned} would refuse now, and records nothing. It reads only what is
+     * stored, so a hold on the commits or a model that is no longer ready can still refuse the request itself.
+     */
+    void requireAdmissible(ReviewRequest request, ItemSnapshot pinned) {
+        var workspace = workspaces.findById(request.workspaceId()).orElseThrow();
+        boolean budgetAvailable =
+                !(admit(request, workspace) instanceof Admission.Admitted admitted) || admitted.budgetAvailable();
+        switch (gate.evaluate(workspace, pinned, request.origin(), Set.of(), Set.of(), request.practiceIds())) {
+            case GateDecision.Skip skip ->
+                throw new ReviewRequestRejected(
+                        ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.NO_PRACTICE, skip.eventReason());
+            case GateDecision.Run run ->
+                planner.requireReviewable(
+                        workspace,
+                        pinned,
+                        run.matchedPractices(),
+                        Objects.requireNonNull(request.requestedById()),
+                        budgetAvailable);
+        }
     }
 
     private static ReviewRequestRejected replayConflict(Review prior, ReviewKind kind) {

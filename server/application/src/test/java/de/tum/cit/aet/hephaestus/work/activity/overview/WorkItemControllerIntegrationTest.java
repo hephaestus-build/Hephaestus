@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -489,6 +490,51 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
+    void shouldReadStoredWorkThroughAllItsPagesInBothOrders() {
+        provider = ensureGitHubProvider();
+        User reader = persistUser("testuser");
+        Workspace workspace = createWorkspace("work-pages", "Work pages", "work-pages", AccountType.ORG, reader);
+        connectActivitySource(workspace, provider);
+        Repository open = repository();
+        monitors.saveAndFlush(
+                WorkspaceTestFixtures.repositoryMonitor(workspace, open.getNameWithOwner(), open.getNativeId()));
+        listed(workspace, open, reader);
+        pull(
+                workspace,
+                open,
+                reader,
+                1,
+                "Oldest",
+                "2026-12-01T09:00:00Z",
+                work -> work.setUpdatedAt(Instant.parse("2026-12-20T09:00:00Z")));
+        // Two with the same times: only their ids order them.
+        pull(workspace, open, reader, 2, "Twin one", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 3, "Twin two", "2026-12-03T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 4, "Later", "2026-12-10T09:00:00Z", work -> {});
+        pull(workspace, open, reader, 5, "Newest", "2026-12-12T09:00:00Z", work -> {});
+
+        String all = "/items?type=github.pull_request";
+        assertThat(paged(workspace, all)).containsExactly("Oldest", "Newest", "Later", "Twin two", "Twin one");
+        assertThat(paged(workspace, all + "&sort=openedAt"))
+                .containsExactly("Oldest", "Twin one", "Twin two", "Later", "Newest");
+    }
+
+    /** The titles of all pages of one item each. */
+    private List<String> paged(Workspace workspace, String question) {
+        var titles = new ArrayList<String>();
+        var next = "";
+        for (int page = 0; page < 10; page++) {
+            var answer = body(workspace, question + "&size=1" + next);
+            asList(answer.get("content"))
+                    .forEach(row -> titles.add(
+                            String.valueOf(asMap(asMap(row).get("reference")).get("title"))));
+            if (answer.get("nextCursor") == null) return titles;
+            next = "&cursor=" + answer.get("nextCursor");
+        }
+        throw new AssertionError("The pages do not end: " + titles);
+    }
+
+    @Test
     void shouldNamePeopleWithoutTheOrderOfTheirNumbersAndOpenTheirClosedWork() {
         provider = ensureGitHubProvider();
         User reader = persistUser("testuser");
@@ -582,6 +628,41 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .containsExactly("member." + accountId(reader), "github.account." + peer.getId());
         assertThat(asMap(asList(people.get("groups")).getFirst())).containsEntry("viewer", true);
         assertThat(asMap(asList(people.get("groups")).getLast())).doesNotContainKeys("count", "viewer");
+
+        // Of a hidden person nothing is told, not even zero. A hidden reader still has their own work.
+        String ofPerson = "/counts?of=activity&type=github.pull_request&from=2026-12-14&to=2026-12-28&person=";
+        assertThat(count(body(workspace, ofPerson + "github.account." + peer.getId())
+                        .get("total")))
+                .isEqualTo(1);
+        for (User user : new User[] {peer, reader}) {
+            var membership = ensureMembership(workspace, user, WorkspaceRole.MEMBER);
+            membership.setHidden(true);
+            workspaceMembershipRepository.saveAndFlush(membership);
+        }
+        for (var key : List.of("github.account." + peer.getId(), "member." + accountId(peer), "member.999999999"))
+            assertThat(body(workspace, ofPerson + key)).as(key).doesNotContainKey("total");
+        assertThat(count(body(workspace, ofPerson + "me").get("total"))).isEqualTo(1);
+        assertThat(count(body(workspace, "/counts?type=github.pull_request&person=me")
+                        .get("total")))
+                .isEqualTo(1);
+        assertThat(titles(workspace, "/items?type=github.pull_request&person=me"))
+                .containsExactly("First");
+        assertThat(body(
+                        workspace,
+                        "/counts?of=activity&type=github.pull_request&from=2026-11-02&to=2026-11-09&person=me"))
+                .doesNotContainKey("total");
+        // An account that the hidden member no longer has linked stays without a name too.
+        jdbc.update("UPDATE identity SET disabled_at=now() WHERE account_id=?", accountId(peer));
+        assertThat(body(workspace, ofPerson + "github.account." + peer.getId())).doesNotContainKey("total");
+        assertThat(asList(body(workspace, "/counts?of=activity&from=2026-12-14&to=2026-12-28&by=person")
+                        .get("groups")))
+                .extracting(group -> asMap(asMap(group).get("by")).get("person"))
+                .containsExactly("member." + accountId(reader));
+        // One person's open work says nothing about how long it waits.
+        assertThat(asList(body(workspace, "/counts?type=github.pull_request&by=status&person=me")
+                        .get("groups")))
+                .singleElement()
+                .satisfies(group -> assertThat(asMap(group)).doesNotContainKey("oldest"));
 
         // A request that names only a team waits for a review too.
         jdbc.update(

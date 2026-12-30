@@ -105,13 +105,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             "SELECT c.sha FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha IN :shas AND c.gitDetailsCapturedAt IS NOT NULL")
     Set<String> findGitDetailsCapturedShas(@Param("repositoryId") Long repositoryId, @Param("shas") List<String> shas);
 
-    /** Distinct author emails on commits with no linked user yet ({@code author_id IS NULL}). */
-    @Query(value = """
-        SELECT DISTINCT gc.author_email FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId AND gc.author_id IS NULL AND gc.author_email IS NOT NULL
-        """, nativeQuery = true)
-    List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
-
     /**
      * The numbers of the merge requests updated before {@code before}, of those that are open or were updated since
      * {@code since}, that hold a commit with no linked author, or that hold more commits than are linked to them. An
@@ -135,13 +128,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         """, nativeQuery = true)
     List<String> findMergeRequestsWithUnlinkedAuthors(
             @Param("repositoryId") Long repositoryId, @Param("since") Instant since, @Param("before") Instant before);
-
-    /** Distinct committer emails on commits with no linked user yet ({@code committer_id IS NULL}). */
-    @Query(value = """
-        SELECT DISTINCT gc.committer_email FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId AND gc.committer_id IS NULL AND gc.committer_email IS NOT NULL
-        """, nativeQuery = true)
-    List<String> findDistinctUnresolvedCommitterEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
 
     /**
      * Whether the person a provider names by its own user id for this commit is erased (#6189). The id is read on the
@@ -192,75 +178,6 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("email") String email,
             @Param("repositoryId") Long repositoryId,
             @Param("committerId") @Nullable Long committerId);
-
-    /** A stored email cannot refill a link while the provider clears it. Lock its queue row before the commit. */
-    @WorkspaceAgnostic("Stored-email resolution is bound to one shared repository")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        WITH answers AS MATERIALIZED (
-            SELECT q.state FROM commit_identity_resolution q
-            JOIN git_commit representative ON representative.id = q.commit_id
-            LEFT JOIN commit_contributor contributor ON contributor.id = q.contributor_id
-            WHERE q.repository_id = :repositoryId
-              AND CASE q.source WHEN 'AUTHOR' THEN representative.author_email
-                                WHEN 'COMMITTER' THEN representative.committer_email
-                                ELSE contributor.email END = :email
-            ORDER BY q.id
-            FOR UPDATE OF q
-        )
-        UPDATE git_commit SET author_id = :userId, updated_at = NOW()
-        WHERE repository_id = :repositoryId AND author_id IS NULL AND author_email = :email
-          AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
-          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
-        """, nativeQuery = true)
-    int bulkUpdateAuthorIdFromStoredEmail(
-            @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
-
-    /** A stored email cannot refill a link while the provider clears it. Lock its queue row before the commit. */
-    @WorkspaceAgnostic("Stored-email resolution is bound to one shared repository")
-    @Modifying
-    @Transactional
-    @Query(value = """
-        WITH answers AS MATERIALIZED (
-            SELECT q.state FROM commit_identity_resolution q
-            JOIN git_commit representative ON representative.id = q.commit_id
-            LEFT JOIN commit_contributor contributor ON contributor.id = q.contributor_id
-            WHERE q.repository_id = :repositoryId
-              AND CASE q.source WHEN 'AUTHOR' THEN representative.author_email
-                                WHEN 'COMMITTER' THEN representative.committer_email
-                                ELSE contributor.email END = :email
-            ORDER BY q.id
-            FOR UPDATE OF q
-        )
-        UPDATE git_commit SET committer_id = :userId, updated_at = NOW()
-        WHERE repository_id = :repositoryId AND committer_id IS NULL AND committer_email = :email
-          AND NOT EXISTS (SELECT 1 FROM answers WHERE state IN ('RESOLVED', 'NO_ACCOUNT'))
-          AND NOT public.scm_user_erased(CAST(:userId AS bigint))
-        """, nativeQuery = true)
-    int bulkUpdateCommitterIdFromStoredEmail(
-            @Param("email") String email, @Param("repositoryId") Long repositoryId, @Param("userId") Long userId);
-
-    /**
-     * Find one representative SHA per unresolved email for GraphQL author lookup.
-     * Returns pairs of (email, sha) where author_id or committer_id is NULL.
-     * Uses DISTINCT ON to pick exactly one SHA per email efficiently. Each branch reads the mirror by its repository
-     * directly, so the tenancy guard sees the monitored scope that keys it (ADR 0077).
-     */
-    @Query(value = """
-        SELECT DISTINCT ON (gc.author_email) gc.author_email AS email, gc.sha AS sha
-        FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId
-          AND gc.author_id IS NULL
-          AND gc.author_email IS NOT NULL
-        UNION ALL
-        SELECT DISTINCT ON (gc.committer_email) gc.committer_email AS email, gc.sha AS sha
-        FROM git_commit gc
-        WHERE gc.repository_id = :repositoryId
-          AND gc.committer_id IS NULL
-          AND gc.committer_email IS NOT NULL
-        """, nativeQuery = true)
-    List<Object[]> findRepresentativeShasByUnresolvedEmail(@Param("repositoryId") Long repositoryId);
 
     /**
      * Upsert a commit by SHA and repository_id.
@@ -487,15 +404,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             message = COALESCE(:message, git_commit.message),
             message_body = COALESCE(:messageBody, git_commit.message_body),
             html_url = COALESCE(:htmlUrl, git_commit.html_url),
-            signature_valid = COALESCE(:signatureValid, git_commit.signature_valid),
-            authored_by_committer = COALESCE(:authoredByCommitter, git_commit.authored_by_committer),
-            committed_via_web = COALESCE(:committedViaWeb, git_commit.committed_via_web),
             parent_count = COALESCE(:parentCount, git_commit.parent_count),
-            signature_state = COALESCE(:signatureState, git_commit.signature_state),
-            signature_was_signed_by_github = COALESCE(:signatureWasSignedByGitHub, git_commit.signature_was_signed_by_github),
             parent_shas = COALESCE(:parentShas, git_commit.parent_shas),
-            status_check_rollup_state = COALESCE(:statusCheckRollupState, git_commit.status_check_rollup_state),
-            on_behalf_of_login = COALESCE(:onBehalfOfLogin, git_commit.on_behalf_of_login),
             updated_at = NOW()
         WHERE git_commit.id = :commitId
         """, nativeQuery = true)
@@ -509,15 +419,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             @Param("message") @Nullable String message,
             @Param("messageBody") @Nullable String messageBody,
             @Param("htmlUrl") @Nullable String htmlUrl,
-            @Param("signatureValid") @Nullable Boolean signatureValid,
-            @Param("authoredByCommitter") @Nullable Boolean authoredByCommitter,
-            @Param("committedViaWeb") @Nullable Boolean committedViaWeb,
             @Param("parentCount") @Nullable Integer parentCount,
-            @Param("signatureState") @Nullable String signatureState,
-            @Param("signatureWasSignedByGitHub") @Nullable Boolean signatureWasSignedByGitHub,
-            @Param("parentShas") @Nullable String parentShas,
-            @Param("statusCheckRollupState") @Nullable String statusCheckRollupState,
-            @Param("onBehalfOfLogin") @Nullable String onBehalfOfLogin);
+            @Param("parentShas") @Nullable String parentShas);
 
     /**
      * Populate parent metadata ({@code parent_count}, {@code parent_shas}) for a

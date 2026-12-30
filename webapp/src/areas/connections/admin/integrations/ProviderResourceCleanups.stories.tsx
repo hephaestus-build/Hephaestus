@@ -51,7 +51,7 @@ export const Error = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load provider resource cleanup")).toBeVisible();
+		await expect(canvas.getByText("Couldn’t load provider resource cleanup")).toBeVisible();
 	},
 });
 export const WorkspaceAdministrator = meta.story({

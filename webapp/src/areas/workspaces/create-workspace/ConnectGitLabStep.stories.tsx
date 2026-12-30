@@ -134,7 +134,7 @@ export const GitLabLimitsRequests = meta.story({
 	decorators: [withWizardState({ step: 1, serverUrl, accessToken: "glpat-abc123def456" })],
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/We could not check that token.*Try again in 2 minutes/u,
+			/Couldn’t check that token.*Try again in 2 minutes/u,
 		);
 		await expect(canvas.queryByText("Token not accepted")).toBeNull();
 	},
@@ -167,7 +167,7 @@ export const Unreachable = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("alert")).toHaveTextContent(
-			/We could not check that token.*GitLab did not answer/u,
+			/Couldn’t check that token.*GitLab did not answer/u,
 		);
 	},
 	decorators: [

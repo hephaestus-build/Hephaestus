@@ -11,9 +11,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ItemActions {
     /**
-     * Reads only. The caller has already checked that the reader can open the item.
+     * Reads only, and calls no provider. The caller has already checked that the reader can open the item, and holds no
+     * transaction.
      *
-     * @param accountId the account of the reader
+     * @param accountId the account of the reader, who makes the current request
      */
     List<ItemAction> forReader(long workspaceId, long accountId, long itemId);
 

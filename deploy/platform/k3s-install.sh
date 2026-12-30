@@ -289,7 +289,7 @@ login_provider() {
 {{- $github := $config.github | default dict }}
 {{- $gitlab := $config.gitlab | default dict }}
 {{- $figma := $config.figma | default dict }}
-loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled $gitlab.oauthClientId) (and $figma.allowAccountCreation $figma.oauthClientId) }}found{{ else }}none{{ end }}
+loginProvider: {{ if or $github.oauthClientId (and $gitlab.enabled (or $gitlab.oauthClientId $gitlab.servers)) (and $figma.allowAccountCreation $figma.oauthClientId) }}found{{ else }}none{{ end }}
 TEMPLATE
 	# site.yaml holds no secret, so the parse error of Helm can be shown as it is.
 	if ! provider=$(helm template login-provider "$probe" -f "$1" 2>"$probe/error"); then
