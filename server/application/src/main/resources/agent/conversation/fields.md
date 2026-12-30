@@ -138,7 +138,9 @@ A bounded recent sample of the observations about this developer. Each entry in 
 `endedAt` and `endReason` when it ended, `capturedAt` when it is known, `storedWorkVersion`, `activeMarks`, the detail
 `resource`, and `work` (the reviewed work's `number` and `url` as its source names it now; absent when it cannot). The
 `title` in `work` is a reference and not the work's own title: its number as the provider writes it, such as `#41`, for
-a review `Review of #41`, or the kind of work that has no number, such as `document`. Each entry also has `summary`,
+a review `Review of #41`, or the kind of work that has no number, such as `document`. An entry without `itemId` is about
+work that the developer cannot open in its tool now: it has no `itemVersion` and no `work` either. Its observation is
+still theirs. Say that the work is not available to them, and do not guess which work it is. Each entry also has `summary`,
 the observation's one-line summary, and `problems`, each with its `problemId`, `severity`, `summary` and any recorded
 source location: the words that their practice page shows. Quote and link them with `resultId` and `problemId`. It is
 not a list of only current observations or a complete history. Read the exact `resource` for the captured evidence,

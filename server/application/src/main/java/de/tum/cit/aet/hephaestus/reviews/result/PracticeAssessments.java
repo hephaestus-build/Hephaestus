@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -60,13 +61,19 @@ public class PracticeAssessments implements AssessmentPort {
                 .toList();
         var readable =
                 own.stream().filter(ResultHistoryEntry::copyAuthorityComplete).toList();
+        var open = readable.isEmpty()
+                ? Set.<Long>of()
+                : readers.withQuotes(workspaceId, accountId, access -> openItems(readable, access));
         var work = labels.modelLabels(
-                workspaceId, readable.stream().map(ResultHistoryEntry::item).toList());
-        var quotes = quotes(workspaceId, accountId, readable);
+                workspaceId,
+                readable.stream()
+                        .filter(entry -> open.contains(entry.itemId()))
+                        .map(ResultHistoryEntry::item)
+                        .toList());
         return new ObservationHistory(
                 readable.stream()
-                        .map(entry ->
-                                project(workspaceId, entry, work.get(entry.itemId()), quotes.get(entry.resultId())))
+                        .map(entry -> project(
+                                workspaceId, entry, open.contains(entry.itemId()), work.get(entry.itemId()), null))
                         .toList(),
                 own.size() - readable.size(),
                 candidates.size() > limit);
@@ -75,18 +82,37 @@ public class PracticeAssessments implements AssessmentPort {
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public Optional<Observation> quotedObservation(long workspaceId, long accountId, UUID id) {
-        var found = history.find(workspaceId, id, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING);
-        var quotes = quotes(workspaceId, accountId, found.stream().toList());
-        return project(workspaceId, accountId, found, quotes.get(id));
+        var found = readable(
+                workspaceId,
+                accountId,
+                history.find(workspaceId, id, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING));
+        if (found.isEmpty()) return Optional.empty();
+        var entry = found.get();
+        var opened = readers.withQuotes(
+                workspaceId,
+                accountId,
+                access -> new Opened(
+                        access.mayOpen(entry.itemId()),
+                        entry.evidence() == null
+                                ? null
+                                : quoted.of(workspaceId, accountId, List.of(id), access)
+                                        .get(id)));
+        return Optional.of(project(
+                workspaceId, entry, opened.item(), opened.item() ? label(workspaceId, entry) : null, opened.quotes()));
     }
 
-    private Map<UUID, QuotedEvidence.Shown> quotes(long workspaceId, long accountId, List<ResultHistoryEntry> entries) {
-        var ids = entries.stream()
-                .filter(entry -> entry.evidence() != null)
-                .map(ResultHistoryEntry::resultId)
-                .toList();
-        if (ids.isEmpty()) return Map.of();
-        return readers.withQuotes(workspaceId, accountId, access -> quoted.of(workspaceId, accountId, ids, access));
+    /** What the person may see now of the work that one result reviewed. */
+    private record Opened(boolean item, QuotedEvidence.@Nullable Shown quotes) {}
+
+    private static Set<Long> openItems(List<ResultHistoryEntry> entries, QuoteAccess access) {
+        return entries.stream()
+                .map(ResultHistoryEntry::itemId)
+                .filter(access::mayOpen)
+                .collect(Collectors.toSet());
+    }
+
+    private @Nullable ItemLabel label(long workspaceId, ResultHistoryEntry entry) {
+        return labels.modelLabels(workspaceId, List.of(entry.item())).get(entry.itemId());
     }
 
     @Override
@@ -97,8 +123,7 @@ public class PracticeAssessments implements AssessmentPort {
                 project(
                                 workspaceId,
                                 accountId,
-                                history.find(workspaceId, id, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING),
-                                null)
+                                history.find(workspaceId, id, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING))
                         .map(AssessmentRecord.class::cast);
             case PRIVATE_CHECK_OUTCOME, SELF_REPORT -> Optional.empty();
         };
@@ -110,8 +135,7 @@ public class PracticeAssessments implements AssessmentPort {
         return project(
                 workspaceId,
                 accountId,
-                history.findOfProblem(workspaceId, problemId, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING),
-                null);
+                history.findOfProblem(workspaceId, problemId, accountId, SourceUsePurpose.CONVERSATIONAL_MENTORING));
     }
 
     @Override
@@ -154,18 +178,15 @@ public class PracticeAssessments implements AssessmentPort {
                 status);
     }
 
-    private Optional<Observation> project(
-            long workspaceId,
-            long accountId,
-            Optional<ResultHistoryEntry> entry,
-            QuotedEvidence.@Nullable Shown quotes) {
+    private Optional<Observation> project(long workspaceId, long accountId, Optional<ResultHistoryEntry> entry) {
+        return readable(workspaceId, accountId, entry)
+                .map(value -> project(workspaceId, value, true, label(workspaceId, value), null));
+    }
+
+    private static Optional<ResultHistoryEntry> readable(
+            long workspaceId, long accountId, Optional<ResultHistoryEntry> entry) {
         return entry.filter(ResultHistoryEntry::copyAuthorityComplete)
-                .filter(value -> ownObservation(value, workspaceId, accountId))
-                .map(value -> project(
-                        workspaceId,
-                        value,
-                        labels.modelLabels(workspaceId, List.of(value.item())).get(value.itemId()),
-                        quotes));
+                .filter(value -> ownObservation(value, workspaceId, accountId));
     }
 
     private static boolean ownObservation(ResultHistoryEntry entry, long workspaceId, long accountId) {
@@ -177,6 +198,7 @@ public class PracticeAssessments implements AssessmentPort {
     private Observation project(
             long workspaceId,
             ResultHistoryEntry entry,
+            boolean namesWork,
             @Nullable ItemLabel label,
             QuotedEvidence.@Nullable Shown quotes) {
         if (evaluation != null) evaluation.record(new EvaluationObservations.RecordRead(workspaceId, entry.resultId()));
@@ -186,9 +208,9 @@ public class PracticeAssessments implements AssessmentPort {
                 entry.practiceSlug(),
                 entry.practiceName(),
                 entry.practiceVersion(),
-                entry.itemId(),
+                namesWork ? entry.itemId() : null,
                 entry.itemKind(),
-                entry.revision(),
+                namesWork ? entry.revision() : null,
                 entry.outcome(),
                 entry.summary(),
                 entry.recordedAt(),

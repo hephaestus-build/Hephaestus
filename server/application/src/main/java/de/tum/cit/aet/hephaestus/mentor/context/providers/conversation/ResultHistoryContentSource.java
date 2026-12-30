@@ -208,12 +208,14 @@ public class ResultHistoryContentSource implements ContentSource {
                 .put("practiceSlug", entry.practiceSlug())
                 .put("practiceName", entry.practiceName())
                 .put("practiceVersion", entry.practiceVersion())
-                .put("itemId", Long.toString(entry.itemId()))
                 .put("itemKind", entry.itemKind())
-                .put("itemVersion", entry.revision())
                 .put("outcome", entry.outcome().name())
                 .put("recordedAt", entry.recordedAt().toString())
                 .put("resource", resourceOf(entry.resultId()));
+        Long itemId = entry.itemId();
+        if (itemId != null) row.put("itemId", Long.toString(itemId));
+        String itemVersion = entry.revision();
+        if (itemVersion != null) row.put("itemVersion", itemVersion);
         String endReason = endReason(entry.lapsed());
         if (endReason != null) row.put("endReason", endReason);
         var work = entry.work();

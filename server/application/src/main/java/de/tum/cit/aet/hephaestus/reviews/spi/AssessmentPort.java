@@ -14,12 +14,12 @@ import tools.jackson.databind.JsonNode;
 /** Reads assessment records about one account in one workspace for conversational use. */
 public interface AssessmentPort {
     /**
-     * The history of the person who asks. It holds a quote only when that person may open the quoted work in its tool
-     * now, so the caller holds no transaction.
+     * The history of the person who asks, without the quotes of the work. An observation names its work only when that
+     * person may open the work in its tool now, so the caller holds no transaction.
      */
     ObservationHistory observations(long workspaceId, long accountId, Instant since, int limit);
 
-    /** One observation of {@link #observations}, with its quotes under the same rule. */
+    /** One observation of {@link #observations}, with each quote from work that the person may open now. */
     Optional<Observation> quotedObservation(long workspaceId, long accountId, UUID observationId);
 
     /** One record without the quotes of the work. */
@@ -77,6 +77,7 @@ public interface AssessmentPort {
     /**
      * The domain pack's admitted observation of one practice on one version of an item.
      *
+     * @param itemId null, as {@code revision} and {@code work} are, when the reader cannot open the work now
      * @param evidence its member {@code hiddenQuotes} counts the quotes that this read left out
      */
     record Observation(
@@ -85,9 +86,9 @@ public interface AssessmentPort {
             String practiceSlug,
             @Nullable String practiceName,
             int practiceVersion,
-            long itemId,
+            @Nullable Long itemId,
             String itemKind,
-            String revision,
+            @Nullable String revision,
             ResultOutcome outcome,
             @Nullable String summary,
             Instant recordedAt,

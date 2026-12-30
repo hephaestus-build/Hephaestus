@@ -3,13 +3,16 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CURRENT_ACCESS;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
+import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,6 +36,9 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ResultReaders readers;
+
+    @Autowired
+    AssessmentPort mentor;
 
     Scenario scenario;
     long workspace;
@@ -160,6 +166,48 @@ class ResultReadersIntegrationTest extends BaseIntegrationTest {
                     .jsonPath("$.problems[0].citations[0].quote")
                     .isEmpty();
         }
+    }
+
+    @Test
+    void shouldKeepAnObservationForTheMentorAndHideItsWorkWhenItsPersonLosesAccess() {
+        var at = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        var result = data.resultWithCustody(
+                scenario,
+                ResultOutcome.NOT_MET,
+                at,
+                at,
+                "version-1",
+                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
+        assertThat(observation(result)).satisfies(open -> {
+            assertThat(open.itemId()).isEqualTo(result.getItemId());
+            assertThat(open.revision()).isEqualTo("version-1");
+            assertThat(open.work()).isNotNull();
+        });
+        assertThat(mentor.quotedObservation(workspace, account(), result.getId()))
+                .hasValueSatisfying(
+                        open -> assertThat(String.valueOf(open.evidence())).contains("changed();"));
+        closeTheRepository();
+        assertThat(List.of(
+                        observation(result),
+                        mentor.quotedObservation(workspace, account(), result.getId())
+                                .orElseThrow()))
+                .allSatisfy(closed -> {
+                    assertThat(closed.resultId()).isEqualTo(result.getId());
+                    assertThat(closed.outcome()).isEqualTo(ResultOutcome.NOT_MET);
+                    assertThat(closed.recordedAt()).isEqualTo(at);
+                    assertThat(closed.itemId()).isNull();
+                    assertThat(closed.revision()).isNull();
+                    assertThat(closed.work()).isNull();
+                    assertThat(String.valueOf(closed.evidence())).doesNotContain("changed();");
+                    assertThat(closed.example()).isNull();
+                });
+    }
+
+    private AssessmentPort.Observation observation(Result result) {
+        return mentor.observations(workspace, account(), Instant.EPOCH, 10).entries().stream()
+                .filter(entry -> entry.resultId().equals(result.getId()))
+                .findFirst()
+                .orElseThrow();
     }
 
     private Result aboutTheWork() {

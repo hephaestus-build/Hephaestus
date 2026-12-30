@@ -12,10 +12,12 @@ import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
-/** The Mentor's port over a mocked history, for a reader who may open all quoted work. */
+/** The Mentor's port over a mocked history, for a reader who may open all work that a test does not close. */
 public final class PracticeAssessmentsFixture {
     private PracticeAssessmentsFixture() {}
 
@@ -25,10 +27,20 @@ public final class PracticeAssessmentsFixture {
             ReviewAssignmentQuery assignments,
             RegisteredItemLabels labels,
             ResultHistoryEntry... quoted) {
+        return assessments(history, assignments, labels, Set.of(), quoted);
+    }
+
+    /** @param closed the items that the reader cannot open */
+    public static PracticeAssessments assessments(
+            ResultHistoryQuery history,
+            ReviewAssignmentQuery assignments,
+            RegisteredItemLabels labels,
+            Set<Long> closed,
+            ResultHistoryEntry... quoted) {
         var readers = mock(ResultReaders.class);
         lenient().when(readers.withQuotes(anyLong(), anyLong(), any())).thenAnswer(call -> {
             Function<QuoteAccess, ?> read = call.getArgument(2);
-            return read.apply(mock(QuoteAccess.class));
+            return read.apply(new Access(closed));
         });
         var evidence = mock(QuotedEvidence.class);
         lenient()
@@ -43,5 +55,17 @@ public final class PracticeAssessmentsFixture {
                 });
         return new PracticeAssessments(
                 history, readers, evidence, assignments, labels, mock(DeveloperPracticeStandings.class));
+    }
+
+    private record Access(Set<Long> closed) implements QuoteAccess {
+        @Override
+        public boolean mayOpen(@Nullable Long itemId) {
+            return itemId != null && !closed.contains(itemId);
+        }
+
+        @Override
+        public @Nullable String link(@Nullable Long itemId) {
+            return null;
+        }
     }
 }
