@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.modulith.NamedInterface;
@@ -35,4 +36,13 @@ public interface EvidenceRepository extends JpaRepository<Evidence, UUID> {
         """)
     List<ProblemQuote> findProblemQuotes(
             @Param("workspaceId") long workspaceId, @Param("resultIds") Collection<UUID> resultIds);
+
+    /** Clears the words of every quote of these results, where they are and who wrote them. */
+    @Modifying
+    @Query(value = """
+        UPDATE evidence SET quote = NULL, source_path = NULL, path = NULL, part_native_id = NULL,
+            part_scope = NULL, part_label = NULL, writer_keys = NULL, writer_account_ids = NULL, call = NULL
+        WHERE workspace_id = :workspaceId AND result_id = ANY(CAST(:resultIds AS uuid[]))
+        """, nativeQuery = true)
+    void clearWords(@Param("workspaceId") long workspaceId, @Param("resultIds") UUID[] resultIds);
 }
