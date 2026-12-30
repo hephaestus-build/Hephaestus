@@ -162,7 +162,6 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @WithAdminUser
     void shouldListEveryMemberAndOnlyTheOtherAccountsWhoseWorkIsVisible() {
         var nameless = persistAccount("");
-        jdbc.update("UPDATE account SET display_name = NULL WHERE id = ?", nameless.getId());
         workspaceMembershipService.createMembership(
                 workspace, Objects.requireNonNull(nameless.getId()), WorkspaceRole.MEMBER);
         var hidden = member("hidden");
@@ -176,6 +175,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         openIssue(readable, hidden, 2);
         openIssue(readable, removed, 3);
         openIssue(restricted, stranger, 4);
+        String removedKey = memberKey(removed);
         jdbc.update("UPDATE account SET status = 'DELETING' WHERE id = ?", accountId(removed));
 
         String people = read("/people", as(reader));
@@ -184,7 +184,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains("member." + nameless.getId(), memberKey(reader), "github.account." + visitor.getId())
                 .doesNotContain(
                         memberKey(hidden),
-                        memberKey(removed),
+                        removedKey,
                         "github.account." + hidden.getId(),
                         "github.account." + removed.getId(),
                         "github.account." + stranger.getId());

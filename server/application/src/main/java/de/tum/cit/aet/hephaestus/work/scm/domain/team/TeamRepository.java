@@ -32,6 +32,7 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         """)
     boolean isHiddenRoot(long workspaceId, long organizationId, long providerId, long nativeId);
 
+    @WorkspaceAgnostic("The group sync replaces the inherited members of one shared mirror team that it just read")
     @Modifying
     @Query(value = "DELETE FROM team_inherited_member WHERE team_id = :teamId", nativeQuery = true)
     void clearInherited(long teamId);

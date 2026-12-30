@@ -1457,4 +1457,18 @@ DROP FUNCTION public.review_requester_skips_erased_user();
 DROP FUNCTION public.issue_closer_skips_erased_user();
         </sql></rollback>
     </changeSet>
+    <changeSet id="1798560698824-31" author="hephaestus">
+        <sql>
+ALTER TABLE public.repository
+    ADD CONSTRAINT ck_repository_issues_access CHECK (issues_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    ADD CONSTRAINT ck_repository_merge_requests_access CHECK (merge_requests_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    ADD CONSTRAINT ck_repository_repository_access CHECK (repository_access IN ('DISABLED', 'ENABLED', 'PRIVATE'));
+        </sql>
+        <rollback><sql>
+ALTER TABLE public.repository
+    DROP CONSTRAINT ck_repository_issues_access,
+    DROP CONSTRAINT ck_repository_merge_requests_access,
+    DROP CONSTRAINT ck_repository_repository_access;
+        </sql></rollback>
+    </changeSet>
 </databaseChangeLog>

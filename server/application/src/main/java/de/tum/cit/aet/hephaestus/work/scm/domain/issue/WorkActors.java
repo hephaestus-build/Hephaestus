@@ -20,6 +20,7 @@ public interface WorkActors extends Repository<Issue, Long> {
      * A close at another moment is another act, so it keeps its own name. A merge names its merger instead. Webhooks
      * can date a close to the second only.
      */
+    @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
         UPDATE issue SET closed_by_id = :closedBy
@@ -30,6 +31,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int closed(long workId, Instant closedAt, long closedBy);
 
     /** Only a request that still stands. An older event never replaces a newer one. */
+    @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
         UPDATE pull_request_requested_reviewers SET requested_at = CAST(:requestedAt AS timestamptz), requested_by_id = CAST(:requestedBy AS bigint)
@@ -39,6 +41,7 @@ public interface WorkActors extends Repository<Issue, Long> {
     int requestedPerson(long workId, long reviewer, Instant requestedAt, @Nullable Long requestedBy);
 
     /** As {@link #requestedPerson}, for a team by the provider's own id. */
+    @WorkspaceAgnostic("Sync stores who acted on one shared mirror row that it just wrote")
     @Modifying(flushAutomatically = true)
     @Query(value = """
         UPDATE pull_request_requested_team r SET requested_at = CAST(:requestedAt AS timestamptz), requested_by_id = CAST(:requestedBy AS bigint)
