@@ -7,7 +7,14 @@ import { groupCount } from "@/integrations/items/phrasing";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
-import { byLatestPlace, type PlaceActivity } from "./activity-timeline";
+import {
+	byLatestPlace,
+	type PlaceActivity,
+	timelineAxis,
+	type TimelineColumn,
+} from "./activity-timeline";
+import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
+import { timelineRow } from "./timeline-events";
 
 import type { ActivityWork, UserInfo, WorkItem } from "@/api/types.gen";
 import { SectionLabel } from "@/components/patterns/page/SectionLabel";
@@ -113,7 +120,18 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 		);
 	}
 	const today = new Date(nowMs);
-	const places = state.period && !state.stale ? byLatestPlace(state.items) : undefined;
+	const timeline =
+		state.period && !state.stale
+			? {
+					places: byLatestPlace(state.items),
+					columns: timelineAxis(
+						state.period,
+						today,
+						state.items.map((item) => item.lastOccurredAt),
+					),
+					workspaceSlug: state.workspaceSlug,
+				}
+			: undefined;
 	return (
 		<div
 			aria-busy={state.stale || state.isLoadingMore || undefined}
@@ -124,32 +142,46 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 			<ItemScope
 				items={[
 					...workLogReferences(state.items),
-					...(places?.flatMap((group) => (group.place ? [group.place] : [])) ?? []),
+					...(timeline?.places.flatMap((group) => (group.place ? [group.place] : [])) ?? []),
 				]}
 			>
-				{places && state.hasMore && (
-					<p className="text-sm text-muted-foreground">Counts include the items loaded so far.</p>
+				{timeline && state.hasMore && (
+					<p className="text-sm text-muted-foreground">
+						Counts include only the items loaded so far. Show earlier activity to load more.
+					</p>
 				)}
-				{places
-					? places.map((group) => (
-							<PlaceGroup key={group.key} group={group} today={today} subject={subject} />
-						))
-					: groupByDay(state.items).map(({ day, items }) => (
-							<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
-								{items.map((item) => (
-									<WorkLogRow
-										key={item.id}
-										item={item}
-										subject={subject}
-										when={
-											<time dateTime={item.lastOccurredAt.toISOString()}>
-												{formatTime(item.lastOccurredAt)}
-											</time>
-										}
-									/>
-								))}
-							</DayGroup>
+				{timeline ? (
+					<ActivityTimeline columns={timeline.columns}>
+						{timeline.places.map((group) => (
+							<PlaceGroup
+								key={group.key}
+								group={group}
+								today={today}
+								subject={subject}
+								workspaceSlug={timeline.workspaceSlug}
+								columns={timeline.columns}
+								partial={state.hasMore}
+							/>
 						))}
+					</ActivityTimeline>
+				) : (
+					groupByDay(state.items).map(({ day, items }) => (
+						<DayGroup key={day.getTime()} label={dayLabel(day, today)}>
+							{items.map((item) => (
+								<WorkLogRow
+									key={item.id}
+									item={item}
+									subject={subject}
+									when={
+										<time dateTime={item.lastOccurredAt.toISOString()}>
+											{formatTime(item.lastOccurredAt)}
+										</time>
+									}
+								/>
+							))}
+						</DayGroup>
+					))
+				)}
 			</ItemScope>
 
 			{state.isLoadingMore && <DayGroupSkeleton rows={LOADING_MORE_ROWS} />}
@@ -210,10 +242,16 @@ const INITIAL_ITEMS = 5;
 
 function PlaceGroup({
 	group: { items, place },
+	workspaceSlug,
+	columns,
+	partial,
 	subject,
 	today,
 }: {
 	group: PlaceActivity;
+	workspaceSlug: string;
+	columns: TimelineColumn[];
+	partial: boolean;
 	subject: WorkLogSubject;
 	today: Date;
 }) {
@@ -229,6 +267,7 @@ function PlaceGroup({
 				{place && (
 					<span className="text-sm text-muted-foreground">
 						{groupCount(items.flatMap(({ work }) => (work ? [work.reference] : [])))}
+						{partial && " loaded"}
 					</span>
 				)}
 				{items.length > INITIAL_ITEMS && (
@@ -238,19 +277,30 @@ function PlaceGroup({
 				)}
 			</div>
 			<ItemGroup render={<ol />} variant="outline" aria-labelledby={labelId}>
-				{shown.map((item) => (
-					<WorkLogRow
-						key={item.id}
-						item={item}
-						subject={subject}
-						when={
-							<time dateTime={item.lastOccurredAt.toISOString()}>
-								{formatDayTime(item.lastOccurredAt, today)}
-							</time>
-						}
-						linkedWork={<LinkedWorkAction item={item} />}
-					/>
-				))}
+				{shown.map((item) =>
+					place ? (
+						<ActivityTimelineRow
+							key={item.id}
+							columns={columns}
+							today={today}
+							workspaceSlug={workspaceSlug}
+							subjectId={subject.people === "one" ? subject.userId : undefined}
+							row={timelineRow(item, [])}
+						/>
+					) : (
+						<WorkLogRow
+							key={item.id}
+							item={item}
+							subject={subject}
+							when={
+								<time dateTime={item.lastOccurredAt.toISOString()}>
+									{formatDayTime(item.lastOccurredAt, today)}
+								</time>
+							}
+							linkedWork={<LinkedWorkAction item={item} />}
+						/>
+					),
+				)}
 			</ItemGroup>
 		</div>
 	);

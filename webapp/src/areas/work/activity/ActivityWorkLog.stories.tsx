@@ -389,6 +389,7 @@ const memberState = {
 export const ByPlace = meta.story({
 	args: { state: memberState, subject: { people: "several" } },
 	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getAllByText("Mon")).toHaveLength(1);
 		const repository = canvas.getByRole("list", { name: /hephaestus-build\/Hephaestus/u });
 		const project = canvas.getByRole("list", { name: /aet\/pipelines/u });
 		await expect(canvas.getByText("6 issues")).toBeVisible();
@@ -408,5 +409,18 @@ export const RestrictedMember = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/hephaestus-build|issues|restore/iu)).toBeNull();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
+	},
+});
+
+/** Until the final page loads, every place count describes only the loaded items. */
+export const PartialPlaces = meta.story({
+	args: {
+		state: { ...memberState, hasMore: true, onLoadMore: fn() },
+		subject: { people: "several" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("6 issues loaded")).toBeVisible();
+		await expect(canvas.getByText("1 merge request loaded")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeEnabled();
 	},
 });

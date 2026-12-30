@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon } from "lucide-react";
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 import { LinkedWorkAction } from "@/areas/work/items/LinkedWorkAction";
 import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -9,7 +9,7 @@ import { reviewLevel } from "@/components/practice-vocabulary/practice-profile-a
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { FOCUS_RING_INSET } from "@/components/ui/focus";
 import { InlineLink } from "@/components/ui/inline-link";
-import { ItemContent, ItemGroup } from "@/components/ui/item";
+import { ItemContent } from "@/components/ui/item";
 import type { TimelineEvent, TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
@@ -23,12 +23,11 @@ import { cellEvents, type TimelineColumn } from "./activity-timeline";
 import { WorkRowContent } from "./WorkRowContent";
 
 interface TimelineProps {
-	rows: TimelineRow[];
+	row: TimelineRow;
 	columns: TimelineColumn[];
 	today: Date;
 	workspaceSlug: string;
 	subjectId?: number;
-	labelledBy?: string;
 }
 
 const grid =
@@ -244,13 +243,13 @@ function History({
 	);
 }
 
-function EventRow({
+export function ActivityTimelineRow({
 	row,
 	columns,
 	subjectId,
 	today,
 	workspaceSlug,
-}: Omit<TimelineProps, "rows" | "labelledBy"> & { row: TimelineRow }) {
+}: TimelineProps) {
 	const { item, omitted, events } = row;
 	const [latest] = events;
 	const { work } = item;
@@ -271,7 +270,7 @@ function EventRow({
 									captions={[]}
 								/>
 							)}
-							{omitted > 0 && (
+							{latest && omitted > 0 && (
 								<span className="ps-5 text-xs font-medium wrap-anywhere">
 									Latest {formatNumber(total - omitted)} of{" "}
 									{count(total, { one: "event", many: "events" })} · {formatNumber(omitted)} omitted
@@ -280,7 +279,7 @@ function EventRow({
 						</ItemContent>
 						{visible && <LinkedWorkAction item={item} />}
 					</div>
-					{latest && (
+					{latest ? (
 						<CollapsibleTrigger
 							className={cn(
 								track,
@@ -304,6 +303,35 @@ function EventRow({
 							</span>
 							<EventStrip row={row} columns={columns} today={today} />
 						</CollapsibleTrigger>
+					) : (
+						<div className={track}>
+							<div className="flex flex-col gap-1">
+								<ActionChips
+									actions={item.actions}
+									display="work"
+									provider={
+										isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined
+									}
+								/>
+								{subjectId === undefined && item.people.length > 0 && (
+									<RefGroup items={item.people.map((person) => person.reference)} variant="stack" />
+								)}
+								<Stamp at={item.lastOccurredAt} today={today} />
+							</div>
+							<div aria-hidden className={cells}>
+								{columns.map(({ first, after, label }) => (
+									<span
+										key={first.getTime()}
+										title={label}
+										className="flex min-h-6 items-center justify-center border-s last:border-e"
+									>
+										{item.lastOccurredAt >= first && item.lastOccurredAt < after && (
+											<span className="size-2 rounded-full bg-muted-foreground" />
+										)}
+									</span>
+								))}
+							</div>
+						</div>
 					)}
 				</div>
 				<CollapsibleContent>
@@ -314,30 +342,18 @@ function EventRow({
 	);
 }
 
-/** All items in one place share an axis. The disclosure and the two destinations are independent. */
+/** Keep the same axis above every place, including the ones below the fold. */
 export function ActivityTimeline({
-	rows,
 	columns,
-	subjectId,
-	today,
-	workspaceSlug,
-	labelledBy,
-}: TimelineProps) {
+	children,
+}: {
+	columns: TimelineColumn[];
+	children: ReactNode;
+}) {
 	return (
-		<div className="@container/log min-w-0">
+		<div className="@container/log min-w-0 space-y-4">
 			<Axis columns={columns} />
-			<ItemGroup render={<ol />} aria-labelledby={labelledBy} variant="outline">
-				{rows.map((row) => (
-					<EventRow
-						key={row.item.id}
-						row={row}
-						columns={columns}
-						subjectId={subjectId}
-						today={today}
-						workspaceSlug={workspaceSlug}
-					/>
-				))}
-			</ItemGroup>
+			{children}
 		</div>
 	);
 }

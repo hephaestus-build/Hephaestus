@@ -2,12 +2,13 @@ import type { ComponentProps } from "react";
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityWork } from "@/api/types.gen";
+import { ItemGroup } from "@/components/ui/item";
 import { ada, bob, chen, gitLabUser, gitLabMergeRequest } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { useActivityGrammar } from "./activity-grammar";
 import { timelineAxis } from "./activity-timeline";
-import { ActivityTimeline } from "./ActivityTimeline";
+import { ActivityTimeline, ActivityTimelineRow } from "./ActivityTimeline";
 import { activityEvent, reviewEvent, timelineRow } from "./timeline-events";
 
 const stamp = (day: number, hour = 0, minute = 0) => new Date(2026, 8, day, hour, minute);
@@ -34,7 +35,13 @@ const request: ActivityWork = {
 	lastOccurredAt: stamp(24, 16),
 };
 
-function ActivityTimelineStory(args: ComponentProps<typeof ActivityTimeline>) {
+function ActivityTimelineStory({
+	columns: axis,
+	own,
+}: {
+	columns: ComponentProps<typeof ActivityTimeline>["columns"];
+	own: boolean;
+}) {
 	const grammar = useActivityGrammar("GITLAB");
 	const comments = Array.from({ length: 18 }, (_, index) =>
 		activityEvent("CODE_COMMENTED", stamp(24, 14, index), commenter, grammar),
@@ -44,24 +51,35 @@ function ActivityTimelineStory(args: ComponentProps<typeof ActivityTimeline>) {
 		activityEvent("REVIEW_CHANGES_REQUESTED", stamp(24, 15), reviewer, grammar),
 		activityEvent("REVIEW_APPROVED", stamp(24, 16), reviewer, grammar),
 	];
-	const own =
-		args.subjectId === author.id
-			? reviewEvent("review-300", stamp(24, 17), {
-					met: 2,
-					notMet: 1,
-					doesNotApply: 0,
-					couldNotDetermine: 0,
-				})
-			: undefined;
-	return <ActivityTimeline {...args} rows={[timelineRow(request, dated, own)]} />;
+	const result = own
+		? reviewEvent("review-300", stamp(24, 17), {
+				met: 2,
+				notMet: 1,
+				doesNotApply: 0,
+				couldNotDetermine: 0,
+			})
+		: undefined;
+	return (
+		<ActivityTimeline columns={axis}>
+			<ItemGroup variant="outline" render={<ol />}>
+				<ActivityTimelineRow
+					workspaceSlug="atlas"
+					columns={axis}
+					today={today}
+					subjectId={own ? author.id : undefined}
+					row={timelineRow(request, dated, result)}
+				/>
+			</ItemGroup>
+		</ActivityTimeline>
+	);
 }
 
 const meta = preview.meta({
 	component: ActivityTimeline,
 	decorators: [withStandardPage],
 	parameters: { layout: "fullscreen" },
-	args: { columns, today, workspaceSlug: "atlas", rows: [] },
-	render: (args) => <ActivityTimelineStory {...args} />,
+	args: { columns, children: null },
+	render: (args) => <ActivityTimelineStory columns={args.columns} own={false} />,
 });
 
 /** The member sees twenty dated events and the counts for all sixty. */
@@ -89,7 +107,7 @@ export const PartialHistory = meta.story({
 
 /** The author also received a review. Its event is separate from the provider's limit. */
 export const OwnReview = meta.story({
-	args: { subjectId: author.id },
+	render: (args) => <ActivityTimelineStory columns={args.columns} own />,
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: /Events for.*!42.*Reviewed/u }));
 		const result = await canvas.findByRole("link", { name: "Reviewed · 2 met, 1 not met" });
@@ -102,9 +120,9 @@ export const OwnReview = meta.story({
 });
 
 export const YearOnPhone = meta.story({
+	render: (args) => <ActivityTimelineStory columns={args.columns} own />,
 	args: {
 		columns: timelineAxis({ kind: "preset", preset: "1y" }, today, []),
-		subjectId: author.id,
 	},
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
