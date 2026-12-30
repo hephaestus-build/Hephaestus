@@ -46,6 +46,7 @@ import {
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
+import { chartLevelId } from "@/areas/work/chart-level";
 import {
 	type ActivityScope,
 	useActivityFacets,
@@ -55,6 +56,7 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
+import type { OverviewBlock } from "@/areas/work/overview/overview-order";
 import { overviewFromReads } from "@/areas/work/overview/overview-reads";
 import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
 import { groupLink } from "@/areas/work/work-pages";
@@ -109,6 +111,9 @@ const OVERVIEW_LINKS = {
 	personLink: (key: string) => <WorkLevelLink level={personLevel(key)} />,
 	itemLink: (id: string, at?: string) => (
 		<WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />
+	),
+	chartLink: (chart: OverviewBlock, provider?: string) => (
+		<WorkLevelLink level={listLevel(chartLevelId({ chart, provider, query: {} }))} />
 	),
 };
 
