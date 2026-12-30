@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.FileSystemUtils;
 
 /**
- * Builds a captured checkout again on this server. The workspace must still monitor the repository through its active
+ * Builds a captured checkout again on this server. The workspace must still monitor the repository through the original
  * SCM connection; the credential goes only to {@link GitRepositoryManager}. A commit that the mirror lacks is fetched with
  * the mirror's branches, then by the review's provider ref.
  */
@@ -89,10 +89,13 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
 
     private void fetch(RepositoryKey repository, CheckoutKey key) {
         long workspaceId = repository.workspaceId();
+        Long connectionId = key.connectionId();
+        if (connectionId == null)
+            throw unverified(Reason.UNAVAILABLE, "The captured checkout has no source connection");
         var matches = preparer.permittedRepositories(workspaceId).stream()
-                .filter(candidate -> candidate.id() == key.repositoryId())
+                .filter(candidate -> candidate.id() == key.repositoryId() && candidate.connectionId() == connectionId)
                 .toList();
-        if (matches.size() != 1) throw unverified(Reason.UNAVAILABLE, "The repository has no unique active import");
+        if (matches.size() != 1) throw unverified(Reason.UNAVAILABLE, "The captured repository import is unavailable");
         var project = matches.getFirst();
         String cloneUrl = GitCloneUrl.of(project.serverUrl(), project.path())
                 .orElseThrow(() -> unverified(Reason.UNAVAILABLE, "SCM server is unavailable"));

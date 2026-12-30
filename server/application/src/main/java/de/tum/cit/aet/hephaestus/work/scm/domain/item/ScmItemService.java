@@ -681,7 +681,13 @@ public class ScmItemService implements ItemSource, ModelItemLabels {
                 List.of(new EvidenceDirectory(
                         "repos/reviewed/",
                         snapshot.stagingDir(),
-                        new CheckoutKey(repository.getId(), sha, snapshot.treeSha(), null, List.copyOf(paths)))),
+                        new CheckoutKey(
+                                repositoryId,
+                                sha,
+                                snapshot.treeSha(),
+                                null,
+                                List.copyOf(paths),
+                                ScmItemAccess.connectionId(holder)))),
                 List.of(),
                 citable);
     }
