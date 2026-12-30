@@ -6614,10 +6614,26 @@ const workCheckRunsSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
+const workReplySchemaResponseTransformer = (data: any) => {
+	data.createdAt = new Date(data.createdAt);
+	return data;
+};
+
+const workReviewThreadSchemaResponseTransformer = (data: any) => {
+	data.comments = data.comments.map((item: any) => workReplySchemaResponseTransformer(item));
+	return data;
+};
+
+const workDiscussionsSchemaResponseTransformer = (data: any) => {
+	data.threads = data.threads.map((item: any) => workReviewThreadSchemaResponseTransformer(item));
+	return data;
+};
+
 const gitHubDetailSchemaResponseTransformer = (data: any) => {
 	if (data.checkRuns) {
 		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
 	}
+	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	data.work = workItemSchemaResponseTransformer(data.work);
 	return data;
@@ -6627,6 +6643,7 @@ const gitLabDetailSchemaResponseTransformer = (data: any) => {
 	if (data.checkRuns) {
 		data.checkRuns = workCheckRunsSchemaResponseTransformer(data.checkRuns);
 	}
+	data.discussions = workDiscussionsSchemaResponseTransformer(data.discussions);
 	data.labels = data.labels.map((item: any) => labelInfoSchemaResponseTransformer(item));
 	data.work = workItemSchemaResponseTransformer(data.work);
 	return data;

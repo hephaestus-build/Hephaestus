@@ -8846,6 +8846,24 @@ export const zCursorPageDtoScanReportItem = z.object({
 	nextCursor: z.string().optional(),
 });
 
+export const zWorkAnchorSide = z.enum(["LEFT", "RIGHT"]);
+
+export const zWorkAnchor = z.object({
+	line: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	original: z.boolean(),
+	path: z.string(),
+	sha: z.string(),
+	side: zWorkAnchorSide,
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
 export const zWorkAttachment = z.object({
 	bytes: z.int(),
 	name: z.string().optional(),
@@ -9032,11 +9050,35 @@ export const zWorkRelation = z.object({
 	kind: zWorkRelationKind,
 });
 
+export const zWorkReply = z.object({
+	author: zProviderReference.optional(),
+	body: z.string(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	id: z.string(),
+	url: z.string().optional(),
+});
+
 export const zWorkResult = z.object({
 	explanation: z.string().optional(),
 	outcome: zResultOutcome,
 	practiceName: z.string(),
 	resultId: z.uuid(),
+});
+
+export const zWorkReviewThread = z.object({
+	anchor: zWorkAnchor.optional(),
+	comments: z.array(zWorkReply),
+	id: z.string(),
+	outdated: z.boolean().optional(),
+	resolved: z.boolean().optional(),
+});
+
+/**
+ * A position belongs to the revision that the provider reported. It need not be the current head.
+ */
+export const zWorkDiscussions = z.object({
+	partial: z.boolean(),
+	threads: z.array(zWorkReviewThread),
 });
 
 export const zWorkSource = z.object({
@@ -9047,6 +9089,56 @@ export const zWorkSource = z.object({
 	reference: zProviderReference,
 	selected: z.boolean(),
 	usable: z.boolean(),
+});
+
+export const zWorkTestSuite = z.object({
+	errors: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	failed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	name: z.string(),
+	passed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	skipped: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zWorkTestReport = z.object({
+	errors: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	failed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	partial: z.boolean(),
+	passed: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	sha: z.string(),
+	skipped: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	suites: z.array(zWorkTestSuite),
+	total: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
 /**
@@ -10313,6 +10405,7 @@ export const zGitHubDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	discussions: zWorkDiscussions,
 	headSha: z.string().optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
 	sourceBranch: z.string().optional(),
@@ -10340,12 +10433,14 @@ export const zGitLabDetail = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.optional(),
+	discussions: zWorkDiscussions,
 	headSha: z.string().optional(),
 	labels: z.array(z.lazy((): any => zLabelInfo)),
 	pipelineStatus: z.string().optional(),
 	pipelineUrl: z.string().optional(),
 	sourceBranch: z.string().optional(),
 	targetBranch: z.string().optional(),
+	testReport: zWorkTestReport.optional(),
 	work: z.lazy((): any => zWorkItem),
 });
 
