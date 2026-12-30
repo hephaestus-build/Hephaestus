@@ -889,7 +889,7 @@ public class GitLabMergeRequestSyncService {
             String projectPath,
             String document,
             String list,
-            Function<Map<String, Object>, T> entry) {
+            Function<Map<String, Object>, @Nullable T> entry) {
         return new GitLabListReader.Query<>(
                 document,
                 Map.of("fullPath", projectPath, "iid", String.valueOf(mergeRequest.get("iid"))),

@@ -6,15 +6,17 @@ import de.tum.cit.aet.hephaestus.work.integrations.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Stop;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunLostException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +59,7 @@ public class GitLabListReader {
      * @param parentId   GitLab's global ID of the parent. A query names the parent by path or number, which can belong
      *                   to another one now.
      * @param list       the list's field in the parent
+     * @param entry      reads an entry, or returns null for one that lacks what names it. That one counts as hidden.
      */
     public record Query<T>(
             String document,
@@ -64,7 +67,27 @@ public class GitLabListReader {
             String parentPath,
             String parentId,
             String list,
-            Function<Map<String, Object>, T> entry) {}
+            int pageSize,
+            Function<Map<String, Object>, @Nullable T> entry) {
+
+        public Query(
+                String document,
+                Map<String, Object> variables,
+                String parentPath,
+                String parentId,
+                String list,
+                Function<Map<String, Object>, @Nullable T> entry) {
+            this(document, variables, parentPath, parentId, list, GitLabSyncConstants.LARGE_PAGE_SIZE, entry);
+        }
+    }
+
+    /**
+     * One page of a list.
+     *
+     * @param response the answer, for what it says about the parent
+     * @param entries  the entries that GitLab gave. It can hide some.
+     */
+    public record Page<T>(ClientGraphQlResponse response, List<T> entries) {}
 
     /**
      * The whole list whose first page is in {@code response}, the answer that also holds the parent at
@@ -75,7 +98,43 @@ public class GitLabListReader {
         var read = new Read<>(query);
         String first = parentPath + "." + query.list();
         Stop stop = read.add(response, response.field(first).getErrors(), first);
-        return read.finish(stop != null || read.ended ? stop : follow(workspaceId, read));
+        var items = new ArrayList<>(read.page);
+        if (stop == null && !read.ended) {
+            stop = follow(workspaceId, read, () -> query, (none, page) -> items.addAll(page.entries()));
+        }
+        return answer(items, read.stopped(stop));
+    }
+
+    /** The list, read from its first page. */
+    public <T> ListRead<T> read(Long workspaceId, Query<T> query) {
+        var items = new ArrayList<T>();
+        return answer(items, eachPage(workspaceId, query, () -> query, (none, page) -> items.addAll(page.entries())));
+    }
+
+    /**
+     * Reads a list from its first page and hands on each page before it asks for the next. A caller that also removes
+     * what the list no longer names does so only when the answer is null.
+     *
+     * @param before taken before each request. What a page may write depends on the moment its read began.
+     * @param store  gets that and the page. An exception from it ends the read.
+     * @return why the list is incomplete, or null when each entry was handed on
+     */
+    public <T, B> @Nullable Stop eachPage(
+            Long workspaceId, Query<T> query, Supplier<B> before, BiConsumer<B, Page<T>> store) {
+        var read = new Read<>(query);
+        return read.stopped(follow(workspaceId, read, before, store));
+    }
+
+    private static <T> ListRead<T> answer(List<T> items, @Nullable Stop stop) {
+        return stop == null ? new ListRead.Whole<>(items) : new ListRead.Incomplete<>(items, stop);
+    }
+
+    /** What the sync of a project's or a group's own list reports: an incomplete one stays due. */
+    public static SyncResult resultOf(@Nullable Stop stop, int count) {
+        if (stop == null) return SyncResult.completed(count);
+        return stop == Stop.RATE_LIMITED || stop == Stop.CANCELLED
+                ? SyncResult.abortedRateLimit(count)
+                : SyncResult.abortedError(count);
     }
 
     /** The entries of a whole list, or null: a writer keeps what is stored when it gets no list. */
@@ -83,16 +142,22 @@ public class GitLabListReader {
         return read instanceof ListRead.Whole<T>(List<T> items) ? items : null;
     }
 
-    /** Reads the pages after the first. Null when the list ended. */
-    private <T> @Nullable Stop follow(Long workspaceId, Read<T> read) {
+    /** Reads on from the cursor of {@code read}. Null when the list ended. */
+    private <T, B> @Nullable Stop follow(
+            Long workspaceId, Read<T> read, Supplier<B> before, BiConsumer<B, Page<T>> store) {
         Query<T> query = read.query;
         String path = query.parentPath() + "." + query.list();
         try {
-            HttpGraphQlClient client = clients.forScope(workspaceId, properties.graphqlTimeout());
+            HttpGraphQlClient client = clients.forScope(workspaceId, properties.extendedGraphqlTimeout());
             for (int page = 0; page < GitLabSyncConstants.MAX_PAGINATION_PAGES; page++) {
+                if (page > 0) Thread.sleep(properties.paginationThrottle().toMillis());
                 clients.waitIfRateLimitLow(workspaceId);
+                B begun = before.get();
                 var request = client.documentName(query.document())
-                        .variable("first", GitLabSyncConstants.LARGE_PAGE_SIZE)
+                        .variable(
+                                "first",
+                                GitLabSyncConstants.adaptPageSize(
+                                        query.pageSize(), clients.getRateLimitRemaining(workspaceId)))
                         .variable("after", read.cursor);
                 for (var variable : query.variables().entrySet()) {
                     request = request.variable(variable.getKey(), variable.getValue());
@@ -107,6 +172,7 @@ public class GitLabListReader {
                 if (!query.parentId()
                         .equals(response.field(query.parentPath() + ".id").getValue())) return Stop.UNREADABLE;
                 Stop stop = read.add(response, response.getErrors(), path);
+                if (read.readable) store.accept(begun, new Page<>(response, read.page));
                 if (stop != null || read.ended) return stop;
             }
             return Stop.UNREADABLE;
@@ -137,32 +203,44 @@ public class GitLabListReader {
 
     private static final class Read<T> {
         private final Query<T> query;
-        private final List<T> items = new ArrayList<>();
+        private List<T> page = List.of();
         private final Set<String> cursors = new HashSet<>();
         private int listed;
         private boolean hidden;
+        private boolean readable;
         private boolean ended;
-        private String cursor = "";
+        private @Nullable String cursor;
 
         private Read(Query<T> query) {
             this.query = query;
         }
 
-        /** Adds the page at {@code path}. Returns why the list cannot go on after it, or null. */
+        /** Takes the page at {@code path}. Returns why the list cannot go on after it, or null. */
         @SuppressWarnings("unchecked")
         private @Nullable Stop add(ClientGraphQlResponse response, List<ResponseError> errors, String path) {
+            readable = false;
+            page = List.of();
             String entries = path + ".nodes[";
             if (!errors.stream().allMatch(error -> error.getPath().startsWith(entries))) return Stop.FAILED;
+            // An error can name an entry that the answer leaves out.
+            hidden |= !errors.isEmpty();
             if (!(response.field(path + ".nodes").getValue() instanceof List<?> nodes)
                     || !(response.field(path + ".pageInfo.hasNextPage").getValue() instanceof Boolean more)) {
                 return Stop.UNREADABLE;
             }
+            readable = true;
+            page = new ArrayList<>(nodes.size());
             for (int index = 0; index < nodes.size(); index++) {
-                if (nodes.get(index) instanceof Map<?, ?> node
-                        && response.field(entries + index + "]").getErrors().isEmpty()) {
-                    items.add(query.entry().apply((Map<String, Object>) node));
-                } else {
+                T entry = nodes.get(index) instanceof Map<?, ?> node
+                                && response.field(entries + index + "]")
+                                        .getErrors()
+                                        .isEmpty()
+                        ? query.entry().apply((Map<String, Object>) node)
+                        : null;
+                if (entry == null) {
                     hidden = true;
+                } else {
+                    page.add(entry);
                 }
             }
             listed += nodes.size();
@@ -184,16 +262,17 @@ public class GitLabListReader {
             return null;
         }
 
-        private ListRead<T> finish(@Nullable Stop stop) {
+        /** Why the list is incomplete, given what ended its pages. */
+        private @Nullable Stop stopped(@Nullable Stop stop) {
             Stop reason = stop == null && hidden ? Stop.HIDDEN_ENTRY : stop;
-            if (reason == null) return new ListRead.Whole<>(items);
+            if (reason == null) return null;
             log.warn(
-                    "GitLab list is incomplete: document={}, parent={}, reason={}, read={}",
+                    "GitLab list is incomplete: document={}, parent={}, reason={}, listed={}",
                     query.document(),
                     query.parentId(),
                     reason,
-                    items.size());
-            return new ListRead.Incomplete<>(items, Objects.requireNonNull(reason));
+                    listed);
+            return reason;
         }
     }
 }

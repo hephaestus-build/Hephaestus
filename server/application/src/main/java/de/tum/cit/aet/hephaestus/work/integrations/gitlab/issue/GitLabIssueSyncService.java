@@ -654,7 +654,7 @@ public class GitLabIssueSyncService {
             Repository repository,
             String document,
             String list,
-            Function<Map<String, Object>, T> entry) {
+            Function<Map<String, Object>, @Nullable T> entry) {
         return new GitLabListReader.Query<>(
                 document,
                 Map.of("fullPath", repository.getNameWithOwner(), "iid", String.valueOf(issue.get("iid"))),
