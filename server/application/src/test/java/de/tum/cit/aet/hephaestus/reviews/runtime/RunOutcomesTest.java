@@ -374,7 +374,7 @@ class RunOutcomesTest {
                 .put("from", from)
                 .put("to", to)
                 .put("quote", String.join("\n", text.lines().toList().subList(from - 1, to)));
-        return new RunJudgment(Map.of("a", entry), accounts)
+        return new RunJudgment(Map.of("a", entry), accounts, sections)
                 .candidate(target, selected().assignment(target), judgment)
                 .evidence()
                 .citations()
