@@ -21,21 +21,15 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorReviewCounts;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogEvent;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField;
 import de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace;
-import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent;
-import de.tum.cit.aet.hephaestus.mentor.runtime.ReplyShape;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.tracing.Tracer;
 import java.util.Formatter;
-import java.util.List;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.Timer;
@@ -247,7 +241,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
             "de.tum.cit.aet.hephaestus.mentor.feedback.OpenBoardFeedback",
             "org.hibernate.exception.ConstraintViolationException",
             "org.hibernate.exception.ConstraintViolationException$ConstraintKind",
-            "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime",
             "de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole",
             "de.tum.cit.aet.hephaestus.platform.security.SystemSecrets",
             "de.tum.cit.aet.hephaestus.platform.web.LabelDTO",
@@ -339,15 +332,11 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".work.spi")
             .and(DescribedPredicate.not(JDK_WRITE_POINTS));
 
-    /** The typed meter owners. Each fixes its meter names and labels and takes only closed codes. */
-    private static final List<Class<?>> METER_OWNERS =
-            List.of(MentoringEventMetrics.class, MentorCounts.class, MentorReviewCounts.class);
-
     private static boolean emitterDependency(JavaClass owner, JavaClass target) {
         var targetPackage = target.getPackageName();
         if (owner.isEquivalentTo(MentoringLog.class)) return targetPackage.startsWith("org.slf4j");
         if (owner.isEquivalentTo(MentoringTrace.class)) return targetPackage.equals("io.micrometer.tracing");
-        return METER_OWNERS.stream().anyMatch(owner::isEquivalentTo)
+        return owner.isEquivalentTo(MentoringEventMetrics.class)
                 && targetPackage.equals("io.micrometer.core.instrument");
     }
 
@@ -411,8 +400,6 @@ class MentoringLogFieldArchitectureTest extends HephaestusArchitectureTest {
         checkEmitterInputs(classes.get(MentoringLog.class));
         checkEmitterInputs(classes.get(MentoringTrace.class));
         checkEmitterInputs(classes.get(MentoringEventMetrics.class));
-        checkEmitterInputs(classes.get(MentorCounts.class), MentorCount.class, ReplyShape.class);
-        checkEmitterInputs(classes.get(MentorReviewCounts.class), MentorEvent.Reason.class);
     }
 
     private static void checkEmitterInputs(JavaClass emitter, Class<?>... codes) {

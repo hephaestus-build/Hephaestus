@@ -52,7 +52,6 @@ void describe("ci-contract: images", () => {
 			["runtime", "postgres"],
 		);
 		const dockerfiles = new Set(await posixGlob("{runtime,docker/**}/Dockerfile"));
-		dockerfiles.delete("docker/agents/pi/Dockerfile");
 		for (const { name, body } of targets) {
 			assert.match(body, /inherits\s*= \["image"\]/u);
 			assert.ok(

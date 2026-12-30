@@ -1,4 +1,4 @@
-import { RotateCcwIcon } from "lucide-react";
+import { XIcon } from "lucide-react";
 import { type ReactElement, type ReactNode, useId } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ export interface FilterToolbarProps {
 }
 
 /**
- * A page's filters, with Reset while one applies. Reset leaves with the last filter, so focus goes to
+ * A page's filters, with Clear while one applies. Clear leaves with the last filter, so focus goes to
  * the toolbar itself: the next Tab goes on from there.
  */
 export function FilterToolbar({ children, hasFilter, onReset, actions }: FilterToolbarProps) {
@@ -30,8 +30,8 @@ export function FilterToolbar({ children, hasFilter, onReset, actions }: FilterT
 			{children}
 			{hasFilter && (
 				<Button ref={resetRef} variant="ghost" onClick={onReset}>
-					<RotateCcwIcon aria-hidden data-icon="inline-start" />
-					Reset
+					<XIcon aria-hidden data-icon="inline-start" />
+					Clear
 				</Button>
 			)}
 			{actions !== undefined && (

@@ -885,7 +885,5 @@ A server that returns later removes its erased local copies in its next cleanup 
 
 1. Keep detached evidence volumes under access control until their server removed the erased copies.
 2. Before you reuse a volume, start its server, and let its cleanup pass complete.
-3. For a pending sandbox deletion, list the SandboxClaims: `kubectl --namespace <sandbox namespace> get sandboxclaims`.
-4. If reviews stay off, delete the SandboxClaim `agent-<sandboxId>` of the erased attempt.
 
-**Check:** `evidence_reconcile_last_success_seconds` is less than one minute old on each server, and the SandboxClaim and its Pod are gone.
+**Check:** `evidence_reconcile_last_success_seconds` is less than one minute old on each server.

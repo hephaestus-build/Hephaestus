@@ -311,14 +311,6 @@ final class AttemptFolderSweep {
         return directory(layout.jobsRoot(), job).equals(root);
     }
 
-    /**
-     * Removes an admitted attempt's folder, with its staging remainder, under the runtime's shared lease or a new
-     * exclusive one. A sweep or an erasure that holds the job exclusively removes admitted bytes itself.
-     */
-    void discardAttempt(long workspaceId, UUID jobId, Path root) throws IOException {
-        EvidenceFolderLease.removeAsOwner(layout.root(), workspaceId, jobId, () -> deleteAttempt(root));
-    }
-
     private static void deleteAttempt(Path root) throws IOException {
         delete(root);
         try (var siblings = Files.list(root.getParent())) {

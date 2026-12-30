@@ -199,7 +199,6 @@ await test("only the server receives the runtime URL", () => {
 	const readers = roles.filter((c) => c.environment.has("HEPHAESTUS_RUNTIME_URL"));
 	assert.equal(readers.length, 1);
 	assert.equal(readers[0]?.name.endsWith(":server"), true);
-	assert.ok(roles.every((c) => !c.environment.has("SANDBOX_API_PORT")));
 });
 await test("unnamed workloads and non-array environment lists are refused", () => {
 	for (const text of [

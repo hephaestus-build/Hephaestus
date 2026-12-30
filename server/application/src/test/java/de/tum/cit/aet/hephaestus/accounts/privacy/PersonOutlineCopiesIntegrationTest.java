@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.Outline.Server;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.mentor.basis.SourceKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextPathBuilder;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDraft;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
@@ -55,7 +54,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,9 +148,6 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ConversationTurnClaims claims;
-
-    @Autowired
-    private ConversationContextPathBuilder paths;
 
     @Autowired
     private ProductItemDirectoryQuery itemDirectory;
@@ -615,7 +610,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
                         null,
                         null));
         var later = claims.claimNext().orElseThrow();
-        paths.forTurn(workspaceId, later.getId(), ZoneOffset.UTC);
+        claims.read(later);
         turns.end(
                 workspaceId,
                 later.getId(),
@@ -889,7 +884,7 @@ class PersonOutlineCopiesIntegrationTest extends BaseIntegrationTest {
         List<JsonNode> ending = List.of(tool, reply);
         if (copies == Copies.EDGE) {
             // The handoff binds the archive's document, and the attempt opens the archive file.
-            paths.forTurn(workspaceId, turn.getId(), ZoneOffset.UTC);
+            claims.read(turn);
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(status -> assertThat(context.bindSources(
                                     workspaceId,

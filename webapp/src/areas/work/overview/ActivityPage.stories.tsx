@@ -192,7 +192,7 @@ export const FirstWeek = meta.story({
 		timeline: readyTimeline([]),
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("No activity in this range")).toBeVisible();
+		await expect(canvas.getByText("No activity in this period")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
 		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
@@ -213,14 +213,14 @@ export const TwelveMonths = meta.story({
 	},
 });
 
-/** A custom range names its days, and no preset is pressed. */
+/** A custom period names its days, and no preset is pressed. */
 export const CustomRange = meta.story({
 	args: {
 		period: { kind: "custom", from: daysBefore(60), to: daysBefore(31) },
 	},
 	play: async ({ args, canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: `${periodLabel(args.period)}, custom range` }),
+			canvas.getByRole("button", { name: `${periodLabel(args.period)}, custom period` }),
 		).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: "30 days" })).toHaveAttribute(
 			"aria-checked",
@@ -255,7 +255,7 @@ export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Custom range" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Custom period" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });
@@ -292,7 +292,7 @@ export const ReadsFailed = meta.story({
 		await expect(canvas.getByText("We could not load open work")).toBeVisible();
 		// A failed read is no claim that there is nothing.
 		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
-		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No activity in this period")).not.toBeInTheDocument();
 	},
 });
 
@@ -400,7 +400,7 @@ export const AllSources = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
 		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
-		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /custom period/u })).toBeVisible();
 		await expect(canvas.getAllByRole("list")).toHaveLength(5);
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
 		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);

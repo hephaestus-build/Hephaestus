@@ -354,25 +354,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             + " WHERE first.workspace_id = v.workspace_id AND first.review_id = v.id)";
 
     /**
-     * The latest review of the board whose feedback the mentor writes and that recorded its first result before
-     * {@code reviewId} did. A review without such feedback in between is skipped.
-     */
-    @Query(value = """
-        WITH sealed AS (
-          SELECT v.id, v.audience, v.feedback_producer, v.kind,\s""" + FIRST_RESULT_AT + """
-           AS sealed_at
-          FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId)
-        SELECT v.id AS id, v.sealed_at AS sealedAt FROM sealed c JOIN sealed v ON v.id <> c.id
-        WHERE c.id = :reviewId AND c.sealed_at IS NOT NULL
-          AND v.audience = 'BOARD' AND v.feedback_producer = 'BOARD' AND v.kind = 'ITEM'
-          AND v.sealed_at < c.sealed_at
-        ORDER BY v.sealed_at DESC, v.id DESC
-        LIMIT 1
-        """, nativeQuery = true)
-    Optional<SealedReview> findPreviousBoardReview(
-            @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
-    /**
      * When the board review recorded its first result; empty when it recorded none, or when the mentor writes no
      * feedback for it.
      */
@@ -384,12 +365,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     Optional<Instant> findBoardReviewSeal(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
-
-    interface SealedReview {
-        UUID getId();
-
-        Instant getSealedAt();
-    }
 
     /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
     @Query(
@@ -471,13 +446,4 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         """, nativeQuery = true)
     int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
-
-    /** Paths to look up before admission. A later quote at an unselected path cannot prove that a problem is gone. */
-    @Query(value = """
-        SELECT DISTINCT e.path
-        FROM result r JOIN evidence e ON e.result_id=r.id AND e.workspace_id=r.workspace_id
-        WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId AND r.practice_id=:practiceId
-          AND e.problem_id IS NOT NULL AND e.path IS NOT NULL
-        """, nativeQuery = true)
-    Set<String> earlierProblemPaths(long workspaceId, long itemId, long practiceId);
 }

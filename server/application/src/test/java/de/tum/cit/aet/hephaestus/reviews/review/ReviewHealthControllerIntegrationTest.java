@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroup;
 import de.tum.cit.aet.hephaestus.practices.practice.PracticeGroupRepository;
@@ -12,10 +11,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
@@ -29,6 +31,9 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
     private WebTestClient http;
 
     @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
     private PracticeRepository practices;
 
     @Autowired
@@ -40,20 +45,24 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         var other = data.inAnotherWorkspace(local);
         setRole(local, Membership.WorkspaceRole.ADMIN);
         setRole(other, Membership.WorkspaceRole.ADMIN);
-        var held = data.result(other, ResultOutcome.MET, Instant.now().minusSeconds(60), ReviewStatus.QUEUED);
-        data.activeJob(held, "QUEUED", AgentRunHold.BUDGET);
+        var since = Instant.now().minus(Duration.ofHours(2));
+        var job = data.activeJob(data.result(other, ResultOutcome.MET, since, ReviewStatus.QUEUED), "QUEUED");
+        jdbc.sql("UPDATE agent_run SET available_at=:at WHERE id=(SELECT run_id FROM review_job WHERE id=:job)")
+                .param("at", Timestamp.from(since))
+                .param("job", job)
+                .update();
 
         getHealth(local)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.problems[?(@.code == 'QUEUE_HELD_FOR_BUDGET')]")
+                .jsonPath("$.problems[?(@.code == 'QUEUE_STALLED')]")
                 .isEmpty();
         getHealth(other)
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.problems[?(@.code == 'QUEUE_HELD_FOR_BUDGET')].evidence.heldForBudget")
+                .jsonPath("$.problems[?(@.code == 'QUEUE_STALLED')].evidence.waiting")
                 .isEqualTo(1);
     }
 

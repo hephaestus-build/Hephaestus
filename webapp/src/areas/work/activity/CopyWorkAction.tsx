@@ -85,13 +85,13 @@ function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
 		case "tooLong": {
 			return (
 				<p className="text-sm">
-					This range has more than 1,000 items. Choose a shorter range to copy them.
+					This period has more than 1,000 items. Choose a shorter period to copy them.
 				</p>
 			);
 		}
 		case "ready": {
 			return state.copy.count === 0 ? (
-				<p className="text-sm">No activity in this range.</p>
+				<p className="text-sm">No activity in this period.</p>
 			) : (
 				<CodeBlock size="sm">
 					<CodeBlockContent wrap aria-label="Text to copy">

@@ -672,8 +672,6 @@ void describe("ci-contract: server", () => {
 			".java-version",
 			"package.json",
 			"pnpm-lock.yaml",
-			"tsconfig.agent-runtime.json",
-			"scripts/compile-agent-runtime.ts",
 			"runtime/package.json",
 			"runtime/src/converter/workflows/default.ts",
 			"runtime/src/graph/publish.ts",
@@ -1306,8 +1304,8 @@ void describe("ci-contract: server", () => {
 		assert.doesNotMatch(pathFilter(detection, "server"), /- 'docs\/\*\*'/u);
 		assert.match(pathFilter(detection, "postgres-image"), /- 'docker\/postgres\/\*\*'/u);
 		assert.match(pathFilter(detection, "server-image"), /- 'patches\/\*\*'/u);
-		// The server image packages the hash of the review engine, and that hash reads all of docker/agents.
-		assert.match(pathFilter(detection, "server-image"), /- 'docker\/agents\/\*\*'/u);
+		// The server image packages the hash of the review engine, and that hash reads all of runtime/src.
+		assert.match(pathFilter(detection, "server-image"), /- 'runtime\/src\/\*\*'/u);
 	});
 
 	void test("generates verified Gradle snapshots without giving pull request code write access", async () => {
@@ -1372,7 +1370,7 @@ void describe("ci-contract: server", () => {
 		);
 		for (const [file, expected] of [
 			["pnpm-workspace.yaml", true],
-			["docker/agents/pi/pnpm-workspace.yaml", true],
+			["docker/agents/practice-scripts/pnpm-workspace.yaml", true],
 			["server/gradle.properties", true],
 			["android/gradle.properties", true],
 			["android/gradle/libs.versions.toml", true],

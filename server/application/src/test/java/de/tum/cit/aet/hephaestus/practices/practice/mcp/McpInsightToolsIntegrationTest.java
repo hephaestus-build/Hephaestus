@@ -4,13 +4,11 @@ import static de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures.WITH_CU
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.AfterReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
@@ -103,11 +101,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldReturnOnlyThisWorkspacesQueueFacts() {
         Instant since = now.minusSeconds(900);
         UUID waiting = waiting(local, since);
-        var held = data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(800), ReviewStatus.QUEUED);
-        data.activeJob(held, "QUEUED", AgentRunHold.BUDGET);
         var running =
                 data.result(data.onOtherWork(local), ResultOutcome.MET, now.minusSeconds(700), ReviewStatus.RUNNING);
-        data.activeJob(running, "RUNNING", null);
+        data.activeJob(running, "RUNNING");
         finished(data.onOtherWork(local), 60);
         var foreign = data.inAnotherWorkspace(local);
         waiting(foreign, since.minusSeconds(300));
@@ -120,20 +116,18 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         "running",
                         "waiting",
                         "oldestWaitingSince",
-                        "heldForBudget",
                         "head",
                         "finishedLastHour",
                         "finishedLastDay",
                         "finishedPerHourLastDay");
         assertThat(queue.path("running").asLong()).isOne();
         assertThat(queue.path("waiting").asLong()).isOne();
-        assertThat(queue.path("heldForBudget").asLong()).isOne();
         assertThat(queue.path("oldestWaitingSince").asString()).isEqualTo(since.toString());
         assertThat(queue.path("finishedLastHour").asLong()).isOne();
         assertThat(queue.path("finishedLastDay").asLong()).isOne();
         assertThat(queue.path("finishedPerHourLastDay").asDouble()).isEqualTo(1 / 24.0);
         JsonNode head = queue.path("head");
-        assertThat(head.size()).isEqualTo(3);
+        assertThat(head.size()).isEqualTo(2);
         JsonNode first = head.path(0);
         assertThat(first.path("reviewId").asString()).isEqualTo(waiting.toString());
         assertThat(first.path("status").asString()).isEqualTo("QUEUED");
@@ -142,15 +136,10 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo(Long.toString(local.item().getId()));
         for (JsonNode row : head) {
             assertThat(row.propertyNames())
-                    .containsExactlyInAnyOrder(
-                            "jobId", "reviewId", "status", "heldForBudget", "item", "since", "progress");
+                    .containsExactlyInAnyOrder("jobId", "reviewId", "status", "item", "since", "progress");
             var reference = row.path("item").path("reference");
             assertThat(reference.propertyNames()).containsExactly("availability");
             assertThat(reference.path("availability").asString()).isEqualTo("UNAVAILABLE");
-            assertThat(row.path("heldForBudget").asBoolean())
-                    .isEqualTo(row.path("reviewId")
-                            .asString()
-                            .equals(held.getReviewId().toString()));
         }
     }
 
@@ -355,7 +344,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
         long reader = Objects.requireNonNull(finding.getAboutAccountId());
-        var readerKey = AfterReview.readerId(finding.getReviewId(), reader, AfterReview.Place.PAGE);
+        var readerKey = ReviewStepFixtures.readerKey(finding.getReviewId(), reader, "PAGE");
         PostgreSQLTestContainer.ownerJdbc().update("""
                     UPDATE review_step SET kind='AGENT', model='STRONG', reader_id=?, reader_key=?, evidence_copy_id=?,
                         content='{"asked":{"prompt":"Private practice page prompt"},"answer":{"nothing":true}}'::jsonb
@@ -771,7 +760,6 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 assertThat(codes.valueStream().map(JsonNode::asString).toList())
                         .containsExactlyInAnyOrder(
                                 "QUEUE_STALLED",
-                                "QUEUE_HELD_FOR_BUDGET",
                                 "REVIEWS_OFF",
                                 "AUTOMATIC_REVIEWS_OFF",
                                 "NO_MODEL",
@@ -793,7 +781,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID waiting(Scenario scenario, Instant since) {
         var review = data.result(scenario, ResultOutcome.MET, since, ReviewStatus.QUEUED);
-        availableAt(data.activeJob(review, "QUEUED", null), since);
+        availableAt(data.activeJob(review, "QUEUED"), since);
         return review.getReviewId();
     }
 

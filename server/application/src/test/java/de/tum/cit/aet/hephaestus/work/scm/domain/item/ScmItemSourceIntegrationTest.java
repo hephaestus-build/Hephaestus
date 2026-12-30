@@ -42,12 +42,8 @@ import de.tum.cit.aet.hephaestus.practices.version.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
-import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
-import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.PracticeStandingService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -67,16 +63,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelationDTO.WorkRelationKind;
-import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
@@ -134,8 +127,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -160,7 +151,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -290,15 +280,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private FeedbackTargetResolver targets;
-
-    @Autowired
-    private JobEvidenceFiles evidenceFiles;
-
-    @Autowired
-    private EvidenceFolderPersonDataCatalog evidenceCopies;
-
-    @Autowired
-    private ReviewJobRepository jobs;
 
     @Autowired
     private PracticeModelTestFixtures practiceModel;
@@ -3012,77 +2993,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldEraseAThreadOnlyCaptureOfAnApprovalEvenWithoutItsMirrorRow(boolean removeReview) throws Exception {
-        var fixture = fixture(IdentityProviderType.GITLAB);
-        var item = recordedPullRequest(fixture);
-        var pull = pulls.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
-        var approver = users.saveAndFlush(TestUserFactory.createUser(
-                ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE),
-                "thread-approver-" + UUID.randomUUID(),
-                fixture.provider()));
-        var approval = new PullRequestReview();
-        approval.setProviderId(Objects.requireNonNull(fixture.provider().getId()));
-        approval.setNativeId(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        approval.setPullRequest(pull);
-        approval.setAuthor(approver);
-        approval.setState(PullRequestReview.State.APPROVED);
-        approval.setHtmlUrl(pull.getHtmlUrl() + "#approvals");
-        var saved = reviews.saveAndFlush(approval);
-        var work = practiceModel.work(
-                fixture.workspace(),
-                "review-thread-" + UUID.randomUUID(),
-                "chat.thread",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        var job = work.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
-        var request = new CaptureRequest(
-                job.getId(), job.getRunId(), job.getAttempt(), Set.of(ReviewThreadContentSource.KIND), "3.4.0", 3);
-        evidenceFiles.beginPersonCapture(job);
-        var capturedPath = "context/review_threads.json";
-        Path file;
-        try {
-            var captured = sources.capture(sources.pin(item, null), request);
-            try (var inputs = evidenceFiles.prepare(job, new PreparedEvidence(captured.files(), null), null)) {
-                file = Objects.requireNonNull(inputs.filesOnDisk().get(capturedPath));
-                var evidence = mapper.readTree(Files.readAllBytes(file));
-                assertThat(evidence.path("reviewDecisions")
-                                .path(0)
-                                .path("nativeId")
-                                .asLong())
-                        .isEqualTo(saved.getNativeId());
-                assertThat(jdbc.queryForObject("""
-                    SELECT EXISTS(SELECT 1 FROM person_evidence_copy c,
-                        jsonb_array_elements(c.payload->'identities') p
-                        WHERE c.job_id=? AND p->>'subject'=?)
-                    """, Boolean.class, job.getId(), Long.toString(approver.getNativeId())))
-                        .isTrue();
-            }
-        } finally {
-            evidenceFiles.abortPersonCapture(job);
-        }
-        assertThat(file).exists();
-
-        if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
-        erase(fixture, approver);
-        evidenceCopies.removeErasedFolders();
-
-        assertThat(jdbc.queryForObject(
-                        "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
-                .isEqualTo("ERASED");
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Long.class, job.getId()))
-                .isZero();
-        assertThat(file).doesNotExist();
-        var refreshed = sources.capture(sources.pin(item, null), request);
-        assertThat(mapper.readTree(Objects.requireNonNull(refreshed.files().get(capturedPath)))
-                        .path("reviewDecisions")
-                        .isEmpty())
-                .isTrue();
-    }
-
     /**
      * The database takes an erased author off the stored work (#6208), so no contributor is left to refuse it. The mark
      * on the work must refuse it instead, for each read and for a capture. Work of another person stays readable.
@@ -3185,80 +3095,6 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 ScmItemEvents.PULL_REQUEST_REVIEW,
                 reviews.saveAndFlush(review).getId(),
                 pull.itemId()));
-    }
-
-    /**
-     * A review that reads the repository's tree names the people on the work. The repository holds the commits of many
-     * others, whose words the review does not copy. A receipt that named them too would let the erasure of one past
-     * committer delete what other developers were told.
-     */
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNameOnlyThePeopleOnTheWorkWhenAReviewReadsTheRepositoryTree(IdentityProviderType type) {
-        var fixture = fixture(type);
-        var item = recordedPullRequest(fixture);
-        long pull = Objects.requireNonNull(item.sourceId());
-        var committer = person(fixture, "committer");
-        var commenter = person(fixture, "commenter");
-        var onTheWork = commit(fixture, "a", committer, null);
-        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", onTheWork.getId(), pull);
-        jdbc.update(
-                """
-                INSERT INTO issue_comment(native_id,provider_id,issue_id,body,html_url,author_association,created_at,author_id)
-                VALUES (?,?,?,'A remark','https://example.test/comment/tree','MEMBER',now(),?)
-                """,
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
-                fixture.provider().getId(),
-                pull,
-                commenter.getId());
-        var earlier = commit(fixture, "b", person(fixture, "past-author"), person(fixture, "past-committer"));
-        jdbc.update(
-                "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,1)",
-                earlier.getId(),
-                person(fixture, "past-co-author").getId(),
-                "CO_AUTHOR",
-                "Past co-author",
-                "past-co-author@example.test");
-        var work = practiceModel.work(
-                fixture.workspace(),
-                "tree-" + UUID.randomUUID(),
-                "chat.thread",
-                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
-        var job = work.job();
-        ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
-        job = RuntimeJobTestData.save(transactions, jdbc, jobs, job);
-        var request = new CaptureRequest(
-                job.getId(),
-                job.getRunId(),
-                job.getAttempt(),
-                Set.of(
-                        PullRequestContentSource.CORE,
-                        GeneralReviewCommentContentSource.KIND,
-                        ReviewThreadContentSource.KIND,
-                        RepositoryTreeContentSource.KIND),
-                "3.4.0",
-                3);
-
-        evidenceFiles.beginPersonCapture(job);
-        try {
-            var captured = sources.capture(sources.pin(item, null), request);
-            evidenceFiles
-                    .prepare(job, new PreparedEvidence(captured.files(), null), null)
-                    .close();
-        } finally {
-            evidenceFiles.abortPersonCapture(job);
-        }
-
-        assertThat(jdbc.queryForList("""
-            SELECT p->>'subject' FROM person_evidence_copy c, jsonb_array_elements(c.payload->'identities') p
-            WHERE c.job_id=? AND c.state='READY'
-            """, String.class, job.getId()))
-                .containsExactlyInAnyOrder(
-                        Long.toString(fixture.author().getNativeId()),
-                        Long.toString(committer.getNativeId()),
-                        Long.toString(commenter.getNativeId()));
     }
 
     /** A person can be linked on the commit or on its contributor row. The same commit in a fork has its own links. */

@@ -230,7 +230,7 @@ describe("practice review list routes", () => {
 
 	/**
 	 * The time order is part of the shared scope: chosen once in the bar below the tabs, it orders
-	 * every list, travels with the tab links, outlasts the tab's Reset and leaves with "Clear scope".
+	 * every list, travels with the tab links, outlasts the tab's Clear and leaves with "Clear scope".
 	 */
 	it("keeps the time order chosen below the tabs on every list until the scope is cleared", async () => {
 		const { reviewUrls, resultUrls, problemUrls } = recordRequests();
@@ -245,7 +245,7 @@ describe("practice review list routes", () => {
 		await waitFor(() => expect(router.state.location.search).toMatchObject({ order: "OLDEST" }));
 		await waitFor(() => expect(resultUrls.at(-1)?.searchParams.get("sort")).toBe("OLDEST"));
 
-		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await waitFor(() => expect(values(resultUrls.at(-1), "outcome")).toStrictEqual([]));
 		expect(router.state.location.search).toMatchObject({ order: "OLDEST" });
 
@@ -632,7 +632,7 @@ describe("practice review list routes", () => {
 
 	/**
 	 * The tabs keep their place from tab to tab, so the scope and the tracked record come after them;
-	 * each tab's own filters, its Reset and its count come last.
+	 * each tab's own filters, its Clear and its count come last.
 	 */
 	it.each([
 		["", "Created", "Status", "Reviews", "Applies to every list"],
@@ -677,7 +677,7 @@ describe("practice review list routes", () => {
 		within(scope).getByText("Not applied on the overview");
 	});
 
-	/** Reset clears the list's own facets; the shared scope stays for this tab and the next. */
+	/** Clear removes the list's own facets; the shared scope stays for this tab and the next. */
 	it("keeps the shared scope when the reader resets the list's own facets", async () => {
 		const { resultUrls } = recordRequests();
 
@@ -685,7 +685,7 @@ describe("practice review list routes", () => {
 			'/w/acme/admin/practices/reviews/results?from=2030-01-01&outcome=["NOT_MET"]',
 		);
 		await screen.findByText("No observations match these filters", undefined, ROUTE_RENDER_WAIT);
-		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 
 		await waitFor(() => expect(values(resultUrls.at(-1), "outcome")).toStrictEqual([]));
 		expect(resultUrls.at(-1)?.searchParams.get("from")).not.toBeNull();

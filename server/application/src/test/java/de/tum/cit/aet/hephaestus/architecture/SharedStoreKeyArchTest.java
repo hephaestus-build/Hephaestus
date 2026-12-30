@@ -41,7 +41,7 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
 
     private static final Map<String, List<String>> EXPLAINED = Map.of(
             WORKSPACE,
-            List.of("ProxyBudgetGate.headroomByWorkspace", "WorkspaceElevationRecorder.recordedWindows"),
+            List.of("WorkspaceElevationRecorder.recordedWindows"),
             ONE_OWNER,
             List.of(
                     "ConnectionActivityRecorder.lastWriteAtByConnection",
@@ -66,8 +66,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "CacheConfig",
                     "ContributorService.pages",
                     "GraphQlMutations.operationsByDocument",
-                    "LlmCallPermits.admissions",
-                    "LlmPoolMeters.pools",
                     "LoginProviderClientRegistrationRepository.cache",
                     "MigrationLock.held",
                     "OidcDiscovery.results",
@@ -78,9 +76,6 @@ class SharedStoreKeyArchTest extends HephaestusArchitectureTest {
                     "ProviderLimits.unnamed",
                     "PublicUsageService.counted",
                     "RevocationAwareJwtDecoder.cache",
-                    "ReviewPoolAdmission.held",
-                    "ReviewPoolAdmission.startingAge",
-                    "SandboxGatewaySourceLimitFilter.buckets",
                     "ThrownTypeFirstExceptionResolver.controllers",
                     "WebhookPayloadSizeFilter.rejectionCounters",
                     "WorkspaceStatementInspector.decisionCache"));

@@ -9,7 +9,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -30,7 +29,7 @@ final class ContextToolNotes {
                     "EEE yyyy-MM-dd HH:mm 'UTC'", Locale.ENGLISH)
             .withZone(ZoneOffset.UTC);
 
-    /** What a replacement holds once stored: the path renders its target's note in its place. */
+    /** What a replacement holds once stored. */
     static final String STORED_REPLACEMENT = "[This result is from an earlier turn.]";
 
     private ContextToolNotes() {}
@@ -69,42 +68,6 @@ final class ContextToolNotes {
             }
         }
         return stored;
-    }
-
-    /**
-     * The path that a turn replays, with each context-tool result as its note, as {@link #stored} writes it. A row
-     * stored before the server wrote notes holds the tool's output, and no model reads that output again. A
-     * replacement of a result in the path holds that result's note. Each note derives from stored rows only, so the
-     * bytes of a path stay the same between turns. A redacted row stays as the redaction left it, and so does a
-     * replacement of it.
-     *
-     * @param redacted the Pi ids of the redacted rows in the path
-     */
-    static List<ObjectNode> rendered(List<ObjectNode> path, Set<String> redacted) {
-        Map<String, JsonNode> calls = Map.of();
-        Map<String, String> shown = new HashMap<>();
-        boolean readInTurn = false;
-        List<ObjectNode> rendered = new ArrayList<>(path.size());
-        for (ObjectNode entry : path) {
-            String role = entry.path("message").path("role").asString("");
-            if ("user".equals(role)) readInTurn = false;
-            if (isAssistant(entry)) calls = callsOf(entry);
-            if (isContextResult(entry)) {
-                readInTurn = true;
-                ObjectNode result = redacted.contains(entry.path("id").asString()) ? entry : withNote(entry, calls);
-                shown.put(entry.path("id").asString(), noteText(result));
-                rendered.add(result);
-            } else if (isReplacingEdit(entry)
-                    && shown.containsKey(entry.path("targetId").asString())) {
-                rendered.add(
-                        withReplacement(entry, shown.get(entry.path("targetId").asString())));
-            } else if (readInTurn && isAssistant(entry) && entry.path("message").has("usage")) {
-                rendered.add(withoutUsage(entry));
-            } else {
-                rendered.add(entry);
-            }
-        }
-        return rendered;
     }
 
     /**
@@ -241,9 +204,5 @@ final class ContextToolNotes {
         } catch (DateTimeParseException unparsable) {
             return null;
         }
-    }
-
-    private static String noteText(ObjectNode result) {
-        return result.path("message").path("content").path(0).path("text").asString("");
     }
 }

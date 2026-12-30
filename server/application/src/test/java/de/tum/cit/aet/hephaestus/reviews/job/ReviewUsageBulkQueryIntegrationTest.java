@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
@@ -15,7 +14,6 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEvent;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.MeasurementVerification;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunStatistics;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueJob;
@@ -72,9 +70,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private SqlReadMeasurement reads;
-
-    @Autowired
-    private ReviewAttemptHistory history;
 
     @Test
     void shouldReadOnlyRequestedTenantReviewsAndKeepAllCanonicalSourceAttempts() {
@@ -442,15 +437,13 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldListTheQueueInTheOrderThatClaimsFollowAndCountAReviewOfASpentBudgetApart() {
+    void shouldListTheQueueInTheOrderThatClaimsFollow() {
         var workspace = workspace("queue-order");
         var other = workspace("queue-order-other");
         var first = Instant.parse("2026-10-20T08:00:00Z");
-        var held = job(workspace, 1, "QUEUED", null, first);
-        hold(held, AgentRunHold.BUDGET);
+        var earliest = job(workspace, 1, "QUEUED", null, first);
         var running = job(workspace, 2, "RUNNING", null, first.plusSeconds(60));
-        var noRoom = job(workspace, 3, "QUEUED", null, first.plusSeconds(120));
-        hold(noRoom, AgentRunHold.SANDBOX_ROOM);
+        var later = job(workspace, 3, "QUEUED", null, first.plusSeconds(120));
         // Ten jobs of one time, stored in reverse. The run IDs are random, so only the job says the order.
         var tied = IntStream.range(0, 10)
                 .mapToObj(stored -> job(workspace, 13 - stored, "QUEUED", null, first.plusSeconds(180)))
@@ -458,27 +451,27 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .reversed();
         var unreadable = job(workspace, 14, "QUEUED", null, first.minusSeconds(60));
         var foreign = job(other, 15, "QUEUED", null, first.minusSeconds(120));
-        var readable = reviewsOf(Stream.concat(Stream.of(held, running, noRoom, foreign), tied.stream())
+        var readable = reviewsOf(Stream.concat(Stream.of(earliest, running, later, foreign), tied.stream())
                 .toList());
         var asOf = first.plusSeconds(3600);
 
         var queue = runtime.queue(workspace.getId(), asOf, 5, readable);
 
         assertThat(queue.head())
-                .extracting(ReviewQueueJob::jobId, ReviewQueueJob::status, ReviewQueueJob::heldForBudget)
+                .extracting(ReviewQueueJob::jobId, ReviewQueueJob::status)
                 .containsExactly(
-                        tuple(held, ReviewJobStatus.QUEUED, true),
-                        tuple(running, ReviewJobStatus.RUNNING, false),
-                        tuple(noRoom, ReviewJobStatus.QUEUED, false),
-                        tuple(tied.get(0), ReviewJobStatus.QUEUED, false),
-                        tuple(tied.get(1), ReviewJobStatus.QUEUED, false));
+                        tuple(earliest, ReviewJobStatus.QUEUED),
+                        tuple(running, ReviewJobStatus.RUNNING),
+                        tuple(later, ReviewJobStatus.QUEUED),
+                        tuple(tied.get(0), ReviewJobStatus.QUEUED),
+                        tuple(tied.get(1), ReviewJobStatus.QUEUED));
         assertThat(queue.head()).extracting(ReviewQueueJob::since).startsWith(first, first.plusSeconds(60));
         assertThat(queue.oldestWaitingSince())
-                .as("neither the held review nor one that the reader cannot open")
-                .isEqualTo(first.plusSeconds(120));
-        assertThat(List.of(queue.running(), queue.waiting(), queue.heldForBudget()))
-                .as("running, waiting with the one that the reader cannot open, and held")
-                .containsExactly(1L, 12L, 1L);
+                .as("not one that the reader cannot open")
+                .isEqualTo(first);
+        assertThat(List.of(queue.running(), queue.waiting()))
+                .as("running, and waiting with the one that the reader cannot open")
+                .containsExactly(1L, 13L);
         assertThat(runtime.queue(workspace.getId(), asOf, 5, reviewsOf(List.of(unreadable)))
                         .head())
                 .extracting(ReviewQueueJob::jobId)
@@ -486,18 +479,15 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     @Test
-    void shouldLeaveOutAJobThatEndsAndNotCallAClaimedOneHeldWhenTheyMoveBetweenTheReads() {
+    void shouldLeaveOutAJobThatEndsAndShowAClaimedOneAsRunningWhenTheyMoveBetweenTheReads() {
         var workspace = workspace("queue-between-reads");
         var since = Instant.parse("2026-10-20T08:00:00Z");
         var ends = job(workspace, 1, "QUEUED", null, since);
         var claimed = job(workspace, 2, "QUEUED", null, since.plusSeconds(1));
-        hold(claimed, AgentRunHold.BUDGET);
         var readable = reviewsOf(List.of(ends, claimed));
         var writer = new TransactionTemplate(transactions);
         writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         var runsBeforeTheWrite = mock(AgentRuns.class);
-        when(runsBeforeTheWrite.queuedHeld(workspace.getId(), AgentRunHold.BUDGET))
-                .thenReturn(new UUID[0]);
         when(runsBeforeTheWrite.earliestAvailable(eq(workspace.getId()), anyCollection(), eq(5)))
                 .thenAnswer(call -> {
                     var read = agentRuns.earliestAvailable(workspace.getId(), call.<Collection<UUID>>getArgument(1), 5);
@@ -530,8 +520,8 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         assertThat(adapter.queue(workspace.getId(), since.plusSeconds(60), 5, readable)
                         .head())
-                .extracting(ReviewQueueJob::jobId, ReviewQueueJob::status, ReviewQueueJob::heldForBudget)
-                .containsExactly(tuple(claimed, ReviewJobStatus.RUNNING, false));
+                .extracting(ReviewQueueJob::jobId, ReviewQueueJob::status)
+                .containsExactly(tuple(claimed, ReviewJobStatus.RUNNING));
     }
 
     @Test
@@ -552,27 +542,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(longQueue.cost().statements()).isEqualTo(shortQueue.cost().statements());
     }
 
-    @Test
-    void shouldShowInTheHistoryEachRunThatWasOfferedInTheWindow() {
-        var workspace = workspace("history-window");
-        var since = Instant.parse("2026-10-20T08:00:00Z");
-        var waits = job(workspace, 1, "QUEUED", null, since.plusSeconds(20));
-        var runs = job(workspace, 2, "RUNNING", null, since.plusSeconds(30));
-        // It was cancelled before the window started, while its next try still waited for an hour.
-        var cancelled = job(workspace, 3, "CANCELLED", since.minusSeconds(3500), since.plusSeconds(10));
-        var ended = job(workspace, 4, "COMPLETED", since.plusSeconds(60), since);
-        job(workspace, 5, "COMPLETED", since.plusSeconds(60), since.minusSeconds(1));
-        job(workspace, 6, "QUEUED", null, since.minusSeconds(1));
-        job(workspace("history-window-other"), 7, "QUEUED", null, since.plusSeconds(40));
-
-        assertThat(history.recent(workspace.getId(), since, 10))
-                .extracting(RetainedAttempt::id, RetainedAttempt::attempt)
-                .containsExactly(tuple(runs, 0), tuple(waits, 0), tuple(cancelled, 0), tuple(ended, 0));
-        assertThat(history.recent(workspace.getId(), since, 2))
-                .extracting(RetainedAttempt::id)
-                .containsExactly(runs, waits);
-    }
-
     /** A job of its own review, whose ID sorts by {@code number}, with the run that its status needs. */
     private UUID job(
             Workspace workspace, int number, String status, @Nullable Instant completedAt, Instant availableAt) {
@@ -589,13 +558,6 @@ class ReviewUsageBulkQueryIntegrationTest extends AbstractWorkspaceIntegrationTe
               FROM agent_run a, review r WHERE a.id = ? AND r.id = ?
             """, job, status, completedAt == null ? null : Timestamp.from(completedAt), run, review);
         return job;
-    }
-
-    private void hold(UUID job, AgentRunHold reason) {
-        jdbc.update(
-                "UPDATE agent_run SET hold_reason = ? WHERE id = (SELECT run_id FROM review_job WHERE id = ?)",
-                reason.name(),
-                job);
     }
 
     private Set<UUID> reviewsOf(List<UUID> jobs) {

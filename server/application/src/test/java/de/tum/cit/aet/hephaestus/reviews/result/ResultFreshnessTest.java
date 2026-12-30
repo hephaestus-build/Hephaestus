@@ -24,8 +24,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.UnverifiableReason;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessDecision;
-import de.tum.cit.aet.hephaestus.work.evidence.AutomatedReviewReadinessReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -281,13 +279,7 @@ class ResultFreshnessTest {
     @Test
     void shouldReadTheCaptureTimeFromTheReadinessDecisionThatACaptureRecords() {
         var result = result();
-        ObjectNode facts = new JsonMapper()
-                .valueToTree(new AutomatedReviewReadinessDecision(
-                        "issue-traceability-and-lifecycle",
-                        CAPTURED_AT,
-                        false,
-                        List.of(AutomatedReviewReadinessReason.NO_AUTOMATED_REVIEW),
-                        List.of()));
+        ObjectNode facts = new JsonMapper().createObjectNode().put("capturedAt", CAPTURED_AT.toString());
         facts.putObject("sourceFingerprints").put(LINKED.value(), FINGERPRINT);
         captured(result, facts);
         when(items.read(eq(item), eq(Set.of(LINKED)), any(), isNull()))

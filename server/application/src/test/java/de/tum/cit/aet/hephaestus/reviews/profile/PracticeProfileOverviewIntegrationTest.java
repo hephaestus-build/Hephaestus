@@ -96,7 +96,7 @@ class PracticeProfileOverviewIntegrationTest extends BaseIntegrationTest {
     @EnumSource(ReviewStatus.class)
     void shouldReportEachPersistedStateInTheReadersOverviewListAndDetail(ReviewStatus status) {
         var review = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
-        if (!status.isTerminal()) data.activeJob(review, status.name(), null);
+        if (!status.isTerminal()) data.activeJob(review, status.name());
 
         get("/practice-profile/overview")
                 .expectStatus()

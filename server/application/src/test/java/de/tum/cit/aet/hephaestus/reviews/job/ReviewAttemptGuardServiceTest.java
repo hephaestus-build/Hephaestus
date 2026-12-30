@@ -4,12 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.adapter.ReviewAttemptGuardService;
-import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -44,10 +41,11 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         RuntimeJobTestData.attempt(job, ATTEMPT);
         job.setRunId(UUID.randomUUID());
-        var held = mock(ReviewJobRepository.AnswerHold.class);
-        when(jobs.lockRunningAttempt(eq(JOB_ID), eq(WORKSPACE_ID), isNull(), anyInt()))
-                .thenAnswer(call ->
-                        job.isHeldBy(call.getArgument(3, Integer.class)) ? Optional.of(held) : Optional.empty());
+        when(jobs.lockRunningAttempt(eq(JOB_ID), eq(WORKSPACE_ID), anyInt()))
+                .thenAnswer(call -> job.getStatus() == ReviewJobStatus.RUNNING
+                                && job.getAttempt() == call.getArgument(2, Integer.class)
+                        ? Optional.of(JOB_ID)
+                        : Optional.empty());
         return job;
     }
 
@@ -64,7 +62,7 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
         ReviewJobFixtures.withStatus(runningJob(), status);
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, ATTEMPT))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -73,14 +71,14 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
         runningJob();
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, requestedAttempt))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void shouldRejectAnAttemptWithoutAnOwningWorker() {
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, ATTEMPT))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -89,14 +87,14 @@ class ReviewAttemptGuardServiceTest extends BaseUnitTest {
         assertThatCode(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, ATTEMPT)).doesNotThrowAnyException();
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID + 1, JOB_ID, ATTEMPT))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
     void shouldRejectAnUnknownJob() {
-        when(jobs.lockRunningAttempt(JOB_ID, WORKSPACE_ID, null, ATTEMPT)).thenReturn(Optional.empty());
+        when(jobs.lockRunningAttempt(JOB_ID, WORKSPACE_ID, ATTEMPT)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> guard.requireOwner(WORKSPACE_ID, JOB_ID, ATTEMPT))
-                .isInstanceOf(ResultAdmissionService.StaleAttemptException.class);
+                .isInstanceOf(IllegalStateException.class);
     }
 }

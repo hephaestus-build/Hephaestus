@@ -298,7 +298,7 @@ describe("instance AI usage route, the workspaces table", () => {
 		await screen.findByText("Team 29");
 		expect(screen.queryByText("Team 30")).toBeNull();
 
-		fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+		fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await waitFor(() => expect(router.state.location.searchStr).toBe("?sort=workspace&desc=false"));
 		await screen.findByText("Team 01");
 	});

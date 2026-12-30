@@ -449,7 +449,7 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It does not apply the filter's rule that only the owner enters a personal space.
   It reads the account, the workspace and the membership, not the session token.
   It asks for no passkey and writes no elevation audit row.
-- For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
+- For a stream of a person's own conversation, check the membership with `Members.tryHold` around each read, as `MentorOperations.request` does.
 
 ## Values kept in memory
 

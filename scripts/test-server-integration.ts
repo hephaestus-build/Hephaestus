@@ -15,24 +15,14 @@ const BUILD = path.resolve(import.meta.dirname, "../server/application/build");
 // Gradle's default report locations of the task. Each shard's run replaces them.
 const REPORTS = ["test-results/integrationTest", "reports/tests/integrationTest"];
 
-/** The project properties that select tests. Gradle rejects `criteriaCases` together with a shard. */
-const SELECTING_PROPERTIES = new Set(["criteriaCases"]);
-
 /**
  * Whether the arguments select the tests themselves. Such a run holds few classes, and a shard
  * without them would fail on no matching tests, so it is one Gradle run.
  */
 export function selectsTests(gradleArguments: readonly string[]): boolean {
-	return gradleArguments.some((argument, index) => {
-		if (argument === "--tests" || argument.startsWith("--tests=")) {
-			return true;
-		}
-		const property =
-			argument === "-P" || argument === "--project-prop"
-				? gradleArguments[index + 1]
-				: /^(?:-P|--project-prop=)(?<property>.+)$/u.exec(argument)?.groups?.property;
-		return property !== undefined && SELECTING_PROPERTIES.has(property.split("=")[0] ?? "");
-	});
+	return gradleArguments.some(
+		(argument) => argument === "--tests" || argument.startsWith("--tests="),
+	);
 }
 
 /** The shard of each Gradle run, or `undefined` for one run with the caller's own selection. */

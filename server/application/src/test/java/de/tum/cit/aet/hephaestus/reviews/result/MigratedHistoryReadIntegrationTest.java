@@ -915,18 +915,6 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
-            get("/conversation/entries")
-                    .expectStatus()
-                    .isOk()
-                    .expectBody()
-                    .jsonPath("$.content[0].id")
-                    .isEqualTo(message.toString())
-                    .jsonPath("$.content[0].text")
-                    .isEqualTo(body);
-            get(operator, "/conversation/entries/" + message + "/thread")
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
             return;
         }
         list.jsonPath("$.content[0].id")

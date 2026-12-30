@@ -91,7 +91,7 @@ export const PickCustomRange = meta.story({
 	globals: { viewport: { value: "desktop" } },
 	play: async ({ args, canvas, userEvent }) => {
 		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([1440, 900]);
-		const trigger = canvas.getByRole("button", { name: "Custom range" });
+		const trigger = canvas.getByRole("button", { name: "Custom period" });
 		const thisMonth = startOfMonth(new Date(STORY_NOW));
 		const lastMonth = subMonths(thisMonth, 1);
 		const firstDay = setDate(lastMonth, 20);
@@ -159,12 +159,12 @@ export const PickCustomRange = meta.story({
 	},
 });
 
-/** A custom range names its days on its button, and no preset is pressed. */
+/** A custom period names its days on its button, and no preset is pressed. */
 export const Custom = meta.story({
 	args: { period: { kind: "custom", from: daysBefore(40), to: daysBefore(10) } },
 	play: async ({ args, canvas }) => {
 		await expect(
-			canvas.getByRole("button", { name: `${periodLabel(args.period)}, custom range` }),
+			canvas.getByRole("button", { name: `${periodLabel(args.period)}, custom period` }),
 		).toBeVisible();
 		await expect(canvas.getByRole("radio", { name: "90 days" })).toHaveAttribute(
 			"aria-checked",
@@ -182,7 +182,7 @@ export const Updating = meta.story({
 });
 
 /**
- * On a narrow screen the presets are one select, and the custom range stays beside it. Halfway down
+ * On a narrow screen the presets are one select, and the custom period stays beside it. Halfway down
  * the screen, as on an activity page, the calendar keeps to the space beside its button: its months
  * scroll, and Apply stays on screen.
  */
@@ -199,7 +199,7 @@ export const Reflow = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		await expect([window.innerWidth, window.innerHeight]).toStrictEqual([320, 568]);
 		await expect(canvas.getByRole("combobox", { name: "Time range" })).toBeVisible();
-		const trigger = canvas.getByRole("button", { name: "Custom range" });
+		const trigger = canvas.getByRole("button", { name: "Custom period" });
 		await expect(trigger.getBoundingClientRect().top).toBeGreaterThan(window.innerHeight / 3);
 		await userEvent.click(trigger);
 		const popup = await openCalendar();

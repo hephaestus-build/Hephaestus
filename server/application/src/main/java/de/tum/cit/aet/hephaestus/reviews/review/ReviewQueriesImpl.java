@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueueState;
@@ -13,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Session;
 import org.hibernate.query.NativeQuery;
@@ -30,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class ReviewQueriesImpl implements ReviewQueries {
     private final ReviewPracticeFilters practices;
-    private final AgentRuns runs;
     private final OwnerScope owners;
 
     @PersistenceContext
@@ -155,23 +151,18 @@ public class ReviewQueriesImpl implements ReviewQueries {
                     "statuses",
                     filter.status().stream().map(Enum::name).toList());
         }
-        UUID[] heldRuns = null;
         if (filter.queueState() != null) {
             owners.ofWorkspaceJob(ws);
             where.append(" AND (EXISTS(SELECT 1 FROM review_job j WHERE j.workspace_id=q.workspace_id AND"
                     + " j.review_id=q.id AND " + queueStatePredicate(filter.queueState()) + ")");
-            if (filter.queueState() != ReviewQueueState.HELD) {
-                where.append("""
+            where.append("""
                     OR EXISTS(SELECT 1 FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
                         AND e.run_id=a.run_id AND e.position=a.last_position
                         WHERE a.workspace_id=q.workspace_id AND a.review_id=q.id AND a.ended_at IS NULL
                         AND (a.start_ack_at IS NULL OR coalesce(e.event->'progress'->>'state'='waiting',false))=:waiting)
                     """);
-                params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
-            }
+            params.put("waiting", filter.queueState() == ReviewQueueState.WAITING);
             where.append(")");
-            // The waits belong to Agent Runs, so it says which runs the budget holds.
-            if (filter.queueState() != ReviewQueueState.RUNNING) heldRuns = runs.queuedHeld(ws, AgentRunHold.BUDGET);
         }
         if (attempts) {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "p.practice_id", where, params);
@@ -186,28 +177,22 @@ public class ReviewQueriesImpl implements ReviewQueries {
             practices.bySlug(ws, filter.practiceSlug(), filter.groupSlug(), "r.practice_id", basis, params);
             where.append(" AND " + basis + ")");
         }
-        return new Selection(where.toString(), params, heldRuns);
+        return new Selection(where.toString(), params);
     }
 
-    @SuppressWarnings("ArrayRecordComponent") // Never compared.
-    private record Selection(String where, Map<String, Object> params, UUID @Nullable [] heldRuns) {
-        /** The held runs go apart: {@code setProperties} would spread an array over one parameter for each element. */
+    private record Selection(String where, Map<String, Object> params) {
         <T> NativeQuery<T> query(Session session, String sql, Class<T> type) {
-            var query = session.createNativeQuery(sql, type).setProperties(params);
-            return heldRuns == null ? query : query.setParameter("heldRuns", heldRuns, UUID[].class);
+            return session.createNativeQuery(sql, type).setProperties(params);
         }
     }
 
     /**
      * The queue's own split of a job, as {@code ReviewRuntimeRepository#queueCountsAt} counts it, so a
-     * figure of the queue and the list it opens agree. The held runs are a subquery, which PostgreSQL
-     * reads once and hashes: it would parse and search an array again for each job. Without
-     * {@code IS TRUE} it would join the subquery, expect ten runs and look up each job on its own.
+     * figure of the queue and the list it opens agree.
      */
     static String queueStatePredicate(ReviewQueueState state) {
         return switch (state) {
-            case WAITING -> "j.status='QUEUED' AND j.run_id NOT IN (SELECT unnest(CAST(:heldRuns AS uuid[])))";
-            case HELD -> "j.status='QUEUED' AND (j.run_id IN (SELECT unnest(CAST(:heldRuns AS uuid[])))) IS TRUE";
+            case WAITING -> "j.status='QUEUED'";
             case RUNNING -> "j.status='RUNNING'";
         };
     }

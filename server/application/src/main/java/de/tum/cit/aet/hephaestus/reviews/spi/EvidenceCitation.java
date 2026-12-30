@@ -80,25 +80,6 @@ public record EvidenceCitation(
                 writers);
     }
 
-    public EvidenceCitation withAnchor(ElementAnchor anchor) {
-        return new EvidenceCitation(
-                sourceKind,
-                sourcePath,
-                path,
-                side,
-                commit,
-                startLine,
-                endLine,
-                quote,
-                verification,
-                anchor,
-                change,
-                by,
-                call,
-                itemId,
-                writers);
-    }
-
     /**
      * The quote for a reader outside the server: a key in it is masked. {@link #quote} stays exact, because it is
      * compared with the work.

@@ -3,13 +3,10 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmModelUnavailableException;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
@@ -22,23 +19,17 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 /** {@link LlmAdmissionService} and {@link ConfigSnapshot} for a run that holds a route and the JSON it froze. */
 @Service
 @RequiredArgsConstructor
-class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, FrozenRunModelCheck {
-    /** Where a review's claim keeps its call pool's session limit, beside the frozen model. */
-    static final String SESSION_LIMIT = "reviewSessionLimit";
-
+class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts {
     private final WorkspaceModelAssignmentRepository assignments;
     private final LlmModelResolver resolver;
     private final LlmAdmissionService admission;
     private final ObjectMapper mapper;
-    private final LlmConnectionHealth health;
 
     // The assignment admission locks is the one the route named, read in the route's workspace.
     @Override
@@ -58,11 +49,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
                 admitted.price().fundingSource(),
                 LlmPriceJson.write(admitted.price()),
                 assignment.getTimeoutSeconds());
-    }
-
-    @Override
-    public boolean isPaused(ModelTarget target) {
-        return health.isOpen(target.scope(), target.connectionId());
     }
 
     @Override
@@ -100,25 +86,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
                                 : submitted.model().priceSnapshot())));
     }
 
-    @Override
-    @Transactional(readOnly = true)
-    public boolean stillResolvesTo(ModelRoute route, JsonNode frozen) {
-        ConfigSnapshot submitted;
-        try {
-            submitted = ConfigSnapshot.fromJson(frozen, mapper);
-        } catch (IllegalArgumentException | IllegalStateException | JacksonException unreadable) {
-            return false;
-        }
-        return inTier(submitted, route)
-                && assignment(route)
-                        .filter(assignment -> {
-                            var resolved = resolver.resolveIfAvailable(assignment);
-                            return resolved != null
-                                    && submitted.model().isResolvedAs(resolver.connectionRef(assignment), resolved);
-                        })
-                        .isPresent();
-    }
-
     private static boolean inTier(ConfigSnapshot submitted, ModelRoute route) {
         return Objects.requireNonNullElse(submitted.model().dataHandlingTier(), DataHandlingTier.UNDECLARED)
                 == route.tier();
@@ -132,18 +99,6 @@ class RunModelAdmissionAdapter implements RunModelAdmission, RunModelStarts, Fro
     @Override
     public int schemaVersion() {
         return ConfigSnapshot.SCHEMA_VERSION;
-    }
-
-    @Override
-    public JsonNode withSessionLimit(JsonNode frozen, int sessionLimit) {
-        if (!(frozen instanceof ObjectNode object))
-            throw new IllegalArgumentException("A frozen model is a JSON object");
-        return object.deepCopy().put(SESSION_LIMIT, sessionLimit);
-    }
-
-    @Override
-    public int sessionLimit(JsonNode frozen) {
-        return frozen.path(SESSION_LIMIT).asInt(0);
     }
 
     @Override

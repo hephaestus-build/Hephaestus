@@ -258,7 +258,7 @@ Use the available page width for data and the existing prose measure for explana
 | --- | --- |
 | Standard page | `StandardPageSurface`, `PageLayout`, `PageHeader`, `Section` in `src/components/patterns/page/` |
 | A long page | `SettingsSections` for responsive section links. Use `SectionIndex` for a custom arrangement. |
-| Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Reset must clear several filters and return focus. |
+| Search | `SearchInput` in `ui/input-group`. Add `FilterToolbar` when Clear must remove several filters and return focus. |
 | Data | `DescriptionList` for one record. `Table` for rows, `TableHead` for sort controls and `TableSkeleton` for placeholders. `DataTableHeader` and `DataTableCells` bind a TanStack table. |
 | Growing list | Use `LoadMore` after the rows. Set `loadOnPress` if automatic paging would push later content out of reach. |
 | Result pages | `Pagination` shows numbered pages, steps and gaps. Convert a zero-based index to a page number at the call site. Use `getHref` for links and `renderLink` for client-side routing. |
@@ -836,7 +836,7 @@ A confirmed request keeps the reader's focus on the page:
 
 - While the request runs, its control takes `pending`, not `disabled`. Chrome moves focus off a disabled button, to the page. `hephaestus/confirm-keeps-focus` refuses an `AlertDialogAction` that puts its request in `disabled`.
 - When a dialog closes after its trigger left, UI SDK returns focus to the trigger's neighbour.
-- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Reset in `FilterToolbar` sends focus to the toolbar.
+- A control can leave while it has focus, or its open dialog can unmount with it. Then `useFocusOnLeave` (`@/hooks/use-focus-on-leave`) sends focus to a heading with `tabIndex={-1}`. Name the heading where the reader acts next. Clear in `FilterToolbar` sends focus to the toolbar.
 - A drawer level can remove the row that opened it. Then `removedFocusId` of `DetailDrawerStack` names the heading that takes focus.
 
 A primitive has UI SDK's shape, the same shape that the docs in `node_modules/@ui-sdk/react/docs/` describe:

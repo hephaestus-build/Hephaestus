@@ -10,11 +10,17 @@ const meta = preview.meta({
 
 export const QuietPeriod = meta.story({});
 export const Syncing = meta.story({
-	args: { syncing: true, peopleTitle: "No one named in this range" },
+	args: { syncing: true, peopleTitle: "No one named in this period" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("No one named in this range")).toBeVisible();
+		await expect(canvas.getByText("No one named in this period")).toBeVisible();
 		await expect(canvas.getByText(/A sync is still running/u)).toBeVisible();
 	},
 });
 
-export const Unavailable = meta.story({ args: { absent: "unavailable" } });
+/** The route cannot tell who the person is. The level says what every other level says then. */
+export const Unavailable = meta.story({
+	args: { absent: "unavailable" },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Person unavailable")).toBeVisible();
+	},
+});

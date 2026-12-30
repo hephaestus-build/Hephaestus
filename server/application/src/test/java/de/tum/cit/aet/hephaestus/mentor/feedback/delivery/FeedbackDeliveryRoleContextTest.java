@@ -18,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import de.tum.cit.aet.hephaestus.reviews.handler.PublicReviewEligibility;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Optional;
@@ -30,7 +29,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 @Tag("unit")
 class FeedbackDeliveryRoleContextTest {
     private static final Set<Class<?>> CAPTURE_HELPERS = Set.of(
-            PublicReviewEligibility.class,
             FeedbackStoreService.class,
             FeedbackSendQueue.class,
             FeedbackGate.class,

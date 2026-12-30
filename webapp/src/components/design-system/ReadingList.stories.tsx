@@ -38,7 +38,7 @@ export const Browse = meta.story({
 		const search = canvas.getByRole("searchbox");
 		await userEvent.type(search, "gatehouse");
 		await expect(canvas.getByText("No matches")).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "Reset" }));
+		await userEvent.click(canvas.getByRole("button", { name: "Clear" }));
 		await userEvent.type(search, "alex");
 		await expect(canvas.getByText("1 entry matches your filters.")).toBeVisible();
 		const open = canvas.getByRole("button", { name: "Open Meeting place" });

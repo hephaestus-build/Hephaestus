@@ -78,11 +78,7 @@ public class LlmCallPermit {
     @Column(name = "closed_at")
     private Instant closedAt;
 
-    /**
-     * Whether the lease ran out before the server released the permit, as when the server died mid-call. Its call may
-     * still run at the provider, so the slot comes back over the three minutes after a server reclaims it
-     * ({@link LlmCallPermitRepository#lapsedHold}).
-     */
+    /** Whether the lease ran out before the server released the permit. Only an earlier release wrote it. */
     @ColumnDefault("false")
     @Column(name = "lapsed", nullable = false)
     private boolean lapsed;

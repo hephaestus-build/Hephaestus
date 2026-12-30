@@ -454,7 +454,7 @@ export const SelectedObservationRefused = meta.story({
  * nothing is hidden; a choice is kept with the other filters and read by the server.
  *
  * A filter on the work: typing "#898" keeps that pull request's observation and opens it. A search
- * that keeps nothing says so. Reset and Clear filters let go of the search and keep the timeframe.
+ * that keeps nothing says so. Clear and Clear filters let go of the search and keep the timeframe.
  */
 export const ObservationsFilters = meta.story({
 	args: { tab: "results", renderObservation: completeDetail },
@@ -482,9 +482,9 @@ export const ObservationsFilters = meta.story({
 			"aria-checked",
 			"true",
 		);
-		// The timeframe is not one of the tab's own filters: no Reset appears for it, and no line
+		// The timeframe is not one of the tab's own filters: no Clear appears for it, and no line
 		// repeats the count the tab's name carries.
-		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 		await expect(screen.queryByText(/match(?:es)? your filters/u)).not.toBeInTheDocument();
 		await expect(screen.getByRole("tab", { name: /^Observations \d/u })).toBeVisible();
 
@@ -510,7 +510,7 @@ export const ObservationsFilters = meta.story({
 		await expect(history.querySelector("[aria-current]")).toBeNull();
 		// The search's own clear button, in the foreground like every control's icon.
 		await expect(screen.getByRole("button", { name: "Clear search" })).toBeVisible();
-		await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+		await userEvent.click(screen.getByRole("button", { name: "Clear" }));
 		await expectSettledVisible(await within(history).findByText(newestSummary));
 		await expect(screen.getByRole("tab", { name: "Observations 3" })).toBeVisible();
 		await expect(history.querySelectorAll("[data-selected-rail]")).toHaveLength(0);
@@ -528,8 +528,8 @@ export const ObservationsFilters = meta.story({
 });
 
 /**
- * Only the timeframe narrows, and nothing falls in it: no Reset, as the timeframe has its own
- * control, and the way back is a longer timeframe. Reset lets go of the search and keeps the timeframe.
+ * Only the timeframe narrows, and nothing falls in it: no Clear, as the timeframe has its own
+ * control, and the way back is a longer timeframe. Clear lets go of the search and keeps the timeframe.
  */
 export const TimeframeMatchesNothing = meta.story({
 	args: {
@@ -541,7 +541,7 @@ export const TimeframeMatchesNothing = meta.story({
 	play: async () => {
 		await expectSettledVisible(await screen.findByText("No observations match your filters"));
 		await expect(screen.getByRole("tab", { name: "Observations 0" })).toBeVisible();
-		await expect(screen.queryByRole("button", { name: "Reset" })).not.toBeInTheDocument();
+		await expect(screen.queryByRole("button", { name: "Clear" })).not.toBeInTheDocument();
 		await userEvent.click(screen.getByRole("button", { name: "Show all time" }));
 		await expect(
 			within(screen.getByRole("radiogroup", { name: "Timeframe" })).getByRole("radio", {

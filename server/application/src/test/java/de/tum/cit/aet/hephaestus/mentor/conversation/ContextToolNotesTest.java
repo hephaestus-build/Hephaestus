@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -212,128 +211,10 @@ class ContextToolNotesTest extends BaseUnitTest {
         assertThat(ContextToolNotes.stored(appended)).isEqualTo(appended);
     }
 
-    @Test
-    void shouldRenderAResultStoredWithItsOutputAsTheNoteThatTheServerWouldStore() {
-        ObjectNode call = call("call-1", "bash", NODES.objectNode().put("command", "cat notes.md"));
-        ObjectNode raw = result("call-1", "bash", "Sam's notes");
-        ObjectNode edit = NODES.objectNode()
-                .put("type", "context_edit")
-                .put("id", "edit")
-                .put("targetId", raw.path("id").asString());
-        edit.putObject("replacement")
-                .putArray("content")
-                .addObject()
-                .put("type", "text")
-                .put("text", "agent note");
-
-        List<ObjectNode> rendered = ContextToolNotes.rendered(List.of(call, raw, edit), Set.of());
-
-        ObjectNode stored =
-                (ObjectNode) ContextToolNotes.stored(List.of(call, raw)).get(1);
-        String note = content(stored);
-        assertThat(content(rendered.get(1))).isEqualTo(note);
-        assertThat(rendered.get(2)
-                        .path("replacement")
-                        .path("content")
-                        .path(0)
-                        .path("text")
-                        .asString())
-                .isEqualTo(note);
-        assertThat(rendered.toString()).doesNotContain("Sam's notes", "agent note");
-        assertThat(ContextToolNotes.rendered(List.of(call, stored), Set.of()).toString())
-                .as("a stored note renders as the same bytes")
-                .isEqualTo(List.of(call, stored).toString());
-    }
-
-    @Test
-    void shouldRenderAReplacementOfARedactedResultAsTheRedactionLeftIt() {
-        ObjectNode call = call("call-1", "bash", NODES.objectNode().put("command", "cat secrets.txt"));
-        ObjectNode redacted = result("call-1", "bash", ConversationRedaction.ERASED);
-        ObjectNode edit = NODES.objectNode()
-                .put("type", "context_edit")
-                .put("id", "edit")
-                .put("targetId", redacted.path("id").asString());
-        edit.putObject("replacement")
-                .putArray("content")
-                .addObject()
-                .put("type", "text")
-                .put("text", "[bash `cat secrets.txt`, an agent's own note]");
-
-        List<ObjectNode> rendered = ContextToolNotes.rendered(
-                List.of(call, redacted, edit), Set.of(redacted.path("id").asString()));
-
-        assertThat(rendered.get(1)).isEqualTo(redacted);
-        assertThat(rendered.get(2)
-                        .path("replacement")
-                        .path("content")
-                        .path(0)
-                        .path("text")
-                        .asString())
-                .isEqualTo(ConversationRedaction.ERASED);
-    }
-
-    /** A usage that counted outputs, which the path now shows as notes, would make Pi compact a short path and fail. */
-    @Test
-    void shouldZeroTheUsageOfEachAnswerThatFollowsAContextResultInItsTurn() {
-        ObjectNode question = ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "Question");
-        ObjectNode calling = withUsage(call("call-1", "read", NODES.objectNode().put("path", "big.log")), 1_000);
-        ObjectNode answer =
-                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "It failed."), 90_000);
-        ObjectNode next = ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "And now?");
-        ObjectNode later =
-                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fixed."), 2_000);
-
-        List<ObjectNode> rendered = ContextToolNotes.rendered(
-                List.of(question, calling, result("call-1", "read", "x".repeat(300_000)), answer, next, later),
-                Set.of());
-
-        assertThat(rendered.get(1).path("message").path("usage").path("input").asInt())
-                .as("the call came before the read")
-                .isEqualTo(1_000);
-        JsonNode zeroed = rendered.get(3).path("message").path("usage");
-        assertThat(zeroed.path("input").asInt()).isZero();
-        assertThat(zeroed.path("totalTokens").asInt()).isZero();
-        assertThat(zeroed.path("cost").path("total").asDouble()).isZero();
-        assertThat(rendered.get(5).path("message").path("usage").path("input").asInt())
-                .as("a later turn's usage counted the notes")
-                .isEqualTo(2_000);
-    }
-
-    /** Pi drops a stored answer cut at the output limit whose output count is below the limit, as a zero count is. */
-    @Test
-    void shouldReplayAnAnswerCutAtTheOutputLimitAsStoppedWhenItsUsageIsZeroed() {
-        ObjectNode calling = withUsage(call("call-1", "read", NODES.objectNode().put("path", "INDEX.md")), 1_000);
-        ObjectNode cut =
-                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "A long answer"), 9_000);
-        ((ObjectNode) cut.path("message")).put("stopReason", "length");
-        ObjectNode untouched =
-                withUsage(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Cut"), 10);
-        ((ObjectNode) untouched.path("message")).put("stopReason", "length");
-
-        List<ObjectNode> rendered = ContextToolNotes.rendered(
-                List.of(untouched, calling, result("call-1", "read", "index"), cut), Set.of());
-
-        assertThat(rendered.get(3).path("message").path("stopReason").asString())
-                .isEqualTo("stop");
-        assertThat(rendered.getFirst().path("message").path("stopReason").asString())
-                .as("an answer whose usage stays keeps its stop reason")
-                .isEqualTo("length");
-    }
-
     private static ObjectNode withUsage(ObjectNode assistant, int input) {
         ObjectNode usage = ((ObjectNode) assistant.path("message")).putObject("usage");
         usage.put("input", input).put("output", 10).put("totalTokens", input + 10);
         usage.putObject("cost").put("total", 0.5);
         return assistant;
-    }
-
-    @Test
-    void shouldRenderARedactedResultAsTheRedactionLeftIt() {
-        ObjectNode redacted = result("call-1", "read", ConversationRedaction.ERASED);
-
-        List<ObjectNode> rendered = ContextToolNotes.rendered(
-                List.of(redacted), Set.of(redacted.path("id").asString()));
-
-        assertThat(rendered).containsExactly(redacted);
     }
 }

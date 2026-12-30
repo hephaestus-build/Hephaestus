@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.agentruns.contract.ReportDrafts;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobCancellation;
-import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewJobSettlement;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -50,7 +49,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
     private final ObjectMapper mapper;
     private final List<JobEvidence> evidenceCopies;
     private final ReviewJobCancellation cancellation;
-    private final ReviewJobSettlement settlement;
     private final AgentRuns agentRuns;
     private final PersonalReviews reviews;
     private final PersonalConversations conversations;
@@ -214,7 +212,7 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
         }
 
         /**
-         * Cancels the selected jobs that still run, settles the jobs that need it, then detaches their ledger rows. Each step
+         * Cancels the selected jobs that still run, then detaches their ledger rows. Each step
          * uses the job id together with its own workspace, exactly as the frozen selection names it.
          *
          * <p>The cancellation ends the job's run, which settles its open calls, so no call of the job opens after it.
@@ -228,8 +226,6 @@ public class AgentPersonDataCatalog implements PersonDataCatalog {
             for (var row : jobs(selection)) {
                 if (!frozen.contains(new JobKey(row.id(), row.workspaceId()))) continue;
                 if (row.active()) cancellation.cancel(row.workspaceId(), row.id());
-                if (row.active() || row.unsettled())
-                    settlement.settleBeforeRemoval(row.workspaceId(), row.reviewId(), row.id());
             }
             for (var key : frozen) detachLedger(key);
             eraseEvidence(selection);

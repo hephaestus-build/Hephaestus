@@ -1018,7 +1018,6 @@
 				"browserFaultReports",
 				"pageTools",
 				"mcpEnabled",
-				"mentorReviewEnabled",
 				"sync",
 				"credentialKey",
 				"systemKey",
@@ -1127,9 +1126,6 @@
 					"type": "boolean"
 				},
 				"mcpEnabled": {
-					"type": "boolean"
-				},
-				"mentorReviewEnabled": {
 					"type": "boolean"
 				},
 				"sync": {

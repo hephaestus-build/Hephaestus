@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.runtime.PiRunnerProfile;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.Outcome;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationAnswerUses.ToolUse;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationUsedSourceDTO.ContextDocument;
@@ -72,7 +71,7 @@ class ConversationAnswerUsesTest {
                 new ToolUse("2", "read", "@INDEX.md"),
                 new ToolUse("3", "read", "@/workspace/work/INDEX.md"),
                 new ToolUse("4", "read", "~/notes.md"),
-                new ToolUse("5", "read", PiRunnerProfile.AGENT_HOME + "/notes.md"));
+                new ToolUse("5", "read", "/tmp/home/notes.md"));
         var outcomes = uses.stream()
                 .map(use -> new Outcome(use.callId(), use.tool(), false, false))
                 .toList();

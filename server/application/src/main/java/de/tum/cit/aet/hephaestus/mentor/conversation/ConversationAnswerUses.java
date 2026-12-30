@@ -28,7 +28,7 @@ final class ConversationAnswerUses {
     /** Where the turn's working directory is, as the host names paths in it. */
     private static final String ROOT = "/workspace/work/";
 
-    /** The sandbox's home directory, which a leading {@code ~} names ({@code PiRunnerProfile.AGENT_HOME}). */
+    /** The sandbox's home directory, which a leading {@code ~} names. */
     private static final String HOME = "/tmp/home";
 
     private static final String DOCUMENTS = "inputs/context/";
