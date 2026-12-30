@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO.ContentState;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.util.List;
@@ -61,7 +62,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 own,
                 developer(),
                 mock(PrivateFeedbackCalls.class),
-                mock(SavedTrialInputs.class));
+                mock(SavedTrialInputs.class),
+                mock(OpenWork.class));
         var hidden = new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of());
         assertThat(service.ofOwnReview(1L, 3L, id)).isEqualTo(hidden);
         verify(steps).feedback(1L, id, null, 2L);
@@ -83,7 +85,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(OwnItemTraceQueryService.class),
                 mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class),
-                mock(SavedTrialInputs.class));
+                mock(SavedTrialInputs.class),
+                mock(OpenWork.class));
 
         assertThat(service.ofReview(1L, id, 2L))
                 .isEqualTo(new ReviewCallsDTO(id, ReviewContentState.HIDDEN, List.of(), List.of()));
@@ -142,7 +145,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 mock(OwnItemTraceQueryService.class),
                 mock(CurrentDeveloperLookup.class),
                 mock(PrivateFeedbackCalls.class),
-                mock(SavedTrialInputs.class));
+                mock(SavedTrialInputs.class),
+                mock(OpenWork.class));
 
         var opened = service.one(1L, id, call, 2L);
         assertThat(opened.call().contentState()).isEqualTo(ContentState.HIDDEN);
@@ -247,7 +251,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 own,
                 developer(),
                 privateCalls,
-                mock(SavedTrialInputs.class));
+                mock(SavedTrialInputs.class),
+                mock(OpenWork.class));
 
         assertThat(service.ofOwnReview(1L, 3L, reviewId).calls())
                 .singleElement()
@@ -302,7 +307,8 @@ class ReviewStepsServiceTest extends BaseUnitTest {
                 own,
                 developer(),
                 mock(PrivateFeedbackCalls.class),
-                mock(SavedTrialInputs.class));
+                mock(SavedTrialInputs.class),
+                mock(OpenWork.class));
     }
 
     private static FollowedItemTraceDTO page(

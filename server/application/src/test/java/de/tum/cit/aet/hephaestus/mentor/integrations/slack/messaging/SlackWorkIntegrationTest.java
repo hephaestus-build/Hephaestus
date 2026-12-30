@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageRequests;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -29,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceActivityReader;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -46,6 +48,9 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String ITEMS = "/workspaces/launch/work/items";
     private static final String QUESTION = "Can we retry a failed export without sending a second notification?";
     private static final String ANSWER = "Yes. Store the notification ID with the export and reuse it on retry.";
+
+    @Autowired
+    private OpenWork openWork;
 
     @Autowired
     private WebTestClient http;
@@ -217,6 +222,8 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         get(silent, ITEMS + "?tool=SLACK").expectBody().jsonPath("$.content").isEmpty();
         assertThat(activity.activity(query)).isEmpty();
+        assertThat(openWork.opens(ws, PersonActFixture.self(silent), item.itemId()))
+                .isFalse();
 
         var channel = channels.findByWorkspaceIdAndSlackChannelId(ws, "C1").orElseThrow();
         channel.setReadersNoticeAt(Instant.now());
@@ -236,12 +243,16 @@ class SlackWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(activity.activity(query))
                 .extracting(SourceActivityReader.Entry::item)
                 .containsExactly(item);
+        assertThat(openWork.opens(ws, PersonActFixture.self(silent), item.itemId()))
+                .isTrue();
         // Without an answer from Slack, only a person who wrote in the thread gets its label.
         assertThat(references.references(ws, silent, List.of(item))).isEmpty();
 
         when(slack.memberPageOnce(grant, "C1", null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U2"), null));
         assertThat(activity.activity(query)).isEmpty();
+        assertThat(openWork.opens(ws, PersonActFixture.self(silent), item.itemId()))
+                .isFalse();
         get(silent, ITEMS + "/" + item.itemId()).expectStatus().isNotFound();
     }
 
