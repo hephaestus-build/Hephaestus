@@ -31,11 +31,14 @@ export interface CitationViews {
 		annotation?: ReactNode;
 		children: ReactNode;
 	}>;
-	Passage?: ComponentType<Pick<EvidencePassage, "headings" | "text" | "quote"> & { to: Visible }>;
+	Passage?: ComponentType<
+		Pick<EvidencePassage, "headings" | "text" | "quote"> & { to: Visible; annotation?: ReactNode }
+	>;
 	Selection?: ComponentType<{
 		byId: ReadonlyMap<string, BoardNode>;
 		section: BoardNode;
 		selectedId: string;
+		annotation?: ReactNode;
 	}>;
 	Comment?: ComponentType<NativeProps>;
 }

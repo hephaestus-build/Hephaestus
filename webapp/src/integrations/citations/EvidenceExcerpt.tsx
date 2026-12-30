@@ -298,17 +298,25 @@ function Excerpt({
 						headings={piece.headings}
 						text={piece.text}
 						quote={piece.quote}
+						annotation={annotation}
 					/>
 				);
 			}
 			return (
-				<blockquote dir="auto" className="whitespace-pre-wrap">
-					{piece.text}
-				</blockquote>
+				<>
+					<blockquote dir="auto" className="whitespace-pre-wrap">
+						{piece.text}
+					</blockquote>
+					{annotation}
+				</>
 			);
 		}
 		case "SECTION": {
-			return views.Selection ? <BoardSelection piece={piece} Selection={views.Selection} /> : null;
+			return views.Selection ? (
+				<BoardSelection piece={piece} Selection={views.Selection} annotation={annotation} />
+			) : (
+				(annotation ?? null)
+			);
 		}
 		case "HEADER": {
 			return (

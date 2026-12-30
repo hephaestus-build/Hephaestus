@@ -4,6 +4,7 @@ import type { SourceOccurrence } from "@/api/types.gen";
 import { useActivityGrammar } from "@/areas/work/activity/activity-grammar";
 import { ACTIVITY_KINDS } from "@/areas/work/activity/activity-kind-defs";
 import { activityEvent, hasActivityName } from "@/areas/work/activity/timeline-events";
+import { codeCitationLocator } from "@/components/practice-vocabulary/evidence-source-defs";
 import {
 	Timeline,
 	TimelineItem,
@@ -16,6 +17,7 @@ import {
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { formatDate, formatDateTime, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
@@ -68,13 +70,17 @@ export function WorkHistory({
 			{events.length > 0 && (
 				<ItemScope items={actors}>
 					<Timeline aria-label="Work history">
-						{events.map(({ kind, occurredAt, actor, text }, index) => {
+						{events.map(({ kind, occurredAt, actor, text, path, line, url }, index) => {
 							const code = ACTIVITY_KINDS.find((candidate) => candidate === kind);
 							const event = code
 								? activityEvent(code, occurredAt, undefined, grammar)
 								: grammar.artwork?.activity?.(kind);
 							const Icon = event?.icon ?? HistoryIcon;
 							const stamp = occurredAt.toISOString();
+							const location =
+								hasText(path) && line !== undefined && line > 0
+									? codeCitationLocator({ path, startLine: line })
+									: path;
 							const sameMinute = (other?: SourceOccurrence) =>
 								other?.kind === kind &&
 								other.occurredAt.toISOString().slice(0, 16) === stamp.slice(0, 16);
@@ -98,12 +104,25 @@ export function WorkHistory({
 										dateTime={stamp}
 										title={repeated ? stamp : formatDateTime(occurredAt)}
 									>
-										{formatDate(occurredAt)}, {formatTime(occurredAt)}
+										<ProviderLink href={hasText(location) ? undefined : url}>
+											{formatDate(occurredAt)}, {formatTime(occurredAt)}
+										</ProviderLink>
 										{repeated && <> · Event {events.length - index + omitted}</>}
 									</TimelineTime>
-									{hasText(text) && (
+									{(hasText(text) || hasText(location)) && (
 										<TimelineDescription>
-											<span className="wrap-anywhere whitespace-pre-wrap">{text}</span>
+											<span className="grid min-w-0 justify-items-start gap-1">
+												{hasText(location) && (
+													<ProviderLink href={url}>
+														<code dir="ltr" className="text-xs wrap-anywhere">
+															{location}
+														</code>
+													</ProviderLink>
+												)}
+												{hasText(text) && (
+													<span className="wrap-anywhere whitespace-pre-wrap">{text}</span>
+												)}
+											</span>
 										</TimelineDescription>
 									)}
 								</TimelineItem>

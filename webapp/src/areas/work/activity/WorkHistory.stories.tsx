@@ -110,3 +110,32 @@ export const DistinctSubmissions = meta.story({
 		await expect(canvas.getByText("Updated the brief")).toBeVisible();
 	},
 });
+
+const commentUrl = "https://forge.example.org/harbor/routes/-/merge_requests/12#note_63";
+export const ReviewComments = meta.story({
+	args: {
+		provider: "GITLAB",
+		events: [
+			{
+				kind: "CODE_COMMENTED",
+				occurredAt: minutesBefore(1),
+				text: "The test covers the return trip.",
+				path: "tests/return-trip.ts",
+				line: 22,
+				url: commentUrl,
+			},
+			{
+				kind: "CODE_COMMENTED",
+				occurredAt: minutesBefore(5),
+				path: "src/return-trip.ts",
+				text: "Please add a test for the trip back.",
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const link = await canvas.findByRole("link", { name: /tests\/return-trip.ts:22/u });
+		await expect(link).toHaveAttribute("href", commentUrl);
+		await expect(canvas.getByText("src/return-trip.ts")).toBeVisible();
+		await expect(canvas.getAllByRole("link")).toHaveLength(1);
+	},
+});
