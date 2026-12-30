@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -70,14 +71,12 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
         return true;
     }
 
-    @Override
-    public String repositorySuffix() {
-        return "/-/";
-    }
+    private static final Addresses ADDRESSES = new Addresses(
+            "/-/", "merge-request", Pattern.compile("note_[1-9][0-9]*"), Pattern.compile("discussion"));
 
     @Override
-    public boolean isCommentAnchor(String anchor) {
-        return anchor.matches("note_[1-9][0-9]*");
+    public Addresses addresses() {
+        return ADDRESSES;
     }
 
     @Override
@@ -121,16 +120,6 @@ public class GitLabManifest implements ScmManifest, SourceOperationManifest {
 
     private static String members(String path) {
         return "groups/" + path + "/-/group_members";
-    }
-
-    @Override
-    public boolean isReviewAnchor(String fragment) {
-        return fragment.equals("discussion");
-    }
-
-    @Override
-    public String reviewPrefix() {
-        return "merge-request";
     }
 
     @Override

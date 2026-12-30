@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceKind;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.Set;
 
 /** Native addresses and references for a repository source. The connection selects the grammar. */
@@ -83,9 +84,17 @@ public interface ScmManifest extends IntegrationManifest {
         return false;
     }
 
-    String repositorySuffix();
+    Addresses addresses();
 
-    boolean isCommentAnchor(String anchor);
+    record Addresses(String repositorySuffix, String reviewPrefix, Pattern commentAnchor, Pattern reviewAnchor) {
+        public boolean isCommentAnchor(String anchor) {
+            return commentAnchor.matcher(anchor).matches();
+        }
+
+        public boolean isReviewAnchor(String fragment) {
+            return reviewAnchor.matcher(fragment).matches();
+        }
+    }
 
     default boolean supportsPipelines() {
         return false;
@@ -95,12 +104,8 @@ public interface ScmManifest extends IntegrationManifest {
         return false;
     }
 
-    boolean isReviewAnchor(String fragment);
-
-    String reviewPrefix();
-
     default Optional<Integer> reviewNumber(String ref) {
-        String prefix = reviewPrefix() + "/";
+        String prefix = addresses().reviewPrefix() + "/";
         if (!ref.startsWith(prefix)) return Optional.empty();
         String number = ref.substring(prefix.length());
         return number.matches("[1-9][0-9]{0,8}") ? Optional.of(Integer.parseInt(number)) : Optional.empty();

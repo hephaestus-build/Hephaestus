@@ -46,14 +46,15 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
     private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
 
-    @Override
-    public String repositorySuffix() {
-        return "/";
-    }
+    private static final Addresses ADDRESSES = new Addresses(
+            "/",
+            "pull",
+            Pattern.compile("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*"),
+            Pattern.compile("pullrequestreview-[1-9][0-9]{0,18}"));
 
     @Override
-    public boolean isCommentAnchor(String anchor) {
-        return anchor.matches("(issuecomment-|discussion_r|pullrequestreview-)[1-9][0-9]*");
+    public Addresses addresses() {
+        return ADDRESSES;
     }
 
     @Override
@@ -80,16 +81,6 @@ public class GitHubManifest implements ScmManifest, SourceOperationManifest {
         var address = "orgs/" + root + "/teams/" + slug;
         return new TeamPage(
                 child ? "GITHUB_CHILD_TEAM" : "GITHUB_TEAM", root + "/" + slug, address, address + "/members");
-    }
-
-    @Override
-    public boolean isReviewAnchor(String fragment) {
-        return fragment.matches("pullrequestreview-[1-9][0-9]{0,18}");
-    }
-
-    @Override
-    public String reviewPrefix() {
-        return "pull";
     }
 
     @Override

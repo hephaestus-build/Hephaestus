@@ -195,7 +195,7 @@ public class ScmReferences {
                     && url != null
                     && !url.contains("?")
                     && (!url.contains("#")
-                            || (review && source.manifest().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
+                            || (review && source.manifest().addresses().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest()::workAddress)
