@@ -122,7 +122,12 @@ it("reads only the missing merger before the reader opens the other item and fol
 	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
 	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
 	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
-	const review = new URL(panel.getByRole<HTMLAnchorElement>("link", { name: "Open review" }).href);
+	const reviewLink = await panel.findByRole<HTMLAnchorElement>(
+		"link",
+		{ name: "Open review" },
+		ROUTE_RENDER_WAIT,
+	);
+	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
 	expect(router.state.location.maskedLocation?.pathname).toBe(page);
@@ -300,6 +305,9 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 	expect(screen.getByText("route.test.ts:37").closest("[id^=result-]")?.id).toBe(
 		`result-${resultId}`,
 	);
+	expect(
+		screen.getByText("The tests do not reload the route.").closest('[data-slot="code-block"]'),
+	).toBe(screen.getByText("route.test.ts:37").closest('[data-slot="code-block"]'));
 	screen.getByText("The pull request changed after this review.");
 	screen.getByText("Check the last stop after a reload.");
 	server.use(http.get(resultPath, () => HttpResponse.json({ ...record, reviewId: "another" })));

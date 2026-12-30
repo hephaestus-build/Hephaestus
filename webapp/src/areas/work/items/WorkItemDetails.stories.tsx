@@ -69,7 +69,7 @@ const ready = {
 	status: "ready",
 	reference: merge,
 	work: detail.work,
-	content: <WorkContent detail={detail} level={2} />,
+	content: (afterSummary) => <WorkContent detail={detail} level={2} afterSummary={afterSummary} />,
 	asOf: minutesBefore(7),
 	revision: "7b398e1aedca01a839b286373166cb00c9acc123",
 	history: <WorkHistory provider={merge.origin.provider} events={events} />,
@@ -137,7 +137,12 @@ export const Default = meta.story({
 		await waitFor(async () => {
 			await expect(canvas.getAllByText("Merged")).toHaveLength(2);
 		});
-		await expect(canvas.getByText("routes/restore-on-reload")).toBeVisible();
+		const summary = canvas.getByText("routes/restore-on-reload");
+		const reviewHeading = canvas.getByRole("heading", { name: "Your latest review" });
+		await expect(summary).toAppearBefore(reviewHeading);
+		await expect(reviewHeading).toAppearBefore(
+			canvas.getByRole("heading", { name: "Description" }),
+		);
 		const history = canvas.getByRole("heading", { name: "History" });
 		await expect(canvas.getByRole("heading", { name: "Description", level: 2 })).toAppearBefore(
 			history,
@@ -185,7 +190,7 @@ export const Empty = meta.story({
 		await expect(canvas.queryByText("Your latest review")).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
 		await expect(canvas.queryByText("History")).toBeNull();
-		await expect(canvas.queryByText("Current discussion")).toBeNull();
+		await expect(canvas.queryByRole("heading", { name: "Thread" })).toBeNull();
 		await expect(canvas.getByRole("link", { name: /Open in GitHub/u })).toHaveAttribute(
 			"href",
 			pull.url,
@@ -249,7 +254,12 @@ export const InDrawer = meta.story({
 					<WorkItemDetails
 						state={
 							state.status === "ready"
-								? { ...state, content: <WorkContent detail={detail} level={3} /> }
+								? {
+										...state,
+										content: (afterSummary) => (
+											<WorkContent detail={detail} level={3} afterSummary={afterSummary} />
+										),
+									}
 								: state
 						}
 						frame="panel"
@@ -277,7 +287,7 @@ export const InDrawer = meta.story({
 const stamp = (minutes: number) => (minutesBefore(minutes).getTime() / 1000).toFixed(6);
 const part = {
 	status: "ready",
-	reference: thread,
+	reference: { ...thread, url: undefined },
 	asOf: minutesBefore(1),
 	links: [],
 	discussion: {
@@ -286,6 +296,7 @@ const part = {
 		messages: [
 			{
 				ts: stamp(17),
+				url: "https://acme.slack.com/archives/C123/p1760000000000017",
 				sentAt: minutesBefore(17),
 				reply: true,
 				edited: true,
@@ -315,11 +326,43 @@ export const PartialDiscussion = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("This is part of the thread.")).toBeVisible();
 		await expect(canvas.getByText("Kim")).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /Open in Slack/u })).toBeNull();
 		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "eyes" })).toBeVisible();
 		await expect(canvas.getByText("860 bytes · png")).toBeVisible();
 		await expect(canvas.queryByText("Your latest review")).toBeNull();
 		await expectNoPageOverflow();
+	},
+});
+
+const firstMessage = "https://acme.slack.com/archives/C123/p1760000000000019";
+export const ThreadLink = meta.story({
+	args: {
+		state: {
+			...part,
+			discussion: {
+				...part.discussion,
+				partial: false,
+				messages: [
+					{
+						ts: part.discussion.threadTs,
+						sentAt: minutesBefore(19),
+						reply: false,
+						edited: false,
+						author: "Sam Rivera",
+						text: "Can you check the map?",
+						url: firstMessage,
+					},
+					...part.discussion.messages,
+				],
+			},
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Open in Slack/u })).toHaveAttribute(
+			"href",
+			firstMessage,
+		);
 	},
 });
 

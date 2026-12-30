@@ -5,6 +5,11 @@
 	flex: none;
 	max-width: 100%;
 }
+.photo .portrait {
+	inline-size: var(--portrait-size);
+	block-size: var(--portrait-size);
+	border-radius: 22%;
+}
 .photo .corner {
 	position: absolute;
 	inset-inline-end: calc(-1 * var(--sl-space-2));

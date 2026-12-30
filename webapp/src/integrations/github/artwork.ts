@@ -146,14 +146,15 @@ const WorkContent = lazy(async () => {
 });
 
 export const adapter = {
-	workDetail({ github }, level, afterSummary) {
+	workDetail({ github }, level) {
 		if (!github) {
 			return;
 		}
 		return {
 			shownCommit: github.headSha,
 			work: github.work,
-			content: createElement(WorkContent, { detail: github, level, afterSummary }),
+			content: (afterSummary) =>
+				createElement(WorkContent, { detail: github, level, afterSummary }),
 		};
 	},
 	...integration,

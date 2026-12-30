@@ -2,6 +2,11 @@ import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import { ProviderLink } from "./ProviderLink";
 
+const center = (node: Element) => {
+	const box = node.getBoundingClientRect();
+	return box.y + box.height / 2;
+};
+
 const meta = preview.meta({
 	component: ProviderLink,
 	args: {
@@ -31,10 +36,7 @@ export const Explicit = meta.story({
 		if (!arrow) {
 			throw new Error("Missing external link icon");
 		}
-		const center = (node: Element) => {
-			const box = node.getBoundingClientRect();
-			return box.y + box.height / 2;
-		};
+
 		await expect(Math.abs(center(link) - center(arrow))).toBeLessThanOrEqual(1);
 	},
 });

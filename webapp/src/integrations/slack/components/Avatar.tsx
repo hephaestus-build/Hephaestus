@@ -16,7 +16,7 @@ export function Avatar({
 }) {
 	return (
 		<span className={p.photo}>
-			<Frame aria-hidden className="rounded-[22%]" style={{ width: size, height: size }}>
+			<Frame aria-hidden className={p.portrait} style={{ "--portrait-size": `${size}px` }}>
 				<AvatarImage src={person.photo} alt="" referrerPolicy="no-referrer" />
 				<AvatarFallback className={size < portrait.reply ? "text-2xs" : "text-xs"}>
 					{getInitials(person.name)}

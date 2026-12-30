@@ -13,6 +13,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ItemContent } from "@/integrations/define-integration";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -29,7 +30,7 @@ export type WorkItemState = PanelState<{
 	asOf: Date;
 	revision?: string;
 	links: WorkLink[];
-	content?: ReactElement;
+	content?: ItemContent;
 	work?: WorkItem;
 	history?: ReactElement;
 	feedback?: ReactElement;
@@ -116,7 +117,11 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			break;
 		}
 		case "ready": {
-			const { revision, reference } = state;
+			const { revision, reference, discussion } = state;
+			const source =
+				subject?.href ??
+				discussion?.messages.find((message) => !message.reply && message.ts === discussion.threadTs)
+					?.url;
 			const commit =
 				reference.kind === "scm.pull_request" &&
 				revision !== undefined &&
@@ -142,8 +147,8 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 								{formatDate(state.asOf)}, {formatTime(state.asOf)}
 							</time>
 						</span>
-						{subject?.href !== undefined && (
-							<ProviderLink href={subject.href} explicit>
+						{source !== undefined && (
+							<ProviderLink href={source} explicit>
 								Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
 							</ProviderLink>
 						)}
@@ -151,8 +156,8 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 				</div>
 			);
 			const level = drawer ? 3 : 2;
-			const { review, discussion } = state;
-			body = (
+			const { review, content } = state;
+			const feedback = (
 				<>
 					{review && (
 						<Section
@@ -198,7 +203,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 													<span className="font-medium wrap-anywhere">{practiceName}</span>
 													<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
 												</div>
-												{hasText(explanation) && (
+												{!evidence && hasText(explanation) && (
 													<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
 												)}
 												{evidence}
@@ -211,8 +216,19 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 					)}
 					{state.feedback}
 					{state.reviews}
-					{state.content && (
-						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{state.content}</Suspense>
+				</>
+			);
+			body = (
+				<>
+					{typeof content === "function" ? (
+						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content(feedback)}</Suspense>
+					) : (
+						<>
+							{feedback}
+							{content && (
+								<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content}</Suspense>
+							)}
+						</>
 					)}
 					{Discussion && discussion && discussion.messages.length > 0 && (
 						<Suspense fallback={null}>
