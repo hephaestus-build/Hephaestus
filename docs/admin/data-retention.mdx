@@ -67,8 +67,6 @@ Each server keeps these files under `/data/git-repos`, on its `git-cache` volume
 
 ## PostgreSQL
 
-The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
-
 | Data | Retention | Setting | Deleted by |
 | --- | --- | --- | --- |
 | Capture and output of a review job, why the job ended, and how its measurement ended with the error | 14 days after the job ends. A job that waits for delivery keeps them. The job's own error message can repeat the error and stays with the row. | `hephaestus.agent.payload-retention` | A server job every 6 hours |

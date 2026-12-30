@@ -1002,8 +1002,7 @@ If a review was already absent from the mirror, the migration cannot match its I
 
 The table gives the default retention periods for copies that can still hold an old ID.
 [Data retention](../data-retention.mdx#postgresql) lists the controls for these periods.
-The review job retention task runs every six hours only when `AGENT_ENABLED` is `true`.
-When it is off, the copies that depend on this task can remain indefinitely.
+The review job retention task runs every six hours.
 
 | Copy | When the copy expires or the server deletes it |
 | --- | --- |

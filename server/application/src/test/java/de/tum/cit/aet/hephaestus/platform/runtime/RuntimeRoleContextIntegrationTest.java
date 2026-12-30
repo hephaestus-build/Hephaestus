@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
@@ -205,6 +206,7 @@ class RuntimeRoleContextIntegrationTest {
             assertThat(application).hasSingleBean(ScmRepositoryItemLifecycle.class);
             assertThat(application).hasSingleBean(AgentRunReaper.class);
             assertThat(application).hasSingleBean(ReviewJobCompletionService.class);
+            assertThat(application).hasSingleBean(ReviewJobRetentionService.class);
             assertThat(application.getBeansWithAnnotation(WorkspaceScopedController.class))
                     .isNotEmpty();
             assertThat(application).hasSingleBean(AuditLog.class);
