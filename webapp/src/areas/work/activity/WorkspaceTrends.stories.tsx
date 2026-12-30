@@ -1,10 +1,12 @@
 import { expect, fn, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ActivityAction } from "@/api/types.gen";
-import { peopleOf, readyPeople } from "@/stories/activity-story-data";
+import { PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
+import { merge, pull } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { ActivityProvider } from "./activity-grammar";
+import { ActivityGroups } from "./ActivityGroups";
 import { WorkspaceTrends } from "./WorkspaceTrends";
 
 const from = new Date("2026-03-08T12:00Z");
@@ -36,9 +38,9 @@ const meta = preview.meta({
 	},
 });
 
-async function expectStateBars(figure: HTMLElement) {
-	await expect(figure.querySelectorAll("[data-slot=chart]")).toHaveLength(2);
-	const rows = within(figure).getAllByRole("listitem").slice(0, 2);
+async function expectStateBars(figure: HTMLElement, count = 2) {
+	await expect(figure.querySelectorAll("[data-slot=chart]")).toHaveLength(count);
+	const rows = within(figure).getAllByRole("listitem").slice(0, count);
 	await waitFor(async () => {
 		const colors = rows.map((row) => {
 			const icon = row.querySelector("p svg");
@@ -79,6 +81,35 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("link")).not.toBeInTheDocument();
 	},
 });
+export const ByTool = meta.story({
+	args: {
+		people: readyPeople(peopleOf(PEOPLE)),
+		period: { kind: "preset", preset: "90d" },
+	},
+	render: (args) => (
+		<ActivityGroups
+			state={{
+				status: "ready",
+				groups: [
+					{ source: pull, people: args.people },
+					{ source: merge, people: readyPeople(peopleOf(PEOPLE.slice(0, 2))) },
+				],
+			}}
+		>
+			{(group) => <WorkspaceTrends people={group.people} period={args.period} />}
+		</ActivityGroups>
+	),
+	play: async ({ canvas }) => {
+		const figures = canvas.getAllByRole("figure");
+		await expect(figures).toHaveLength(2);
+		for (const figure of figures) {
+			await expectStateBars(figure, 3);
+		}
+		await expect(canvas.getByText("Pull requests merged")).toBeVisible();
+		await expect(canvas.getByText("Merge requests merged")).toBeVisible();
+	},
+});
+
 export const GitLabDark = meta.story({
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	parameters: { chromatic: { viewports: [320] } },
