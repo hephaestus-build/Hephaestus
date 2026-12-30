@@ -330,6 +330,10 @@ export const zAuthEventView = z.object({
 	workspaceId: z.int().optional(),
 });
 
+export const zAutomation = z.object({
+	automated: z.boolean(),
+});
+
 /**
  * Connection-level backfill rollup
  */
@@ -2756,6 +2760,10 @@ export const zAssignRoleRequest = z.object({
 	role: zMembershipWorkspaceRole,
 });
 
+export const zMemberRole = z.object({
+	role: zMembershipWorkspaceRole,
+});
+
 export const zMentoringPlanPerson = z.object({
 	accountId: z.string(),
 	name: z.string(),
@@ -3077,6 +3085,8 @@ export const zPasskeyStatus = z.object({
 	workspaceAdminRequired: z.boolean(),
 });
 
+export const zPersonAutomatedBy = z.enum(["TOOL", "ADMIN"]);
+
 export const zPersonDataAdminPersonDataStoreState = z.enum(["NOT_DONE", "DONE", "NOT_CONFIRMED"]);
 
 export const zPersonDataCopyHandler = z.enum(["ADMINISTRATOR", "HEPHAESTUS", "DELETE_FAILED"]);
@@ -3121,6 +3131,25 @@ export const zPersonDataStore = z.object({
 });
 
 export const zPersonDataWaitingFor = z.enum(["SLACK_REPLY_DELETION", "OPEN_WRITES"]);
+
+/**
+ * Whether a person linked their account in one connected tool of the workspace
+ */
+export const zPersonLink = z.object({
+	linked: z.boolean(),
+	name: z.string().optional(),
+	server: z.string(),
+	signIn: z.string().optional(),
+	team: z.string().optional(),
+	tool: zIntegrationKind,
+});
+
+export const zPersonMembership = z.object({
+	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	leftAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	role: zMembershipWorkspaceRole,
+	roleSource: zMembershipRoleSource,
+});
 
 export const zPersonalAiScopeRequest = z.object({
 	aiChoice: zAiChoice,
@@ -6862,7 +6891,14 @@ export const zVerifyPasskeyRequest = z.object({
 });
 
 /**
- * Whether a team or repository is hidden from workspace activity.
+ * Whether the members of the workspace see a person or a place.
+ */
+export const zVisibility = z.object({
+	hidden: z.boolean(),
+});
+
+/**
+ * Whether a team is hidden from workspace activity.
  */
 export const zVisibilityUpdate = z.object({
 	hidden: z.boolean(),
@@ -6955,6 +6991,7 @@ export const zOutlineDetail = z.object({
 
 export const zPersonAccount = z.object({
 	automated: z.boolean(),
+	automatedBy: zPersonAutomatedBy.optional(),
 	key: z.string(),
 	places: z.array(zPersonPlace),
 	reference: zVisibleReference,
@@ -7341,6 +7378,15 @@ export const zJudgedScanReportItem = z.object({
 });
 
 /**
+ * Information about a label from a repository
+ */
+export const zLabelInfo = z.object({
+	color: z.string(),
+	id: z.int(),
+	reference: zProviderReference,
+});
+
+/**
  * One link to the reader's trace. A scan can have one link per file.
  */
 export const zMyReview = z.object({
@@ -7637,10 +7683,12 @@ export const zMcpClientGrant = z.object({
 export const zPerson = z.object({
 	accounts: z.array(zPersonAccount),
 	avatarUrl: z.string().optional(),
+	hidden: z.boolean().optional(),
 	key: z.string(),
+	links: z.array(zPersonLink).optional(),
 	member: zAccountRef.optional(),
+	membership: zPersonMembership.optional(),
 	name: z.string(),
-	workspaceRole: zMembershipWorkspaceRole.optional(),
 });
 
 /**
@@ -7716,6 +7764,15 @@ export const zProblemDetail = z.object({
 export const zRemovalCard = z.object({
 	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
 	item: zItemRef,
+});
+
+/**
+ * Information about a git repository
+ */
+export const zRepositoryInfo = z.object({
+	description: z.string().optional(),
+	id: z.int(),
+	reference: zProviderReference,
 });
 
 export const zResultEvidence = z.object({
@@ -8623,6 +8680,40 @@ export const zTeamRosterMember = z.object({
 	user: zUserInfo,
 });
 
+/**
+ * Detailed information about a team including members and repositories
+ */
+export const zTeamInfo = z.object({
+	connectionId: z.int(),
+	description: z.string().optional(),
+	hidden: z.boolean(),
+	host: z.string(),
+	id: z.int(),
+	kind: z.string(),
+	lastSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	members: z.array(zUserInfo),
+	membershipCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	membershipUrl: z.string().optional(),
+	nativeId: z.int(),
+	organization: z.string().optional(),
+	parentId: z.int().optional(),
+	path: z.string(),
+	privacy: zTeamPrivacy.optional(),
+	providerId: z.int(),
+	reference: zProviderReference,
+	repoPermissionCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	repositories: z.array(zRepositoryInfo),
+	roster: z.array(zTeamRosterMember),
+	slug: z.string(),
+	webUrl: z.string().optional(),
+});
+
 export const zUserTeams = z.object({
 	email: z.string().optional(),
 	hidden: z.boolean().optional(),
@@ -9040,6 +9131,127 @@ export const zActivitySourcePeople = z.object({
 	source: zProviderReference,
 });
 
+/**
+ * A pull request or issue
+ */
+export const zWorkItem = z.object({
+	author: zUserInfo.optional(),
+	checks: zCheckState.optional(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	id: z.int(),
+	isDraft: z.boolean(),
+	reference: zProviderReference,
+	repository: zRepositoryInfo.optional(),
+	requestedTeams: z.array(zTeamRef).optional(),
+	reviewDecision: zReviewDecision.optional(),
+	reviewers: z.array(zReviewer).optional(),
+	state: zIssueState,
+	type: zWorkItemType,
+	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+});
+
+/**
+ * The activity on one pull request or issue in a time range
+ */
+export const zActivityWork = z.object({
+	actions: z.array(zActivityAction),
+	hasLinkedWork: z.boolean(),
+	id: z.string(),
+	itemId: z.string().optional(),
+	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	occurrences: z.array(zActivityOccurrence),
+	outcome: zActivityOutcome.optional(),
+	people: z.array(zUserInfo),
+	work: zWorkItem.optional(),
+});
+
+/**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export const zActivityWorkList = z.object({
+	content: z.array(zActivityWork),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tooLong: z.boolean(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoActivityWork = z.object({
+	content: z.array(zActivityWork),
+	nextCursor: z.string().optional(),
+});
+
+export const zSourceActivity = z.object({
+	actions: z.array(zSourceAction),
+	approvalCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	author: zVisibleReference.optional(),
+	hasLinkedWork: z.boolean(),
+	itemId: z.string(),
+	labels: z.array(zLabelInfo).optional(),
+	lastEditor: zVisibleReference.optional(),
+	occurrences: z.array(zSourceOccurrence),
+	omitted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+	outcome: zActivityOutcome.optional(),
+	participants: z.array(zVisibleReference).optional(),
+	pipelineStatus: zCheckState.optional(),
+	reference: zVisibleReference,
+	replyCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	scm: zActivityWork.optional(),
+	stickyCount: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+});
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoSourceActivity = z.object({
+	content: z.array(zSourceActivity),
+	nextCursor: z.string().optional(),
+});
+
+/**
+ * Pull requests or issues, most recently updated first, up to a limit
+ */
+export const zWorkItemList = z.object({
+	content: z.array(zWorkItem),
+	hasMore: z.boolean(),
+});
+
+/**
+ * What is open for one member right now
+ */
+export const zOpenWork = z.object({
+	issues: zWorkItemList,
+	pullRequests: zWorkItemList,
+	reviewRequests: zWorkItemList,
+	teamReviewRequests: zWorkItemList,
+	viewerId: z.int(),
+});
+
+export const zOwnActivitySource = z.object({
+	current: zActivityPersonDetail,
+	openWork: zOpenWork,
+	previous: zActivityPersonDetail.optional(),
+	source: zProviderReference,
+});
+
 export const zWorkLatest = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	event: z.string().optional(),
@@ -9156,7 +9368,7 @@ export const zWorkOption = z.object({
  */
 export const zTool = z.object({
 	activities: z.array(zActivityWord),
-	connected: z.boolean(),
+	connected: z.boolean().optional(),
 	key: zIntegrationKind,
 	name: z.string(),
 	placeKinds: z.array(zPlaceKind),
@@ -9271,6 +9483,40 @@ export const zWorkDiscussions = z.object({
 	threads: z.array(zWorkReviewThread),
 });
 
+export const zGitHubDetail = z.object({
+	additions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	assignees: z.array(zUserInfo).optional(),
+	body: z.string().optional(),
+	changedFiles: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	changes: zWorkChanges.optional(),
+	checkRuns: zWorkCheckRuns.optional(),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closedBy: zUserInfo.optional(),
+	commitUrl: z.string().optional(),
+	commits: zWorkCommits.optional(),
+	deletions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	discussions: zWorkDiscussions,
+	headSha: z.string().optional(),
+	labels: z.array(zLabelInfo),
+	merge: zGitHubMerge.optional(),
+	milestone: zWorkMilestone.optional(),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	work: zWorkItem,
+});
+
 export const zWorkSource = z.object({
 	active: z.boolean(),
 	failed: z.boolean(),
@@ -9329,6 +9575,63 @@ export const zWorkTestReport = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zGitLabDetail = z.object({
+	additions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	assignees: z.array(zUserInfo).optional(),
+	body: z.string().optional(),
+	changedFiles: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	changes: zWorkChanges.optional(),
+	checkRuns: zWorkCheckRuns.optional(),
+	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	closedBy: zUserInfo.optional(),
+	commitUrl: z.string().optional(),
+	commits: zWorkCommits.optional(),
+	deletions: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	discussions: zWorkDiscussions,
+	headSha: z.string().optional(),
+	labels: z.array(zLabelInfo),
+	merge: zGitLabMerge.optional(),
+	milestone: zWorkMilestone.optional(),
+	pipelineStatus: z.string().optional(),
+	pipelineUrl: z.string().optional(),
+	sourceBranch: z.string().optional(),
+	targetBranch: z.string().optional(),
+	testReport: zWorkTestReport.optional(),
+	work: zWorkItem,
+});
+
+export const zAdmittedWorkDetail = z.object({
+	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	discussion: zWorkDiscussion.optional(),
+	figma: zFigJamDetail.optional(),
+	github: zGitHubDetail.optional(),
+	gitlab: zGitLabDetail.optional(),
+	history: z.array(zSourceOccurrence),
+	item: zAdmittedWorkItem,
+	omitted: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
+	outcome: zActivityOutcome.optional(),
+	outline: zOutlineDetail.optional(),
+	relations: z.array(zWorkRelation),
+	results: z.array(zWorkResult).optional(),
+	revision: z.string().optional(),
 });
 
 /**
@@ -10508,272 +10811,4 @@ export const zScanReportProblemWritable = z.object({
 export const zCursorPageDtoScanReportProblemWritable = z.object({
 	content: z.array(zScanReportProblemWritable),
 	nextCursor: z.string().optional(),
-});
-
-/**
- * The activity on one pull request or issue in a time range
- */
-export const zActivityWork = z.object({
-	actions: z.array(zActivityAction),
-	hasLinkedWork: z.boolean(),
-	id: z.string(),
-	itemId: z.string().optional(),
-	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	occurrences: z.array(zActivityOccurrence),
-	outcome: zActivityOutcome.optional(),
-	people: z.array(zUserInfo),
-	work: z.lazy((): any => zWorkItem).optional(),
-});
-
-/**
- * All activity in a time range, or none of it when the range holds too much to list at once
- */
-export const zActivityWorkList = z.object({
-	content: z.array(zActivityWork),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	tooLong: z.boolean(),
-});
-
-export const zAdmittedWorkDetail = z.object({
-	asOf: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	discussion: zWorkDiscussion.optional(),
-	figma: zFigJamDetail.optional(),
-	github: z.lazy((): any => zGitHubDetail).optional(),
-	gitlab: z.lazy((): any => zGitLabDetail).optional(),
-	history: z.array(zSourceOccurrence),
-	item: zAdmittedWorkItem,
-	omitted: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	outcome: zActivityOutcome.optional(),
-	outline: zOutlineDetail.optional(),
-	relations: z.array(zWorkRelation),
-	results: z.array(zWorkResult).optional(),
-	revision: z.string().optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoActivityWork = z.object({
-	content: z.array(zActivityWork),
-	nextCursor: z.string().optional(),
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoSourceActivity = z.object({
-	content: z.array(z.lazy((): any => zSourceActivity)),
-	nextCursor: z.string().optional(),
-});
-
-export const zGitHubDetail = z.object({
-	additions: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	assignees: z.array(zUserInfo).optional(),
-	body: z.string().optional(),
-	changedFiles: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	changes: zWorkChanges.optional(),
-	checkRuns: zWorkCheckRuns.optional(),
-	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	closedBy: zUserInfo.optional(),
-	commitUrl: z.string().optional(),
-	commits: zWorkCommits.optional(),
-	deletions: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	discussions: zWorkDiscussions,
-	headSha: z.string().optional(),
-	labels: z.array(z.lazy((): any => zLabelInfo)),
-	merge: zGitHubMerge.optional(),
-	milestone: zWorkMilestone.optional(),
-	sourceBranch: z.string().optional(),
-	targetBranch: z.string().optional(),
-	work: z.lazy((): any => zWorkItem),
-});
-
-export const zGitLabDetail = z.object({
-	additions: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	assignees: z.array(zUserInfo).optional(),
-	body: z.string().optional(),
-	changedFiles: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	changes: zWorkChanges.optional(),
-	checkRuns: zWorkCheckRuns.optional(),
-	closedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	closedBy: zUserInfo.optional(),
-	commitUrl: z.string().optional(),
-	commits: zWorkCommits.optional(),
-	deletions: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	discussions: zWorkDiscussions,
-	headSha: z.string().optional(),
-	labels: z.array(z.lazy((): any => zLabelInfo)),
-	merge: zGitLabMerge.optional(),
-	milestone: zWorkMilestone.optional(),
-	pipelineStatus: z.string().optional(),
-	pipelineUrl: z.string().optional(),
-	sourceBranch: z.string().optional(),
-	targetBranch: z.string().optional(),
-	testReport: zWorkTestReport.optional(),
-	work: z.lazy((): any => zWorkItem),
-});
-
-/**
- * Information about a label from a repository
- */
-export const zLabelInfo = z.object({
-	color: z.string(),
-	id: z.int(),
-	reference: zProviderReference,
-	repository: z.lazy((): any => zRepositoryInfo).optional(),
-});
-
-/**
- * What is open for one member right now
- */
-export const zOpenWork = z.object({
-	issues: z.lazy((): any => zWorkItemList),
-	pullRequests: z.lazy((): any => zWorkItemList),
-	reviewRequests: z.lazy((): any => zWorkItemList),
-	teamReviewRequests: z.lazy((): any => zWorkItemList),
-	viewerId: z.int(),
-});
-
-export const zOwnActivitySource = z.object({
-	current: zActivityPersonDetail,
-	openWork: zOpenWork,
-	previous: zActivityPersonDetail.optional(),
-	source: zProviderReference,
-});
-
-/**
- * Information about a git repository
- */
-export const zRepositoryInfo = z.object({
-	description: z.string().optional(),
-	hiddenFromContributions: z.boolean(),
-	id: z.int(),
-	labels: z.array(zLabelInfo).optional(),
-	reference: zProviderReference,
-});
-
-export const zSourceActivity = z.object({
-	actions: z.array(zSourceAction),
-	approvalCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	author: zVisibleReference.optional(),
-	hasLinkedWork: z.boolean(),
-	itemId: z.string(),
-	labels: z.array(zLabelInfo).optional(),
-	lastEditor: zVisibleReference.optional(),
-	occurrences: z.array(zSourceOccurrence),
-	omitted: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	outcome: zActivityOutcome.optional(),
-	participants: z.array(zVisibleReference).optional(),
-	pipelineStatus: zCheckState.optional(),
-	reference: zVisibleReference,
-	replyCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	scm: zActivityWork.optional(),
-	stickyCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-});
-
-/**
- * Detailed information about a team including members, repositories, and labels
- */
-export const zTeamInfo = z.object({
-	connectionId: z.int(),
-	description: z.string().optional(),
-	hidden: z.boolean(),
-	host: z.string(),
-	id: z.int(),
-	kind: z.string(),
-	labels: z.array(zLabelInfo),
-	lastSyncAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	members: z.array(zUserInfo),
-	membershipCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	membershipUrl: z.string().optional(),
-	nativeId: z.int(),
-	organization: z.string().optional(),
-	parentId: z.int().optional(),
-	path: z.string(),
-	privacy: zTeamPrivacy.optional(),
-	providerId: z.int(),
-	reference: zProviderReference,
-	repoPermissionCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	repositories: z.array(zRepositoryInfo),
-	roster: z.array(zTeamRosterMember),
-	slug: z.string(),
-	webUrl: z.string().optional(),
-});
-
-/**
- * A pull request or issue
- */
-export const zWorkItem = z.object({
-	author: zUserInfo.optional(),
-	checks: zCheckState.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	id: z.int(),
-	isDraft: z.boolean(),
-	reference: zProviderReference,
-	repository: zRepositoryInfo.optional(),
-	requestedTeams: z.array(zTeamRef).optional(),
-	reviewDecision: zReviewDecision.optional(),
-	reviewers: z.array(zReviewer).optional(),
-	state: zIssueState,
-	type: zWorkItemType,
-	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-});
-
-/**
- * Pull requests or issues, most recently updated first, up to a limit
- */
-export const zWorkItemList = z.object({
-	content: z.array(zWorkItem),
-	hasMore: z.boolean(),
 });
