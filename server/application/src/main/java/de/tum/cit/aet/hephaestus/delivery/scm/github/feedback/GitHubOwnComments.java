@@ -63,7 +63,7 @@ final class GitHubOwnComments {
             String subject,
             List<CopyReceipt> copies,
             @Nullable String item,
-            @Nullable GitHubCalls.Access access,
+            GitHubCalls.@Nullable Access access,
             Correction correction) {
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
         for (CopyReceipt copy : copies) {

@@ -31,7 +31,7 @@ public class EarlierCommentReadback {
         var row = attempt.feedback();
         var target = targets.resolveExisting(row);
         var matching = readers.stream()
-                .filter(reader -> reader.kind() == target.integration().kind())
+                .filter(reader -> reader.kind().equals(target.integration().kind()))
                 .toList();
         if (matching.size() != 1) return;
         String earlierId = row.getComposition().path("editOf").asString(null);
