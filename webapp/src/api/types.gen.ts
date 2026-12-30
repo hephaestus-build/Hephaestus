@@ -11104,9 +11104,21 @@ export type Tool = {
 	 * Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member
 	 */
 	connected?: boolean;
+	/**
+	 * Whether an update of this tool runs or waits to run; absent for an instance admin who is not a member
+	 */
+	importing?: boolean;
 	key: IntegrationKind;
+	/**
+	 * Whether this tool missed an update by its own schedule; absent for an instance admin who is not a member
+	 */
+	late?: boolean;
 	name: string;
 	placeKinds: Array<PlaceKind>;
+	/**
+	 * When the last update of this tool reached its end. If you can read several connections of it, this is the oldest of their last updates. Absent before the first update, and for a tool without a connection that you can read
+	 */
+	updatedAt?: Date;
 	/**
 	 * The kinds of work that you can see of this tool
 	 */

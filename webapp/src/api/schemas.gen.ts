@@ -24569,8 +24569,18 @@ export const ToolSchema = {
 			description:
 				"Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member",
 		},
+		importing: {
+			type: "boolean",
+			description:
+				"Whether an update of this tool runs or waits to run; absent for an instance admin who is not a member",
+		},
 		key: {
 			$ref: "#/components/schemas/IntegrationKind",
+		},
+		late: {
+			type: "boolean",
+			description:
+				"Whether this tool missed an update by its own schedule; absent for an instance admin who is not a member",
 		},
 		name: {
 			type: "string",
@@ -24580,6 +24590,12 @@ export const ToolSchema = {
 			items: {
 				$ref: "#/components/schemas/PlaceKind",
 			},
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description:
+				"When the last update of this tool reached its end. If you can read several connections of it, this is the oldest of their last updates. Absent before the first update, and for a tool without a connection that you can read",
 		},
 		workKinds: {
 			type: "array",

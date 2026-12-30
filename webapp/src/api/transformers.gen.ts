@@ -203,6 +203,7 @@ import type {
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
 	ListStartedSetupsResponse,
+	ListToolsResponse,
 	ListWorkItemsResponse,
 	ListWorkspaceConfigAuditEventsResponse,
 	ListWorkspaceNoticesResponse,
@@ -6544,6 +6545,18 @@ const teamInfoSchemaResponseTransformer = (data: any) => {
 
 export const getAllTeamsResponseTransformer = async (data: any): Promise<GetAllTeamsResponse> => {
 	data = data.map((item: any) => teamInfoSchemaResponseTransformer(item));
+	return data;
+};
+
+const toolSchemaResponseTransformer = (data: any) => {
+	if (data.updatedAt) {
+		data.updatedAt = new Date(data.updatedAt);
+	}
+	return data;
+};
+
+export const listToolsResponseTransformer = async (data: any): Promise<ListToolsResponse> => {
+	data = data.map((item: any) => toolSchemaResponseTransformer(item));
 	return data;
 };
 
