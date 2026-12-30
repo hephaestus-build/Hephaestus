@@ -70,6 +70,12 @@ class CaseRows {
         return store.expected(c.workspace(), c.account(), c.id(), at);
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Optional<String> currentExpected(Capture c) {
+        owners.ofJob(c.account());
+        return store.currentExpected(c.workspace(), c.account(), c.id());
+    }
+
     record Listed(
             UUID id,
             Instant capturedAt,

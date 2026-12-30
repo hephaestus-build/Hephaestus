@@ -200,10 +200,14 @@ public class CalibrationOperations {
 
     public TrialViewDTO report(long ws, long account, CalibrationDTO.ReportDTO body) {
         authorize(ws, account, body, false);
-        return inspect(ws, account, body.run(), body.path());
+        return inspect(ws, account, body.run(), body.path(), true);
     }
 
     TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
+        return inspect(ws, account, run, path, false);
+    }
+
+    private TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path, boolean adminReport) {
         var r = history.read(ws, account, run);
         var spec = r.experiment();
         var source = spec.hasNonNull("sourceRun")
@@ -222,13 +226,40 @@ public class CalibrationOperations {
         }
         var gains = new ArrayList<String>();
         var regressions = new ArrayList<String>();
-        if (source != null) {
-            var before = history.read(ws, account, source);
-            before.outcomes().forEach((key, value) -> {
-                if (!r.outcomes().containsKey(key)) regressions.add(key);
-                else if (!value.equals(r.outcomes().get(key)))
-                    gains.add(key + " " + value + " → " + r.outcomes().get(key));
-            });
+        var pairs = new ArrayList<CalibrationDTO.PairDTO>();
+        var expected =
+                adminReport ? trials.currentExpected(ws, account, r.caseId()).orElse(null) : null;
+        var before = source == null ? null : history.read(ws, account, source);
+        String finding = r.limits().isEmpty() ? "tested" : "incomplete";
+        if (expected != null
+                && before != null
+                && "fault".equals(before.experiment().path("mode").asString(""))
+                && "full".equals(spec.path("mode").asString(""))) {
+            var original = history.read(
+                    ws,
+                    account,
+                    UUID.fromString(before.experiment().required("sourceRun").asString()));
+            if (CalibrationProof.repaired(original, before, r, expected)) finding = "repaired";
+            before = original;
+        }
+        var keys = new java.util.TreeSet<>(r.outcomes().keySet());
+        if (before != null) keys.addAll(before.outcomes().keySet());
+        for (String key : keys) {
+            var prior = before == null ? null : before.outcomes().get(key);
+            var current = r.outcomes().get(key);
+            pairs.add(new CalibrationDTO.PairDTO(
+                    key,
+                    prior,
+                    current,
+                    before == null ? null : before.summaries().get(key),
+                    r.summaries().get(key)));
+            if (before == null || expected == null) continue;
+            if (prior != null && current == null || expected.equals(prior) && !expected.equals(current))
+                regressions.add(key);
+            if (prior != null
+                    && !expected.equals(prior)
+                    && expected.equals(current)
+                    && r.limits().isEmpty()) gains.add(key);
         }
         return new TrialViewDTO(
                 r.review(),
@@ -243,7 +274,10 @@ public class CalibrationOperations {
                 regressions,
                 r.limits(),
                 r.cost(),
-                "tested");
+                finding,
+                r.caseId(),
+                expected,
+                pairs);
     }
 
     public SessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {

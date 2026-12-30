@@ -52,6 +52,7 @@ public class WorkflowDrafts {
             Map<String, String> practices,
             @Nullable String version,
             Map<String, String> files,
+            @Nullable JsonNode graph,
             List<Version> versions,
             @Nullable JsonNode setting,
             List<JsonNode> history) {}
@@ -105,11 +106,11 @@ public class WorkflowDrafts {
         String active = head == null ? null : id(head.getActiveVersionId());
         String draft = head == null ? null : id(head.getDraftVersionId());
         String selected = version != null ? version : draft != null ? draft : active;
-        var files = selected == null
-                ? Map.<String, String>of()
+        var chosen = selected == null
+                ? null
                 : versions.findByWorkspaceIdAndWorkflowKeyAndId(ws, key, Long.parseLong(selected))
-                        .orElseThrow(WorkflowDrafts::unknown)
-                        .getFiles();
+                        .orElseThrow(WorkflowDrafts::unknown);
+        var compiled = chosen == null ? null : chosen.getRuntimePackage();
         var list = em.createQuery("""
             select new de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts$Version(
             cast(v.id as String),v.digest,case when v.runtimePackage is null then false else true end,v.createdAt)
@@ -131,7 +132,8 @@ public class WorkflowDrafts {
                 head == null ? 0 : head.getSettingRevision(),
                 practices(ws, key),
                 selected,
-                files,
+                chosen == null ? Map.of() : chosen.getFiles(),
+                compiled == null ? null : compiled.get("graph"),
                 list,
                 decisions.isEmpty() ? null : decisions.getFirst().getSetting(),
                 decisions.stream()

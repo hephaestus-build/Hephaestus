@@ -112,6 +112,10 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             "SELECT expected_outcome FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND expected_at=:at")
     Optional<String> expected(long workspaceId, long accountId, UUID id, Instant at);
 
+    @NativeQuery(
+            "SELECT expected_outcome FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id")
+    Optional<String> currentExpected(long workspaceId, long accountId, UUID id);
+
     String DETAILS = " c.note,c.note_edited_at,c.expected_outcome,c.expected_at ";
 
     @NativeQuery("SELECT" + DETAILS + """

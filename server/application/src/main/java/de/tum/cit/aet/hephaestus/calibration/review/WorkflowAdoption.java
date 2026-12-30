@@ -110,7 +110,8 @@ class WorkflowAdoption {
                 paused,
                 s.history().stream()
                         .map(n -> json.treeToValue(n, AdoptionDTO.class))
-                        .toList());
+                        .toList(),
+                s.graph());
     }
 
     @Transactional

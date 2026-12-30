@@ -46,6 +46,11 @@ public class CalibrationTrials {
     }
 
     @Transactional
+    public Optional<String> currentExpected(long ws, long account, UUID id) {
+        return rows.currentExpected(cases.forTrial(ws, account, id));
+    }
+
+    @Transactional
     public Optional<String> expected(long ws, long account, UUID id, Instant at) {
         var c = cases.forTrial(ws, account, id);
         if (rows.material(c).isEmpty()) return Optional.empty();

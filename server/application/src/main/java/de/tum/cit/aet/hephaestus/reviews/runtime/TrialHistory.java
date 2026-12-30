@@ -48,6 +48,7 @@ public class TrialHistory {
             JsonNode experiment,
             String state,
             Map<String, String> outcomes,
+            Map<String, String> summaries,
             List<JsonNode> steps,
             List<String> limits,
             @Nullable BigDecimal cost) {}
@@ -97,6 +98,7 @@ public class TrialHistory {
                     .toList();
             var limits = new ArrayList<String>();
             var outcomes = new TreeMap<String, String>();
+            var summaries = new TreeMap<String, String>();
             if (review.getStatus() != ReviewStatus.COMPLETE
                     || review.getReport() == null
                     || events.isEmpty()
@@ -118,6 +120,7 @@ public class TrialHistory {
                                         .anyMatch(r -> !"complete"
                                                 .equals(r.path("status").asString("")))))
                     limits.add("OMITTED_EVIDENCE");
+                summaries.put(key, closure.at("/judgment/summary").asString(""));
                 outcomes.put(key, closure.at("/judgment/outcome").asString());
             }
             var cost = usage.usage(ws, review.getId());
@@ -132,6 +135,7 @@ public class TrialHistory {
                     review.getChecks().path("experiment"),
                     review.getStatus().name(),
                     outcomes,
+                    summaries,
                     steps,
                     limits.stream().distinct().toList(),
                     cost.priced() && cost.calls() > 0 && !cost.includesUpperBound() ? cost.costUsd() : null);
