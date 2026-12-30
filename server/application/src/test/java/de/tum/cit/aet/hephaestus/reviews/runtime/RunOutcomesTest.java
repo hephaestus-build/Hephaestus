@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -76,6 +77,7 @@ class RunOutcomesTest {
     private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final ReviewRepository reviews = mock(ReviewRepository.class);
     private final RuntimeControls controls = mock(RuntimeControls.class);
+    private final RuntimePayments payments = mock(RuntimePayments.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
             runs,
@@ -89,7 +91,8 @@ class RunOutcomesTest {
             json,
             events,
             Clock.systemUTC(),
-            controls);
+            controls,
+            payments);
     private final RunJudgment evidence = new RunJudgment(Map.of(
             "a",
             new PinnedSources.Entry(
@@ -211,6 +214,7 @@ class RunOutcomesTest {
         var reply = outcomes.record(locked, end);
         when(runs.digest(7, run.getRunId(), 1)).thenReturn(Optional.of(RuntimeProtocol.digest(end)));
         assertThat(outcomes.record(locked, end)).isEqualTo(reply);
+        verify(payments).stopWaiting(7, run.getRunId());
         assertThat(other.getReason()).isEqualTo("NO_RESULT");
         assertThat(target.getResultId()).isEqualTo(result);
         verify(entityManager).persist(any(RunEvent.class));
@@ -254,6 +258,7 @@ class RunOutcomesTest {
         assertThat(other.getClosedAt()).isNull();
         assertThat(outcomes.reconcile(locked, "failed")).isTrue();
         assertThat(outcomes.reconcile(locked, "failed")).isTrue();
+        verify(payments).stopWaiting(7, run.getRunId());
         assertThat(run.getEndedAt()).isNotNull();
         assertThat(other.getReason()).isEqualTo("WORKFLOW_FAILED");
         assertThat(target.getResultId()).isEqualTo(result);
@@ -274,6 +279,8 @@ class RunOutcomesTest {
 
         var reason = replaced ? ReviewStopReason.REPLACED : ReviewStopReason.CANCELLED;
         outcomes.canceled(new ReviewCancellationRequested(review.getId(), 7, reason));
+        verify(payments).stopWaiting(7, run.getRunId());
+        verify(payments).stopWaiting(7, sibling.getRunId());
 
         assertThat(run.getEndedAt()).isNotNull();
         assertThat(sibling.getEndedAt()).isNotNull();
@@ -349,6 +356,7 @@ class RunOutcomesTest {
         assertThat(target.getReason()).isEqualTo("WITHHELD");
         assertThat(run.getEndedAt()).isNotNull();
         verify(controls).stop(review, run);
+        verify(payments).stopWaiting(7, run.getRunId());
         verifyNoInteractions(events, claims);
     }
 

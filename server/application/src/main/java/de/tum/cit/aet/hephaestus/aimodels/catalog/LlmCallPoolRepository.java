@@ -92,10 +92,10 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
 
     @Modifying
     @Query(value = """
-        DELETE FROM llm_call_permit WHERE pool_id=:pool AND worker_id='runtime'
+        DELETE FROM llm_call_permit WHERE (CAST(:pool AS bigint) IS NULL OR pool_id=:pool) AND worker_id='runtime'
           AND workspace_id=:workspace AND source_id=:run AND state='WAITING'
         """, nativeQuery = true)
-    void leaveQueue(long pool, long workspace, UUID run);
+    void leaveQueue(@Nullable Long pool, long workspace, UUID run);
 
     @Modifying
     @Query(value = """

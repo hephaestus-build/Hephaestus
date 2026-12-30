@@ -106,8 +106,14 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(usage.runtimeCapacity(pool, first, next).getTurn()).isTrue();
             pools.waitForTurn(pool, first, next);
             assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isFalse();
+            pools.leaveQueue(null, first, next);
+            assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            pools.waitForTurn(pool, first, next);
             jdbc.update("UPDATE llm_call_permit SET renewed_at=now()-interval '10 seconds' WHERE pool_id=?", pool);
             assertThat(usage.runtimeCapacity(pool, first, wide).getTurn()).isTrue();
+            pools.expireWaiters();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM llm_call_permit WHERE pool_id=?", Long.class, pool))
+                    .isZero();
             jdbc.update(
                     "UPDATE llm_usage_event SET occurred_at=now()-interval '4 minutes',"
                             + " dispatched_at=now()-interval '4 minutes' WHERE runtime_pool_id=?",

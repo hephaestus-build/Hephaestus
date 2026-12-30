@@ -267,6 +267,12 @@ public class RuntimePayments {
         return recorded;
     }
 
+    /** A run can wait on several pools. Its open charges remain until settlement. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void stopWaiting(long workspace, UUID run) {
+        pools.leaveQueue(null, workspace, run);
+    }
+
     @Scheduled(fixedDelay = 30000)
     @Transactional
     @WorkspaceAgnostic("Release expired reservations with no dispatch, locking each grant in its own workspace")

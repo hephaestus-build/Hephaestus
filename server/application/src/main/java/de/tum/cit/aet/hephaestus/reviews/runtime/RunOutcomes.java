@@ -6,6 +6,7 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
@@ -60,6 +61,7 @@ class RunOutcomes {
     private final ApplicationEventPublisher events;
     private final Clock clock;
     private final RuntimeControls controls;
+    private final RuntimePayments payments;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -76,15 +78,14 @@ class RunOutcomes {
         if (RuntimeProtocol.append(run.getLastPosition(), position, previous, hash)) {
             locked.active();
             Objects.requireNonNull(entityManager).persist(new RunEvent(ws, run.getRunId(), position, hash, body));
-            boolean end = text(body, "kind").equals("end");
-            run.record(position, end, clock.instant());
-            if (end) {
+            if (text(body, "kind").equals("end")) {
+                end(run, position);
                 gaps(
                         locked.targets(),
                         RuntimeProtocol.gap(
                                 text(body, "state"), body.path("reason").asString("")));
                 seal(locked.review());
-            }
+            } else run.record(position, false, clock.instant());
         }
         return object().put("position", position);
     }
@@ -175,7 +176,7 @@ class RunOutcomes {
         owners.ofWorkspaceJob(workspace);
         if (review.getRuntimePin() != null) controls.request(review, false);
         for (var run : runs.findByWorkspaceIdAndReviewId(workspace, review.getId()))
-            if (run.getEndedAt() == null) run.record(run.getLastPosition(), true, clock.instant());
+            if (run.getEndedAt() == null) end(run, run.getLastPosition());
         String gap = switch (reason) {
             case REPLACED, SOURCES_MOVED -> "SUPERSEDED";
             case STALE_ROLLOUT_REVISION -> "INELIGIBLE";
@@ -193,7 +194,7 @@ class RunOutcomes {
             case "queued", "running", "waiting" -> run.acknowledge(clock.instant());
             default -> {
                 String reason = "absent".equals(state) ? "UNAVAILABLE" : RuntimeProtocol.gap(state, "");
-                run.record(run.getLastPosition(), true, clock.instant());
+                end(run, run.getLastPosition());
                 gaps(locked.targets(), reason);
                 seal(locked.review());
             }
@@ -209,13 +210,18 @@ class RunOutcomes {
         if ("WITHHELD".equals(reason)) {
             if (review.getRuntimePin() != null) controls.stop(review, run);
         } else if (run.getStartAckAt() != null) return;
-        run.record(run.getLastPosition(), true, clock.instant());
+        end(run, run.getLastPosition());
         gaps(
                 targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
                         .filter(t -> t.getRunId().equals(runId))
                         .toList(),
                 reason);
         seal(review);
+    }
+
+    private void end(ReviewRun run, long position) {
+        run.record(position, true, clock.instant());
+        payments.stopWaiting(run.getWorkspaceId(), run.getRunId());
     }
 
     private void gaps(List<ReviewTarget> selected, String reason) {
