@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.handler.RetainedFeedbackTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.MonitoredPullRequestData;
@@ -770,19 +771,34 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowNoFailedStepWhenTheJobIsGone() {
+    void shouldClearTheLinkWhenTheJobGoes() {
         var review = about(scenario, ReviewAudience.OPERATIONAL);
-        var step = linkFailure(review);
-        assertThat(failures(review).at("/steps/0/id").asString()).isEqualTo(step.toString());
-
-        assertThat(PostgreSQLTestContainer.ownerJdbc()
-                        .update(
-                                "DELETE FROM review_job WHERE workspace_id=? AND id=?",
-                                workspace(scenario),
-                                review.jobId()))
-                .isOne();
-
-        assertThat(failures(review).isMissingNode()).isTrue();
+        linkFailure(review);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        assertThat(RuntimeJobTestData.updateJobs(owner, """
+                UPDATE review_job SET status='COMPLETED', processing_status='DONE', completed_at=now()-interval '2 days'
+                WHERE workspace_id=? AND id=?
+                """, workspace(scenario), review.jobId()))
+                .containsExactly(review.jobId());
+        var run = owner.queryForObject("SELECT run_id FROM review_job WHERE id=?", UUID.class, review.jobId());
+        transactions.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            owners.ofWorkspaceJob(workspace(scenario));
+            assertThat(context.getBean(ReviewJobRepository.class)
+                            .deleteUnreferencedTerminalRowsOlderThan(
+                                    Instant.now().minusSeconds(86400), 500))
+                    .extracting(ReviewJobRepository.DeletedJob::getRunId)
+                    .contains(run);
+            assertThat(jdbc.sql("""
+                    SELECT failed_step_id IS NULL AND job_id IS NULL FROM review_item
+                    WHERE workspace_id=:ws AND review_id=:review
+                    """)
+                            .param("ws", workspace(scenario))
+                            .param("review", review.review().getId())
+                            .query(Boolean.class)
+                            .single())
+                    .isTrue();
+        });
     }
 
     private UUID linkFailure(ReviewAdmissionData.Pending review) {
