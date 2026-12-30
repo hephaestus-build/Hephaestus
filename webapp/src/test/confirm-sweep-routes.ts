@@ -8,6 +8,7 @@ import { isolated } from "@/lib/isolate-text";
 import { openablePages } from "@/lib/page-tools/openable-pages";
 import { ROUTER_SEARCH } from "@/lib/router-search";
 import { type FileRoutesById, routeTree } from "@/routeTree.gen";
+import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
 	GITLAB_WORKSPACE,
@@ -298,6 +299,19 @@ export const MEMBER_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/practices": {
 		url: "/w/acme/practices?view=yours",
 		heading: "Practices",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
+		url: "/w/acme/practices/thin-controllers",
+		heading: "Thin controllers",
+		level: 2,
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
+		url: `/w/acme/reviews/${openProfileReviewDetail.review.id}`,
+		heading: "Review",
+	},
+	"/_authenticated/w/$workspaceSlug/people_/$personId": {
+		url: "/w/acme/people/1",
+		heading: "Activity",
 	},
 	"/_authenticated/w/$workspaceSlug/people": {
 		url: "/w/acme/people",

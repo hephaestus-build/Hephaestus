@@ -3465,10 +3465,16 @@ describe("Workspace activity", () => {
 	it("lets an admin hide a person from the activity pages, and take it back", async () => {
 		role = "ADMIN";
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter(
+		const { router, queryClient } = renderRouteAtWithRouter(
 			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 
+		// A scope that is no longer on screen cannot refresh when the person is hidden.
+		const otherRange = getActivityPeopleQueryKey({
+			path: { workspaceSlug: "acme" },
+			query: { range: "30d", team: "map" },
+		});
+		queryClient.setQueryData(otherRange, people);
 		await user.click(
 			await screen.findByRole("button", { name: "Hide from activity" }, ROUTE_RENDER_WAIT),
 		);
@@ -3484,6 +3490,7 @@ describe("Workspace activity", () => {
 		// The person has left the list, so the level over it closes.
 		await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 		await screen.findByText("Bob is hidden from activity");
+		expect(queryClient.getQueryData(otherRange)).toBeUndefined();
 		screen.getByText("In workspace acme.");
 		await user.click(await screen.findByRole("button", { name: "Undo" }));
 		await waitFor(() =>
@@ -3971,14 +3978,22 @@ describe("Workspace activity", () => {
 			await waitFor(() =>
 				expect(visibility.map((url) => url.search)).toStrictEqual(["?hidden=true"]),
 			);
-			await openAdaInstead(user, router);
+			await waitFor(() => expect(screen.queryByRole("link", { name: /\bAda\b/u })).toBeNull());
+			await act(async () => {
+				await router.navigate({
+					to: "/w/$workspaceSlug/work",
+					params: { workspaceSlug: "acme" },
+					search: { view: "workspace", list: "people", detail: ["person:ada-lrz"] },
+				});
+			});
+			expect(router.state.location.search.detail).toBe("person:ada-lrz");
 			await act(async () => {
 				reread.resolve(HttpResponse.json(people));
 			});
 			await screen.findByText("Bob is hidden from activity");
 			await waitFor(() => expect(queryClient.isMutating()).toBe(0));
 			expect(router.state.location.search.detail).toBe("person:ada-lrz");
-			screen.getByRole("dialog", { name: /\bAda\b/u });
+			await screen.findByRole("dialog", { name: /\bAda\b/u }, ROUTE_RENDER_WAIT);
 		} finally {
 			reread.resolve(HttpResponse.json(people));
 		}

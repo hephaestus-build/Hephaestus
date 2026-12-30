@@ -107,7 +107,7 @@ import {
 	ACROSS_WORKSPACE,
 	ACROSS_WORKSPACE_TILES,
 } from "@/stories/practices-across-the-workspace-story-data";
-import { profileReviews } from "@/stories/profile-reviews-story-mock-data";
+import { profileReviews, openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import { minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { ConversationFake } from "@/test/conversation-server";
 
@@ -310,6 +310,8 @@ export const instanceHandlers = [
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
 ];
 
+const activitySource = exampleReference({ provider: "GITHUB", kind: "tool", id: "1" });
+
 /**
  * The reader's account, workspace list and role, which every signed-in page reads. The reader owns
  * `acme`, has a passkey, a Slack identity and a product feedback report, and the instance runs research,
@@ -319,7 +321,11 @@ export const instanceHandlers = [
 export const accountHandlers = [
 	http.get("*/workspaces", () =>
 		HttpResponse.json([
-			workspaceListItem(WORKSPACE, { displayName: "Acme", practicesEnabled: true }),
+			workspaceListItem(WORKSPACE, {
+				displayName: "Acme",
+				practicesEnabled: true,
+				activitySources: [activitySource],
+			}),
 			workspaceListItem(GITLAB_WORKSPACE, {
 				id: 2,
 				displayName: "LRZ",
@@ -462,7 +468,7 @@ const workspace = {
 	displayName: "Acme",
 	accountLogin: WORKSPACE,
 	hasScmIdentity: true,
-	ownActivitySources: [],
+	ownActivitySources: [activitySource.origin.sourceKey],
 	hasRoster: true,
 	createdAt: CREATED,
 	updatedAt: CREATED,
@@ -992,6 +998,15 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/activity/me/open-work", () =>
 			HttpResponse.json(OPEN_WORK),
 		),
+		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}`, () =>
+			HttpResponse.json(ownActivity),
+		),
+		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}/work/list`, () =>
+			HttpResponse.json(wholeRange(WORK_LOG)),
+		),
+		http.get(`*/workspaces/:workspaceSlug/activity/people/${ada.id}/work`, () =>
+			HttpResponse.json({ content: WORK_LOG }),
+		),
 		http.get("*/workspaces/:workspaceSlug/activity/people", () => HttpResponse.json(people)),
 		http.get("*/workspaces/:workspaceSlug/work/items/101", () =>
 			HttpResponse.json({ ...WORK_ITEM_DETAIL, item: { ...WORK_ITEM_DETAIL.item, id: "101" } }),
@@ -1018,7 +1033,24 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practice-groups/standings", () =>
 			HttpResponse.json(Object.values(groupStandings)),
 		),
-		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () => HttpResponse.json([])),
+		http.get(
+			`*/workspaces/:workspaceSlug/practice-profile/reviews/${openProfileReviewDetail.review.id}`,
+			() => HttpResponse.json(openProfileReviewDetail),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/reviewed", () =>
+			HttpResponse.json([
+				{
+					slug: "thin-controllers",
+					name: "Thin controllers",
+					whyItMatters: "Keep business rules in one place.",
+					whatGoodLooksLike: null,
+					group: null,
+				},
+			]),
+		),
+		http.get("*/workspaces/:workspaceSlug/practices/thin-controllers/guidance", () =>
+			HttpResponse.json({ practiceSlug: "thin-controllers", guide: null, visual: null }),
+		),
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),

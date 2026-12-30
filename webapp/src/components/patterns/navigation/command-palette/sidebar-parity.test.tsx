@@ -167,6 +167,8 @@ const OPENED_ELSEWHERE = new Set([
 	"/pair",
 	"/verify-passkey",
 	"/w/$workspaceSlug/feedback/$itemId",
+	// A review opens from the work or the reader’s list of reviews.
+	"/w/$workspaceSlug/reviews/$reviewId",
 	// The workspace switcher.
 	"/workspaces/new",
 	"/workspaces/new/github",
