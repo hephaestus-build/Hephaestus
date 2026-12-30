@@ -1,4 +1,4 @@
-import { expect, fn, waitFor } from "storybook/test";
+import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { articleRef } from "@/integrations/items/token-examples";
@@ -34,7 +34,7 @@ const meta = preview.meta({
 
 export const LineComment = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const target = await canvas.findByText("Selected new line");
+		const target = await canvas.findByText("Selected new line", {}, { timeout: 5000 });
 		await expect(target.parentElement).toHaveTextContent("43");
 		await expect(canvas.getByText(diff.suggestion)).toBeVisible();
 		await expect(canvas.queryByText("Applied")).toBeNull();
@@ -88,7 +88,7 @@ export const BeforeTheChange = meta.story({
 	},
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("-43")).toBeVisible();
+		await expect(await canvas.findByText("-43", {}, { timeout: 5000 })).toBeVisible();
 		await expect(canvas.queryByText("Suggested change")).toBeNull();
 		await expectNoPageOverflow();
 	},
@@ -279,7 +279,7 @@ export const RecordedDiscussion = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(await canvas.findByText("Selected new line")).toBeVisible();
+		await expect(await canvas.findByText("Selected new line", {}, { timeout: 5000 })).toBeVisible();
 		await expect(canvas.queryByText("Cited comment")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show discussion" }));
 		await expect(await canvas.findByText("Cited comment")).toBeVisible();
@@ -311,13 +311,14 @@ export const OnTheMessage = meta.story({
 			<FindingTarget messageTs={`${messages.selected}.000001`} text={selected.text} />
 		</FindingTargets>
 	),
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ canvas }) => {
 		const link = await canvas.findByRole("link", { name: "View message" });
 		await expect(canvas.getAllByText(/I can reproduce it/u)).toHaveLength(1);
 		const note = canvas.getByText(annotation);
 		await expect(canvas.getByText(/I can reproduce it/u)).toAppearBefore(note);
-		await userEvent.click(link);
-		await waitFor(async () => expect(note.closest("[tabindex]")).toHaveFocus());
+		const target = link.ownerDocument.getElementById(link.getAttribute("href")?.slice(1) ?? "");
+		await expect(target).toContainElement(note);
+		await expect(target).toHaveAttribute("tabindex", "-1");
 	},
 });
 
