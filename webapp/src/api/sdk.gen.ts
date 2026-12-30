@@ -217,6 +217,7 @@ export { getMentorActivity } from "./sdk/getMentorActivity.gen.js";
 export { getMentoringPlan } from "./sdk/getMentoringPlan.gen.js";
 export { getMentoringPlanVersion } from "./sdk/getMentoringPlanVersion.gen.js";
 export { getMentorProfile } from "./sdk/getMentorProfile.gen.js";
+export { getMyReview } from "./sdk/getMyReview.gen.js";
 export { getMyReviewCall } from "./sdk/getMyReviewCall.gen.js";
 export { getMyRunStep } from "./sdk/getMyRunStep.gen.js";
 export { getNotificationPreferences } from "./sdk/getNotificationPreferences.gen.js";

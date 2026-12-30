@@ -43,7 +43,7 @@ export const getMentorActivityInfiniteOptions = (options: Options<GetMentorActiv
 		GetMentorActivityError,
 		InfiniteData<GetMentorActivityResponse>,
 		QueryKey<Options<GetMentorActivityData>>,
-		| number
+		| string
 		| Pick<QueryKey<Options<GetMentorActivityData>>[0], "body" | "headers" | "path" | "query">
 	>(
 		// @ts-ignore
@@ -58,7 +58,7 @@ export const getMentorActivityInfiniteOptions = (options: Options<GetMentorActiv
 						? pageParam
 						: {
 								query: {
-									after: pageParam,
+									cursor: pageParam,
 								},
 							};
 				const params = createInfiniteParams(queryKey, page);

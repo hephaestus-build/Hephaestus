@@ -10533,7 +10533,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionView"
+                $ref: "#/components/schemas/CalibrationSessionView"
           description: OK
         "4XX":
           content:
@@ -10615,7 +10615,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionView"
+                $ref: "#/components/schemas/CalibrationSessionView"
           description: OK
         "4XX":
           content:
@@ -10656,7 +10656,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionView"
+                $ref: "#/components/schemas/CalibrationSessionView"
           description: OK
         "4XX":
           content:
@@ -10738,7 +10738,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionView"
+                $ref: "#/components/schemas/CalibrationSessionView"
           description: OK
         "4XX":
           content:
@@ -10779,7 +10779,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/SessionView"
+                $ref: "#/components/schemas/CalibrationSessionView"
           description: OK
         "4XX":
           content:
@@ -10854,7 +10854,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Workflow"
+              $ref: "#/components/schemas/WorkflowSelection"
         required: true
       responses:
         "200":
@@ -12162,7 +12162,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CursorPageDTOConversationEntry"
-          description: OK
+          description: The conversation page
+          headers:
+            X-Conversation-Position:
+              description: The Mentor session position at which the server read this
+                page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+            X-Conversation-Scope-Epoch:
+              description: The scope epoch of this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -12250,7 +12264,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConversationThread"
-          description: OK
+          description: The conversation page
+          headers:
+            X-Conversation-Position:
+              description: The Mentor session position at which the server read this
+                page
+              schema:
+                type: integer
+                format: int64
+              style: simple
+            X-Conversation-Scope-Epoch:
+              description: The scope epoch of this page
+              schema:
+                type: integer
+                format: int64
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -12596,7 +12624,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MentorSearch"
+                $ref: "#/components/schemas/CursorPageDTOMentorMatch"
           description: OK
         "4XX":
           content:
@@ -14601,13 +14629,6 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       - in: query
-        name: after
-        required: false
-        schema:
-          type: integer
-          format: int64
-          default: 0
-      - in: query
         name: cursor
         required: false
         schema:
@@ -15336,6 +15357,47 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: "List reviews of your work, including reviews in progress"
+      tags:
+      - my-reviews
+  /workspaces/{workspaceSlug}/my-reviews/{reviewId}:
+    get:
+      operationId: getMyReview
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: reviewId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FollowedItemTrace"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Read a review of your work and its runs
       tags:
       - my-reviews
   /workspaces/{workspaceSlug}/my-reviews/{reviewId}/calls:
@@ -25813,6 +25875,35 @@ components:
           minItems: 1
       required:
       - faults
+    CalibrationSessionView:
+      type: object
+      properties:
+        caseId:
+          type: string
+          format: uuid
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Message"
+        position:
+          type: integer
+          format: int64
+        sessionId:
+          type: string
+          format: uuid
+        sourceRun:
+          type: string
+          format: uuid
+        state:
+          type: string
+        workflow:
+          type: string
+      required:
+      - messages
+      - position
+      - sessionId
+      - state
+      - workflow
     CapturedExtent:
       type: string
       enum:
@@ -27194,6 +27285,11 @@ components:
           format: int64
           description: Sequence number of the newest top-level message shown; 0 when
             there is none
+        position:
+          type: integer
+          format: int64
+          description: Mentor session position of this snapshot. Zero before the first
+            event or outside the session.
         scopeEpoch:
           type: integer
           format: int64
@@ -27207,6 +27303,7 @@ components:
       required:
       - activeTurns
       - latestSeq
+      - position
       - scopeEpoch
       - threads
     ConversationAnswerRef:
@@ -27326,6 +27423,11 @@ components:
           format: uuid
           description: "Set when the message is in a thread: the top-level message\
             \ the thread replies to"
+        position:
+          type: integer
+          format: int64
+          description: "Mentor session position of the last change to this message,\
+            \ its turn or its thread. Zero before the first event or outside the session."
         requestId:
           type: string
           description: The submission that wrote the message; the app matches its
@@ -27378,6 +27480,7 @@ components:
       - id
       - kind
       - links
+      - position
       - seq
       - surface
       - text
@@ -27461,6 +27564,13 @@ components:
           format: date-time
           description: The read marker; absent when the developer has no conversation
             yet
+        position:
+          type: integer
+          format: int64
+          description: Mentor session position of this read marker snapshot. Zero
+            before the first event or outside the session.
+      required:
+      - position
     ConversationReadRequest:
       type: object
       description: How far the developer read their Hephaestus conversation
@@ -27519,6 +27629,11 @@ components:
           type: string
           format: uuid
           description: The message the thread replies to
+        position:
+          type: integer
+          format: int64
+          description: Mentor session position of the last change in this thread.
+            Zero before the first event or outside the session.
         replyCount:
           type: integer
           format: int64
@@ -27528,6 +27643,7 @@ components:
       - conversationId
       - latestSeq
       - parentEntryId
+      - position
       - replyCount
     ConversationTurn:
       type: object
@@ -27578,6 +27694,11 @@ components:
           description: "Where the running attempt stands. STARTING: it prepares, and\
             \ the server admitted none of its model calls yet. WORKING: the server\
             \ admitted a model call of the attempt. Only while the turn runs."
+        position:
+          type: integer
+          format: int64
+          description: Mentor session position of the last change to this turn. Zero
+            before the first event or outside the session.
         requestId:
           type: string
           description: The submission or schedule key; the stimulus entry carries
@@ -27605,6 +27726,7 @@ components:
       - createdAt
       - id
       - maxAttempts
+      - position
       - requestId
       - scopeEpoch
       - status
@@ -28455,6 +28577,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MentorActivity"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOMentorMatch:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/MentorMatch"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -30086,18 +30221,28 @@ components:
           $ref: "#/components/schemas/ItemRef"
         live:
           $ref: "#/components/schemas/ReviewLive"
+        outcomes:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunOutcome"
         results:
           type: array
           items:
             $ref: "#/components/schemas/ResultList"
         review:
           $ref: "#/components/schemas/ReviewRef"
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/RunSummary"
       required:
       - events
       - item
       - live
+      - outcomes
       - results
       - review
+      - runs
     FoundBy:
       type: string
       enum:
@@ -32749,34 +32894,6 @@ components:
           type: boolean
       required:
       - archived
-    MentorSearch:
-      type: object
-      properties:
-        coverage:
-          type: string
-        cursor:
-          type: string
-        matches:
-          type: array
-          items:
-            $ref: "#/components/schemas/MentorMatch"
-        omitted:
-          type: array
-          items:
-            type: string
-        position:
-          type: integer
-          format: int64
-        scope:
-          type: array
-          items:
-            type: string
-      required:
-      - coverage
-      - matches
-      - omitted
-      - position
-      - scope
     MentorStop:
       type: object
       properties:
@@ -42675,6 +42792,8 @@ components:
       type: object
       description: "The original stored text, or the reason it can no longer be opened."
       properties:
+        failure:
+          $ref: "#/components/schemas/RunFailure"
         state:
           type: string
         value:
@@ -42740,12 +42859,27 @@ components:
       - path
       - position
       - sourcePath
+    RunFailure:
+      type: object
+      description: A rejected answer belongs to the protected step. The event carries
+        only its reason code.
+      properties:
+        answer:
+          type: string
+        field:
+          type: string
+        reason:
+          type: string
+      required:
+      - reason
     RunOutcome:
       type: object
       properties:
         practiceId:
           type: integer
           format: int64
+        practiceName:
+          type: string
         practiceVersionId:
           type: integer
           format: int64
@@ -43327,35 +43461,54 @@ components:
           format: uuid
       required:
       - sessionId
+    SessionClient:
+      type: string
+      enum:
+      - WEB
+      - BROWSER_EXTENSION
+      - MCP_CLIENT
+      - FIGMA_PLUGIN
     SessionView:
       type: object
       properties:
-        caseId:
+        client:
+          $ref: "#/components/schemas/SessionClient"
+          description: what signed in
+        current:
+          type: boolean
+        deviceLabel:
           type: string
-          format: uuid
-        messages:
+          description: what the person calls an editor-host install; absent for the
+            other clients
+        expiresAt:
+          type: string
+          format: date-time
+          description: "when the token expires; for an installed client, the session's\
+            \ own deadline"
+        ip:
+          type: string
+        issuedAt:
+          type: string
+          format: date-time
+        scopes:
           type: array
+          description: "what an editor-host session may do, fixed by its kind; empty\
+            \ for the other clients"
           items:
-            $ref: "#/components/schemas/Message"
-        position:
-          type: integer
-          format: int64
+            type: string
         sessionId:
           type: string
           format: uuid
-        sourceRun:
-          type: string
-          format: uuid
-        state:
-          type: string
-        workflow:
+          description: "the session, unchanged while its tokens rotate; signing out\
+            \ takes it"
+        userAgent:
           type: string
       required:
-      - messages
-      - position
+      - client
+      - current
+      - expiresAt
+      - scopes
       - sessionId
-      - state
-      - workflow
     SetCatalogStatusRequest:
       type: object
       properties:
@@ -45887,14 +46040,18 @@ components:
     Workflow:
       type: object
       properties:
-        version:
+        meta:
+          $ref: "#/components/schemas/WorkflowMeta"
+        name:
           type: string
-          pattern: "[1-9][0-9]{0,17}"
-        workflow:
-          type: string
-          pattern: "[a-z0-9][a-z0-9-]{0,63}"
+        practiceSlugs:
+          type: array
+          items:
+            type: string
       required:
-      - workflow
+      - meta
+      - name
+      - practiceSlugs
     WorkflowBase:
       type: object
       properties:
@@ -46015,6 +46172,17 @@ components:
       - name
       - practiceKey
       - steps
+    WorkflowSelection:
+      type: object
+      properties:
+        version:
+          type: string
+          pattern: "[1-9][0-9]{0,17}"
+        workflow:
+          type: string
+          pattern: "[a-z0-9][a-z0-9-]{0,63}"
+      required:
+      - workflow
     WorkflowSummary:
       type: object
       properties:

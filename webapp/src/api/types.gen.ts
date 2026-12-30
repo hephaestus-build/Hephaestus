@@ -777,6 +777,16 @@ export type BrowserFaultsReport = {
 	faults: Array<BrowserFault>;
 };
 
+export type CalibrationSessionView = {
+	caseId?: string;
+	messages: Array<Message>;
+	position: number;
+	sessionId: string;
+	sourceRun?: string;
+	state: string;
+	workflow: string;
+};
+
 export type CapturedExtent = "WHOLE_PAGE" | "PART_OF_PAGE";
 
 /**
@@ -1522,6 +1532,10 @@ export type Conversation = {
 	 */
 	latestSeq: number;
 	/**
+	 * Mentor session position of this snapshot. Zero before the first event or outside the session.
+	 */
+	position: number;
+	/**
 	 * The conversation tree generation. A removal advances it and invalidates older partial answers.
 	 */
 	scopeEpoch: number;
@@ -1606,6 +1620,10 @@ export type ConversationEntry = {
 	 * Set when the message is in a thread: the top-level message the thread replies to
 	 */
 	parentEntryId?: string;
+	/**
+	 * Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.
+	 */
+	position: number;
 	/**
 	 * The submission that wrote the message; the app matches its own optimistic message by it
 	 */
@@ -1712,6 +1730,10 @@ export type ConversationRead = {
 	 * The read marker; absent when the developer has no conversation yet
 	 */
 	lastReadAt?: Date;
+	/**
+	 * Mentor session position of this read marker snapshot. Zero before the first event or outside the session.
+	 */
+	position: number;
 };
 
 /**
@@ -1762,6 +1784,10 @@ export type ConversationThreadSummary = {
 	 */
 	parentEntryId: string;
 	/**
+	 * Mentor session position of the last change in this thread. Zero before the first event or outside the session.
+	 */
+	position: number;
+	/**
 	 * Messages in the thread; can count a Hephaestus message without text whose feedback is no longer shown
 	 */
 	replyCount: number;
@@ -1803,6 +1829,10 @@ export type ConversationTurn = {
 	 * Where the running attempt stands. STARTING: it prepares, and the server admitted none of its model calls yet. WORKING: the server admitted a model call of the attempt. Only while the turn runs.
 	 */
 	phase?: ConversationTurnPhase;
+	/**
+	 * Mentor session position of the last change to this turn. Zero before the first event or outside the session.
+	 */
+	position: number;
 	/**
 	 * The submission or schedule key; the stimulus entry carries the same value
 	 */
@@ -2418,6 +2448,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoMentorActivity = {
 	content: Array<MentorActivity>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoMentorMatch = {
+	content: Array<MentorMatch>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3318,8 +3359,10 @@ export type FollowedItemTrace = {
 	events: Array<OwnItemEvent>;
 	item: ItemRef;
 	live: ReviewLive;
+	outcomes: Array<RunOutcome>;
 	results: Array<ResultList>;
 	review: ReviewRef;
+	runs: Array<RunSummary>;
 };
 
 export type FoundBy = "WEBHOOK" | "SYNC" | "REQUEST" | "BACKFILL" | "SCHEDULE";
@@ -5011,15 +5054,6 @@ export type MentorRoom = {
 
 export type MentorRoomChange = {
 	archived: boolean;
-};
-
-export type MentorSearch = {
-	coverage: string;
-	cursor?: string;
-	matches: Array<MentorMatch>;
-	omitted: Array<string>;
-	position: number;
-	scope: Array<string>;
 };
 
 export type MentorStop = {
@@ -9727,6 +9761,7 @@ export type RunAttempt = {
  * The original stored text, or the reason it can no longer be opened.
  */
 export type RunDetail = {
+	failure?: RunFailure;
 	state: string;
 	value?: string;
 };
@@ -9753,8 +9788,18 @@ export type RunEvent = {
 	until?: Date;
 };
 
+/**
+ * A rejected answer belongs to the protected step. The event carries only its reason code.
+ */
+export type RunFailure = {
+	answer?: string;
+	field?: string;
+	reason: string;
+};
+
 export type RunOutcome = {
 	practiceId: number;
+	practiceName?: string;
 	practiceVersionId: number;
 	reason?: string;
 	resultId?: string;
@@ -10020,14 +10065,33 @@ export type Session = {
 	sessionId: string;
 };
 
+export type SessionClient = "WEB" | "BROWSER_EXTENSION" | "MCP_CLIENT" | "FIGMA_PLUGIN";
+
 export type SessionView = {
-	caseId?: string;
-	messages: Array<Message>;
-	position: number;
+	/**
+	 * what signed in
+	 */
+	client: SessionClient;
+	current: boolean;
+	/**
+	 * what the person calls an editor-host install; absent for the other clients
+	 */
+	deviceLabel?: string;
+	/**
+	 * when the token expires; for an installed client, the session's own deadline
+	 */
+	expiresAt: Date;
+	ip?: string;
+	issuedAt?: Date;
+	/**
+	 * what an editor-host session may do, fixed by its kind; empty for the other clients
+	 */
+	scopes: Array<string>;
+	/**
+	 * the session, unchanged while its tokens rotate; signing out takes it
+	 */
 	sessionId: string;
-	sourceRun?: string;
-	state: string;
-	workflow: string;
+	userAgent?: string;
 };
 
 export type SetCatalogStatusRequest = {
@@ -11723,8 +11787,9 @@ export type WorkSource = {
 };
 
 export type Workflow = {
-	version?: string;
-	workflow: string;
+	meta: WorkflowMeta;
+	name: string;
+	practiceSlugs: Array<string>;
 };
 
 export type WorkflowBase = {
@@ -11794,6 +11859,11 @@ export type WorkflowPackage = {
 	 * Absent before the workspace accepts a catalog package
 	 */
 	workflowVersionId?: string;
+};
+
+export type WorkflowSelection = {
+	version?: string;
+	workflow: string;
 };
 
 export type WorkflowSummary = {
@@ -21644,7 +21714,7 @@ export type CalibrationOpenResponses = {
 	/**
 	 * OK
 	 */
-	200: SessionView;
+	200: CalibrationSessionView;
 };
 
 export type CalibrationOpenResponse = CalibrationOpenResponses[keyof CalibrationOpenResponses];
@@ -21713,7 +21783,7 @@ export type CalibrationResumeResponses = {
 	/**
 	 * OK
 	 */
-	200: SessionView;
+	200: CalibrationSessionView;
 };
 
 export type CalibrationResumeResponse =
@@ -21748,7 +21818,7 @@ export type CalibrationSessionResponses = {
 	/**
 	 * OK
 	 */
-	200: SessionView;
+	200: CalibrationSessionView;
 };
 
 export type CalibrationSessionResponse =
@@ -21818,7 +21888,7 @@ export type CalibrationSteerResponses = {
 	/**
 	 * OK
 	 */
-	200: SessionView;
+	200: CalibrationSessionView;
 };
 
 export type CalibrationSteerResponse = CalibrationSteerResponses[keyof CalibrationSteerResponses];
@@ -21852,7 +21922,7 @@ export type CalibrationStopResponses = {
 	/**
 	 * OK
 	 */
-	200: SessionView;
+	200: CalibrationSessionView;
 };
 
 export type CalibrationStopResponse = CalibrationStopResponses[keyof CalibrationStopResponses];
@@ -21894,7 +21964,7 @@ export type CalibrationTryVersionResponse =
 	CalibrationTryVersionResponses[keyof CalibrationTryVersionResponses];
 
 export type CalibrationWorkflowData = {
-	body: Workflow;
+	body: WorkflowSelection;
 	path: {
 		/**
 		 * Workspace slug
@@ -22874,7 +22944,7 @@ export type ListConversationEntriesError =
 
 export type ListConversationEntriesResponses = {
 	/**
-	 * OK
+	 * The conversation page
 	 */
 	200: CursorPageDtoConversationEntry;
 };
@@ -22948,7 +23018,7 @@ export type GetConversationThreadError =
 
 export type GetConversationThreadResponses = {
 	/**
-	 * OK
+	 * The conversation page
 	 */
 	200: ConversationThread;
 };
@@ -23246,7 +23316,7 @@ export type SearchMessagesResponses = {
 	/**
 	 * OK
 	 */
-	200: MentorSearch;
+	200: CursorPageDtoMentorMatch;
 };
 
 export type SearchMessagesResponse = SearchMessagesResponses[keyof SearchMessagesResponses];
@@ -24887,7 +24957,6 @@ export type GetMentorActivityData = {
 		workspaceSlug: string;
 	};
 	query?: {
-		after?: number;
 		cursor?: string;
 	};
 	url: "/workspaces/{workspaceSlug}/mentor/activity";
@@ -25510,6 +25579,41 @@ export type ListMyReviewsResponses = {
 };
 
 export type ListMyReviewsResponse = ListMyReviewsResponses[keyof ListMyReviewsResponses];
+
+export type GetMyReviewData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}";
+};
+
+export type GetMyReviewErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetMyReviewError = GetMyReviewErrors[keyof GetMyReviewErrors];
+
+export type GetMyReviewResponses = {
+	/**
+	 * OK
+	 */
+	200: FollowedItemTrace;
+};
+
+export type GetMyReviewResponse = GetMyReviewResponses[keyof GetMyReviewResponses];
 
 export type ListMyReviewCallsData = {
 	body?: never;

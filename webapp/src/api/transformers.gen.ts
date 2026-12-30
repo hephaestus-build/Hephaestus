@@ -91,6 +91,7 @@ import type {
 	GetMentoringPlanResponse,
 	GetMentoringPlanVersionResponse,
 	GetMyReviewCallResponse,
+	GetMyReviewResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -184,6 +185,7 @@ import type {
 	ListReviewsResponse,
 	ListRunEventsResponse,
 	ListRunsResponse,
+	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
 	ListSlackOptOutsResponse,
@@ -1217,6 +1219,19 @@ export const dismissRestoreNoticeResponseTransformer = async (
 	if (data) {
 		data = restoreNoticeSchemaResponseTransformer(data);
 	}
+	return data;
+};
+
+const sessionViewSchemaResponseTransformer = (data: any) => {
+	data.expiresAt = new Date(data.expiresAt);
+	if (data.issuedAt) {
+		data.issuedAt = new Date(data.issuedAt);
+	}
+	return data;
+};
+
+export const listSessionsResponseTransformer = async (data: any): Promise<ListSessionsResponse> => {
+	data = data.map((item: any) => sessionViewSchemaResponseTransformer(item));
 	return data;
 };
 
@@ -2397,6 +2412,32 @@ export const listMyReviewsResponseTransformer = async (
 	return data;
 };
 
+const runSummarySchemaResponseTransformer = (data: any) => {
+	if (data.endedAt) {
+		data.endedAt = new Date(data.endedAt);
+	}
+	data.lastProgressAt = new Date(data.lastProgressAt);
+	data.queuedAt = new Date(data.queuedAt);
+	if (data.startedAt) {
+		data.startedAt = new Date(data.startedAt);
+	}
+	return data;
+};
+
+const followedItemTraceSchemaResponseTransformer = (data: any) => {
+	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
+	data.review = reviewRefSchemaResponseTransformer(data.review);
+	data.runs = data.runs.map((item: any) => runSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+export const getMyReviewResponseTransformer = async (data: any): Promise<GetMyReviewResponse> => {
+	data = followedItemTraceSchemaResponseTransformer(data);
+	return data;
+};
+
 const reviewCallSchemaResponseTransformer = (data: any) => {
 	data.askedAt = new Date(data.askedAt);
 	if (data.endedAt) {
@@ -3311,14 +3352,6 @@ export const getItemFactsResponseTransformer = async (data: any): Promise<GetIte
 	return data;
 };
 
-const followedItemTraceSchemaResponseTransformer = (data: any) => {
-	data.events = data.events.map((item: any) => ownItemEventSchemaResponseTransformer(item));
-	data.item = itemRefSchemaResponseTransformer(data.item);
-	data.results = data.results.map((item: any) => resultListSchemaResponseTransformer(item));
-	data.review = reviewRefSchemaResponseTransformer(data.review);
-	return data;
-};
-
 export const getOwnItemTraceResponseTransformer = async (
 	data: any,
 ): Promise<GetOwnItemTraceResponse> => {
@@ -3878,18 +3911,6 @@ export const getReviewTimingResponseTransformer = async (
 	data: any,
 ): Promise<GetReviewTimingResponse> => {
 	data = reviewTimingSchemaResponseTransformer(data);
-	return data;
-};
-
-const runSummarySchemaResponseTransformer = (data: any) => {
-	if (data.endedAt) {
-		data.endedAt = new Date(data.endedAt);
-	}
-	data.lastProgressAt = new Date(data.lastProgressAt);
-	data.queuedAt = new Date(data.queuedAt);
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
 	return data;
 };
 

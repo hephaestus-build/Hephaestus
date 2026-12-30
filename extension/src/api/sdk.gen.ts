@@ -602,6 +602,9 @@ import type {
 	GetMyReviewCallData,
 	GetMyReviewCallErrors,
 	GetMyReviewCallResponses,
+	GetMyReviewData,
+	GetMyReviewErrors,
+	GetMyReviewResponses,
 	GetMyRunStepData,
 	GetMyRunStepErrors,
 	GetMyRunStepResponses,
@@ -9416,6 +9419,24 @@ export const listMyReviews = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/my-reviews",
+		...options,
+	});
+
+/**
+ * Read a review of your work and its runs
+ */
+export const getMyReview = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyReviewData, ThrowOnError>,
+): RequestResult<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyReviewResponses, GetMyReviewErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/my-reviews/{reviewId}",
 		...options,
 	});
 

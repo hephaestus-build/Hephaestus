@@ -3,6 +3,7 @@
 import { client } from "../client.gen.js";
 import type { RequestResult } from "../client/index.js";
 import type { Options } from "../sdk.gen.js";
+import { listSessionsResponseTransformer } from "../transformers.gen.js";
 import type { ListSessionsData, ListSessionsErrors, ListSessionsResponses } from "../types.gen.js";
 
 /**
@@ -12,6 +13,7 @@ export const listSessions = <ThrowOnError extends boolean = false>(
 	options?: Options<ListSessionsData, ThrowOnError>,
 ): RequestResult<ListSessionsResponses, ListSessionsErrors, ThrowOnError> =>
 	(options?.client ?? client).get<ListSessionsResponses, ListSessionsErrors, ThrowOnError>({
+		responseTransformer: listSessionsResponseTransformer,
 		security: [
 			{
 				key: "bearerAuth",

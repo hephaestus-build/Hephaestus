@@ -834,6 +834,7 @@ export const zConversationLink = z.object({
  */
 export const zConversationRead = z.object({
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	position: z.int(),
 });
 
 /**
@@ -851,6 +852,7 @@ export const zConversationThreadSummary = z.object({
 	lastReplyAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latestSeq: z.int(),
 	parentEntryId: z.uuid(),
+	position: z.int(),
 	replyCount: z.int(),
 });
 
@@ -942,6 +944,7 @@ export const zConversationEntry = z.object({
 	kind: zConversationEntryKind,
 	links: z.array(zConversationLink),
 	parentEntryId: z.uuid().optional(),
+	position: z.int(),
 	requestId: z.string().optional(),
 	seq: z.int(),
 	slackDelivery: zConversationEntrySlackDelivery.optional(),
@@ -2365,6 +2368,7 @@ export const zConversationTurn = z.object({
 	parentEntryId: z.uuid().optional(),
 	partial: zConversationTurnPartial.optional(),
 	phase: zConversationTurnPhase.optional(),
+	position: z.int(),
 	requestId: z.string(),
 	scopeEpoch: z.int(),
 	status: zConversationTurnStatus,
@@ -2381,6 +2385,7 @@ export const zConversation = z.object({
 	lastAnswerAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	latestSeq: z.int(),
+	position: z.int(),
 	scopeEpoch: z.int(),
 	threads: z.array(zConversationThreadSummary),
 });
@@ -2958,17 +2963,16 @@ export const zMentorMatch = z.object({
 	roomId: z.string().optional(),
 });
 
-export const zMentorRoomChange = z.object({
-	archived: z.boolean(),
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export const zCursorPageDtoMentorMatch = z.object({
+	content: z.array(zMentorMatch),
+	nextCursor: z.string().optional(),
 });
 
-export const zMentorSearch = z.object({
-	coverage: z.string(),
-	cursor: z.string().optional(),
-	matches: z.array(zMentorMatch),
-	omitted: z.array(z.string()),
-	position: z.int(),
-	scope: z.array(z.string()),
+export const zMentorRoomChange = z.object({
+	archived: z.boolean(),
 });
 
 export const zMentorStop = z.object({
@@ -3072,6 +3076,16 @@ export const zMessage = z.object({
 	state: z.string(),
 	stoppedRun: z.uuid().optional(),
 	text: z.string(),
+});
+
+export const zCalibrationSessionView = z.object({
+	caseId: z.uuid().optional(),
+	messages: z.array(zMessage),
+	position: z.int(),
+	sessionId: z.uuid(),
+	sourceRun: z.uuid().optional(),
+	state: z.string(),
+	workflow: z.string(),
 });
 
 /**
@@ -6455,14 +6469,6 @@ export const zRunAttempt = z.object({
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
-/**
- * The original stored text, or the reason it can no longer be opened.
- */
-export const zRunDetail = z.object({
-	state: z.string(),
-	value: z.string().optional(),
-});
-
 export const zRunEvent = z.object({
 	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	attempt: z
@@ -6503,8 +6509,27 @@ export const zCursorPageDtoRunEvent = z.object({
 	nextCursor: z.string().optional(),
 });
 
+/**
+ * A rejected answer belongs to the protected step. The event carries only its reason code.
+ */
+export const zRunFailure = z.object({
+	answer: z.string().optional(),
+	field: z.string().optional(),
+	reason: z.string(),
+});
+
+/**
+ * The original stored text, or the reason it can no longer be opened.
+ */
+export const zRunDetail = z.object({
+	failure: zRunFailure.optional(),
+	state: z.string(),
+	value: z.string().optional(),
+});
+
 export const zRunOutcome = z.object({
 	practiceId: z.int(),
+	practiceName: z.string().optional(),
 	practiceVersionId: z.int(),
 	reason: z.string().optional(),
 	resultId: z.uuid().optional(),
@@ -6897,14 +6922,18 @@ export const zSession = z.object({
 	sessionId: z.uuid(),
 });
 
+export const zSessionClient = z.enum(["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"]);
+
 export const zSessionView = z.object({
-	caseId: z.uuid().optional(),
-	messages: z.array(zMessage),
-	position: z.int(),
+	client: zSessionClient,
+	current: z.boolean(),
+	deviceLabel: z.string().optional(),
+	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	ip: z.string().optional(),
+	issuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
+	scopes: z.array(z.string()),
 	sessionId: z.uuid(),
-	sourceRun: z.uuid().optional(),
-	state: z.string(),
-	workflow: z.string(),
+	userAgent: z.string().optional(),
 });
 
 export const zSetCatalogStatusRequest = z.object({
@@ -7826,8 +7855,10 @@ export const zFollowedItemTrace = z.object({
 	events: z.array(zOwnItemEvent),
 	item: zItemRef,
 	live: zReviewLive,
+	outcomes: z.array(zRunOutcome),
 	results: z.array(zResultList),
 	review: zReviewRef,
+	runs: z.array(zRunSummary),
 });
 
 export const zListedScanReportItem = z.object({
@@ -8959,21 +8990,6 @@ export const zWorkSource = z.object({
 	usable: z.boolean(),
 });
 
-export const zWorkflow = z.object({
-	version: z
-		.string()
-		.regex(/[1-9][0-9]{0,17}/)
-		.optional(),
-	workflow: z.string().regex(/[a-z0-9][a-z0-9-]{0,63}/),
-});
-
-export const zReviewCalls = z.object({
-	calls: z.array(zReviewCall),
-	contentState: zReviewContentState,
-	reviewId: z.uuid(),
-	workflows: z.array(zWorkflow),
-});
-
 export const zWorkflowBase = z.object({
 	draftRevision: z.int(),
 	expectedVersion: z
@@ -9022,6 +9038,19 @@ export const zWorkflowMeta = z.object({
 	models: z.array(z.string()),
 	name: z.string(),
 	phases: z.array(zPhase),
+});
+
+export const zWorkflow = z.object({
+	meta: zWorkflowMeta,
+	name: z.string(),
+	practiceSlugs: z.array(z.string()),
+});
+
+export const zReviewCalls = z.object({
+	calls: z.array(zReviewCall),
+	contentState: zReviewContentState,
+	reviewId: z.uuid(),
+	workflows: z.array(zWorkflow),
 });
 
 /**
@@ -9263,6 +9292,14 @@ export const zPracticeWorkflow = z.object({
 	previousUse: zPracticeVersion.optional(),
 	standardInstructions: z.string().optional(),
 	targets: z.array(zPracticeWorkflowTarget),
+});
+
+export const zWorkflowSelection = z.object({
+	version: z
+		.string()
+		.regex(/[1-9][0-9]{0,17}/)
+		.optional(),
+	workflow: z.string().regex(/[a-z0-9][a-z0-9-]{0,63}/),
 });
 
 export const zWorkflowSummary = z.object({

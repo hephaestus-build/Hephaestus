@@ -1567,6 +1567,41 @@ export const BrowserFaultsReportSchema = {
 	required: ["faults"],
 } as const;
 
+export const CalibrationSessionViewSchema = {
+	type: "object",
+	properties: {
+		caseId: {
+			type: "string",
+			format: "uuid",
+		},
+		messages: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/Message",
+			},
+		},
+		position: {
+			type: "integer",
+			format: "int64",
+		},
+		sessionId: {
+			type: "string",
+			format: "uuid",
+		},
+		sourceRun: {
+			type: "string",
+			format: "uuid",
+		},
+		state: {
+			type: "string",
+		},
+		workflow: {
+			type: "string",
+		},
+	},
+	required: ["messages", "position", "sessionId", "state", "workflow"],
+} as const;
+
 export const CapturedExtentSchema = {
 	type: "string",
 	enum: ["WHOLE_PAGE", "PART_OF_PAGE"],
@@ -3214,6 +3249,12 @@ export const ConversationSchema = {
 			format: "int64",
 			description: "Sequence number of the newest top-level message shown; 0 when there is none",
 		},
+		position: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Mentor session position of this snapshot. Zero before the first event or outside the session.",
+		},
 		scopeEpoch: {
 			type: "integer",
 			format: "int64",
@@ -3228,7 +3269,7 @@ export const ConversationSchema = {
 			},
 		},
 	},
-	required: ["activeTurns", "latestSeq", "scopeEpoch", "threads"],
+	required: ["activeTurns", "latestSeq", "position", "scopeEpoch", "threads"],
 } as const;
 
 export const ConversationAnswerRefSchema = {
@@ -3359,6 +3400,12 @@ export const ConversationEntrySchema = {
 			description:
 				"Set when the message is in a thread: the top-level message the thread replies to",
 		},
+		position: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
+		},
 		requestId: {
 			type: "string",
 			description:
@@ -3418,6 +3465,7 @@ export const ConversationEntrySchema = {
 		"id",
 		"kind",
 		"links",
+		"position",
 		"seq",
 		"surface",
 		"text",
@@ -3499,7 +3547,14 @@ export const ConversationReadSchema = {
 			format: "date-time",
 			description: "The read marker; absent when the developer has no conversation yet",
 		},
+		position: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Mentor session position of this read marker snapshot. Zero before the first event or outside the session.",
+		},
 	},
+	required: ["position"],
 } as const;
 
 export const ConversationReadRequestSchema = {
@@ -3571,6 +3626,12 @@ export const ConversationThreadSummarySchema = {
 			format: "uuid",
 			description: "The message the thread replies to",
 		},
+		position: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Mentor session position of the last change in this thread. Zero before the first event or outside the session.",
+		},
 		replyCount: {
 			type: "integer",
 			format: "int64",
@@ -3578,7 +3639,7 @@ export const ConversationThreadSummarySchema = {
 				"Messages in the thread; can count a Hephaestus message without text whose feedback is no longer shown",
 		},
 	},
-	required: ["conversationId", "latestSeq", "parentEntryId", "replyCount"],
+	required: ["conversationId", "latestSeq", "parentEntryId", "position", "replyCount"],
 } as const;
 
 export const ConversationTurnSchema = {
@@ -3635,6 +3696,12 @@ export const ConversationTurnSchema = {
 			description:
 				"Where the running attempt stands. STARTING: it prepares, and the server admitted none of its model calls yet. WORKING: the server admitted a model call of the attempt. Only while the turn runs.",
 		},
+		position: {
+			type: "integer",
+			format: "int64",
+			description:
+				"Mentor session position of the last change to this turn. Zero before the first event or outside the session.",
+		},
 		requestId: {
 			type: "string",
 			description: "The submission or schedule key; the stimulus entry carries the same value",
@@ -3663,6 +3730,7 @@ export const ConversationTurnSchema = {
 		"createdAt",
 		"id",
 		"maxAttempts",
+		"position",
 		"requestId",
 		"scopeEpoch",
 		"status",
@@ -4651,6 +4719,24 @@ export const CursorPageDTOMentorActivitySchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/MentorActivity",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOMentorMatchSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/MentorMatch",
 			},
 		},
 		nextCursor: {
@@ -6647,6 +6733,12 @@ export const FollowedItemTraceSchema = {
 		live: {
 			$ref: "#/components/schemas/ReviewLive",
 		},
+		outcomes: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RunOutcome",
+			},
+		},
 		results: {
 			type: "array",
 			items: {
@@ -6656,8 +6748,14 @@ export const FollowedItemTraceSchema = {
 		review: {
 			$ref: "#/components/schemas/ReviewRef",
 		},
+		runs: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/RunSummary",
+			},
+		},
 	},
-	required: ["events", "item", "live", "results", "review"],
+	required: ["events", "item", "live", "outcomes", "results", "review", "runs"],
 } as const;
 
 export const FoundBySchema = {
@@ -9721,41 +9819,6 @@ export const MentorRoomChangeSchema = {
 		},
 	},
 	required: ["archived"],
-} as const;
-
-export const MentorSearchSchema = {
-	type: "object",
-	properties: {
-		coverage: {
-			type: "string",
-		},
-		cursor: {
-			type: "string",
-		},
-		matches: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/MentorMatch",
-			},
-		},
-		omitted: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-		position: {
-			type: "integer",
-			format: "int64",
-		},
-		scope: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-	},
-	required: ["coverage", "matches", "omitted", "position", "scope"],
 } as const;
 
 export const MentorStopSchema = {
@@ -21912,6 +21975,9 @@ export const RunDetailSchema = {
 	type: "object",
 	description: "The original stored text, or the reason it can no longer be opened.",
 	properties: {
+		failure: {
+			$ref: "#/components/schemas/RunFailure",
+		},
 		state: {
 			type: "string",
 		},
@@ -22000,12 +22066,33 @@ export const RunEventSchema = {
 	required: ["attempts", "ids", "kind", "path", "position", "sourcePath"],
 } as const;
 
+export const RunFailureSchema = {
+	type: "object",
+	description:
+		"A rejected answer belongs to the protected step. The event carries only its reason code.",
+	properties: {
+		answer: {
+			type: "string",
+		},
+		field: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+	},
+	required: ["reason"],
+} as const;
+
 export const RunOutcomeSchema = {
 	type: "object",
 	properties: {
 		practiceId: {
 			type: "integer",
 			format: "int64",
+		},
+		practiceName: {
+			type: "string",
 		},
 		practiceVersionId: {
 			type: "integer",
@@ -22763,39 +22850,55 @@ export const SessionSchema = {
 	required: ["sessionId"],
 } as const;
 
+export const SessionClientSchema = {
+	type: "string",
+	enum: ["WEB", "BROWSER_EXTENSION", "MCP_CLIENT", "FIGMA_PLUGIN"],
+} as const;
+
 export const SessionViewSchema = {
 	type: "object",
 	properties: {
-		caseId: {
+		client: {
+			$ref: "#/components/schemas/SessionClient",
+			description: "what signed in",
+		},
+		current: {
+			type: "boolean",
+		},
+		deviceLabel: {
 			type: "string",
-			format: "uuid",
+			description: "what the person calls an editor-host install; absent for the other clients",
 		},
-		messages: {
+		expiresAt: {
+			type: "string",
+			format: "date-time",
+			description: "when the token expires; for an installed client, the session's own deadline",
+		},
+		ip: {
+			type: "string",
+		},
+		issuedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		scopes: {
 			type: "array",
+			description:
+				"what an editor-host session may do, fixed by its kind; empty for the other clients",
 			items: {
-				$ref: "#/components/schemas/Message",
+				type: "string",
 			},
-		},
-		position: {
-			type: "integer",
-			format: "int64",
 		},
 		sessionId: {
 			type: "string",
 			format: "uuid",
+			description: "the session, unchanged while its tokens rotate; signing out takes it",
 		},
-		sourceRun: {
-			type: "string",
-			format: "uuid",
-		},
-		state: {
-			type: "string",
-		},
-		workflow: {
+		userAgent: {
 			type: "string",
 		},
 	},
-	required: ["messages", "position", "sessionId", "state", "workflow"],
+	required: ["client", "current", "expiresAt", "scopes", "sessionId"],
 } as const;
 
 export const SetCatalogStatusRequestSchema = {
@@ -25774,16 +25877,20 @@ export const WorkSourceSchema = {
 export const WorkflowSchema = {
 	type: "object",
 	properties: {
-		version: {
-			type: "string",
-			pattern: "[1-9][0-9]{0,17}",
+		meta: {
+			$ref: "#/components/schemas/WorkflowMeta",
 		},
-		workflow: {
+		name: {
 			type: "string",
-			pattern: "[a-z0-9][a-z0-9-]{0,63}",
+		},
+		practiceSlugs: {
+			type: "array",
+			items: {
+				type: "string",
+			},
 		},
 	},
-	required: ["workflow"],
+	required: ["meta", "name", "practiceSlugs"],
 } as const;
 
 export const WorkflowBaseSchema = {
@@ -25934,6 +26041,21 @@ export const WorkflowPackageSchema = {
 		},
 	},
 	required: ["key", "name", "practiceKey", "steps"],
+} as const;
+
+export const WorkflowSelectionSchema = {
+	type: "object",
+	properties: {
+		version: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		workflow: {
+			type: "string",
+			pattern: "[a-z0-9][a-z0-9-]{0,63}",
+		},
+	},
+	required: ["workflow"],
 } as const;
 
 export const WorkflowSummarySchema = {
