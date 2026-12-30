@@ -65,12 +65,28 @@ public class WorkspaceTeamSettingsService {
     /** A descendant can carry its parent's name in its provider path. */
     @Transactional(readOnly = true)
     public Set<Long> getExcludedTeamIds(long workspaceId, long organizationId, boolean excludeSecret) {
+        return excludedTeamIds(workspaceId, organizationId, true, excludeSecret);
+    }
+
+    /** The secret teams that the tool does not show to the reader, with the teams inside them that they are not in. */
+    @Transactional(readOnly = true)
+    public Set<Long> getSecretTeamIds(long workspaceId, long organizationId) {
+        return excludedTeamIds(workspaceId, organizationId, false, true);
+    }
+
+    private Set<Long> excludedTeamIds(
+            long workspaceId, long organizationId, boolean excludeHidden, boolean excludeSecret) {
         var secretTeamProviders = Arrays.stream(IdentityProviderType.values())
                 .filter(IdentityProviderType::keepsSecretTeamsFromMembers)
                 .map(Enum::name)
                 .toList();
         return teamSettingsRepository.findExcludedTeamIds(
-                workspaceId, organizationId, excludeSecret, secretTeamProviders, CurrentAccount.idOrNull());
+                workspaceId,
+                organizationId,
+                excludeHidden,
+                excludeSecret,
+                secretTeamProviders,
+                CurrentAccount.idOrNull());
     }
 
     /** Returns empty when the team does not exist in the workspace. */

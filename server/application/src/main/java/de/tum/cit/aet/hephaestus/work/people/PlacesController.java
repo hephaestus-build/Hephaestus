@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.people;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
@@ -22,13 +23,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Tag(name = "Places", description = "Connected tools of a workspace and their places")
 public class PlacesController {
     private final WorkPlaces places;
+    private final WorkspaceAccessService access;
 
     @GetMapping("/tools")
+    @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(
             operationId = "listTools",
-            summary = "List the tools that you can see, with each tool's words for places, roles and activities")
+            summary = "List the tools that you can see, with each tool's words for places, roles and activities",
+            description =
+                    "An instance admin who is not a member of the workspace gets every tool that Hephaestus knows,"
+                            + " and not which of them the workspace uses.")
     public List<ToolDTO> listTools(WorkspaceContext workspace) {
-        return places.tools(workspace.id(), CurrentAccount.requireId());
+        return access.isMemberWithoutElevation()
+                ? places.tools(workspace.id(), CurrentAccount.requireId())
+                : places.vocabulary();
     }
 
     @GetMapping("/places")

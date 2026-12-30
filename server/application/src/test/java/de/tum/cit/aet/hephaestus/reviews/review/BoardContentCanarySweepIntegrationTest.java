@@ -306,6 +306,7 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
             Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
             Map.entry(W + "/people", "Workspace members and linked accounts."),
+            Map.entry(W + "/people/me", "The reader’s own accounts and visible memberships."),
             Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
             Map.entry(W + "/places", "Places visible to the reader in each tool."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
