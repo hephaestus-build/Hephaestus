@@ -295,7 +295,7 @@ assert.equal(erased[2]?.text, "");
 await seed("10", at, "HELPFUL");
 assert.deepEqual(await absorb("10", "9"), running(0));
 const erase = { owner: owner("9"), generation: 1, op: "erase" };
-world.holds(["USER 10", "USER 7", "Private 3"]);
+await world.holds(["USER 10", "USER 7", "Private 3"]);
 await accepted(world.post(world.mentor("9"), "control", "erase", erase));
 await world.restart();
 await complete("10", "9");

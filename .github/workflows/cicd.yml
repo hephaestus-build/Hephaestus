@@ -560,7 +560,7 @@ jobs:
               - 'runtime/src/**'
               - 'runtime/*.capnp'
               - 'runtime/build.ts'
-              - 'runtime/test/{review,workers}.ts'
+              - 'runtime/test/{review,state,workers}.ts'
               - 'server/**'
               # Server tests read these pages; check-affected.test.ts holds them in step with
               # `serverDocs` in scripts/check-affected.ts.

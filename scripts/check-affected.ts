@@ -126,7 +126,7 @@ export function isMigrationFragment(file: string): boolean {
 function toolingScopes(file: string, scopes: Set<Scope>) {
 	scopes.add("agents");
 	if (
-		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|workers)\.ts)$/u.test(
+		/^runtime\/(?:package\.json|src\/.*|[^/]+\.capnp|build\.ts|test\/(?:review|state|workers)\.ts)$/u.test(
 			file,
 		)
 	) {
