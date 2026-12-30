@@ -1,11 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.place.PersonSettings;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -14,10 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 class HiddenContributorService {
-    private final WorkspaceMemberships memberships;
     private final ActivityPeopleQueryRepository people;
     private final PersonDataCopyFence copyFence;
-    private final Removals removals;
+    private final PersonSettings personSettings;
     private final ScmReferences references;
 
     /** The people an admin hid who have no membership: the only ones no other screen can show again. */
@@ -34,9 +32,6 @@ class HiddenContributorService {
     public void hide(long workspaceId, long userId, boolean hide) {
         copyFence.holdForCapture();
         if (!people.canClassify(workspaceId, userId)) throw new EntityNotFoundException("Contributor", userId);
-        long accountId = memberships.accountIdForUser(userId);
-        if (!removals.holdForAccount(accountId, Removals.AccountWrite.CONTENT))
-            throw new EntityNotFoundException("Contributor", userId);
-        memberships.setContributorHidden(workspaceId, accountId, hide);
+        personSettings.hide(workspaceId, userId, hide);
     }
 }

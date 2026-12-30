@@ -104,15 +104,6 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
                   EXISTS (SELECT 1 FROM team_membership tm WHERE tm.user_id = u.id AND tm.team_id IN (:#{#scope.teamIds()}))
                   AND EXISTS (SELECT 1 FROM team_repository_permission p
                       WHERE p.repository_id = e.repository_id AND p.team_id IN (:#{#scope.teamIds()}))
-                  AND NOT EXISTS (SELECT 1 FROM workspace_team_repository_settings s
-                      WHERE s.workspace_id = :#{#scope.workspaceId()} AND s.repository_id = e.repository_id
-                        AND s.team_id IN (:#{#scope.teamIds()}) AND s.hidden_from_contributions)
-                  AND (e.target_type <> 'review' OR NOT EXISTS (
-                      SELECT 1 FROM workspace_team_label_filter f WHERE f.workspace_id = :#{#scope.workspaceId()}
-                      AND f.team_id IN (:#{#scope.teamIds()}) AND f.label_id IN (
-                          SELECT l.id FROM label l WHERE l.repository_id = e.repository_id)) OR EXISTS (
-                      SELECT 1 FROM workspace_team_label_filter f JOIN issue_label il ON il.label_id = f.label_id
-                      WHERE f.workspace_id = :#{#scope.workspaceId()} AND f.team_id IN (:#{#scope.teamIds()}) AND il.issue_id = pr.id))
               ))
               AND (e.target_type <> 'review' OR (pr.author_id IS NULL OR pr.author_id <> e.actor_id))
               AND""" + SHOWN;
