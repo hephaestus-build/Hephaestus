@@ -9,8 +9,10 @@ import graphql.ExecutionInput;
 import graphql.GraphQLError;
 import graphql.ParseAndValidate;
 import graphql.ParseAndValidateResult;
+import graphql.language.FragmentDefinition;
 import graphql.language.NonNullType;
 import graphql.language.OperationDefinition;
+import graphql.parser.Parser;
 import graphql.schema.GraphQLSchema;
 import graphql.schema.idl.SchemaParser;
 import graphql.schema.idl.TypeDefinitionRegistry;
@@ -89,6 +91,23 @@ class GraphQlOperationDocumentValidationTest extends BaseUnitTest {
             String label, GraphQLSchema schema, FragmentMergingDocumentSource documentSource, String documentName) {
         String documentText = documentSource.getDocument(documentName).block();
         assertThat(documentText).as("document %s could not be loaded", label).isNotNull();
+
+        if (label.startsWith("github")) {
+            var document = Parser.parse(documentText);
+            var operations = document.getDefinitionsOfType(OperationDefinition.class);
+            assertThat(operations).singleElement().satisfies(operation -> {
+                assertThat(operation.getName()).isEqualTo(documentName);
+                assertThat(operation.getOperation())
+                        .isEqualTo(
+                                documentName.startsWith("Get")
+                                        ? OperationDefinition.Operation.QUERY
+                                        : OperationDefinition.Operation.MUTATION);
+            });
+            assertThat(document.getDefinitions())
+                    .hasSize(1
+                            + document.getDefinitionsOfType(FragmentDefinition.class)
+                                    .size());
+        }
 
         ParseAndValidateResult result = ParseAndValidate.parseAndValidate(
                 schema, ExecutionInput.newExecutionInput(documentText).build());

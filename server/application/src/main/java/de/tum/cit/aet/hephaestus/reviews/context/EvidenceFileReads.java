@@ -6,9 +6,10 @@ import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.safePath
 
 import de.tum.cit.aet.hephaestus.agentruns.context.AttemptFolderBusyException;
 import de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest;
+import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -21,29 +22,30 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.json.JsonMapper;
 
-/**
- * Reads captured files from the folder of the job's running attempt that {@link JobEvidenceFiles} keeps.
- */
+/** Reads captured files from the current attempt's folder or its recorded copy. */
 @Component
 @NamedInterface(name = "evidence", propagate = false)
 public class EvidenceFileReads {
-    /** Invalid UTF-8 cannot match a quote: this lone surrogate is rejected by quoteDigest. */
+
+    /** Keep invalid UTF-8 distinct from a literal replacement character in the captured text. */
     private static final String UNDECODABLE = "\uDC00";
 
     private static final long TEXT_READ_LIMIT = 32 * 1024 * 1024L;
 
     private final JobEvidenceFiles folders;
     private final FabricLayout layout;
-    private final JsonMapper json;
+    private final AttemptInputs inputs;
 
-    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout, JsonMapper json) {
+    public EvidenceFileReads(JobEvidenceFiles folders, FabricLayout layout, AttemptInputs inputs) {
         this.folders = folders;
         this.layout = layout;
-        this.json = json;
+        this.inputs = inputs;
     }
 
     public EvidenceDirectory verificationDirectory(ReviewJob job) {
@@ -83,25 +85,22 @@ public class EvidenceFileReads {
                 .replaceWith(UNDECODABLE);
     }
 
-    /** The captured diff and its revisions, checked against the attempt's manifest. */
+    /** Get the digest before taking the live-copy fence. Open the index only while that fence holds. */
+    public Supplier<RecordedManifest> prepareManifest(ReviewJob job, Set<String> paths, @Nullable SourceKind change) {
+        String digest = RecordedManifest.manifestDigest(folders.runningFiles(job));
+        Path file = directory(layout.jobsRoot(), job).resolve(SandboxLayout.MANIFEST_PATH);
+        return () -> EvidenceFolders.readManifest(file, digest, paths, change);
+    }
+
+    /** The captured diff and its revisions, checked against the copy's recorded file list. */
     public Optional<String> pinnedChange(ReviewJob job) {
-        var path = "context/change.json";
-        var capture = job.getCapture();
-        if (capture == null || !capture.path("manifest").isObject()) return Optional.empty();
-        var manifest = json.treeToValue(capture.path("manifest"), JobFolderIndex.class);
-        return manifest.files().stream()
-                .map(entry -> entry.file())
-                .filter(file -> file.path().equals(path) && file.bytes() <= TEXT_READ_LIMIT)
-                .findFirst()
-                .flatMap(file -> folders.retainedFile(job, path, TEXT_READ_LIMIT)
-                        .map(bytes -> {
-                            requireDigest(file.sha256(), ProvenanceDigest.sha256Hex(bytes));
-                            try {
-                                return decoder().decode(ByteBuffer.wrap(bytes)).toString();
-                            } catch (IOException failure) {
-                                throw new UncheckedIOException(failure);
-                            }
-                        }));
+        return inputs.retainedFile(job, "context/change.json", TEXT_READ_LIMIT).map(bytes -> {
+            try {
+                return decoder().decode(ByteBuffer.wrap(bytes)).toString();
+            } catch (IOException failure) {
+                throw new UncheckedIOException(failure);
+            }
+        });
     }
 
     private void requireFolder(ReviewJob job, boolean localOnly) {

@@ -7,12 +7,14 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
-import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueSyncService;
@@ -90,6 +92,9 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
         repository.setId(2L);
         repository.setNameWithOwner("test-org/test-repo");
         when(repositories.findById(2L)).thenReturn(Optional.of(repository));
+    }
+
+    private void scriptPulls() {
         when(clients.forScope(eq(1L), any())).thenReturn(client);
         when(client.documentName(anyString())).thenAnswer(invocation -> {
             documents.add(invocation.getArgument(0));
@@ -106,7 +111,6 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldKeepTheIssueWatermarkOverlapAndSkipEmptyReads() {
-        when(field.toEntity(Integer.class)).thenReturn(0);
 
         assertThat(issues().syncForRepository(1L, 2L, null, WATERMARK).result()).isEqualTo(SyncResult.completed(0));
 
@@ -116,7 +120,6 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldLimitTheFirstIssueReadToTheConfiguredTimeframe() {
-        when(field.toEntity(Integer.class)).thenReturn(0);
         Instant earliest = Instant.now().minus(Duration.ofDays(7));
 
         assertThat(issues().syncForRepository(1L, 2L, null, null).result()).isEqualTo(SyncResult.completed(0));
@@ -128,10 +131,6 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldResumeIssuePagesWithTheSameWatermarkOverlap() {
-        var empty = new GHIssueConnection();
-        empty.setNodes(List.of());
-        when(field.toEntity(GHIssueConnection.class)).thenReturn(empty);
-
         issues().syncForRepository(1L, 2L, "resume-cursor", WATERMARK);
 
         assertThat(documents).containsExactly("GetRepositoryIssues");
@@ -140,6 +139,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldReadPullRequestsInsideTheWatermarkOverlap() {
+        scriptPulls();
         latestPullRequest("2026-01-01T11:57:00Z");
         emptyPullRequestPage();
 
@@ -150,6 +150,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldSkipPullRequestsBeforeTheBufferedWatermark() {
+        scriptPulls();
         latestPullRequest("2026-01-01T11:54:00Z");
 
         assertThat(pullRequests().syncForRepository(1L, 2L, null, WATERMARK).result())
@@ -160,6 +161,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldReadPullRequestPagesWhenTheProbeHasNoUpdateTime() {
+        scriptPulls();
         when(field.toEntityList(ArgumentMatchers.<ParameterizedTypeReference<Map<String, Object>>>any()))
                 .thenReturn(List.of(Map.of("number", 1)));
         emptyPullRequestPage();
@@ -171,6 +173,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldResumePullRequestPagesWithoutRepeatingTheProbe() {
+        scriptPulls();
         emptyPullRequestPage();
 
         pullRequests().syncForRepository(1L, 2L, "resume-cursor", WATERMARK);
@@ -181,6 +184,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldReadRecentPullRequestsOnTheFirstSync() {
+        scriptPulls();
         latestPullRequest(Instant.now().minus(Duration.ofDays(6)).toString());
         emptyPullRequestPage();
 
@@ -191,6 +195,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldLeaveOlderPullRequestsToHistoricalBackfillOnTheFirstSync() {
+        scriptPulls();
         latestPullRequest(Instant.now().minus(Duration.ofDays(8)).toString());
 
         assertThat(pullRequests().syncForRepository(1L, 2L, null, null).result())
@@ -201,6 +206,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
 
     @Test
     void shouldNotResumeAWindowThatEndedBeforeThePageCap() {
+        scriptPulls();
         emptyPullRequestPage();
 
         assertThat(pullRequests()
@@ -223,7 +229,13 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
     private GitHubIssueSyncService issues() {
         return new GitHubIssueSyncService(
                 repositories,
-                clients,
+                GitHubRepositoryPagesFixture.reads((grant, document, args, waiter) -> {
+                    documents.add(document);
+                    variables.putAll(args.text());
+                    return new GitHubContent.Data("""
+                            {"repository":{"issues":{"totalCount":0,"nodes":[]}}}
+                            """, List.of());
+                }),
                 mock(GitHubIssueProcessor.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
@@ -249,6 +261,7 @@ class GitHubIncrementalSyncTest extends BaseUnitTest {
                 SYNC,
                 SCHEDULE,
                 mock(GitHubExceptionClassifier.class),
-                mock(GitHubGraphQlSyncCoordinator.class));
+                mock(GitHubGraphQlSyncCoordinator.class),
+                mock(GitHubReads.class));
     }
 }

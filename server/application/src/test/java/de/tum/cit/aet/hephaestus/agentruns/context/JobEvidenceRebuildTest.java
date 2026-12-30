@@ -81,7 +81,7 @@ class JobEvidenceRebuildTest {
     }
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), inputs);
     }
 
     private AttemptCopyReceipts receipts(JobEvidenceFiles files) {

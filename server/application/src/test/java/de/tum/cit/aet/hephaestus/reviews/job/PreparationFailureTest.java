@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.ReviewSourceNotReadyException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.context.EvidenceCollectionException;
+import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.io.IOException;
@@ -29,6 +30,17 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 @Tag("unit")
 class PreparationFailureTest {
+    @Test
+    void shouldIdentifyAnExpiredCopyWithoutDisclosingItsContents() {
+        var failure = PreparationFailure.of(
+                PreparationFailure.Stage.INPUTS,
+                new CheckoutUnverifiedException(CheckoutUnverifiedException.Reason.COPY_EXPIRED, "private"));
+        assertThat(failure.diagnosis(1))
+                .contains("COPY_EXPIRED", "CHECKOUT_UNVERIFIED")
+                .doesNotContain("private");
+        assertThat(failure.message()).contains("expired").doesNotContain("private");
+    }
+
     static Stream<Arguments> failures() {
         return Stream.of(
                 Arguments.of(new ReviewSourceNotReadyException("pending"), PreparationFailure.Kind.SOURCE_NOT_READY),

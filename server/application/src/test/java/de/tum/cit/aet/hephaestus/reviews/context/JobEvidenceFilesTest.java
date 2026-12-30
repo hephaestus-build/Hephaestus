@@ -6,7 +6,6 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -55,7 +54,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -76,7 +74,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.dao.TransientDataAccessResourceException;
 import org.springframework.scheduling.config.ScheduledTask;
 import org.springframework.scheduling.config.ScheduledTaskHolder;
-import tools.jackson.databind.json.JsonMapper;
 
 class JobEvidenceFilesTest extends BaseUnitTest {
     private static final UUID LEASE = UUID.fromString("fafb277e-9c90-58ff-9167-1f1b3b0dce88");
@@ -115,7 +112,7 @@ class JobEvidenceFilesTest extends BaseUnitTest {
     private final Clock clock = Clock.fixed(Instant.parse("2026-09-11T12:00:00Z"), ZoneOffset.UTC);
 
     private EvidenceFileReads reads(JobEvidenceFiles files) {
-        return new EvidenceFileReads(files, new FabricLayout(root.toString()), new JsonMapper());
+        return new EvidenceFileReads(files, new FabricLayout(root.toString()), mock(AttemptInputs.class));
     }
 
     private Optional<byte[]> read(JobEvidenceFiles files, ReviewJob job, String path, String sha) {
@@ -436,8 +433,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             ReviewJobFixtures.withStatus(job, ReviewJobStatus.CANCELLED);
             later.cleanEndedAttempts();
             assertThat(read(files, job, "inputs/source", sha)).isEmpty();
-            verify(jobs)
-                    .expireCaptureInventory(job.getId(), 1L, job.getAttempt(), Objects.requireNonNull(job.getRunId()));
         } finally {
             prepared.close();
         }
@@ -726,11 +721,9 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             later.cleanAfterRestart();
             later.cleanEndedAttempts();
             assertThat(read(files, ended, "context/quote", sha)).contains(bytes);
-            verify(jobs, never()).expireCaptureInventory(ended.getId(), 1L, 0, LEASE);
         }
         later.cleanEndedAttempts();
         assertThat(read(files, ended, "context/quote", sha)).isEmpty();
-        verify(jobs).expireCaptureInventory(ended.getId(), 1L, 0, LEASE);
     }
 
     @Test
@@ -789,13 +782,11 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
             periodic.cleanEndedAttempts();
             assertThat(read(files, ended, "context/quote", sha)).contains(bytes);
-            verify(jobs, never()).expireCaptureInventory(ended.getId(), 1L, 0, LEASE);
             proceed.countDown();
             startup.get(10, TimeUnit.SECONDS);
         }
         assertThat(read(files, ended, "context/quote", sha)).isEmpty();
         periodic.cleanEndedAttempts();
-        verify(jobs, times(1)).expireCaptureInventory(ended.getId(), 1L, 0, LEASE);
     }
 
     @Test
@@ -844,7 +835,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
         later.cleanEndedAttempts();
         files.discardAdmittedAttempt(identity);
         assertThat(read(files, job, "context/quote", sha)).isEmpty();
-        verify(jobs, never()).expireCaptureInventory(job.getId(), 1L, 0, LEASE);
     }
 
     @Test

@@ -143,6 +143,7 @@ ResultHistoryRepository#forItem CHECKED_IN_JAVA its own SQL applies BoardAudienc
 ResultRepository#countMatching CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads
 ResultRepository#countProblems CHECKED_IN_JAVA ResultQueriesImpl's SQL builder applies BoardAudience.STAFF_RESULT for staff and BoardAudience.RESULT for personal reads
 ResultRepository#deliveredGuidance CHECKED_IN_JAVA PracticeStandingService passes ids from forDevelopersSince, whose SQL applies BoardAudience.RESULT
+ResultRepository#earlierProblemPaths ALL_ROWS NEVER_SERVED admission selects the captured texts at the paths of earlier problems before it saves a result; it serves no row
 ResultRepository#expiredUnreferencedIds ALL_ROWS NEVER_SERVED the retention job finds expired results to delete; it serves no row to a reader
 ResultRepository#findBasisOfFeedback CHECKED_IN_JAVA the feedback thread reads the basis of feedback that its caller already let the reader read; a board review has no feedback row
 ResultRepository#findById ALL_ROWS NEVER_SERVED ThreadEvidence.owner gives FeedbackThreadResolver the work of a result id it already holds; it serves no row
