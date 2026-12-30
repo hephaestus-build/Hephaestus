@@ -345,6 +345,7 @@ function serveIntegrationPage(kind: "GITLAB" | "SLACK" | "OUTLINE") {
 				kind,
 				reference: exampleReference({ kind: "tool", provider: kind, id: "7", title: kind }),
 				displayName: kind,
+				severalConnections: kind === "GITLAB",
 				nextAction: "SYNC",
 				managedAtProvider: false,
 				credentialsStored: true,

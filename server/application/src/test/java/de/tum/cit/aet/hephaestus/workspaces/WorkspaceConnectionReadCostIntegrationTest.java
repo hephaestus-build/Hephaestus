@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -105,7 +104,6 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
 
         assertThat(read.value().hasRoster()).isFalse();
         assertThat(read.value().kind()).isEqualTo("GITLAB");
-        assertThat(read.value().providerType()).isEqualTo(IdentityProviderType.GITLAB);
         assertThat(read.value().serverUrl()).isEqualTo("https://gitlab.example.test");
     }
 
@@ -188,7 +186,7 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().status()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
-        assertThat(read.value().providerType()).isEqualTo(IdentityProviderType.GITHUB);
+        assertThat(read.value().kind()).isEqualTo("GITHUB");
         // Its owner still finds it, so they can resume it; a member does not.
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems).value())
                 .extracting(WorkspaceListItemDTO::id, WorkspaceListItemDTO::status)
@@ -238,7 +236,6 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var read = reads.measure(() -> queries.toWorkspaceDTO(workspace));
 
         assertThat(read.value().kind()).isNull();
-        assertThat(read.value().providerType()).isNull();
         assertThat(read.value().serverUrl()).isNull();
         assertThat(reads.measure(queries::findAccessibleWorkspaceListItems)
                         .value()
@@ -278,7 +275,9 @@ class WorkspaceConnectionReadCostIntegrationTest extends AbstractWorkspaceIntegr
         var connection = new Connection(
                 workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installation, "https://api.github.com"));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        workspace.setMembershipConnectionId(connections.saveAndFlush(connection).getId());
+        long roster = connections.saveAndFlush(connection).getId();
+        workspace.setMembershipConnectionId(roster);
+        workspace.letMembersJoinFrom(roster, true);
         return workspaces.saveAndFlush(workspace);
     }
 }

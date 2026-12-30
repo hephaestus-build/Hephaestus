@@ -171,7 +171,8 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                                 "SYSTEM",
                                 "connection-provisioner",
                                 "install-bind-" + connectionId + "-retire-" + other.getId(),
-                                "Replaced by app installation " + config.providerAccountId())));
+                                "Replaced by app installation " + config.providerAccountId()),
+                        connectionId));
     }
 
     /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */

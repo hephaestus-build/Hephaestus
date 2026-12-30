@@ -461,7 +461,6 @@ const workspaceDetail: Wire<Workspace> = {
 	practiceReviewRequestEnabled: true,
 	boardReviewsEnabled: false,
 	practicesEnabled: true,
-	providerType: "GITHUB",
 	status: "ACTIVE",
 	updatedAt: daysAgo(2),
 	workspaceAddress: `https://hephaestus.example/w/${WORKSPACE}`,
@@ -569,6 +568,7 @@ const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "SYNC",
 		managedAtProvider: true,
+		severalConnections: true,
 		credentialsStored: false,
 		connectionId: 1,
 		connectionState: "ACTIVE",
@@ -587,6 +587,7 @@ const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "CONNECT",
 		managedAtProvider: false,
+		severalConnections: false,
 		credentialsStored: false,
 		displayName: "Slack",
 		scope: { one: "channel", many: "channels" },
@@ -603,6 +604,7 @@ const integrations: IntegrationCatalogEntry[] = [
 	{
 		nextAction: "CONNECT",
 		managedAtProvider: false,
+		severalConnections: false,
 		credentialsStored: false,
 		displayName: "Outline",
 		scope: { one: "collection", many: "collections" },

@@ -241,6 +241,7 @@ function catalog(
 		connectionId: source.connectionId,
 		kind: source.provider ?? "",
 		displayName: source.name,
+		severalConnections: source.provider === "GITHUB" || source.provider === "GITLAB",
 		scope: noun(scope),
 		connectionState: "ACTIVE",
 		credentialsStored: true,

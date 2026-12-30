@@ -172,6 +172,7 @@ function serveCatalog(
 				reference: outlineRef,
 				scope: { one: "collection", many: "collections" },
 				displayName: "Outline",
+				severalConnections: false,
 				managedAtProvider: false,
 				credentialsStored: next.nextAction === "SYNC",
 				...next,
