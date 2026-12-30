@@ -82,6 +82,7 @@ public class RuntimePayments {
                 .put("maxOutput", output)
                 .put("inputDigest", attempt.inputDigest());
         if (prior != null) {
+            check(attempt.review().equals(prior.getReviewId()), "conflict");
             var stored = Objects.requireNonNull(prior.getRuntimeAttempt());
             for (var key : request.propertyNames()) check(stored.path(key).equals(request.path(key)), "conflict");
             check(prior.getCallState() == UsageCallState.OPEN, "stale");
@@ -110,15 +111,16 @@ public class RuntimePayments {
                 "invalid");
         var bound = price.upperBound(input, output);
         check(bound == null || bound.compareTo(LlmPriceSnapshot.MAX_COST) < 0, "budget");
+        var allowance = needsDecision && !deciding ? price.upperBound(512000, 8192) : BigDecimal.ZERO;
         if (cap != null) {
             var spent = ledger.reviewSpend(attempt.workspace(), attempt.review());
-            var allowance = needsDecision && !deciding ? price.upperBound(512000, 8192) : BigDecimal.ZERO;
             check(
                     spent.priced() && allowance != null && fits(cap.subtract(spent.cost()), bound, allowance, deciding),
                     "budget");
         }
+        var required = bound == null || allowance == null ? null : bound.add(allowance);
         var hold = budgets.hold(
-                attempt.workspace(), UsageSourceType.REVIEW_JOB, price.fundingSource(), price.pricingState(), bound);
+                attempt.workspace(), UsageSourceType.REVIEW_JOB, price.fundingSource(), price.pricingState(), required);
         if (hold == LlmBudgetHold.HELD_BY_OPEN_CALLS) return waiting();
         check(hold == LlmBudgetHold.FITS, "budget");
         var limits = pools.lockAdmission(pool).orElseThrow(() -> new IllegalArgumentException("unbound"));
@@ -236,11 +238,13 @@ public class RuntimePayments {
             check(
                     "uncertain".equals(state.path("end").asString()) && measured != null && !end.equals("uncertain"),
                     "conflict");
-        state.put("settlement", digest).put("end", end);
+        // A provider error without a measurement cannot license a second purchase.
+        boolean uncertain = end.equals("uncertain") || (dispatched && measured == null);
+        state.put("settlement", digest).put("end", uncertain ? "uncertain" : end);
         if (measured != null)
             state.put("elapsedMs", body.path("usage").path("elapsedMs").longValue());
         row.setRuntimeAttempt(state);
-        if (!end.equals("uncertain"))
+        if (!uncertain)
             check(
                     usage.complete(
                             row.getId(), attempt.workspace(), dispatched ? measured : LlmUsageRecorder.CallUsage.NONE),

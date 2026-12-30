@@ -37,7 +37,8 @@ class ReviewOperations {
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
-            case "reserve", "dispatch", "settle" -> held(binding, locked -> pay(locked, op, body));
+            case "reserve", "dispatch" -> held(binding, locked -> pay(locked, op, body));
+            case "settle" -> authority.settle(binding, id -> settle(attempt(binding, id, body), body));
             case "record" -> held(binding, locked -> outcomes.record(locked, body));
             case "context" -> held(binding, locked -> context(locked, body));
             case "read" -> {
@@ -89,33 +90,40 @@ class ReviewOperations {
         });
     }
 
-    private JsonNode pay(RunAuthority.Locked locked, String op, JsonNode body) {
-        var review = locked.review();
-        long workspace = review.getWorkspaceId();
-        String common = "owner call attempt inputDigest ";
+    private static final String ATTEMPT = "owner call attempt inputDigest ";
+
+    private static RuntimePayments.Attempt attempt(RuntimeBinding binding, UUID review, JsonNode body) {
         var attempt = new RuntimePayments.Attempt(
-                workspace,
-                review.getId(),
-                locked.run().getRunId(),
+                binding.workspace(),
+                review,
+                binding.run(),
                 text(body, "call"),
                 RuntimeProtocol.positive(body, "attempt"),
                 text(body, "inputDigest"));
         require(attempt.call().length() <= 512 && attempt.inputDigest().matches("[0-9a-f]{64}"), "invalid");
-        if (op.equals("settle")) {
-            text(body, "lease");
-            if (text(body, "end").equals("usable")) {
-                fields(body, common + "lease end usage response");
-                var ref = body.path("response");
-                fields(ref, "id digest");
-                text(ref, "id");
-                text(ref, "digest");
-            } else {
-                fields(body, common + "lease end usage reason");
-                require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
-                text(body, "reason");
-            }
-            return payments.settle(attempt, body, RuntimeProtocol.digest(body));
+        return attempt;
+    }
+
+    private JsonNode settle(RuntimePayments.Attempt attempt, JsonNode body) {
+        text(body, "lease");
+        if (text(body, "end").equals("usable")) {
+            fields(body, ATTEMPT + "lease end usage response");
+            var ref = body.path("response");
+            fields(ref, "id digest");
+            text(ref, "id");
+            text(ref, "digest");
+        } else {
+            fields(body, ATTEMPT + "lease end usage reason");
+            require(Set.of("uncertain", "refused", "failed").contains(text(body, "end")), "invalid");
+            text(body, "reason");
         }
+        return payments.settle(attempt, body, RuntimeProtocol.digest(body));
+    }
+
+    private JsonNode pay(RunAuthority.Locked locked, String op, JsonNode body) {
+        var review = locked.review();
+        long workspace = review.getWorkspaceId();
+        var attempt = attempt(locked.binding(), review.getId(), body);
         locked.active();
         var assigned = List.copyOf(locked.assignments().values());
         var route = policy.route(
@@ -126,10 +134,10 @@ class ReviewOperations {
         require(locked.models().contains(route.tier()), "denied");
         methods.requireReviewModel(assigned, route);
         if (op.equals("dispatch")) {
-            fields(body, common + "lease");
+            fields(body, ATTEMPT + "lease");
             return payments.dispatch(attempt, route, text(body, "lease"));
         }
-        fields(body, common + "role maxInput maxOutput version");
+        fields(body, ATTEMPT + "role maxInput maxOutput version");
         var role = text(body, "role");
         String version =
                 body.has("version") ? text(body, "version") : text(locked.run().getVersion(), "id");

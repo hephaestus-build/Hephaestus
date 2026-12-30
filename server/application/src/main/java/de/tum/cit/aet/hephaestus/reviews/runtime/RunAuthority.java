@@ -68,6 +68,18 @@ class RunAuthority {
         }
     }
 
+    /** A late bill is still due after revocation. This path grants no read and no new purchase. */
+    <T> T settle(RuntimeBinding binding, Function<UUID, T> work) {
+        long ws = binding.workspace();
+        return transactions.writeOfWorkspace(ws, () -> {
+            var id = runs.review(ws, binding.run()).orElseThrow(() -> new IllegalArgumentException("denied"));
+            var review =
+                    reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow(() -> new IllegalArgumentException("denied"));
+            require(binding.equals(RuntimeBinding.of(review, binding.run())), "denied");
+            return work.apply(id);
+        });
+    }
+
     <T> T held(long workspace, UUID runId, Function<Locked, T> action) {
         return transactions.writeOfWorkspace(workspace, () -> {
             require(transactions.tryShareContext(workspace), "stale");
