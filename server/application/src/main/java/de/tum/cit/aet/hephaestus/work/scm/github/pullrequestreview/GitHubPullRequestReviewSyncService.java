@@ -244,6 +244,7 @@ public class GitHubPullRequestReviewSyncService {
 
                 // Fetch any remaining nested review comments before persistence
                 for (var graphQlReview : connection.getNodes()) {
+                    if (graphQlReview.getFullDatabaseId() == null) pageNotStored = true;
                     var commentsConnection = graphQlReview.getComments();
                     if (commentsConnection != null) {
                         var commentsPageInfo = commentsConnection.getPageInfo();

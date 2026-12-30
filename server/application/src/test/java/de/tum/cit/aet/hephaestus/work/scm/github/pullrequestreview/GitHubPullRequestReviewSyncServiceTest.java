@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestRevi
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewConnection;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
+import java.math.BigInteger;
 import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -145,6 +146,7 @@ class GitHubPullRequestReviewSyncServiceTest extends BaseUnitTest {
         comments.setPageInfo(more);
         var review = new GHPullRequestReview();
         review.setId("R_1");
+        review.setFullDatabaseId(BigInteger.ONE);
         review.setComments(comments);
         var end = new GHPageInfo();
         end.setHasNextPage(false);

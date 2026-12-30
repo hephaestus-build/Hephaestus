@@ -1062,6 +1062,71 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldContinueToDiscussionsAfterAnEmptyFinalHistoryPage() {
+        seedCompletedHistory();
+        var monitor = monitors.findById(monitorId).orElseThrow();
+        monitor.setPullRequestBackfillCheckpoint(NUMBER);
+        monitor.setPullRequestSyncCursor("after-last-pull");
+        monitors.saveAndFlush(monitor);
+        stubNoIssues();
+        stubPage("GetRepositoryPullRequestsHistorical");
+
+        runStoredBatch();
+
+        assertThat(storedTarget().isBackfillComplete()).isFalse();
+        critical.set(true);
+        assertThat(backfill.runBackfillBatch(storedTarget(), 1, BackfillPageObserver.NOOP))
+                .isFalse();
+        critical.set(false);
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        stubTheConversation(conversationPage(base + 200, false));
+
+        runStoredBatch();
+
+        assertRepaired();
+        verify(client).documentName("GetRepositoryPullRequestsHistorical");
+    }
+
+    @Test
+    void shouldKeepOtherCommentsAndLeaveTheDiscussionPartialWhenACommentHasNoDatabaseId() {
+        seedCompletedHistory();
+        var response = reviewPage();
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        var missing = new GHIssueComment();
+        missing.setId("IC_missing");
+        stubTheConversation(conversationPage(
+                base + 200, false, List.of(conversationComment(base + 200), missing, conversationComment(base + 201))));
+
+        runScheduledBatch();
+
+        assertThat(issueComments(base + 200)).isOne();
+        assertThat(issueComments(base + 201)).isOne();
+        assertThat(storedPull().getDiscussionReadWhole()).isFalse();
+        assertThat(storedTarget().isBackfillComplete()).isTrue();
+    }
+
+    @Test
+    void shouldKeepOtherReviewsAndLeaveTheDiscussionPartialWhenAReviewHasNoDatabaseId() {
+        seedCompletedHistory();
+        var response = reviewPage(true);
+        when(reviewRequest().execute()).thenReturn(Mono.just(response));
+        stubTheSixthThread();
+        stubTheConversation(conversationPage(base + 200, false));
+
+        runScheduledBatch();
+
+        var pull = storedPull();
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review WHERE pull_request_id=?", String.class, pull.getId()))
+                .containsExactly("Approved");
+        assertThat(pull.getDiscussionReadWhole()).isFalse();
+        assertThat(storedTarget().isBackfillComplete()).isTrue();
+    }
+
+    @Test
     void shouldFinishHistoryOnlyAfterTheNextBatchStoresTheMissingReview() {
         var pull = pullRequest();
         pull.getReviewThreads().setNodes(List.of());
@@ -1215,6 +1280,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     private ClientGraphQlResponse reviewPage() {
+        return reviewPage(false);
+    }
+
+    private ClientGraphQlResponse reviewPage(boolean missingId) {
         var review = new GHPullRequestReview();
         review.setId("R_" + base);
         review.setFullDatabaseId(BigInteger.valueOf(base + 500));
@@ -1224,8 +1293,10 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         review.setUpdatedAt(AT);
         review.setBody("Approved");
         var page = new GHPullRequestReviewConnection();
-        page.setNodes(List.of(review));
-        page.setTotalCount(1);
+        var missing = new GHPullRequestReview();
+        missing.setId("R_missing");
+        page.setNodes(missingId ? List.of(missing, review) : List.of(review));
+        page.setTotalCount(page.getNodes().size());
         page.setPageInfo(page(false, null));
         return valid("repository.pullRequest.reviews", GHPullRequestReviewConnection.class, page);
     }
@@ -1408,7 +1479,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         });
     }
 
-    private GitHubContent.Data conversationPage(long nativeId, boolean more) {
+    private static GHIssueComment conversationComment(long nativeId) {
         var comment = new GHIssueComment();
         comment.setId("IC_" + nativeId);
         comment.setFullDatabaseId(BigInteger.valueOf(nativeId));
@@ -1416,8 +1487,16 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         comment.setUrl(URI.create("https://example.com/repo/pull/42#issuecomment-" + nativeId));
         comment.setCreatedAt(AT);
         comment.setUpdatedAt(AT);
+        return comment;
+    }
+
+    private GitHubContent.Data conversationPage(long nativeId, boolean more) {
+        return conversationPage(nativeId, more, List.of(conversationComment(nativeId)));
+    }
+
+    private GitHubContent.Data conversationPage(long nativeId, boolean more, List<GHIssueComment> comments) {
         var connection = new GHIssueCommentConnection();
-        connection.setNodes(List.of(comment));
+        connection.setNodes(comments);
         connection.setTotalCount(3);
         connection.setPageInfo(page(more, "after-" + nativeId));
         var data = Map.of("repository", Map.of("pullRequest", Map.of("comments", connection)));

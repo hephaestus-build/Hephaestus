@@ -560,6 +560,7 @@ public class GitHubHistoricalBackfillService {
         }
 
         boolean issuesComplete = !issueResult.hasMore() || target.isIssueBackfillComplete();
+        boolean enteredDiscussionPhase = false;
         int pullRequestsProcessed = 0;
         boolean pullRequestsComplete = target.isPullRequestBackfillComplete();
         if (repairing || target.isBackfillComplete()) {
@@ -611,6 +612,8 @@ public class GitHubHistoricalBackfillService {
             if (!result.hasMore()) {
                 int next = nextDiscussion(repositoryId);
                 saveDiscussionProgress(grant, target, next, result.maxNumber());
+                // An empty final page must still let the manual runner start the discussion batch.
+                enteredDiscussionPhase = next > 0;
                 pullRequestsComplete = next == 0;
             } else if (pullRequestsProcessed > 0) {
                 backfillStateProvider.updatePullRequestBackfillState(
@@ -638,7 +641,7 @@ public class GitHubHistoricalBackfillService {
                 issuesComplete,
                 pullRequestsComplete);
 
-        return totalIssuesSynced > 0 || pullRequestsProcessed > 0;
+        return totalIssuesSynced > 0 || pullRequestsProcessed > 0 || enteredDiscussionPhase;
     }
 
     private int nextDiscussion(long repositoryId) {
