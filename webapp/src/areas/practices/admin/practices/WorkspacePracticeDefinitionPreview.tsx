@@ -4,6 +4,7 @@ import type {
 	PracticeDefinitionOptions,
 	WorkflowPackage,
 } from "@/api/types.gen";
+import { readSourceContent } from "@/areas/practices/admin/practice-editor/read-source-content";
 import {
 	appliesWhenLines,
 	readSourceLabel,
@@ -142,12 +143,16 @@ export function WorkspacePracticeDefinitionPreview({
 					</DescriptionListRow>
 					{definition.reads.sources.length > 0 && (
 						<DescriptionListRow label="Reads">
-							<Lines
-								lines={definition.reads.sources.map(
-									({ source, need }) =>
-										`${readSourceLabel(source, itemType)} (${READ_NEED_LABELS[need]})`,
-								)}
-							/>
+							<ul className="space-y-0.5">
+								{definition.reads.sources.map(({ source, need }) => (
+									<li key={source}>
+										{readSourceContent({
+											source,
+											label: `${readSourceLabel(source, itemType)} (${READ_NEED_LABELS[need]})`,
+										})}
+									</li>
+								))}
+							</ul>
 						</DescriptionListRow>
 					)}
 					{hasScript && <DescriptionListRow label="Script">Practice script</DescriptionListRow>}

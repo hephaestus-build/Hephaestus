@@ -44,6 +44,7 @@ export const Complete = meta.story({
 		await expect(row("Review on")).toHaveTextContent(/Draft status: Ready for review/u);
 		await expect(row("About")).toHaveTextContent("Author");
 		await expect(row("Reviewed by")).toHaveTextContent("Hephaestus");
+		await expect(row("Reads")?.querySelector("svg")).toBeVisible();
 		await expect(row("Reads")).toHaveTextContent("Pull request details (required)");
 		await expect(row("Script")).toHaveTextContent("Practice script");
 		await expect(row("Repository reviews")).toHaveTextContent("Not used in repository reviews");
