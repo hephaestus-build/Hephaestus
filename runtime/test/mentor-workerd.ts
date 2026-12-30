@@ -12,6 +12,7 @@ import { Workers } from "./workers.ts";
 const token = randomBytes(32).toString("hex");
 const review = randomUUID(),
 	result = randomUUID();
+let quiet = false;
 const boardEvents: string[] = [];
 const events: string[] = [];
 const pin = {
@@ -31,6 +32,26 @@ const server = createServer((req, res) => {
 		assert.equal(req.headers["x-runtime-review"], review);
 		assert.equal(req.headers["x-runtime-result"], result);
 		boardEvents.push(op);
+		if (quiet && op === "deliver") {
+			let request = "";
+			req.setEncoding("utf8");
+			req.on("data", (chunk: string) => {
+				request += chunk;
+			});
+			req.on("end", () => {
+				const wire = z.object({
+					body: z.object({
+						action: z.object({
+							quiet: z.literal(true),
+							reason: z.literal("No new evidence"),
+							text: z.never().optional(),
+						}),
+					}),
+				});
+				assert.ok(wire.safeParse(JSON.parse(request)).success);
+				checked.push("quiet");
+			});
+		}
 	}
 	if (op === "resolve") {
 		const respond = () => {
@@ -110,8 +131,10 @@ const server = createServer((req, res) => {
 								id: "reply-1",
 								type: "function",
 								function: {
-									name: "reply",
-									arguments: JSON.stringify({ text: "Check the saved score." }),
+									name: quiet ? "quiet" : "reply",
+									arguments: JSON.stringify(
+										quiet ? { reason: "No new evidence" } : { text: "Check the saved score." },
+									),
 								},
 							},
 						],
@@ -408,3 +431,15 @@ assert.ok(
 await post("control", "erase", { owner, generation: 1, op: "erase" }, "17", "system");
 assert.match(JSON.stringify(await inspect()), /gone/u);
 assert.match(JSON.stringify(await event("q", question.event)), /gone/u);
+
+quiet = true;
+await post("event", board.cause.id, board, "19", "account:7", "BOARD");
+await until(() => checked.includes("quiet"));
+const quietPage = () =>
+	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } }, "19");
+for (let i = 0; i < 80; i++) {
+	if (JSON.stringify(await quietPage()).includes('"quiet"')) break;
+	await delay(50);
+}
+assert.match(JSON.stringify(await quietPage()), /"state":"quiet"/u);
+assert.doesNotMatch(JSON.stringify(await inspect("19")), /score|evidence/u);

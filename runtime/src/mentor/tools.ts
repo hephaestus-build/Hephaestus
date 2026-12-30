@@ -9,7 +9,7 @@ import {
 import { obj, str, opt } from "@earendil-works/pi-schema";
 import { z } from "zod";
 import type { Java } from "#src/contract/boundary.ts";
-import type { Instruction, TaskResult } from "#src/contract/mentor.ts";
+import type { Delivery, Instruction, TaskResult } from "#src/contract/mentor.ts";
 import { id, pin, query, read } from "#src/schema.ts";
 import { cx } from "#src/session/index.ts";
 import { javaRequest, sha, type Env } from "#src/transport.ts";
@@ -115,6 +115,23 @@ function report(data: unknown, terminate = false): ToolExecutionResult {
 }
 export function capabilities(storage: DurableObjectStorage, journal: Journal, access: Access) {
 	const registry = createRegistry();
+	const deliver = async (turn: Turn, value: object): Promise<Delivery> => {
+		const action = {
+			decision: String(turn.position),
+			cause: turn.cause,
+			destination: turn.room,
+			review: turn.review,
+			result: turn.result,
+			...value,
+		};
+		try {
+			return await access
+				.forBoard(turn.board ? turn.review : undefined, turn.result)
+				.call("deliver", { action }, delivery);
+		} catch {
+			return { state: "uncertain", reason: "No delivery receipt" };
+		}
+	};
 	const placed = async (api: ToolExecutionApi) => {
 		const entries = await api.commit(
 			(tx) => tx.scanEntries({ conversationId: api.conversationId }, 128),
@@ -207,8 +224,12 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					execute: async (a, api) => {
 						const turn = await placed(api);
 						const reason = id.parse(a.reason);
-						storage.transactionSync(() => journal.finish(turn, { state: "quiet", reason }));
-						return report({ state: "quiet" }, true);
+						const status = turn.board ? await deliver(turn, { quiet: true, reason }) : undefined;
+						const decision =
+							status && status.state !== "confirmed" ? status : { state: "quiet" as const, reason };
+						if (journal.current(turn))
+							storage.transactionSync(() => journal.finish(turn, decision));
+						return report(decision, true);
 					},
 				}),
 				defineTool({
@@ -230,25 +251,12 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 						);
 						if (a.workComment && (!turn.result || !discussion))
 							return report({ state: "refused", reason: "Read the latest discussion first." });
-						const action = {
-							decision: String(turn.position),
-							cause: turn.cause,
-							destination: turn.room,
+						const status = await deliver(turn, {
 							replyTo: turn.replyTo,
 							threadDigest: storage.kv.get<string>("pi:thread:" + turn.position),
 							text,
-							review: turn.review,
-							result: turn.result,
 							...(a.workComment ? { workComment: a.workComment, discussion } : {}),
-						};
-						let status;
-						try {
-							status = await access
-								.forBoard(turn.board ? turn.review : undefined, turn.result)
-								.call("deliver", { action }, delivery);
-						} catch {
-							status = { state: "uncertain", reason: "No delivery receipt" } as const;
-						}
+						});
 						if (journal.current(turn))
 							storage.transactionSync(() => journal.finish(turn, status, text));
 						return report(status, true);
