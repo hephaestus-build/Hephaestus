@@ -67,11 +67,13 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDT
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
+import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -99,6 +101,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -168,6 +171,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private static final String REPORTER = "TRIAGE";
 
     private static final String GUEST = "READ";
+
+    @Autowired
+    private ItemIndexService items;
 
     @Autowired
     private RepositoryObservationStore observations;
@@ -272,9 +278,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         ensureMembership(workspace, caller, WorkspaceRole.MEMBER);
         ada = member("z-ada", "Ada");
         zoe = member("a-zoe", "Zoe");
+        connectGitHub();
         monitored = repository("activity-org/widgets", true);
         unmonitored = repository("activity-org/elsewhere", false);
-        connectGitHub();
         // The tests that call the service directly read as the caller too.
         SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
                 String.valueOf(accountId(caller)), new String[0], "mock-jwt-token-for-mentor-user"));
@@ -2345,15 +2351,228 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Nested
     class ReaderAccess {
 
+        // The activation gate still admits only one source. Seed the second row for reads.
+        private long addGitLabSource(IdentityProvider provider) {
+            var source = new Connection(
+                    workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(provider.getServerUrl(), 42L, null));
+            ConnectionFixtures.reachState(source, ConnectionState.ACTIVE);
+            return connections.saveAndFlush(source).getId();
+        }
+
+        @Test
+        void shouldSeparatePersonalAndWorkspaceActivityWhenSourcesShareAPathAndNumber() {
+            long github = WorkspaceTestFixtures.sourceId(workspace.getId());
+            var now = Instant.ofEpochSecond(Instant.now().getEpochSecond());
+            var hidden = repository("activity-org/vault", true);
+            restricted.add(hidden.getId());
+            listed(hidden, "READ", List.of(ada));
+            var secret = pullRequest(caller, hidden, work -> work);
+            record(
+                    caller,
+                    ActivityEventType.PULL_REQUEST_OPENED,
+                    ActivityTargetType.PULL_REQUEST,
+                    secret.getId(),
+                    now.minusSeconds(60),
+                    hidden);
+
+            var admin = persistUser("activity-admin");
+            ensureMembership(workspace, admin, WorkspaceRole.ADMIN);
+            var pull = mergedChange(
+                    monitored,
+                    caller,
+                    ada,
+                    admin,
+                    "Keep the chart scale when filters change",
+                    now.minus(Duration.ofDays(4)),
+                    "/pull/");
+            var issue = issue(monitored, Issue.State.CLOSED, caller);
+            issue.setAuthor(caller);
+            issue.setTitle("Chart scale resets after a filter change");
+            issue.setCreatedAt(now.minus(Duration.ofDays(9)));
+            issue.setUpdatedAt(Objects.requireNonNull(pull.getMergedAt()));
+            issue.setClosedAt(pull.getMergedAt());
+            issueRepository.saveAndFlush(issue);
+            record(
+                    caller,
+                    ActivityEventType.ISSUE_CREATED,
+                    ActivityTargetType.ISSUE,
+                    issue.getId(),
+                    now.minus(Duration.ofDays(9)));
+            record(
+                    caller,
+                    ActivityEventType.ISSUE_CLOSED,
+                    ActivityTargetType.ISSUE,
+                    issue.getId(),
+                    Objects.requireNonNull(pull.getMergedAt()));
+            long id = workspace.getId();
+            var root = items.importRoot(
+                    new ItemRegistration(id, ScmItemEvents.REPOSITORY, monitored.getId(), null, null), github);
+            items.upsert(new ItemRegistration(id, ScmItemEvents.PULL_REQUEST, pull.getId(), root.itemId(), null));
+            items.upsert(new ItemRegistration(id, ScmItemEvents.ISSUE, issue.getId(), root.itemId(), null));
+            jdbc.update(
+                    "INSERT INTO pull_request_closing_issue (pull_request_id, issue_id) VALUES (?,?)",
+                    pull.getId(),
+                    issue.getId());
+
+            var expected = new ArrayList<Long>(List.of(pull.getId(), issue.getId()));
+            for (String title : List.of(
+                    "Label the time axis",
+                    "Keep keyboard focus on reset",
+                    "Group exports by month",
+                    "Remember the selected timezone")) {
+                var at = now.minus(Duration.ofDays(expected.size() + 4L));
+                var open = pullRequest(caller, monitored, work -> {
+                    work.setTitle(title);
+                    work.setCreatedAt(at);
+                    work.setUpdatedAt(at);
+                    return work;
+                });
+                expected.add(open.getId());
+                record(
+                        caller,
+                        ActivityEventType.PULL_REQUEST_OPENED,
+                        ActivityTargetType.PULL_REQUEST,
+                        open.getId(),
+                        at);
+            }
+
+            var provider = ensureGitLabProvider();
+            long gitlab = addGitLabSource(provider);
+            var project = repository(monitored.getNameWithOwner(), false, provider);
+            repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, gitlab, project.getNameWithOwner(), project.getNativeId()));
+            var author = on(provider, caller);
+            var reviewer = on(provider, zoe);
+            var merge = mergedChange(
+                    project,
+                    author,
+                    reviewer,
+                    on(provider, admin),
+                    "Skip duplicate samples during import",
+                    now.minus(Duration.ofDays(6)),
+                    "/-/merge_requests/");
+
+            var facets = recent("/facets", uri -> uri, ActivityFacetsDTO.class);
+            assertThat(facets.repositories())
+                    .extracting(repo -> repo.id())
+                    .containsExactlyInAnyOrder(monitored.getId(), project.getId());
+            assertSelected(github, caller, ada, pull, expected, 8, 4);
+            assertSelected(gitlab, author, reviewer, merge, List.of(merge.getId()), 2, 0);
+        }
+
+        private PullRequest mergedChange(
+                Repository repo, User author, User reviewer, User merger, String title, Instant opened, String path) {
+            var reviewed = opened.plus(Duration.ofDays(1));
+            var merged = opened.plus(Duration.ofDays(2));
+            var change = pullRequest(author, repo, work -> {
+                work.setNumber(42);
+                work.setTitle(title);
+                work.setHtmlUrl(repo.getHtmlUrl() + path + 42);
+                work.setHeadRefOid("a".repeat(40));
+                work.setCreatedAt(opened);
+                work.setUpdatedAt(merged);
+                work.setClosedAt(merged);
+                work.setMergedAt(merged);
+                work.setMergedBy(merger);
+                work.setMerged(true);
+                work.setState(Issue.State.MERGED);
+                return work;
+            });
+            var approval = review(change, reviewer, PullRequestReview.State.APPROVED, reviewed);
+            record(
+                    author,
+                    ActivityEventType.PULL_REQUEST_OPENED,
+                    ActivityTargetType.PULL_REQUEST,
+                    change.getId(),
+                    opened,
+                    repo);
+            record(
+                    reviewer,
+                    ActivityEventType.REVIEW_APPROVED,
+                    ActivityTargetType.REVIEW,
+                    approval.getId(),
+                    reviewed,
+                    repo);
+            record(
+                    author,
+                    ActivityEventType.PULL_REQUEST_MERGED,
+                    ActivityTargetType.PULL_REQUEST,
+                    change.getId(),
+                    merged,
+                    repo);
+            return change;
+        }
+
+        private <T> T recent(String path, Function<UriBuilder, UriBuilder> query, Class<T> type) {
+            var result = status(path, query).isOk().expectBody(type).returnResult();
+            assertThat(new String(Objects.requireNonNull(result.getResponseBodyContent()), StandardCharsets.UTF_8))
+                    .doesNotContain("vault");
+            return Objects.requireNonNull(result.getResponseBody());
+        }
+
+        private void assertSelected(
+                long source,
+                User author,
+                User reviewer,
+                PullRequest change,
+                List<Long> expected,
+                int actions,
+                int open) {
+            Function<UriBuilder, UriBuilder> scope =
+                    uri -> uri.queryParam("range", "30d").queryParam("repo", "source:" + source);
+            var me = recent("/me", scope, ActivityPersonDetailDTO.class);
+            assertThat(me.person().id()).isEqualTo(author.getId());
+            assertThat(me.counts().contributions()).isEqualTo(expected.size());
+            var people = recent("/people", scope, ActivityPeopleDTO.class);
+            assertThat(people.people())
+                    .extracting(row -> row.person().id(), row -> row.counts().contributions())
+                    .containsExactlyInAnyOrder(
+                            tuple(author.getId(), (long) expected.size()), tuple(reviewer.getId(), 1L));
+            assertThat(people.actionSeries().days().stream()
+                            .flatMap(day -> day.actions().stream())
+                            .mapToInt(ActivityActionDTO::count)
+                            .sum())
+                    .isEqualTo(actions + 1);
+            var mine = recent("/me/work/list", scope, ActivityWorkListDTO.class);
+            var all = recent("/work/list", scope, ActivityWorkListDTO.class);
+            for (var page : List.of(mine, all)) {
+                assertThat(page.content())
+                        .extracting(ActivityWorkDTO::id)
+                        .containsExactlyInAnyOrderElementsOf(
+                                expected.stream().map(id -> "work:" + id).toList());
+                assertThat(page.content())
+                        .filteredOn(row -> row.hasLinkedWork())
+                        .hasSize(open == 0 ? 0 : 2);
+            }
+            assertThat(mine.content())
+                    .flatExtracting(ActivityWorkDTO::occurrences)
+                    .extracting(event -> event.actorId())
+                    .hasSize(actions)
+                    .containsOnly(author.getId());
+            assertThat(all.content())
+                    .filteredOn(row -> row.id().equals("work:" + change.getId()))
+                    .flatExtracting(ActivityWorkDTO::occurrences)
+                    .extracting(event -> event.kind(), event -> event.actorId())
+                    .containsExactly(
+                            tuple(ActivityKind.PULL_REQUEST_MERGED, author.getId()),
+                            tuple(ActivityKind.REVIEW_APPROVED, reviewer.getId()),
+                            tuple(ActivityKind.PULL_REQUEST_OPENED, author.getId()));
+            var current = recent("/me/open-work", uri -> uri.queryParam("source", source), OpenWorkDTO.class);
+            assertThat(current.viewerId()).isEqualTo(author.getId());
+            assertThat(current.pullRequests().content()).hasSize(open);
+        }
+
         @Test
         void shouldKeepActionsAndPeopleOnTheSelectedReadableSource() {
             var github = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
             var provider = ensureGitLabProvider();
-            connectActivitySource(workspace, provider);
-            var gitlab = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
+            long source = addGitLabSource(provider);
+            var gitlab = "source:" + source;
             var reader = on(provider, caller);
             var author = on(provider, ada);
-            var project = repository("activity-group/widgets", true, provider);
+            var project = repository("activity-group/widgets", false, provider);
+            repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, source, project.getNameWithOwner(), project.getNativeId()));
             restricted.add(project.getId());
             listed(project, REPORTER, List.of(reader, author));
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
