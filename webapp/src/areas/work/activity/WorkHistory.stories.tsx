@@ -16,7 +16,14 @@ const meta = preview.meta({
 		],
 	},
 });
-export const Conversation = meta.story();
+export const Conversation = meta.story({
+	play: async ({ canvas }) => {
+		const history = canvas.getByRole("list", { name: "Work history" });
+		await expect(history).toHaveTextContent(/15 minutes ago/u);
+		const time = history.querySelector("time");
+		await expect(time?.getAttribute("title")).toMatch(/\d+:\d{2} [ap]m$/u);
+	},
+});
 export const Document = meta.story({
 	args: {
 		provider: notes.origin.provider,

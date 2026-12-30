@@ -1,4 +1,4 @@
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Fragment, useState, type ReactElement, type ReactNode } from "react";
 import type {
 	WorkDiscussions,
 	WorkReply,
@@ -20,7 +20,7 @@ import { asDate, formatDayTime, formatDateTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { capitalise, firstNonBlank, hasText } from "@/lib/text";
 import { ProviderLink } from "./ProviderLink";
-import { commentLine, type LineNotes } from "./scm-conversation";
+import { commentLine, ReviewLines, type LineFinding, type LineNotes } from "./scm-conversation";
 
 export interface ScmDetail {
 	work: WorkItem;
@@ -76,6 +76,8 @@ export function ScmContent({
 }: ScmContentProps) {
 	const today = new Date(useNow());
 	const { work, body } = detail;
+	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
+	const { findings, context } = useReviewLines(changes, renderDiff, renderFiles);
 	if (!isAvailableReference(work.reference)) {
 		return null;
 	}
@@ -83,8 +85,7 @@ export function ScmContent({
 	const created = asDate(work.createdAt);
 	const updated = asDate(work.updatedAt);
 	const { source, target } = branches(detail, renderBranch);
-	const changes = work.type === "PULL_REQUEST" ? detail.changes : undefined;
-	const { notes, discussion } = reviewDiscussions(detail, level, renderComment);
+	const { notes, discussion } = reviewDiscussions(detail, level, renderComment, findings);
 	const hasBody = hasText(body) && body.trim() !== "";
 	const hasAuthorOrDates = byline !== undefined || created !== undefined || updated !== undefined;
 	const hasBranchesOrLabels = source !== undefined || target !== undefined || tags.length > 0;
@@ -154,7 +155,7 @@ export function ScmContent({
 					{children}
 				</div>
 			)}
-			{afterSummary}
+			<ReviewLines value={context}>{afterSummary}</ReviewLines>
 			{hasBody && (
 				<Section title="Description" level={level} className="max-w-3xl">
 					{description(body, level, renderDescription)}
@@ -189,9 +190,13 @@ function reviewDiscussions(
 	detail: ScmDetail,
 	level: 2 | 3,
 	renderComment: ScmContentProps["renderComment"],
+	findings: LineFinding[],
 ) {
 	const { work, changes } = detail;
 	const notes = new Map<EvidenceLine, ReactNode[]>();
+	for (const { id, line, note } of findings) {
+		notes.set(line, [...(notes.get(line) ?? []), <Fragment key={id}>{note}</Fragment>]);
+	}
 	const unplaced: ReactNode[] = [];
 	const discussions = work.type === "PULL_REQUEST" ? detail.discussions : undefined;
 	if (renderComment && discussions) {
@@ -348,4 +353,16 @@ function branches(
 		source: hasText(sourceBranch) ? renderBranch(sourceBranch) : undefined,
 		target: hasText(targetBranch) ? renderBranch(targetBranch) : undefined,
 	};
+}
+
+function useReviewLines(
+	changes: WorkChanges | undefined,
+	renderDiff: ScmContentProps["renderDiff"],
+	renderFiles: ScmContentProps["renderFiles"],
+) {
+	const [findings, setFindings] = useState<LineFinding[]>([]);
+	const displayedChanges = (renderDiff ?? renderFiles) && changes;
+	const context = displayedChanges ? { changes: displayedChanges, setFindings } : null;
+
+	return { findings, context };
 }

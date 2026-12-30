@@ -1,12 +1,26 @@
 import { cn } from "cn";
-import { lazy, Suspense, type ReactNode } from "react";
+import { createContext, use, useId, useLayoutEffect, lazy, Suspense, type ReactNode } from "react";
+import type {
+	EvidenceDiff,
+	EvidenceLine,
+	VisibleReference,
+	ProviderReference,
+} from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import {
+	codeCitationLocator,
+	DIFF_SIDE_LABELS,
+} from "@/components/practice-vocabulary/evidence-source-defs";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
+import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemReference } from "@/integrations/items/ItemReference";
-import { asDate, formatDateTime } from "@/lib/dates";
+import { refKey } from "@/integrations/items/ladder";
+import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
+import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
@@ -17,6 +31,62 @@ const Content = lazy(async () => {
 	const module = await import("./EvidenceExcerpt");
 	return { default: module.Content };
 });
+
+export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
+
+export function sameItem(item: VisibleReference | undefined, source: ProviderReference) {
+	return (
+		item !== undefined &&
+		isAvailableReference(source) &&
+		source.origin.provider === item.origin.provider &&
+		refKey(item) === refKey(source)
+	);
+}
+
+function LineFinding({
+	piece,
+	line,
+	children,
+}: {
+	piece: EvidenceDiff;
+	line: EvidenceLine;
+	children: ReactNode;
+}) {
+	const id = useId();
+	const lines = use(ReviewLines);
+	const setFindings = lines?.setFindings;
+	// Evidence can arrive after the file. Remove the note as soon as its reader loses access.
+	useLayoutEffect(() => {
+		if (!setFindings) {
+			return;
+		}
+		const note = (
+			<div
+				id={id}
+				tabIndex={-1}
+				data-agent-hidden
+				className="scroll-mt-24 rounded-md border-s-2 border-brand bg-card p-3 text-sm wrap-anywhere text-card-foreground"
+			>
+				{children}
+				{piece.omissions.map((text, index) => (
+					<p key={index} className="text-xs text-muted-foreground">
+						{text}
+					</p>
+				))}
+			</div>
+		);
+		setFindings((previous) => [...previous, { id, line, note }]);
+		return () => setFindings((previous) => previous.filter((entry) => entry.id !== id));
+	}, [id, line, children, setFindings, piece.omissions]);
+	return (
+		<InlineLink href={`#${id}`} tone="action">
+			<code dir="ltr" className="text-xs wrap-anywhere">
+				{codeCitationLocator(piece)}
+			</code>
+			{piece.side === "OLD" && <> · {DIFF_SIDE_LABELS.OLD}</>}
+		</InlineLink>
+	);
+}
 
 export function Unavailable() {
 	return <p className="text-sm text-muted-foreground">This evidence isn’t available.</p>;
@@ -75,6 +145,19 @@ export function EvidenceExcerpt({
 			</div>
 		);
 	}
+	const here = use(ReviewedItem);
+	const lines = use(ReviewLines);
+	const onItem = piece.kind !== "QUOTE" && sameItem(here, piece.source);
+	if (onItem && lines && piece.kind === "DIFF" && rendersContent(children)) {
+		const line = citedLine(lines.changes, piece);
+		if (line) {
+			return (
+				<LineFinding piece={piece} line={line}>
+					{children}
+				</LineFinding>
+			);
+		}
+	}
 	const inlineNote =
 		piece.kind === "DIFF" ||
 		piece.kind === "MESSAGE" ||
@@ -96,7 +179,7 @@ export function EvidenceExcerpt({
 				</blockquote>
 			) : (
 				<>
-					{!grouped && piece.kind !== "HEADER" && (
+					{!onItem && !grouped && piece.kind !== "HEADER" && (
 						<div>
 							<ItemReference to={piece.source} level="placed" />
 						</div>
@@ -122,10 +205,18 @@ export function EvidenceExcerpt({
 			)}
 			{!inlineNote && children}
 			<figcaption className="grid min-w-0 gap-1 text-xs text-muted-foreground empty:hidden">
-				{hasText(copyQuote) && <CopyButton value={copyQuote} aria-label="Copy passage" />}
+				{!onItem && hasText(copyQuote) && (
+					<CopyButton value={copyQuote} aria-label="Copy passage" />
+				)}
 				{observed instanceof Date && (
 					<span>
-						Observed <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>
+						Observed{" "}
+						<time
+							title={`${formatDate(observed)}, ${formatTime(observed)}`}
+							dateTime={observed.toISOString()}
+						>
+							<RelativeTime value={observed} tooltip={false} />
+						</time>
 					</span>
 				)}
 				{piece.omissions.map((omission, index) => (

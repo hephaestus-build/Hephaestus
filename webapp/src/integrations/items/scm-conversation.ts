@@ -1,12 +1,12 @@
-import type { ReactNode } from "react";
-import type { EvidenceLine, WorkReviewThread, WorkChanges } from "@/api/types.gen";
+import { createContext, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import type { EvidenceDiff, EvidenceLine, WorkReviewThread, WorkChanges } from "@/api/types.gen";
 
 export type LineNotes = ReadonlyMap<EvidenceLine, ReactNode[]>;
 
 /** A path and a line number can also occur on a later revision. */
 export function commentLine(
 	changes: WorkChanges | undefined,
-	{ anchor, outdated }: WorkReviewThread,
+	{ anchor, outdated }: Pick<WorkReviewThread, "anchor" | "outdated">,
 ) {
 	if (
 		!changes ||
@@ -37,3 +37,37 @@ export function commentLine(
 	}
 	return range.at(-1);
 }
+
+export function citedLine(changes: WorkChanges, piece: EvidenceDiff) {
+	if (
+		piece.version === undefined ||
+		piece.version.trim() === "" ||
+		piece.version !== changes.headSha ||
+		(piece.side !== "OLD" && piece.side !== "NEW") ||
+		piece.comment ||
+		piece.thread ||
+		piece.suggestion !== undefined
+	) {
+		return;
+	}
+	return commentLine(changes, {
+		anchor: {
+			original: false,
+			sha: piece.version,
+			path: piece.path,
+			line: piece.endLine,
+			startLine: piece.startLine,
+			side: piece.side === "OLD" ? "LEFT" : "RIGHT",
+		},
+	});
+}
+
+export interface LineFinding {
+	id: string;
+	line: EvidenceLine;
+	note: ReactNode;
+}
+export const ReviewLines = createContext<{
+	changes: WorkChanges;
+	setFindings: Dispatch<SetStateAction<LineFinding[]>>;
+} | null>(null);

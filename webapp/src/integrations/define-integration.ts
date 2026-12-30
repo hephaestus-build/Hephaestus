@@ -105,6 +105,7 @@ export interface Artwork {
 	) =>
 		| {
 				content: ItemContent;
+				sidebar?: ReactElement;
 				historyDetails?: ReactElement;
 				discussions?: WorkDiscussions;
 				shownCommit?: string;

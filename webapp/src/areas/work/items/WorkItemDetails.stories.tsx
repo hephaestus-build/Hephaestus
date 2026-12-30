@@ -145,7 +145,7 @@ export const Default = meta.story({
 			await expect(canvas.getAllByText("Merged")).toHaveLength(2);
 		});
 		const summary = canvas.getByText("routes/restore-on-reload");
-		const reviewHeading = canvas.getByRole("heading", { name: "Your latest review" });
+		const reviewHeading = canvas.getByRole("heading", { name: "Review" });
 		await expect(summary).toAppearBefore(reviewHeading);
 		await expect(reviewHeading).toAppearBefore(
 			canvas.getByRole("heading", { name: "Description" }),
@@ -156,9 +156,7 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByText("Lina Hoff")).toBeVisible();
 		await expect(canvas.getByText(/I tried a reload/u)).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
-			history,
-		);
+		await expect(canvas.getByRole("heading", { name: "Review" })).toAppearBefore(history);
 		await expect(canvas.getByText("7b398e1")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy commit hash" })).toBeVisible();
 		const findings = within(canvas.getByRole("list", { name: "Practice results" }));
@@ -166,12 +164,16 @@ export const Default = meta.story({
 		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
 		const linked = canvas.getByRole("heading", { name: "Linked work" });
 		await expect(linked).toBeVisible();
-		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
-			linked,
-		);
-		const results = within(canvas.getByRole("list", { name: "Observations in this review" }));
-		await expect(results.getAllByRole("listitem")).toHaveLength(2);
-		await expect(results.getByText("not met")).toHaveTextContent("1 not met");
+		await expect(canvas.getByRole("heading", { name: "Review" })).toAppearBefore(linked);
+		await expect(canvas.queryByRole("list", { name: "Observations in this review" })).toBeNull();
+		await expect(canvas.getByText("Not met")).toBeVisible();
+		const sidebar = canvas.getByRole("complementary", { name: "Work details" });
+		await expect(sidebar).toContainElement(linked);
+		if (window.matchMedia("(min-width: 1024px)").matches) {
+			await expect(sidebar.getBoundingClientRect().left).toBeGreaterThan(
+				reviewHeading.getBoundingClientRect().right,
+			);
+		}
 		await expect(canvas.getByRole("link", { name: "Open review" })).toHaveAttribute(
 			"href",
 			"#review",
@@ -194,7 +196,7 @@ export const Empty = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText("Linked work")).toBeNull();
-		await expect(canvas.queryByText("Your latest review")).toBeNull();
+		await expect(canvas.queryByText("Review")).toBeNull();
 		await expect(canvas.queryByRole("link", { name: "Open review" })).toBeNull();
 		await expect(canvas.queryByText("History")).toBeNull();
 		await expect(canvas.queryByRole("heading", { name: "Thread" })).toBeNull();
@@ -281,9 +283,7 @@ export const InDrawer = meta.story({
 		await expect(
 			within(panel).getByRole("heading", { level: 3, name: "Description" }),
 		).toBeVisible();
-		await expect(
-			within(panel).getByRole("heading", { level: 3, name: "Your latest review" }),
-		).toBeVisible();
+		await expect(within(panel).getByRole("heading", { level: 3, name: "Review" })).toBeVisible();
 		await expect(within(panel).getByRole("link", { name: "Open review" })).toHaveAttribute(
 			"href",
 			"#review",
@@ -338,7 +338,7 @@ export const PartialDiscussion = meta.story({
 		await expect(canvas.getByText("I can reproduce it offline.")).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "eyes" })).toBeVisible();
 		await expect(canvas.getByText("860 bytes · png")).toBeVisible();
-		await expect(canvas.queryByText("Your latest review")).toBeNull();
+		await expect(canvas.queryByText("Review")).toBeNull();
 		await expectNoPageOverflow();
 	},
 });
@@ -390,12 +390,20 @@ export const StaffReview = meta.story({
 		await expect(
 			canvas.getByRole("heading", { name: "Review of Sam Rivera’s work" }),
 		).toAppearBefore(canvas.getByRole("heading", { name: "Description" }));
-		await expect(canvas.queryByText("Your latest review")).toBeNull();
+		await expect(canvas.queryByText("Review")).toBeNull();
 		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
+		await expect(
+			canvas.getByRole("list", { name: "Observations in this review" }),
+		).toHaveTextContent("1 not met");
 	},
 });
 
-function reviewedChange(change: GitHubDetail | GitLabDetail, line: number, finding: string) {
+function reviewedChange(
+	change: GitHubDetail | GitLabDetail,
+	line: number,
+	finding: string,
+	version?: string,
+) {
 	const { work, changes, discussions } = change;
 	const { reference } = work;
 	const file = changes?.files[0];
@@ -422,7 +430,7 @@ function reviewedChange(change: GitHubDetail | GitLabDetail, line: number, findi
 			...location,
 			kind: "DIFF" as const,
 			source: reference,
-			version: changes.headSha,
+			version: version ?? changes.headSha,
 			url: file.url,
 			lines: file.lines,
 			hunk: "",
@@ -435,7 +443,7 @@ function reviewedChange(change: GitHubDetail | GitLabDetail, line: number, findi
 		reference,
 		work,
 		asOf: minutesBefore(1),
-		revision: changes.headSha,
+		revision: changes.headSha === change.headSha ? undefined : changes.headSha,
 		links: [],
 		content: (afterSummary) => <Content level={2} detail={change} afterSummary={afterSummary} />,
 		history: (
@@ -470,18 +478,30 @@ const saveFinding =
 export const ReviewedPullRequest = meta.story({
 	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding) },
 	play: async ({ canvas }) => {
-		const summary = canvas.getByRole("heading", { name: "Your latest review" });
-		await expect(canvas.getByText("Route tests")).toAppearBefore(summary);
+		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
+		const jump = await evidence.findByRole("link", { name: /route.ts:24/u });
+		await expect(evidence.queryByText(saveFinding)).toBeNull();
+		const files = canvas.getByRole("region", { name: "Files changed" });
+		await expect(files).toHaveTextContent(/save\(stops\);.*Can we save an empty route/u);
+		const note = within(files).getByText(saveFinding);
+		const target = jump.getAttribute("href")?.slice(1) ?? "";
+		await expect(jump.ownerDocument.getElementById(target)).toContainElement(note);
+	},
+});
+
+export const EarlierCommit = meta.story({
+	args: { state: reviewedChange(FilesChanged.composed.args.detail, 24, saveFinding, "1aa74c3") },
+	play: async ({ canvas }) => {
 		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
 		await expect(await evidence.findByText("Selected new line")).toAppearBefore(
 			evidence.getByText(saveFinding),
 		);
-		await expect(evidence.getByText(saveFinding)).toAppearBefore(
-			canvas.getByRole("heading", { name: "Description" }),
-		);
-		await expect(canvas.getByRole("region", { name: "Files changed" })).toHaveTextContent(
-			/save\(stops\);.*Can we save an empty route/u,
-		);
+		await expect(
+			evidence.getByRole("link", { name: /route.ts:24/u }).getAttribute("href"),
+		).not.toMatch(/^#/u);
+		await expect(
+			within(canvas.getByRole("region", { name: "Files changed" })).queryByText(saveFinding),
+		).toBeNull();
 	},
 });
 
@@ -503,16 +523,10 @@ export const ReviewedMergeRequest = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		const summary = canvas.getByRole("heading", { name: "Your latest review" });
-		await expect(canvas.getByRole("link", { name: /^Pipeline running/u })).toAppearBefore(summary);
-		await expect(summary).toAppearBefore(canvas.getByText("21 of 25 passed"));
-		await expect(canvas.getByRole("img", { name: "Nia Vale" })).toAppearBefore(summary);
 		const evidence = within(canvas.getByRole("list", { name: "Practice results" }));
-		await expect(await evidence.findByRole("img", { name: "New line 17" })).toAppearBefore(
-			evidence.getByText(reloadFinding),
-		);
-		await expect(canvas.getByRole("region", { name: "Files changed" })).toHaveTextContent(
-			/The route might be out of date.*return reload/u,
-		);
+		await expect(await evidence.findByRole("link", { name: /load-route.ts:17/u })).toBeVisible();
+		const files = canvas.getByRole("region", { name: "Files changed" });
+		await expect(within(files).getByText(reloadFinding)).toBeVisible();
+		await expect(canvas.getAllByText(reloadFinding)).toHaveLength(1);
 	},
 });

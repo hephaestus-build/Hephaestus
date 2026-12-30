@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -13,13 +14,15 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useNow } from "@/hooks/use-now";
+import { ReviewedItem } from "@/integrations/citations/EvidenceFrame";
 import type { ItemContent } from "@/integrations/define-integration";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { useWorkReference } from "@/integrations/items/work-reference";
 import { byProvider, useArtwork } from "@/integrations/registry";
-import { formatDateTime, formatTime, formatDate } from "@/lib/dates";
+import { timeAgo, formatTime, formatDate } from "@/lib/dates";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
@@ -31,6 +34,7 @@ export type WorkItemState = PanelState<{
 	revision?: string;
 	links: WorkLink[];
 	content?: ItemContent;
+	sidebar?: ReactElement;
 	work?: WorkItem;
 	history?: ReactElement;
 	feedback?: ReactElement;
@@ -85,6 +89,7 @@ function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem })
 }
 
 export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
+	const now = useNow();
 	const item = state.status === "ready" ? state.reference : undefined;
 	const Discussion = useArtwork(item?.origin.provider)?.discussion;
 	const subject = item && describeRef(item, "named", emptyScope);
@@ -143,8 +148,11 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 						)}
 						<span>
 							As of{" "}
-							<time title={formatDateTime(state.asOf)} dateTime={state.asOf.toISOString()}>
-								{formatDate(state.asOf)}, {formatTime(state.asOf)}
+							<time
+								title={`${formatDate(state.asOf)}, ${formatTime(state.asOf)}`}
+								dateTime={state.asOf.toISOString()}
+							>
+								{timeAgo(state.asOf, now)}
 							</time>
 						</span>
 						{source !== undefined && (
@@ -156,94 +164,63 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 				</div>
 			);
 			const level = drawer ? 3 : 2;
-			const { review, content } = state;
+			const { review, content, sidebar } = state;
+			const hasSidebar = sidebar !== undefined || state.links.length > 0;
 			const feedback = (
 				<>
-					{review && (
-						<Section
-							title={
-								review.reviewedPerson
-									? `Review of ${review.reviewedPerson.displayName}’s work`
-									: "Your latest review"
-							}
-							level={level}
-							description={
-								<time
-									title={formatDateTime(review.recordedAt)}
-									dateTime={review.recordedAt.toISOString()}
-								>
-									{formatDate(review.recordedAt)}, {formatTime(review.recordedAt)}
-								</time>
-							}
-							actions={
-								<InlineLink render={review.link} tone="action" size="sm">
-									Open review
-								</InlineLink>
-							}
-							data-agent-hidden
-						>
-							<OutcomeLegend
-								label="Observations in this review"
-								slots={Object.entries(review.counts).map(([key, total]) => ({
-									key,
-									count: total,
-									def: definitionFor(OUTCOME_DEFS, key),
-								}))}
-							/>
-							{review.results && review.results.length > 0 && (
-								<ul aria-label="Practice results" className="divide-y text-sm">
-									{review.results.map(
-										({ resultId, practiceName, outcome, explanation, evidence }) => (
-											<li
-												id={`result-${resultId}`}
-												key={resultId}
-												className="grid scroll-mt-4 gap-1 py-3 last:pb-0"
-											>
-												<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-													<span className="font-medium wrap-anywhere">{practiceName}</span>
-													<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
-												</div>
-												{!evidence && hasText(explanation) && (
-													<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
-												)}
-												{evidence}
-											</li>
-										),
-									)}
-								</ul>
-							)}
-						</Section>
-					)}
+					{review && <ItemReview review={review} level={level} reference={reference} />}
 					{state.feedback}
 					{state.reviews}
 				</>
 			);
 			body = (
-				<>
-					{typeof content === "function" ? (
-						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content(feedback)}</Suspense>
-					) : (
-						<>
-							{feedback}
-							{content && (
-								<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content}</Suspense>
-							)}
-						</>
+				<div
+					className={cn(
+						"grid min-w-0 grid-cols-1 items-start gap-6",
+						hasSidebar && !drawer && "lg:grid-cols-[minmax(0,1fr)_clamp(15rem,25%,19rem)] lg:gap-8",
 					)}
-					{Discussion && discussion && discussion.messages.length > 0 && (
-						<Suspense fallback={null}>
-							<Section title="Thread" level={level} data-agent-hidden>
-								<Discussion discussion={discussion} actors={state.discussionActors} />
+				>
+					<div className="grid min-w-0 grid-cols-1 gap-6">
+						{typeof content === "function" ? (
+							<Suspense fallback={<Skeleton className="h-16 w-full" />}>
+								{content(feedback)}
+							</Suspense>
+						) : (
+							<>
+								{feedback}
+								{content && (
+									<Suspense fallback={<Skeleton className="h-16 w-full" />}>{content}</Suspense>
+								)}
+							</>
+						)}
+						{Discussion && discussion && discussion.messages.length > 0 && (
+							<Suspense fallback={null}>
+								<Section title="Thread" level={level} data-agent-hidden>
+									<Discussion discussion={discussion} actors={state.discussionActors} />
+								</Section>
+							</Suspense>
+						)}
+						{state.history && (
+							<Section title="History" level={level} data-agent-hidden>
+								{state.history}
 							</Section>
-						</Suspense>
+						)}
+					</div>
+					{hasSidebar && (
+						<aside
+							aria-label="Work details"
+							className={cn(
+								"grid min-w-0 grid-cols-1 gap-6 border-t pt-5 text-sm wrap-anywhere",
+								!drawer && "lg:border-s lg:border-t-0 lg:ps-5 lg:pt-0",
+							)}
+						>
+							{sidebar && (
+								<Suspense fallback={<Skeleton className="h-16 w-full" />}>{sidebar}</Suspense>
+							)}
+							<LinkedWork links={state.links} level={level} />
+						</aside>
 					)}
-					{state.history && (
-						<Section title="History" level={level} data-agent-hidden>
-							{state.history}
-						</Section>
-					)}
-					<LinkedWork links={state.links} level={level} />
-				</>
+				</div>
 			);
 		}
 	}
@@ -259,9 +236,77 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 		);
 	}
 	return (
-		<PageLayout width="reading" data-agent-hidden>
+		<PageLayout data-agent-hidden>
 			<PageHeader title={title} description={description} back={frame.back} />
 			{body}
 		</PageLayout>
+	);
+}
+
+function ItemReview({
+	review,
+	level,
+	reference,
+}: {
+	review: NonNullable<Extract<WorkItemState, { status: "ready" }>["review"]>;
+	level: 2 | 3;
+	reference: VisibleReference;
+}) {
+	const now = useNow();
+	const showCounts =
+		(review.results?.length ?? 0) <
+		Object.values(review.counts).reduce((sum, total) => sum + total, 0);
+	return (
+		<Section
+			title={
+				review.reviewedPerson ? `Review of ${review.reviewedPerson.displayName}’s work` : "Review"
+			}
+			level={level}
+			description={
+				<time
+					title={`${formatDate(review.recordedAt)}, ${formatTime(review.recordedAt)}`}
+					dateTime={review.recordedAt.toISOString()}
+				>
+					{timeAgo(review.recordedAt, now)}
+				</time>
+			}
+			actions={
+				<InlineLink render={review.link} tone="action" size="sm">
+					Open review
+				</InlineLink>
+			}
+			data-agent-hidden
+		>
+			{showCounts && (
+				<OutcomeLegend
+					label="Observations in this review"
+					slots={Object.entries(review.counts).map(([key, total]) => ({
+						key,
+						count: total,
+						def: definitionFor(OUTCOME_DEFS, key),
+					}))}
+				/>
+			)}
+			{review.results && review.results.length > 0 && (
+				<ul aria-label="Practice results" className="divide-y text-sm">
+					{review.results.map(({ resultId, practiceName, outcome, explanation, evidence }) => (
+						<li
+							id={`result-${resultId}`}
+							key={resultId}
+							className="grid scroll-mt-4 gap-1 py-3 last:pb-0"
+						>
+							<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+								<span className="font-medium wrap-anywhere">{practiceName}</span>
+								<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+							</div>
+							{!evidence && hasText(explanation) && (
+								<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
+							)}
+							<ReviewedItem value={reference}>{evidence}</ReviewedItem>
+						</li>
+					))}
+				</ul>
+			)}
+		</Section>
 	);
 }
