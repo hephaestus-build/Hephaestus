@@ -50,6 +50,7 @@ import {
 	rollup,
 	type GitHubSignal,
 } from "@/integrations/github/components/states";
+import { filePart } from "@/integrations/items/file-part";
 import { adapter as integration } from "./integration";
 
 const kinds = new Map<string, Glyph>([
@@ -140,13 +141,21 @@ const states = new Map<string, Readonly<Record<string, GitHubSignal>>>([
 	["scm.discussion", discussion],
 	["scm.milestone", milestones],
 ]);
-const WorkContent = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+const WorkPage = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPage };
+});
+const WorkPart = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPart };
 });
 
 export const adapter = {
-	workDetail({ github }, level) {
+	workSummary: lazy(async () => {
+		const { WorkSummary } = await import("./components/WorkSummary");
+		return { default: WorkSummary };
+	}),
+	workDetail({ github }) {
 		if (!github) {
 			return;
 		}
@@ -154,8 +163,10 @@ export const adapter = {
 			shownCommit: github.headSha,
 			discussions: github.discussions,
 			work: github.work,
-			content: (afterSummary) =>
-				createElement(WorkContent, { detail: github, level, afterSummary }),
+			renderItem: (parts) => createElement(WorkPage, { detail: github, ...parts }),
+			renderPart: (anchor, { threadId }) =>
+				filePart(anchor, github.work.type === "PULL_REQUEST" ? github.changes : undefined) &&
+				createElement(WorkPart, { detail: github, anchor, threadId }),
 		};
 	},
 	...integration,

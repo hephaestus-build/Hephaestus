@@ -48,14 +48,20 @@ function findPlace(places: readonly WherePlace[], key?: string): WherePlace | un
 	return undefined;
 }
 
-export function PlacePicture({ place, large = false }: { place: WherePlace; large?: boolean }) {
+export function PlacePicture({
+	place,
+	size = "sm",
+}: {
+	place: WherePlace;
+	size?: "sm" | "default" | "lg";
+}) {
 	const Mark = place.mark;
 	if (place.avatarUrl === undefined && !Mark) {
-		return <place.icon size={large ? 32 : 16} aria-hidden />;
+		return <place.icon size={{ sm: 16, default: 24, lg: 32 }[size]} aria-hidden />;
 	}
 	return (
 		<span className="relative inline-flex shrink-0" aria-hidden>
-			<Avatar size={large ? "lg" : "sm"} shape="square">
+			<Avatar size={size} shape="square">
 				<AvatarImage src={place.avatarUrl} alt="" />
 				<AvatarFallback>{getInitials(place.name)}</AvatarFallback>
 			</Avatar>
@@ -63,10 +69,10 @@ export function PlacePicture({ place, large = false }: { place: WherePlace; larg
 				<span
 					className={cn(
 						"absolute -end-1 -bottom-0.5 rounded-full bg-background p-px",
-						large && "-end-1.5",
+						size !== "sm" && "-end-1.5",
 					)}
 				>
-					<Mark size={large ? 16 : 12} aria-hidden />
+					<Mark size={size === "sm" ? 12 : 16} aria-hidden />
 				</span>
 			)}
 		</span>
@@ -131,7 +137,7 @@ export function Where({ places, value, onChange }: WhereProps) {
 		onChange(key);
 	}
 	const tree = (
-		<nav aria-label="Where" className="min-w-0 space-y-1">
+		<nav aria-label="Filters" className="min-w-0 space-y-1">
 			<Toggle
 				size="sm"
 				className="w-full justify-start"
@@ -162,7 +168,7 @@ export function Where({ places, value, onChange }: WhereProps) {
 	return (
 		<>
 			<div className="hidden min-w-0 space-y-2 @3xl/where:block">
-				<div className="px-2 text-xs font-medium text-muted-foreground">Where</div>
+				<div className="px-2 text-xs font-medium text-muted-foreground">Filters</div>
 				{tree}
 			</div>
 			<Drawer open={shown} onOpenChange={setShown}>
@@ -172,13 +178,13 @@ export function Where({ places, value, onChange }: WhereProps) {
 					}
 				>
 					<span className="truncate">
-						{selected?.name ?? (value === undefined ? "Everything" : "Place unavailable")}
+						{selected?.name ?? (value === undefined ? "Everything" : "Unavailable")}
 					</span>
 					<ChevronDownIcon />
 				</DrawerTrigger>
 				<DrawerContent>
 					<DrawerHeader className="flex-row items-center justify-between">
-						<DrawerTitle>Where</DrawerTitle>
+						<DrawerTitle>Filters</DrawerTitle>
 						<DrawerClose render={<Button size="icon-sm" variant="ghost" aria-label="Close" />}>
 							<XIcon />
 						</DrawerClose>

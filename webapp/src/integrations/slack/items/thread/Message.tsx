@@ -37,6 +37,8 @@ export interface PostedMessage {
 	highlight?: boolean;
 	author?: Person;
 	time?: string | Date;
+	/** The shared clock. With it, a dated message shows how long ago it was sent. */
+	now?: number;
 	timeUrl?: string;
 	text: Body;
 	reactions?: readonly ReactionInfo[];
@@ -163,7 +165,7 @@ export function SlackMessage({
 	const { author, time, notice, broadcast, text, replies, reactions } = message;
 	const stamp = time !== undefined && (
 		<ProviderLink href={message.timeUrl}>
-			<Timestamp time={time} />
+			<Timestamp time={time} now={message.now} />
 		</ProviderLink>
 	);
 	return (

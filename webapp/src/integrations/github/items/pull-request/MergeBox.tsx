@@ -48,14 +48,18 @@ export interface GitHubReviewer {
 export function GitHubReviewers({
 	people,
 	register = "native",
+	level,
 }: {
 	people: readonly GitHubReviewer[];
 	register?: Register;
+	/** Set it where the list is a section of a page. */
+	level?: 2 | 3;
 }) {
 	const compact = register === "compact";
+	const Title = level === undefined ? "b" : (`h${level}` as const);
 	return (
 		<div className={cn(s.base, s.stack, r.reviewers, compact && s.compact)}>
-			<b className={s.muted}>Reviewers</b>
+			<Title className={cn(s.muted, r.title)}>Reviewers</Title>
 			{people.length === 0 && <span className={s.muted}>No reviews</span>}
 			{people.map(({ actor, state, requestReviewUrl, href }) => {
 				const status = definitionFor(reviewers, state, unseen);

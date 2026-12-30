@@ -1,31 +1,32 @@
 import { FileDiffIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import type { GitHubDetail } from "@/api/types.gen";
+import type { GitHubDetail, ProviderReference } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
+import { useNow } from "@/hooks/use-now";
 import { adapter } from "@/integrations/github/artwork";
 import { GitHubChecks } from "@/integrations/github/items/pull-request/Checks";
 import { GitHubConversation } from "@/integrations/github/items/pull-request/Conversation";
 import { GitHubFilesChanged } from "@/integrations/github/items/pull-request/FilesChanged";
-import {
-	GitHubReviewers,
-	type GitHubReviewer,
-} from "@/integrations/github/items/pull-request/MergeBox";
+import { GitHubReviewers } from "@/integrations/github/items/pull-request/MergeBox";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { ScmContent } from "@/integrations/items/ScmContent";
-import { formatDateTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
-import { isAvailableReference } from "@/lib/item-reference";
+import { isAvailableReference, isRemovedReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
-import { firstNonBlank, hasText } from "@/lib/text";
+import { firstNonBlank } from "@/lib/text";
 import { GitHubComment } from "./Comment";
 import { GitHubDiffStat } from "./Diff";
-import { GitHubIdentity } from "./Identity";
+import { GitHubIdentity, type GitHubActor } from "./Identity";
 import { GitHubBranch, GitHubReference } from "./Reference";
 import { RepositoryLabel } from "./RepositoryLabel";
 import { State } from "./State";
+import { Timestamp } from "./Timestamp";
+import { sidebarParts } from "./work-sidebar";
 
+import c from "@/integrations/github/foundations/Layouts.module.css";
 import s from "@/integrations/github/foundations/Primer.module.css";
+import r from "@/integrations/github/items/pull-request/Checks.module.css";
 
 function ChangedFiles({
 	changedFiles,
@@ -52,6 +53,25 @@ function ChangedFiles({
 	);
 }
 
+/** A comment keeps its place in the thread when the tool no longer names who wrote it. */
+function commentAuthor(person: ProviderReference | undefined): GitHubActor {
+	if (isAvailableReference(person)) {
+		const login = firstNonBlank(person.nativeLabel, person.title);
+		if (login !== undefined) {
+			return {
+				kind: "person",
+				login,
+				name: person.title,
+				avatar: address(person.avatarUrl)?.href,
+			};
+		}
+	}
+	return {
+		kind: "unknown",
+		login: isRemovedReference(person) ? "Removed account" : "Unknown account",
+	};
+}
+
 export interface WorkContentProps {
 	detail: GitHubDetail;
 	level: 2 | 3;
@@ -59,85 +79,27 @@ export interface WorkContentProps {
 }
 
 export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
-	const { author, checks, reviewDecision, reviewers, requestedTeams, type } = detail.work;
-	const { headSha, commitUrl } = detail;
-	const people: GitHubReviewer[] = [];
-	if (type === "PULL_REQUEST") {
-		for (const {
-			user: { reference, login },
-			state,
-		} of reviewers ?? []) {
-			if (isAvailableReference(reference)) {
-				people.push({
-					actor: {
-						kind: "person",
-						login,
-						name: reference.title,
-						avatar: address(reference.avatarUrl)?.href,
-					},
-					href: reference.url,
-					state,
-				});
-			}
-		}
-		for (const { reference } of requestedTeams ?? []) {
-			if (!isAvailableReference(reference)) {
-				continue;
-			}
-			const login = firstNonBlank(reference.nativeLabel, reference.title);
-			if (login !== undefined) {
-				people.push({
-					actor: {
-						kind: "team",
-						login,
-						name: reference.title,
-						avatar: address(reference.avatarUrl)?.href,
-					},
-					href: reference.url,
-					state: "REQUESTED",
-				});
-			}
-		}
-	}
+	const now = new Date(useNow());
+	const { author, checks, reviewDecision, type } = detail.work;
 	const changes =
 		type === "PULL_REQUEST" &&
 		(detail.changedFiles != null || detail.additions != null || detail.deletions != null);
-	const snapshot = type === "PULL_REQUEST" ? detail.checkRuns : undefined;
-	const showHead = type === "PULL_REQUEST" && headSha !== undefined && headSha !== snapshot?.sha;
 	const rollup = checks && adapter.state("scm.check_rollup", checks);
 	const decision = reviewDecision && adapter.state("scm.review_decision", reviewDecision);
 	return (
 		<ScmContent
 			detail={detail}
-			renderComment={({ author: person, body, createdAt, url }) => {
-				const when = formatDateTime(createdAt);
-				if (!isAvailableReference(person) || !hasText(person.nativeLabel)) {
-					return (
-						<div>
-							<ProviderLink href={url}>{when}</ProviderLink>
-							<p dir="auto" className="whitespace-pre-wrap">
-								{body}
-							</p>
-						</div>
-					);
-				}
-				return (
-					<GitHubComment
-						thread
-						comment={{
-							author: {
-								kind: "person",
-								login: person.nativeLabel,
-								name: person.title,
-								avatar: address(person.avatarUrl)?.href,
-							},
-							when,
-							whenUrl: url,
-							body,
-						}}
-					/>
-				);
-			}}
+			renderComment={({ author: person, body, createdAt, url }) => (
+				<GitHubComment
+					thread
+					comment={{
+						author: commentAuthor(person),
+						when: <Timestamp at={createdAt} asOf={now} />,
+						whenUrl: url,
+						body,
+					}}
+				/>
+			)}
 			level={level}
 			afterSummary={afterSummary}
 			renderAuthor={({ login, title, avatarUrl, url }) => (
@@ -166,21 +128,46 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 				)
 			}
 			renderFiles={(files, notes) => <GitHubFilesChanged files={files} notes={notes} />}
-			renderLabel={(label) => <RepositoryLabel label={label} />}
 			checks={rollup && <State state={rollup} />}
 			review={decision && <State state={decision} />}
 		>
-			{changes || people.length > 0 || snapshot || showHead ? (
-				<>
-					{changes && <ChangedFiles {...detail} />}
-					{people.length > 0 ? <GitHubReviewers people={people} /> : null}
-					{showHead && (
-						<div className={cn(s.base, s.group)}>
-							<b>Latest commit</b>
+			{changes ? <ChangedFiles {...detail} /> : null}
+		</ScmContent>
+	);
+}
+
+/** Reviewers, labels and checks, where GitHub puts them beside the conversation. */
+export function WorkSidebar({ detail, level }: Pick<WorkContentProps, "detail" | "level">) {
+	const parts = sidebarParts(detail);
+	if (!parts) {
+		return null;
+	}
+	const { people, labels, snapshot, latestCommit } = parts;
+	const { headSha, commitUrl } = detail;
+	const Title = `h${level}` as const;
+	return (
+		<div data-agent-hidden className={cn(s.base, s.stack, c.sidebar)}>
+			{people.length > 0 && <GitHubReviewers people={people} level={level} />}
+			{labels.length > 0 && (
+				<div className={s.stack}>
+					<Title className={r.title}>Labels</Title>
+					<div className={s.line}>
+						{labels.map(({ id, ...label }) => (
+							<RepositoryLabel key={id} label={label} />
+						))}
+					</div>
+				</div>
+			)}
+			{(snapshot ?? latestCommit) !== undefined && (
+				<div className={s.stack}>
+					<Title className={r.title}>Checks</Title>
+					{latestCommit !== undefined && (
+						<div className={s.group}>
+							Latest commit
 							<ProviderLink href={commitUrl}>
-								<GitHubReference place={{ kind: "commit", sha: headSha.slice(0, 7) }} />
+								<GitHubReference place={{ kind: "commit", sha: latestCommit.slice(0, 7) }} />
 							</ProviderLink>
-							<CopyButton value={headSha} aria-label="Copy commit hash" />
+							<CopyButton value={latestCommit} aria-label="Copy commit hash" />
 						</div>
 					)}
 					{snapshot && (
@@ -190,8 +177,8 @@ export function WorkContent({ detail, level, afterSummary }: WorkContentProps) {
 							commitUrl={headSha === snapshot.sha ? commitUrl : undefined}
 						/>
 					)}
-				</>
-			) : null}
-		</ScmContent>
+				</div>
+			)}
+		</div>
 	);
 }

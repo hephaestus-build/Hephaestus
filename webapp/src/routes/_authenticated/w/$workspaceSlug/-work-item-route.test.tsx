@@ -215,16 +215,16 @@ it("removes a discussion when the reader can still open the item but no longer r
 	const client = renderRouteAt(page);
 	await screen.findByText(message.text, {}, ROUTE_RENDER_WAIT);
 	screen.getByText("860 bytes · png");
-	const discussion = screen.getByRole("heading", { name: "Thread" }).closest("section");
-	expect(discussion?.textContent).toContain("Ali");
-	expect(discussion?.querySelector("a")?.getAttribute("href")).toBe(message.url);
-	expect(discussion?.textContent).not.toContain("U123");
+	const discussion = screen.getByRole("region", { name: "Thread messages" });
+	expect(discussion.textContent).toContain("Ali");
+	expect(within(discussion).getByRole("link").getAttribute("href")).toBe(message.url);
+	expect(discussion.textContent).not.toContain("U123");
 	server.use(http.get(path, () => HttpResponse.json({ ...current, discussion: null })));
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
 	await waitFor(() => expect(screen.queryByText(message.text)).toBeNull());
-	expect(screen.queryByRole("heading", { name: "Thread" })).toBeNull();
+	expect(screen.queryByRole("region", { name: "Thread messages" })).toBeNull();
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
 
@@ -414,7 +414,8 @@ it("links a staff review to Reviews without requesting the author's personal res
 	const address = new URL(link.href);
 	expect(address.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(address.searchParams.get("view")).toBe("workspace");
-	screen.getByRole("heading", { name: "Review of Sam Rivera’s work" });
+	screen.getByRole("heading", { name: "Hephaestus review" });
+	screen.getByText(/Review of Sam Rivera’s work/u);
 	expect(screen.queryByText("Your latest review")).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	// Even a stray result from the personal response cannot change the audience.

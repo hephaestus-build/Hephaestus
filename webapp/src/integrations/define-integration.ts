@@ -1,6 +1,7 @@
 import { lazy, type ComponentType, type ReactElement, type ReactNode } from "react";
 import type {
 	GetWorkItemResponse,
+	SourceActivity,
 	WorkItem,
 	WorkNoun,
 	VisibleReference,
@@ -9,6 +10,7 @@ import type {
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
 import type { NativeProps } from "./native";
+import type { PeopleAdapter } from "./places/people";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
 export type PieceId = `${Prefix}-${number}`;
@@ -67,13 +69,17 @@ export interface ActivityMeasure {
 }
 
 export interface LibraryAdapter {
+	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
+	people?: PeopleAdapter;
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
 	scopeKind?: string;
+	/** The tool’s word for the places that hold its work, in the plural: "Repositories", "Channels". */
+	places?: string;
 	/** This site is implicit when the tool is named. Keep the host for every other installation. */
 	publicHost?: string;
 	/** A product can name a specific editor for its own work links. */
@@ -95,16 +101,52 @@ export interface NativeActivity {
 	decisive: boolean;
 }
 
-/** Code hosts put the review between the request summary and the conversation. */
-export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
+export interface ItemLinks {
+	partLink?: (anchor: string) => ReactElement;
+	resultLink?: (id: string) => ReactElement;
+	itemLink?: (id: string) => ReactElement;
+	personLink?: (key: string) => ReactElement;
+	placeLink?: (key: string) => ReactElement;
+}
+
+/** The integration places the review and navigation in the native reading order. */
+export interface ItemParts extends ItemLinks {
+	density: "level" | "page";
+	threadId?: string;
+	reference: VisibleReference;
+	level: 2 | 3;
+	asOf: Date;
+	revision?: string;
+	review: ReactElement;
+	links?: ReactElement;
+	history?: ReactElement;
+	discussion?: ReactElement;
+	open?: ReactElement;
+}
+
+export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
+	item: WorkItem;
+	reference: VisibleReference;
+	size: "reference" | "row" | "card";
+	link?: ReactElement;
+	hidePlace?: boolean;
+	aside?: ReactNode;
+}
+
+export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
+	activity?: SourceActivity;
+}
 
 export interface Artwork {
+	sourceSummary?: ComponentType<NativeSourceProps>;
+	workSummary?: ComponentType<NativeWorkProps>;
 	workDetail?: (
 		response: GetWorkItemResponse,
 		level: 2 | 3,
 	) =>
 		| {
-				content: ItemContent;
+				renderItem?: (parts: ItemParts) => ReactElement;
+				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
 				historyDetails?: ReactElement;
 				discussions?: WorkDiscussions;
 				shownCommit?: string;

@@ -69,13 +69,19 @@ export type MergeBox =
 export function GitLabReviewers({
 	reviewers,
 	register,
+	level,
 }: {
 	reviewers: readonly Reviewer[];
 	register: Register;
+	/** Set it where the list is a section of a page. */
+	level?: 2 | 3;
 }) {
+	const Title = level === undefined ? "b" : (`h${level}` as const);
 	return (
 		<div className={cn(css.base, css.reviewers, register === "compact" && css.dense)}>
-			<b>{reviewers.length === 1 ? "Reviewer" : `${formatNumber(reviewers.length)} Reviewers`}</b>
+			<Title className={css.strong}>
+				{reviewers.length === 1 ? "Reviewer" : `${formatNumber(reviewers.length)} Reviewers`}
+			</Title>
 			{reviewers.map(({ actor, verdict, label }) => {
 				const value = review[verdict];
 				const Icon = value.icon;

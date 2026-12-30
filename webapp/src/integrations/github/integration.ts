@@ -1,8 +1,13 @@
 import type { LibraryAdapter, Artwork } from "@/integrations/define-integration";
 import { Mark } from "@/integrations/github/components/Mark";
+import { filePartLabel } from "@/integrations/items/file-part";
+import { people } from "./people";
 import { pullRequest, repository, team } from "./vocabulary";
 
 export const adapter = {
+	people,
+	partLabel: (anchor, { github }) =>
+		filePartLabel(anchor, github?.work.type === "PULL_REQUEST" ? github.changes : undefined),
 	activityMeasures: [
 		{ kind: "scm.pull_request", label: "Pull requests", state: "OPEN" },
 		{ kind: "scm.pull_request_review", label: "Reviews" },
@@ -11,6 +16,7 @@ export const adapter = {
 	provider: "GITHUB",
 	publicHost: "github.com",
 	scopeKind: "scm.repository",
+	places: "Repositories",
 	name: "GitHub",
 	mark: Mark,
 	nouns: new Map([

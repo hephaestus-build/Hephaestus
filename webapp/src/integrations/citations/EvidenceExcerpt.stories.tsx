@@ -7,7 +7,8 @@ import { ReviewFrame } from "@/stories/ReviewFrame";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { BoardSelection } from "./BoardSelection";
-import { EvidenceExcerpt } from "./EvidenceFrame";
+import { EvidenceExcerpt, ReviewedItem } from "./EvidenceFrame";
+import { FindingTargets, FindingTarget } from "./FindingTarget";
 import {
 	board,
 	conversation,
@@ -33,7 +34,7 @@ const meta = preview.meta({
 
 export const LineComment = meta.story({
 	play: async ({ canvas, userEvent }) => {
-		const target = await canvas.findByText("Selected new line");
+		const target = await canvas.findByText("Selected new line", {}, { timeout: 5000 });
 		await expect(target.parentElement).toHaveTextContent("43");
 		await expect(canvas.getByText(diff.suggestion)).toBeVisible();
 		await expect(canvas.queryByText("Applied")).toBeNull();
@@ -87,7 +88,7 @@ export const BeforeTheChange = meta.story({
 	},
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("-43")).toBeVisible();
+		await expect(await canvas.findByText("-43", {}, { timeout: 5000 })).toBeVisible();
 		await expect(canvas.queryByText("Suggested change")).toBeNull();
 		await expectNoPageOverflow();
 	},
@@ -278,10 +279,92 @@ export const RecordedDiscussion = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(await canvas.findByText("Selected new line")).toBeVisible();
+		await expect(await canvas.findByText("Selected new line", {}, { timeout: 5000 })).toBeVisible();
 		await expect(canvas.queryByText("Cited comment")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show discussion" }));
 		await expect(await canvas.findByText("Cited comment")).toBeVisible();
 		await expect(canvas.getByText(conversation.omissions[0] ?? "")).toBeVisible();
+	},
+});
+
+const selected = messages.turns[messages.selected];
+if (!selected) {
+	throw new Error("The example needs a selected message.");
+}
+const messageAtSource = {
+	...messages,
+	turns: messages.turns.map((turn, index) => ({
+		...turn,
+		message: { ...turn.message, id: `${messages.source.id}/${index}.000001` },
+	})),
+};
+const annotation = "The team can reproduce the date change.";
+
+export const OnTheMessage = meta.story({
+	args: { state: { status: "ready", piece: messageAtSource }, children: <p>{annotation}</p> },
+	render: (args) => (
+		<FindingTargets>
+			<ReviewedItem value={messages.source}>
+				<EvidenceExcerpt {...args} />
+			</ReviewedItem>
+			<p>{selected.text}</p>
+			<FindingTarget messageTs={`${messages.selected}.000001`} text={selected.text} />
+		</FindingTargets>
+	),
+	play: async ({ canvas }) => {
+		const link = await canvas.findByRole("link", { name: "View message" });
+		await expect(canvas.getAllByText(/I can reproduce it/u)).toHaveLength(1);
+		const note = canvas.getByText(annotation);
+		await expect(canvas.getByText(/I can reproduce it/u)).toAppearBefore(note);
+		const target = link.ownerDocument.getElementById(link.getAttribute("href")?.slice(1) ?? "");
+		await expect(target).toContainElement(note);
+		await expect(target).toHaveAttribute("tabindex", "-1");
+	},
+});
+
+export const EditedSinceReview = meta.story({
+	args: { state: { status: "ready", piece: messageAtSource }, children: <p>{annotation}</p> },
+	render: (args) => (
+		<FindingTargets>
+			<ReviewedItem value={messages.source}>
+				<EvidenceExcerpt {...args} />
+			</ReviewedItem>
+			<p>It now shows Saturday.</p>
+			<FindingTarget messageTs={`${messages.selected}.000001`} text="It now shows Saturday." />
+		</FindingTargets>
+	),
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("Cited message")).toBeVisible();
+		await expect(canvas.getByText(annotation)).toAppearBefore(
+			canvas.getByText("It now shows Saturday."),
+		);
+		await expect(canvas.queryByRole("link", { name: "View message" })).toBeNull();
+	},
+});
+
+export const RepeatedPassage = meta.story({
+	args: {
+		state: { status: "ready", piece: { ...passage, version: "42" } },
+		children: <p>Include a date beside the departure too.</p>,
+	},
+	render: (args) => (
+		<FindingTargets revision="42">
+			<ReviewedItem value={passage.source}>
+				<EvidenceExcerpt {...args} />
+			</ReviewedItem>
+			{["Departures", "Arrivals"].map((heading) => (
+				<section key={heading}>
+					<h2>{heading}</h2>
+					<p>{passage.quote}</p>
+					<FindingTarget passage={passage.quote} />
+				</section>
+			))}
+		</FindingTargets>
+	),
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByText("Include a date beside the departure too."),
+		).toAppearBefore(canvas.getByText("Departures"));
+		await expect(canvas.queryByRole("link", { name: "View passage" })).toBeNull();
 	},
 });

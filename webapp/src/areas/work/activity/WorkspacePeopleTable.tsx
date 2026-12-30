@@ -1,21 +1,17 @@
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
 import { startOfDay, startOfWeek, subDays, formatDistance } from "date-fns";
 import { millisecondsInWeek } from "date-fns/constants";
 import { HistoryIcon, XIcon } from "lucide-react";
 import { type ReactElement, createContext, use, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis } from "recharts";
-import type { ProviderReference, VisibleReference } from "@/api/types.gen";
-import { WorkItemDetails, type WorkItemState } from "@/areas/work/items/WorkItemDetails";
+import type { CheckState, ProviderReference, VisibleReference, WorkItem } from "@/api/types.gen";
+
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import {
-	DetailBoundary,
-	type DetailView,
-	useDetailLink,
-	useDismissDetail,
-	useSelectedDetailPath,
-} from "@/components/patterns/details/DetailBoundary";
+import { parseDetailStack, stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
+import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { BAR_RADIUS, MAX_BAR_SIZE, TRACK_FILL } from "@/components/patterns/metrics/bar-chart";
+import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ChartContainer } from "@/components/ui/chart";
@@ -23,6 +19,8 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Pagination } from "@/components/ui/pagination";
 import {
 	Popover,
 	PopoverTrigger,
@@ -42,11 +40,14 @@ import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 
+import type { PanelState } from "@/lib/panel-state";
+import { PeopleSkeletonRows } from "./PeopleSkeletonRows";
+
 import { useNow } from "@/hooks/use-now";
 import type { ActivityMeasure, LibraryAdapter } from "@/integrations/define-integration";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
-import { describeRef, emptyScope, placeName, refKey, refText } from "@/integrations/items/ladder";
-import { usePresentation } from "@/integrations/items/presentation";
+import { placeName, refKey, refText } from "@/integrations/items/ladder";
+import { WorkCheck } from "@/integrations/items/WorkCheck";
 import { Where, type WhereProps } from "@/integrations/places/Where";
 import { useArtwork, useWorkGlyph } from "@/integrations/registry";
 import { settingsLink } from "@/lib/commands/settings-pages";
@@ -57,21 +58,38 @@ import { isAvailableReference } from "@/lib/item-reference";
 
 import { formatNumber } from "@/lib/numbers";
 
+import { WorkReference, WorkRow } from "@/integrations/items/WorkRow";
 import { useActivityGrammar } from "./activity-grammar";
 import { ACTIVITY_KINDS } from "./activity-kind-defs";
 import { ambiguousKeys } from "./activity-options";
-import { ACTIVITY_RANGE_DEFS, type ActivityRange } from "./activity-range";
-import type { WorkspaceActivityView } from "./activity-search";
+import type { ActivityPeriod } from "./activity-period";
+import { ACTIVITY_RANGE_DEFS } from "./activity-range";
+import { personLevel, type WorkspaceActivityView } from "./activity-search";
 import { weekStarts } from "./activity-tally";
+import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTabs } from "./ActivityViews";
 
 import { activityEvent } from "./timeline-events";
 
 interface WorkEvent {
+	authorKey?: string;
+	placeKey?: string;
 	reference: VisibleReference;
 	occurredAt: Date;
 	provider: string;
 	kind: string;
+}
+interface CountedWork {
+	reference: ProviderReference;
+	review?: { event: WorkEvent; author?: { name: string; avatarUrl?: string } };
+}
+interface ReviewRequest {
+	reviewer?: string;
+	since?: Date;
+}
+interface WorkWeek {
+	start: Date;
+	items: { reference: VisibleReference; kind: string }[];
 }
 interface Person {
 	key: string;
@@ -80,12 +98,20 @@ interface Person {
 	linkAccount?: string;
 	accounts: VisibleReference[];
 	lastWork?: WorkEvent;
-	current: { reference: VisibleReference; waitingSince?: Date; reviewer?: string }[];
-	cells: { provider: string; kind: string; items: ProviderReference[] }[];
+	weekly?: Record<string, WorkWeek[]>;
+	current: {
+		work?: WorkItem;
+		placeKey?: string;
+		reference: VisibleReference;
+		state?: string;
+		checks?: CheckState;
+		request?: ReviewRequest;
+	}[];
+	cells: { provider: string; kind: string; items: CountedWork[]; query?: string }[];
 	events: WorkEvent[];
 }
 export interface WorkspacePeople {
-	range: ActivityRange;
+	period: ActivityPeriod;
 	from: Date;
 	to: Date;
 	latest: (WorkEvent & { name: string })[];
@@ -100,50 +126,48 @@ export interface WorkspacePeople {
 	weeks: { start: Date; provider: string; kind: string; items: VisibleReference[] }[];
 }
 
+interface WorkLinks {
+	personLink: (key: string) => ReactElement;
+	itemLink: (id: string) => ReactElement;
+	placeLink: (key: string) => ReactElement;
+	listLink: (query: string) => ReactElement;
+}
+export const workspaceLinks: WorkLinks = {
+	personLink: (key) => <DetailStackLink entry={personLevel(key)} />,
+	itemLink: (id) => <DetailStackLink entry={{ kind: "item", id }} />,
+	placeLink: (id) => <DetailStackLink entry={{ kind: "place", id }} />,
+	listLink: (id) => <DetailStackLink entry={{ kind: "list", id }} />,
+};
+const Links = createContext(workspaceLinks);
 const Tools = createContext<readonly LibraryAdapter[]>([]);
 const ShowPlaces = createContext(false);
-const OpenItem = createContext<((item: VisibleReference) => void) | undefined>(undefined);
-function NamedWork({ item, compact = false }: { item: VisibleReference; compact?: boolean }) {
-	const tool = use(Tools).find((candidate) => candidate.provider === item.origin.provider);
-	const { icon, ink, label: state } = usePresentation(item);
-	const Glyph = tool?.activityMeasures?.find((measure) => measure.kind === item.kind)?.icon ?? icon;
-	const { label, suffix, note } = describeRef(item, "named", emptyScope);
-	return (
-		<span className="flex items-start gap-1 leading-5 whitespace-normal">
-			<span className="flex h-5 w-4 shrink-0 items-center justify-center" title={state}>
-				<Glyph aria-hidden size={16} className={ink} />
-			</span>
-			<span className={compact ? "truncate" : undefined}>
-				{label}
-				{suffix !== undefined && (
-					<span className="font-normal text-muted-foreground">&nbsp;{suffix}</span>
-				)}
-				{note && <span className="font-normal text-muted-foreground"> · {note}</span>}
-			</span>
-		</span>
-	);
-}
+
 function WorkTitle({
+	onFollow,
 	item,
 	includePlace = true,
 	compact = false,
 }: {
 	item: ProviderReference;
+	onFollow?: () => void;
 	includePlace?: boolean;
 	compact?: boolean;
 }) {
-	const open = use(OpenItem);
 	const showPlace = use(ShowPlaces);
-	if (!open || !isAvailableReference(item)) {
+	const { itemLink } = use(Links);
+	if (!isAvailableReference(item) || item.itemId === undefined) {
 		return <ItemReference to={item} level="named" />;
 	}
 	return (
 		<InlineLink
-			onClick={() => open(item)}
+			render={itemLink(item.itemId)}
+			onClick={onFollow}
 			className="max-w-full min-w-0"
 			title={compact ? refText(item, "named") : undefined}
 		>
-			<NamedWork item={item} compact={compact} />
+			<span className={compact ? "block truncate" : undefined}>
+				<ItemReference to={item} level="named" interactive={false} />
+			</span>
 			{includePlace && showPlace && placeName(item) !== undefined && (
 				<span className="block ps-5 text-xs font-normal text-muted-foreground">
 					{placeName(item)}
@@ -156,24 +180,30 @@ function Identity({
 	row,
 	repeated,
 	selected,
-	onSelect,
 }: {
 	row: Person;
+
 	repeated: boolean;
 	selected: boolean;
-	onSelect: () => void;
 }) {
 	const { accounts, name } = row;
+	const { personLink } = use(Links);
 	const tools = use(Tools);
 	const Mark =
 		accounts.length === 1
 			? tools.find((tool) => tool.provider === accounts[0]?.origin.provider)?.mark
 			: undefined;
-	const handles = accounts.map((account) => account.nativeLabel).join(" · ");
+	const handles = [
+		...new Set(
+			accounts
+				.map((account) => account.nativeLabel)
+				.filter((handle) => handle !== name || repeated),
+		),
+	].join(" · ");
 	return (
-		<div className="flex items-center gap-2">
+		<div className="relative flex items-center gap-2">
 			<span className="relative shrink-0">
-				<PersonAvatar size="sm" person={{ name, avatarUrl: accounts[0]?.avatarUrl }} />
+				<PersonAvatar person={{ name, avatarUrl: accounts[0]?.avatarUrl }} />
 				{Mark && (
 					<span className="absolute -end-1 -bottom-1 rounded-full bg-card p-px">
 						<Mark size={12} aria-label={accounts[0]?.origin.name} />
@@ -182,14 +212,18 @@ function Identity({
 			</span>
 			<div className="min-w-0">
 				<div className="flex items-center gap-1">
-					<InlineLink onClick={onSelect} lines={1} title={name}>
-						{name}
+					<InlineLink
+						render={personLink(row.key)}
+						className="min-w-0 after:absolute after:inset-0"
+						title={name}
+					>
+						<span className="block truncate">{name}</span>
 					</InlineLink>
 					{selected && <span className="sr-only">Selected person</span>}
-					{row.own && <span className="text-xs text-muted-foreground">You</span>}
+					{row.own && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
 				</div>
 				<div className="flex items-center gap-1 text-xs text-muted-foreground">
-					{(repeated || accounts.length > 1) && (
+					{handles !== "" && (repeated || accounts.length > 1) && (
 						<span className="truncate" title={handles}>
 							{handles}
 						</span>
@@ -199,6 +233,7 @@ function Identity({
 							size="xs"
 							tone="muted"
 							lines={1}
+							className="relative"
 							title={`Link your ${row.linkAccount} account`}
 							render={<Link {...settingsLink("account", "connected-accounts")} />}
 						>
@@ -212,14 +247,7 @@ function Identity({
 }
 
 function PersonWork({ person, starts }: { person: Person; starts: Date[] }) {
-	const places = new Set(
-		person.cells.flatMap((cell) =>
-			cell.items.flatMap((item) => {
-				const name = isAvailableReference(item) && placeName(item);
-				return typeof name === "string" ? [name] : [];
-			}),
-		),
-	);
+	const tools = use(Tools);
 	return (
 		<div data-agent-hidden className="space-y-5 text-sm">
 			<div className="flex items-center gap-2 text-muted-foreground">
@@ -234,36 +262,80 @@ function PersonWork({ person, starts }: { person: Person; starts: Date[] }) {
 				</span>
 			</div>
 			<section className="space-y-2">
-				<h3 className="font-medium">Now</h3>
-				{person.current.length === 0 && <p className="text-muted-foreground">No open work.</p>}
+				<h3 className="font-medium">Working on · {formatNumber(person.current.length)}</h3>
+				{person.current.length === 0 && <p className="text-muted-foreground">No open work</p>}
 				{person.current.map((item) => (
 					<CurrentItem item={item} key={refKey(item.reference)} />
 				))}
 			</section>
 			<section className="space-y-2">
-				<h3 className="font-medium">Last action</h3>
+				<h3 className="font-medium">Last activity</h3>
 				{person.lastWork ? (
 					<LastWork event={person.lastWork} />
 				) : (
-					<p className="text-muted-foreground">No activity in this range.</p>
+					<p className="text-muted-foreground">No activity</p>
 				)}
 			</section>
 			{person.events.length > 0 && (
 				<section className="border-t pt-4">
-					<h3 className="mb-2 font-medium">Activity by week</h3>
+					<h3 className="mb-2 font-medium">Weekly activity</h3>
+					<PersonActivity person={person} />
 					<Weeks row={person} starts={starts} />
 				</section>
 			)}
-			{places.size > 0 && (
+			{placesOf(person).length > 0 && (
 				<section className="space-y-2 border-t pt-4">
-					<h3 className="font-medium">Places</h3>
-					<ul>
-						{[...places].map((place) => (
-							<li key={place}>{place}</li>
-						))}
-					</ul>
+					<h3 className="font-medium">{placeHeading(tools)}</h3>
+					<PersonPlaces row={person} expanded />
 				</section>
 			)}
+		</div>
+	);
+}
+
+function PersonActivity({ person }: { person: Person }) {
+	const tools = use(Tools);
+	return (
+		<div className="mb-3 space-y-2 text-xs">
+			{tools.map((tool) => {
+				const events = person.events.filter((event) => event.provider === tool.provider);
+				if (events.length === 0) {
+					return null;
+				}
+				const opened = events.filter((event) => event.kind === "PULL_REQUEST_OPENED").length;
+				const merged = events.filter((event) => event.kind === "PULL_REQUEST_MERGED").length;
+				const helped = new Set(
+					events.flatMap((event) =>
+						event.kind.startsWith("REVIEW_") &&
+						event.authorKey !== undefined &&
+						event.authorKey !== person.key
+							? [event.authorKey]
+							: [],
+					),
+				);
+				const values = person.weekly?.[tool.provider];
+				return (
+					<div key={tool.provider} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+						<tool.mark aria-label={tool.name} size={14} />
+						{(opened > 0 || merged > 0) && (
+							<span>
+								{requestsLabel(tool)} · {formatNumber(opened)} opened · {formatNumber(merged)}{" "}
+								merged
+							</span>
+						)}
+						{helped.size > 0 && (
+							<span>
+								{formatNumber(helped.size)} {helped.size === 1 ? "person" : "people"} helped
+							</span>
+						)}
+						{values && (
+							<span className="basis-full text-muted-foreground tabular-nums">
+								Last 12 weeks · {values.map((week) => formatNumber(week.items.length)).join(" · ")}
+							</span>
+						)}
+					</div>
+				);
+			})}
 		</div>
 	);
 }
@@ -312,6 +384,7 @@ function CountIcon({ measure, tool }: { measure: ActivityMeasure; tool: LibraryA
 }
 
 function WorkCount({
+	query,
 	trigger,
 	items,
 	title,
@@ -319,13 +392,18 @@ function WorkCount({
 	tool,
 }: {
 	trigger?: ReactElement;
-	items: ProviderReference[];
+	query?: string;
+	items: CountedWork[];
 	title: string;
 	measure: ActivityMeasure;
 	tool: LibraryAdapter;
 }) {
+	const { listLink } = use(Links);
 	const amount = formatNumber(items.length);
-	const openItem = use(OpenItem);
+	const links = items.flatMap(({ reference }) =>
+		isAvailableReference(reference) && reference.url !== undefined ? [reference.url] : [],
+	);
+
 	const [open, setOpen] = useState(false);
 	return (
 		<Popover presentation="auto" open={open} onOpenChange={setOpen}>
@@ -337,84 +415,115 @@ function WorkCount({
 					aria-label={`${title}, ${amount}`}
 					title={measure.label}
 				>
-					<CountIcon measure={measure} tool={tool} />
-					{amount}
+					<span className="@4xl/people:hidden">
+						<CountIcon measure={measure} tool={tool} />
+					</span>
+					<span className="min-w-[2ch] text-end font-normal tabular-nums">{amount}</span>
 				</PopoverTrigger>
 			)}
 			<PopoverContent data-agent-hidden className="w-96">
 				<div className="flex items-center gap-2">
-					<PopoverTitle className="flex-1">{title}</PopoverTitle>
-					<CopyButton
-						aria-label="Copy items"
-						value={items
-							.map((item) =>
-								[refText(item, "named"), isAvailableReference(item) && item.url]
-									.filter(Boolean)
-									.join(" "),
-							)
-							.join("\n")}
-					/>
+					<PopoverTitle className="flex-1">
+						{title}
+						{!trigger && ` · ${amount}`}
+					</PopoverTitle>
+					{links.length > 0 && <CopyButton aria-label="Copy links" value={links.join("\n")} />}
 					<PopoverClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
 						<XIcon aria-hidden />
 					</PopoverClose>
 				</div>
-				<OpenItem
-					value={(item) => {
-						setOpen(false);
-						openItem?.(item);
-					}}
-				>
-					<ItemScope items={items}>
-						<ul className="max-h-[50dvh] divide-y overflow-y-auto">
-							{items.map((item, index) => (
-								<li className="py-2" key={index}>
-									<WorkTitle item={item} />
-								</li>
-							))}
-						</ul>
-					</ItemScope>
-				</OpenItem>
+				<ItemScope items={items.map((item) => item.reference)}>
+					<ul className="max-h-[50dvh] divide-y overflow-y-auto">
+						{items.map(({ reference: item, review }, index) => (
+							<li className="py-2" key={index}>
+								<WorkTitle item={item} onFollow={() => setOpen(false)} />
+								{review && (
+									<div className="mt-1 flex items-center gap-1.5 ps-5 text-xs text-muted-foreground">
+										{review.author && (
+											<>
+												<PersonAvatar size="sm" person={review.author} />
+												<span className="min-w-0">{review.author.name}</span> ·{" "}
+											</>
+										)}
+										<EventMark event={review.event} showLabel />
+									</div>
+								)}
+							</li>
+						))}
+					</ul>
+				</ItemScope>
+				{query !== undefined && (
+					<InlineLink render={listLink(query)} onClick={() => setOpen(false)}>
+						Open list
+					</InlineLink>
+				)}
 			</PopoverContent>
 		</Popover>
 	);
 }
 
+function waitingLabel(request: ReviewRequest) {
+	return request.reviewer === undefined
+		? "Review requested"
+		: `Review requested from ${request.reviewer}`;
+}
 function CurrentItem({ item }: { item: Person["current"][number] }) {
+	const links = use(Links);
 	const now = useNow();
+	const { request } = item;
 	return (
 		<div>
-			<WorkTitle item={item.reference} />
-			{item.waitingSince && (
+			{item.work ? (
+				<WorkRow item={item.work} {...links} />
+			) : (
+				<>
+					<WorkTitle item={item.reference} />
+					<div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+						{item.state}
+						{item.checks && <WorkCheck work={item} />}
+					</div>
+				</>
+			)}
+			{request && (
 				<div className="ps-5 text-xs text-muted-foreground">
-					<time dateTime={item.waitingSince.toISOString()} title={formatDate(item.waitingSince)}>
-						{item.reviewer === undefined
-							? "Waiting for review"
-							: `Waiting for ${item.reviewer} to review`}{" "}
-						· {formatDistance(item.waitingSince, now)}
-					</time>
+					{waitingLabel(request)}
+					{request.since && (
+						<time dateTime={request.since.toISOString()} title={formatDate(request.since)}>
+							{" "}
+							· {formatDistance(request.since, now)}
+						</time>
+					)}
 				</div>
 			)}
 		</div>
 	);
 }
-function CurrentWork({ items, onMore }: { items: Person["current"]; onMore: () => void }) {
+function CurrentWork({ items, person }: { items: Person["current"]; person: Person }) {
+	const links = use(Links);
+	const { personLink } = links;
 	const first = items[0];
 	if (!first) {
 		return null;
 	}
 	return (
 		<div className="min-w-0 whitespace-normal">
-			<WorkTitle item={first.reference} includePlace={false} compact />
+			{first.work ? (
+				<div className="truncate">
+					<WorkReference item={first.work} {...links} hidePlace />
+				</div>
+			) : (
+				<WorkTitle item={first.reference} includePlace={false} compact />
+			)}
 			<div className="flex items-center gap-x-2 ps-5 text-xs text-muted-foreground">
-				<span className="truncate">
-					{first.waitingSince ? "Waiting for review" : placeName(first.reference)}
+				<span className="truncate" title={first.request && waitingLabel(first.request)}>
+					{first.state ?? (first.request ? "Review requested" : first.reference.state?.name)}
 				</span>
 				{items.length > 1 && (
 					<InlineLink
 						size="xs"
 						className="shrink-0"
-						onClick={onMore}
-						aria-label={`+${formatNumber(items.length - 1)} more open items`}
+						render={personLink(person.key)}
+						aria-label={`+${formatNumber(items.length - 1)} more open work for ${person.name}`}
 					>
 						+{formatNumber(items.length - 1)}
 					</InlineLink>
@@ -470,129 +579,570 @@ function Weeks({ row, starts }: { row: Person; starts: Date[] }) {
 }
 
 function workColumns(tools: LibraryAdapter[]) {
-	return tools.map((tool) => ({ tool, measures: tool.activityMeasures ?? [] }));
+	return tools.map((tool) => ({
+		tool,
+		measures: (tool.activityMeasures ?? []).map((measure) => {
+			if (measure.kind === "scm.pull_request_review") {
+				return { ...measure, label: "Code reviews" };
+			}
+			if (measure.kind === "chat.thread") {
+				return { ...measure, label: "Messages" };
+			}
+			return measure;
+		}),
+	}));
 }
 
-function LastWork({ event, compact = false }: { event: WorkEvent; compact?: boolean }) {
-	const place = use(ShowPlaces) ? placeName(event.reference) : undefined;
+function LastWork({
+	event,
+	compact = false,
+	repeatsCurrent = false,
+}: {
+	event: WorkEvent;
+	compact?: boolean;
+	repeatsCurrent?: boolean;
+}) {
+	const { placeLink } = use(Links);
+	const place = use(ShowPlaces) && !compact ? placeName(event.reference) : undefined;
 	return (
 		<div className="min-w-0 whitespace-normal">
-			<WorkTitle item={event.reference} includePlace={false} compact={compact} />
+			<div className={repeatsCurrent ? "@max-4xl/people:hidden" : undefined}>
+				<WorkTitle item={event.reference} includePlace={false} compact={compact} />
+			</div>
 			<div className={cn("ps-5 text-xs text-muted-foreground", compact && "truncate")}>
 				<EventMark event={event} textOnly /> · <RelativeTime value={event.occurredAt} />
-				{place !== undefined && <> · {place}</>}
+				{place !== undefined && (
+					<>
+						{" "}
+						·{" "}
+						{event.placeKey === undefined ? (
+							place
+						) : (
+							<InlineLink tone="muted" render={placeLink(event.placeKey)}>
+								{place}
+							</InlineLink>
+						)}
+					</>
+				)}
 			</div>
 		</div>
 	);
 }
+function WeeklyBars({ weeks, tool, person }: { weeks: WorkWeek[]; tool: string; person: string }) {
+	const peak = Math.max(...weeks.map((week) => week.items.length));
+	const [open, setOpen] = useState(false);
+	const [selected, setSelected] = useState<Date>();
+	const title = `${person} · ${tool} · Weekly activity`;
+	const current =
+		weeks.find((week) => week.start.getTime() === selected?.getTime()) ??
+		[...weeks].reverse().find((week) => week.items.length > 0);
+	if (!current) {
+		return null;
+	}
+	return (
+		<Popover presentation="auto" open={open} onOpenChange={setOpen}>
+			<PopoverTrigger
+				aria-label={`${title} · 12 weeks`}
+				title={title}
+				className="block w-full max-w-24 cursor-pointer"
+			>
+				<svg
+					aria-hidden
+					className="h-5 w-full py-1 text-chart-3 hover:text-foreground"
+					viewBox="0 0 48 14"
+					preserveAspectRatio="none"
+				>
+					{weeks.map((week, index) => {
+						const height = Math.max(1, (14 * week.items.length) / peak);
+						return (
+							<g key={week.start.getTime()} onPointerDown={() => setSelected(week.start)}>
+								<rect x={index * 4} width={4} height={14} fill="transparent" />
+								<rect
+									x={index * 4}
+									y={14 - height}
+									width={3}
+									height={height}
+									rx={0.75}
+									fill="currentColor"
+								/>
+							</g>
+						);
+					})}
+				</svg>
+			</PopoverTrigger>
+			<PopoverContent data-agent-hidden className="w-96">
+				<PopoverTitle>{title}</PopoverTitle>
+				<div className="flex flex-wrap gap-1">
+					{weeks.map((week) => (
+						<Button
+							key={week.start.getTime()}
+							size="xs"
+							variant={current === week ? "secondary" : "ghost"}
+
+							title={formatUtcShortDay(week.start)}
+							aria-label={`${formatNumber(week.items.length)} · Week of ${formatUtcShortDay(week.start)}`}
+							onClick={() => setSelected(week.start)}
+						>
+							{formatNumber(week.items.length)}
+						</Button>
+					))}
+				</div>
+				<h4 className="text-sm font-medium">
+					Week of {formatUtcShortDay(current.start)} · {formatNumber(current.items.length)}
+				</h4>
+				{current.items.length === 0 && (
+					<p className="text-sm text-muted-foreground">No activity in this period</p>
+				)}
+				<ul className="max-h-[45dvh] divide-y overflow-y-auto">
+					{current.items.map(({ reference, kind }, i) => (
+						<li className="py-2" key={i}>
+							<WorkTitle item={reference} onFollow={() => setOpen(false)} />
+							{kind === "scm.pull_request_review" && (
+								<span className="block text-xs text-muted-foreground">Code review</span>
+							)}
+						</li>
+					))}
+				</ul>
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+function placesOf(row: Person) {
+	const places = new Map<string, { provider: string; name: string; key?: string }>();
+	for (const { reference, placeKey: key } of [...row.current, ...row.events]) {
+		const name = placeName(reference);
+		if (name === undefined) {
+			continue;
+		}
+		const { provider } = reference.origin;
+
+		places.set(`${provider}:${key ?? name}`, { provider, name, key });
+	}
+	return [...places.values()];
+}
+
+function PersonPlaces({ row, expanded = false }: { row: Person; expanded?: boolean }) {
+	const tools = use(Tools);
+	const { placeLink, personLink } = use(Links);
+	const places = placesOf(row);
+	return (
+		<div className="min-w-0 space-y-0.5 text-xs">
+			{places.slice(0, expanded ? undefined : 2).map(({ provider, name, key }, index) => {
+				const tool = tools.find((candidate) => candidate.provider === provider);
+				const label = (
+					<span dir="rtl" className="block truncate text-left">
+						<bdi>{name}</bdi>
+					</span>
+				);
+				return (
+					<div
+						key={`${provider}:${key ?? name}`}
+						className="flex min-w-0 items-center gap-1 overflow-hidden"
+						title={name}
+					>
+						{tool && <tool.mark size={13} className="shrink-0" aria-label={tool.name} />}
+						{key === undefined ? (
+							label
+						) : (
+							<InlineLink
+								className="block min-w-0 overflow-hidden"
+								size="xs"
+								tone="muted"
+								render={placeLink(key)}
+							>
+								{label}
+							</InlineLink>
+						)}
+						{!expanded && index === 1 && places.length > 2 && (
+							<InlineLink
+								className="shrink-0"
+								size="xs"
+								render={personLink(row.key)}
+								aria-label={`+${formatNumber(places.length - 2)} · All repositories and channels for ${row.name}`}
+							>
+								+{formatNumber(places.length - 2)}
+							</InlineLink>
+						)}
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 function PeopleGrid({
-	range,
+	noActivityLabel,
+	selectedKey,
 	rows,
 	label,
 	columns,
 	repeated,
-	waiting,
-	personPath,
-	onPerson,
 }: {
-	range: ActivityRange;
+	noActivityLabel?: string;
+	selectedKey?: string;
 	rows: Person[];
 	label: string;
 	columns: ReturnType<typeof workColumns>;
 	repeated: Set<string>;
-	waiting: boolean;
-	personPath: (row: Person) => string;
-	onPerson: (row: Person) => void;
 }) {
-	const multi = use(Tools).length > 1;
-	const selectedPath = useSelectedDetailPath();
-	const open = selectedPath !== undefined;
+	const showPlaces = use(ShowPlaces);
+	const single = columns.length === 1;
 
 	return (
 		<Table
 			bordered
 			aria-label={label}
-			containerClassName={open ? undefined : "@container/people"}
-			className="table-fixed @max-2xl/people:block"
+			containerClassName="@container/people"
+			className="table-fixed [--cell-inset:--spacing(2)] @max-4xl/people:block"
 		>
-			<TableHeader className="@max-2xl/people:sr-only">
+			<TableHeader className="@max-4xl/people:sr-only">
 				<TableRow variant="static">
-					<TableHead className="w-40 @5xl/people:w-52">
-						{label === "Automation" ? "Account" : "Person"}
-					</TableHead>
-					<TableHead>Now</TableHead>
-					<TableHead className={open ? "w-[40%]" : "@2xl/people:w-[30%]"}>Last</TableHead>
-
-					{!open && <TableHead className="@2xl/people:w-44 @5xl/people:w-64">Activity</TableHead>}
+					<TableHead className="w-[16%]">Person</TableHead>
+					<TableHead className="w-[19%]">Working on</TableHead>
+					{columns.map(({ tool, measures }) => (
+						<TableHead
+							key={tool.provider}
+							colSpan={measures.length}
+							className="px-0 py-1 text-center"
+						>
+							{!single && (
+								<div className="flex items-center justify-center gap-1 text-xs" title={tool.name}>
+									<tool.mark size={13} aria-label={tool.name} />
+									<span className={measures.length === 1 ? "sr-only" : undefined}>{tool.name}</span>
+								</div>
+							)}
+							<div className="flex items-center">
+								{measures.map((measure) => (
+									<span
+										className="@container/measure flex min-w-0 flex-1 flex-col items-center justify-center"
+										key={measure.kind}
+										title={measure.label}
+									>
+										<CountIcon tool={tool} measure={measure} />
+										<span
+											className={
+												single
+													? "whitespace-normal"
+													: "sr-only @min-[4.5rem]/measure:not-sr-only @min-[4.5rem]/measure:text-xs @min-[4.5rem]/measure:whitespace-normal"
+											}
+										>
+											{measure.label}
+										</span>
+									</span>
+								))}
+							</div>
+						</TableHead>
+					))}
+					{showPlaces && (
+						<TableHead className="w-[15%] whitespace-normal">
+							{placeHeading(columns.map((column) => column.tool))}
+						</TableHead>
+					)}
+					<TableHead className="w-[19%]">Last activity</TableHead>
 				</TableRow>
 			</TableHeader>
-			<TableBody className="@max-2xl/people:block">
+			<TableBody className="@max-4xl/people:block">
 				{rows.map((row) => {
-					const { lastWork } = row;
-					const selected = selectedPath === personPath(row);
-					const current = waiting ? row.current.filter((item) => item.waitingSince) : row.current;
-					const counts = columns.map(({ tool, measures }) => {
-						const cells = measures.flatMap((measure) => {
-							const cell = row.cells.find(
-								(candidate) =>
-									candidate.provider === tool.provider && candidate.kind === measure.kind,
-							);
-							return cell && cell.items.length > 0 ? [{ cell, measure }] : [];
-						});
-						const content = cells.length > 0 && (
-							<span key={tool.provider} className="inline-flex items-center">
-								<span className="me-1">{multi && <tool.mark aria-hidden size={14} />}</span>
-								{cells.map(({ cell, measure }) => (
-									<WorkCount
-										key={cell.kind}
-										tool={tool}
-										measure={measure}
-										items={cell.items}
-										title={`${row.name} · ${tool.name} · ${measure.label}`}
-									/>
-								))}
-							</span>
-						);
-						return content;
-					});
+					const { lastWork, current } = row;
+					const selected = selectedKey === row.key;
 					return (
 						<TableRow
-							className="@max-2xl/people:flex @max-2xl/people:flex-wrap @max-2xl/people:items-center"
+							className="@max-4xl/people:flex @max-4xl/people:flex-wrap @max-4xl/people:items-center"
 							key={row.key}
-							variant={(open ? selected : row.own) ? "highlighted" : "default"}
+							variant={(selectedKey === undefined ? row.own : selected) ? "highlighted" : "default"}
 						>
-							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full @max-2xl/people:pt-3">
-								<Identity
-									row={row}
-									selected={selected}
-									repeated={repeated.has(row.name)}
-									onSelect={() => onPerson(row)}
-								/>
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
+								<Identity row={row} selected={selected} repeated={repeated.has(row.name)} />
 							</TableCell>
-							<TableCell
-								data-empty={current.length === 0 ? "" : undefined}
-								className="py-2 @max-2xl/people:block @max-2xl/people:w-full @max-2xl/people:data-empty:hidden"
-							>
-								<CurrentWork items={current} onMore={() => onPerson(row)} />
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full @max-4xl/people:empty:hidden">
+								<CurrentWork items={current} person={row} />
 							</TableCell>
-							<TableCell className="py-1 @max-2xl/people:block @max-2xl/people:w-full">
-								{lastWork && <LastWork event={lastWork} compact />}
+							{columns.map(({ tool, measures }) => {
+								const cells = measures.map((measure) =>
+									row.cells.find(
+										(cell) =>
+											cell.provider === tool.provider &&
+											cell.kind === measure.kind &&
+											cell.items.length > 0,
+									),
+								);
+								const values = row.weekly?.[tool.provider];
+								return (
+									<TableCell
+										key={tool.provider}
+										colSpan={measures.length}
+										className="px-0 py-1 @max-4xl/people:block @max-4xl/people:px-2 @max-4xl/people:empty:hidden"
+									>
+										{(cells.some(Boolean) || values !== undefined) && (
+											<div className="flex flex-col items-center @max-4xl/people:flex-row @max-4xl/people:gap-1">
+												<span className="@4xl/people:hidden">
+													<tool.mark size={14} aria-label={tool.name} />
+												</span>
+												<div className="flex w-full items-center @max-4xl/people:w-auto">
+													{measures.map((measure, index) => {
+														const cell = cells[index];
+														return (
+															<span
+																key={measure.kind}
+																className="flex min-w-0 flex-1 justify-center @max-4xl/people:empty:hidden"
+															>
+																{cell && (
+																	<WorkCount
+																		tool={tool}
+																		measure={measure}
+																		items={cell.items}
+																		query={cell.query}
+																		title={`${row.name} · ${tool.name} · ${measure.label}`}
+																	/>
+																)}
+															</span>
+														);
+													})}
+												</div>
+												{values && (
+													<div className="flex w-full justify-center px-1 @max-4xl/people:w-16">
+														<WeeklyBars weeks={values} tool={tool.name} person={row.name} />
+													</div>
+												)}
+											</div>
+										)}
+									</TableCell>
+								);
+							})}
+							{showPlaces && (
+								<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
+									<PersonPlaces row={row} />
+								</TableCell>
+							)}
+							<TableCell className="py-1 @max-4xl/people:block @max-4xl/people:w-full">
+								{lastWork && (
+									<LastWork
+										event={lastWork}
+										compact
+										repeatsCurrent={
+											current[0] !== undefined &&
+											refKey(current[0].reference) === refKey(lastWork.reference)
+										}
+									/>
+								)}
 								{!lastWork && row.events.length === 0 && row.cells.length === 0 && (
 									<span className="text-xs whitespace-normal text-muted-foreground">
-										No activity in {ACTIVITY_RANGE_DEFS[range].inSentence}
+										{noActivityLabel ?? "No activity"}
 									</span>
 								)}
 							</TableCell>
-							{!open && (
-								<TableCell className="py-1 @max-2xl/people:block">
-									<div className="flex flex-wrap items-center gap-x-2">{counts}</div>
-								</TableCell>
-							)}
 						</TableRow>
 					);
 				})}
 			</TableBody>
 		</Table>
+	);
+}
+
+/** The tool's own word for its requests: "Pull requests" in GitHub, "Merge requests" in GitLab. */
+function requestsLabel(tool: LibraryAdapter) {
+	return tool.activityMeasures?.find(({ kind }) => kind === "scm.pull_request")?.label;
+}
+
+function placeHeading(tools: readonly LibraryAdapter[]) {
+	const names = [...new Set(tools.flatMap((tool) => tool.places ?? []))];
+	const [first, second] = names;
+	if (names.length === 2 && first !== undefined && second !== undefined) {
+		return `${first} and ${second.toLowerCase()}`;
+	}
+	if (names.length > 2) {
+		return "Repositories and channels";
+	}
+	return first ?? "Repositories";
+}
+
+export function latestActivityFirst(a: Person, b: Person) {
+	return (
+		(b.lastWork?.occurredAt.getTime() ?? 0) - (a.lastWork?.occurredAt.getTime() ?? 0) ||
+		a.name.localeCompare(b.name)
+	);
+}
+
+export interface WorkspacePeopleListProps extends WorkLinks {
+	allPeopleLink?: ReactElement;
+	limit?: number;
+	state: PanelState<
+		Pick<WorkspacePeople, "people" | "automation" | "tools" | "showPlaces"> & {
+			emptyMessage?: string;
+			coverage?: { completeRepositories: number; totalRepositories: number };
+			stale?: boolean;
+			noActivityLabel?: string;
+		}
+	>;
+	selectedKey?: string;
+}
+
+/** The page owns the scope and the open path. The read supplies one row per identity. */
+export function WorkspacePeopleList({
+	state,
+	selectedKey,
+
+	allPeopleLink,
+	limit = 8,
+	...links
+}: WorkspacePeopleListProps) {
+	const [search, setSearch] = useState("");
+	const [byName, setByName] = useState(false);
+	const [waiting, setWaiting] = useState(false);
+	const [page, setPage] = useState(1);
+	if (state.status === "loading") {
+		return (
+			<LoadingRegion label="Loading people…">
+				<Table bordered aria-label="People">
+					<TableBody>
+						<PeopleSkeletonRows />
+					</TableBody>
+				</Table>
+			</LoadingRegion>
+		);
+	}
+	if (state.status === "error") {
+		return (
+			<QueryErrorAlert
+				title="We could not load people"
+				error={state.error}
+				pending={state.pending}
+				onRetry={state.onRetry}
+			/>
+		);
+	}
+	const { people, automation, tools, showPlaces, noActivityLabel, coverage } = state;
+	const overview = allPeopleLink !== undefined;
+	const query = overview ? "" : search.trim().toLowerCase();
+	const requestsOnly = !overview && waiting;
+	const matches = (row: Person) =>
+		[row.name, ...row.accounts.flatMap((account) => [account.nativeLabel, account.title])].some(
+			(name) => name?.toLowerCase().includes(query) === true,
+		);
+	const rows = people.filter((row) =>
+		overview
+			? row.lastWork !== undefined
+			: matches(row) && (!requestsOnly || row.current.some((item) => item.request)),
+	);
+	rows.sort(!overview && byName ? (a, b) => a.name.localeCompare(b.name) : latestActivityFirst);
+	const bots = overview || requestsOnly ? [] : automation.filter(matches);
+	if (overview && rows.length === 0) {
+		return null;
+	}
+	const peoplePerPage = 25;
+	const pages = Math.ceil(rows.length / peoplePerPage);
+	const activePage = Math.max(1, Math.min(page, pages));
+	const offset = overview ? 0 : (activePage - 1) * peoplePerPage;
+	const visible = rows.slice(offset, offset + (overview ? limit : peoplePerPage));
+	const grid = {
+		columns: workColumns(tools).filter((column) => column.measures.length > 0),
+		selectedKey,
+
+		noActivityLabel,
+		repeated: ambiguousKeys([...people, ...bots].map((row) => row.name)),
+	};
+	return (
+		<Links value={links}>
+			<Tools value={tools}>
+				<ShowPlaces value={showPlaces}>
+					<div data-agent-hidden className="@container/list space-y-3">
+						{coverage && coverage.completeRepositories < coverage.totalRepositories && (
+							<p className="text-sm text-muted-foreground">
+								{formatNumber(coverage.completeRepositories)} of{" "}
+								{formatNumber(coverage.totalRepositories)} repositories
+							</p>
+						)}
+						{state.stale === true && (
+							<p role="status" className="text-sm text-muted-foreground">
+								Activity may be out of date.
+							</p>
+						)}
+						{!overview && (
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="me-auto text-sm font-medium" role="status" aria-label="Results">
+									{(query || requestsOnly) && `${formatNumber(rows.length)} of `}
+									{formatNumber(people.length)} {people.length === 1 ? "person" : "people"}
+								</span>
+								<Toggle
+									variant="outline"
+									size="sm"
+									title="Order by name"
+									pressed={byName}
+									onPressedChange={(next) => {
+										setByName(next);
+										setPage(1);
+									}}
+								>
+									Name
+								</Toggle>
+								{people.some((row) => row.current.some((item) => item.request)) && (
+									<Toggle
+										variant="outline"
+										size="sm"
+										pressed={waiting}
+										onPressedChange={(next) => {
+											setWaiting(next);
+											setPage(1);
+										}}
+									>
+										Review requested
+									</Toggle>
+								)}
+								<SearchInput
+									className="w-full @2xl/list:w-64"
+									placeholder="Search people"
+									aria-label="Search people"
+									value={search}
+									onChange={(event) => {
+										setSearch(event.target.value);
+										setPage(1);
+									}}
+								/>
+							</div>
+						)}
+						{visible.length > 0 ? (
+							<PeopleGrid
+								{...grid}
+								rows={
+									requestsOnly
+										? visible.map((row) => ({
+												...row,
+												current: row.current.filter((item) => item.request),
+											}))
+										: visible
+								}
+								label="People"
+							/>
+						) : (
+							<p className="text-sm text-muted-foreground">
+								{query || requestsOnly ? "No matching people" : (state.emptyMessage ?? "No people")}
+							</p>
+						)}
+						{allPeopleLink ? (
+							<InlineLink render={allPeopleLink}>
+								All {formatNumber(people.length)} {people.length === 1 ? "person" : "people"}
+							</InlineLink>
+						) : (
+							pages > 1 && (
+								<Pagination
+									aria-label="People pages"
+									page={activePage}
+									pageCount={pages}
+									onPageChange={setPage}
+								/>
+							)
+						)}
+						{bots.length > 0 && (
+							<section className="space-y-3 pt-4">
+								<h2 className="font-medium">Automation</h2>
+								<PeopleGrid {...grid} rows={bots} label="Automation" />
+							</section>
+						)}
+					</div>
+				</ShowPlaces>
+			</Tools>
+		</Links>
 	);
 }
 
@@ -606,7 +1156,7 @@ interface WorkEntry {
 	latest: WorkEvent & { name?: string };
 	participants: Participant[];
 	excerpt?: string;
-	waitingSince?: Date;
+	request?: ReviewRequest;
 	related: {
 		label: string;
 		reference: VisibleReference;
@@ -661,7 +1211,7 @@ function ItemRows({ items, since }: { items: WorkEntry[]; since?: Date }) {
 	let previous = "";
 	return (
 		<ol className="@container/items divide-y border-b" aria-label="Work items">
-			{items.map(({ latest, participants, related, waitingSince, excerpt }) => {
+			{items.map(({ latest, participants, related, request, excerpt }) => {
 				const at = latest.occurredAt;
 				let day = "Earlier";
 				if (at >= today) {
@@ -687,7 +1237,7 @@ function ItemRows({ items, since }: { items: WorkEntry[]; since?: Date }) {
 						>
 							<div className={itemGrid}>
 								<div>
-									<CurrentItem item={{ reference: latest.reference, waitingSince }} />
+									<CurrentItem item={{ reference: latest.reference, request }} />
 								</div>
 								<div className="line-clamp-2 text-muted-foreground">{excerpt}</div>
 								<div>
@@ -865,7 +1415,7 @@ function TrendRow({
 							<WorkCount
 								key={start.getTime()}
 								title={hours ? `${label} · ${sample}` : label}
-								items={point.items}
+								items={point.items.map((reference) => ({ reference }))}
 								measure={measure}
 								tool={tool}
 								trigger={button}
@@ -977,212 +1527,124 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 		</section>
 	);
 }
-type ReadyItem = Omit<Extract<WorkItemState, { status: "ready" }>, "links">;
 interface PanelProps {
 	data: WorkspacePeople;
 	where: WhereProps;
-	workspaceSlug: string;
-	itemPath: (item: VisibleReference) => string;
-	itemAt: (path: string) => ReadyItem | undefined;
 	view?: WorkspaceActivityView;
 	onViewChange?: (view: WorkspaceActivityView) => void;
+	onPeriodChange: (period: ActivityPeriod) => void;
 }
 export function WorkspacePeopleTable(props: PanelProps) {
 	return <WorkPanels key={props.where.value} {...props} />;
 }
 
-function useOpenItem(itemPath: PanelProps["itemPath"], replace = false) {
-	const router = useRouter();
-	const detailLink = useDetailLink();
-	return (item: VisibleReference) => {
-		void router.navigate(detailLink({ to: itemPath(item), replace }));
-	};
-}
-
-function WorkList({
-	where,
-	itemPath,
-	children,
-}: Pick<PanelProps, "where" | "itemPath"> & {
-	children: (openPerson: (path: string) => void, close: () => void) => ReactElement;
-}) {
-	const close = useDismissDetail();
-	const router = useRouter();
-	const detailLink = useDetailLink();
-	const openItem = useOpenItem(itemPath, true);
-	function openPerson(path: string) {
-		void router.navigate(detailLink({ to: path, replace: true }));
-	}
-	return (
-		<div data-agent-hidden className="@container/where">
-			<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)]">
-				<Where
-					{...where}
-					onChange={(value) => {
-						close?.();
-						where.onChange(value);
-					}}
-				/>
-				<div className="min-w-0">
-					<OpenItem value={openItem}>{children(openPerson, () => close?.())}</OpenItem>
-				</div>
-			</div>
-		</div>
-	);
-}
-
-function PersonDetail({
+export function WorkspacePersonWork({
+	data,
 	person,
-	starts,
-	itemPath,
-}: {
-	person: Person;
-	starts: Date[];
-	itemPath: PanelProps["itemPath"];
-}) {
-	const openItem = useOpenItem(itemPath);
+}: Pick<PanelProps, "data"> & { person: Person }) {
 	return (
-		<OpenItem value={openItem}>
-			<PersonWork person={person} starts={starts} />
-		</OpenItem>
+		<Tools value={data.tools}>
+			<ShowPlaces value={data.showPlaces}>
+				<PersonWork person={person} starts={weekStarts(data.from, data.to)} />
+			</ShowPlaces>
+		</Tools>
 	);
 }
 
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
-function WorkPanels({
-	data,
-	where,
-	workspaceSlug,
-	itemPath,
-	itemAt,
-	view = "people",
-	onViewChange,
-}: PanelProps) {
-	const [search, setSearch] = useState("");
+function WorkPanels({ data, where, view = "people", onViewChange, onPeriodChange }: PanelProps) {
 	const [waiting, setWaiting] = useState(false);
 	const [itemSearch, setItemSearch] = useState("");
 	const itemsView = view === "timeline";
-	const query = (itemsView ? itemSearch : search).trim().toLowerCase();
-	const rows = data.people.filter(
-		(row) =>
-			(!waiting || row.current.some((item) => item.waitingSince)) &&
-			[row.name, ...row.accounts.flatMap((account) => [account.nativeLabel, account.title])].some(
-				(name) => name?.toLowerCase().includes(query) === true,
-			),
-	);
+	const query = itemSearch.trim().toLowerCase();
 	const items = data.items.filter(
 		(entry) =>
-			(!waiting || entry.waitingSince !== undefined) &&
+			(!waiting || entry.request !== undefined) &&
 			[entry.latest.reference, ...entry.related.map((link) => link.reference)].some((reference) =>
 				[refText(reference, "named"), placeName(reference)].some(
 					(word) => word?.toLowerCase().includes(query) === true,
 				),
 			),
 	);
-	const total = itemsView ? data.items.length : data.people.length;
-	const shown = itemsView ? items.length : rows.length;
-	const noun = itemsView ? ["item", "items"] : ["person", "people"];
+	const total = data.items.length;
+	const shown = items.length;
+	const noun = ["item", "items"];
 	const starts = weekStarts(data.from, data.to);
-	const all = [...data.people, ...data.automation];
-	const columns = workColumns(data.tools);
-	const visible = waiting ? rows : [...rows, ...data.automation];
-	function personPath(row: Person) {
-		return `/w/${encodeURIComponent(workspaceSlug)}/people/${encodeURIComponent(row.key)}`;
-	}
-	function resolve({ pathname }: { pathname: string }): DetailView | undefined {
-		const person = all.find((row) => personPath(row) === pathname);
-		if (person) {
-			const index = visible.indexOf(person);
-			const previous = visible[index - 1];
-			const next = index === -1 ? undefined : visible[index + 1];
-			return {
-				title: person.name,
-				navigation: {
-					noun: "person",
-					previous: previous && { to: personPath(previous) },
-					next: next && { to: personPath(next) },
-				},
-				content: <PersonDetail person={person} starts={starts} itemPath={itemPath} />,
-			};
-		}
-		const selected = itemAt(pathname);
-		if (!selected) {
-			return;
-		}
-		return {
-			title: refText(selected.reference, "named"),
-			titleInContent: true,
-			content: <ItemDetail selected={selected} data={data} itemPath={itemPath} />,
-		};
-	}
+	const selectedKey = useSearch({
+		strict: false,
+		select: (params) => parseDetailStack(stackInSearch(params.detail), ["person"]).at(-1)?.id,
+	});
 	return (
 		<Tools value={data.tools}>
 			<ShowPlaces value={data.showPlaces}>
-				<DetailBoundary mode="list" workspaceSlug={workspaceSlug} resolve={resolve}>
-					<WorkList where={where} itemPath={itemPath}>
-						{(openPerson, close) => {
-							const grid = {
-								range: data.range,
-								personPath,
-								onPerson: (row: Person) => openPerson(personPath(row)),
-								columns,
-								repeated: ambiguousKeys(all.map((row) => row.name)),
-								waiting,
-							};
-							return (
-								<Tabs<WorkspaceActivityView>
-									value={view}
-									onValueChange={(next) => {
-										if (next !== null) {
-											close();
-											onViewChange?.(next);
-										}
-									}}
-								>
+				<div data-agent-hidden className="@container/where">
+					<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)]">
+						<Where {...where} />
+						<div className="min-w-0">
+							<Tabs<WorkspaceActivityView>
+								value={view}
+								onValueChange={(next) => {
+									if (next !== null) {
+										onViewChange?.(next);
+									}
+								}}
+							>
+								<div className="@container/activity flex flex-wrap items-center justify-between gap-2">
 									<ActivityTabs />
-									<TabsContent value="trends">
-										<ToolTrends data={data} starts={starts} />
-									</TabsContent>
-									{view !== "trends" && (
-										<TabsContent value={view}>
-											<div className="space-y-4">
-												{data.latest.length > 0 && (
-													<Collapsible>
-														<CollapsibleSummary>
-															{data.since ? "Since you last looked" : "Latest"}
-														</CollapsibleSummary>
-														<CollapsibleContent>
-															<ul className="divide-y border-y">
-																{data.latest.map((item) => (
-																	<li
-																		className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
-																		key={refKey(item.reference)}
-																	>
-																		<span className="font-medium">{item.name}</span>
-																		<span className="inline-flex text-xs text-muted-foreground">
-																			<EventMark event={item} showLabel />
-																		</span>
-																		<WorkTitle item={item.reference} />
-																		<span className="ms-auto text-xs text-muted-foreground">
-																			<RelativeTime value={item.occurredAt} />
-																		</span>
-																	</li>
-																))}
-															</ul>
-														</CollapsibleContent>
-													</Collapsible>
-												)}
+									<ActivityPeriodPicker
+										period={data.period}
+										updating={false}
+										onPeriodChange={onPeriodChange}
+									/>
+								</div>
+								<TabsContent value="trends">
+									<ToolTrends data={data} starts={starts} />
+								</TabsContent>
+								{view !== "trends" && (
+									<TabsContent value={view}>
+										<div className="space-y-4">
+											{data.latest.length > 0 && (
+												<Collapsible>
+													<CollapsibleSummary>
+														{data.since ? "Since you last looked" : "Latest"}
+													</CollapsibleSummary>
+													<CollapsibleContent>
+														<ul className="divide-y border-y">
+															{data.latest.map((item) => (
+																<li
+																	className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
+																	key={refKey(item.reference)}
+																>
+																	<span className="font-medium">{item.name}</span>
+																	<span className="inline-flex text-xs text-muted-foreground">
+																		<EventMark event={item} showLabel />
+																	</span>
+																	<WorkTitle item={item.reference} />
+																	<span className="ms-auto text-xs text-muted-foreground">
+																		<RelativeTime value={item.occurredAt} />
+																	</span>
+																</li>
+															))}
+														</ul>
+													</CollapsibleContent>
+												</Collapsible>
+											)}
+											{itemsView && (
 												<div className="flex flex-wrap items-center gap-2">
-													<span className="me-auto text-sm font-medium" role="status">
+													<span
+														className="me-auto text-sm font-medium"
+														role="status"
+														aria-label="Results"
+													>
 														{(query !== "" || waiting) && `${formatNumber(shown)} of `}
 														{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
 													</span>
+
 													<span className="text-xs text-muted-foreground">
 														Latest activity first
 													</span>
-													{data.people.some((row) =>
-														row.current.some((item) => item.waitingSince),
-													) && (
+
+													{data.people.some((row) => row.current.some((item) => item.request)) && (
 														<Toggle
 															variant="outline"
 															size="sm"
@@ -1194,79 +1656,50 @@ function WorkPanels({
 													)}
 													<SearchInput
 														className="w-full sm:w-64"
-														placeholder={itemsView ? "Search items" : "Search people"}
-														aria-label={itemsView ? "Search items" : "Search people"}
-														value={itemsView ? itemSearch : search}
-														onChange={(event) =>
-															(itemsView ? setItemSearch : setSearch)(event.target.value)
-														}
+														placeholder="Search items"
+														aria-label="Search items"
+														value={itemSearch}
+														onChange={(event) => setItemSearch(event.target.value)}
 													/>
 												</div>
-												{itemsView &&
-													(items.length > 0 ? (
-														<ItemList
-															key={JSON.stringify([query, waiting])}
-															items={items}
-															since={data.since}
-														/>
-													) : (
-														<p className="text-sm text-muted-foreground">
-															{query ? "No items match your search." : "No items in this range."}
-														</p>
-													))}
-												{!itemsView &&
-													(rows.length > 0 ? (
-														<PeopleGrid {...grid} rows={rows} label="People" />
-													) : (
-														<p className="text-sm text-muted-foreground">
-															{query
-																? "No people match your search."
-																: "No activity from people in this range."}
-														</p>
-													))}
-												{!itemsView && !waiting && data.automation.length > 0 && (
-													<section className="space-y-3 pt-4">
-														<h2 className="font-medium">Automation</h2>
-														<PeopleGrid {...grid} rows={data.automation} label="Automation" />
-													</section>
-												)}
-											</div>
-										</TabsContent>
-									)}
-								</Tabs>
-							);
-						}}
-					</WorkList>
-				</DetailBoundary>
+											)}
+											{itemsView &&
+												(items.length > 0 ? (
+													<ItemList
+														key={JSON.stringify([query, waiting])}
+														items={items}
+														since={data.since}
+													/>
+												) : (
+													<p className="text-sm text-muted-foreground">
+														{query ? "No items match your search." : "No items in this range."}
+													</p>
+												))}
+											{!itemsView && (
+												<WorkspacePeopleList
+													{...workspaceLinks}
+													selectedKey={selectedKey}
+													state={{
+														status: "ready",
+														people: data.people,
+														automation: data.automation,
+														tools: data.tools,
+														showPlaces: data.showPlaces,
+														noActivityLabel:
+															data.period.kind === "preset" && data.period.preset !== "all"
+																? `No activity in ${ACTIVITY_RANGE_DEFS[data.period.preset].inSentence}`
+																: undefined,
+													}}
+												/>
+											)}
+										</div>
+									</TabsContent>
+								)}
+							</Tabs>
+						</div>
+					</div>
+				</div>
 			</ShowPlaces>
 		</Tools>
-	);
-}
-
-function ItemDetail({
-	data,
-	selected,
-	itemPath,
-}: Pick<PanelProps, "data" | "itemPath"> & { selected: ReadyItem }) {
-	const openItem = useOpenItem(itemPath);
-	const group = data.connected.find((set) =>
-		set.some((other) => refKey(selected.reference) === refKey(other)),
-	);
-
-	return (
-		<WorkItemDetails
-			frame="panel"
-			state={{
-				...selected,
-				links:
-					group
-						?.filter((other) => refKey(other) !== refKey(selected.reference))
-						.map((reference) => ({
-							reference,
-							label: "Related",
-							link: <InlineLink className="w-full" onClick={() => openItem(reference)} />,
-						})) ?? [],
-			}}
-		/>
 	);
 }

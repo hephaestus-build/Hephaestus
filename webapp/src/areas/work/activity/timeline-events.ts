@@ -25,7 +25,6 @@ export interface TimelineEvent {
 	ink?: string;
 	reviewId?: string;
 	reviewedPerson?: NonNullable<ActivityWork["outcome"]>["reviewedPerson"];
-	person?: { id: number; source: string };
 }
 
 export interface TimelineRow {
@@ -95,11 +94,7 @@ export function withReview(events: TimelineEvent[], outcome: ActivityWork["outco
 		: events;
 }
 
-export function timelineRow(
-	item: TimelineRow["item"],
-	grammar: ActivityGrammar,
-	personSource?: string,
-): TimelineRow {
+export function timelineRow(item: TimelineRow["item"], grammar: ActivityGrammar): TimelineRow {
 	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
 	const omitted = Math.max(0, total - item.occurrences.length);
 	const events = item.occurrences.map(({ kind, occurredAt, actorId }, index) => {
@@ -107,13 +102,6 @@ export function timelineRow(
 		const event = activityEvent(kind, occurredAt, credited, grammar);
 		if (index === 0 && !event.actor && hasActivityName(item.latestActor)) {
 			return { ...event, actor: { reference: item.latestActor } };
-		}
-		if (
-			credited &&
-			isAvailableReference(event.actor?.reference) &&
-			personSource === event.actor.reference.origin.sourceKey
-		) {
-			event.person = { id: credited.id, source: personSource };
 		}
 		return event;
 	});

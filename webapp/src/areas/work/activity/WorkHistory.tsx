@@ -14,11 +14,12 @@ import {
 	TimelineMarker,
 	TimelineConnector,
 } from "@/components/ui/timeline";
+import { useNow } from "@/hooks/use-now";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { formatDate, formatDateTime, formatTime } from "@/lib/dates";
+import { formatDate, timeAgo, formatTime } from "@/lib/dates";
 import { hasText } from "@/lib/text";
 
 function historyRows(events: readonly SourceOccurrence[]) {
@@ -60,6 +61,7 @@ export function WorkHistory({
 	historyDetails?: ReactElement;
 	omitted?: number;
 }) {
+	const now = useNow();
 	const grammar = useActivityGrammar(provider);
 	const displayed = new Set(
 		discussions?.threads.flatMap(({ id, comments }) =>
@@ -113,10 +115,10 @@ export function WorkHistory({
 									</TimelineTitle>
 									<TimelineTime
 										dateTime={stamp}
-										title={repeated ? stamp : formatDateTime(occurredAt)}
+										title={`${formatDate(occurredAt)}, ${formatTime(occurredAt)}`}
 									>
 										<ProviderLink href={hasText(location) ? undefined : url}>
-											{formatDate(occurredAt)}, {formatTime(occurredAt)}
+											{timeAgo(occurredAt, now)}
 										</ProviderLink>
 										{repeated && <> · Event {events.length - index + omitted}</>}
 									</TimelineTime>

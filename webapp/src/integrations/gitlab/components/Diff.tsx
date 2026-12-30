@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
+import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
 import type { Register } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
@@ -17,6 +18,8 @@ export interface Diff {
 	linkSide?: "OLD" | "NEW";
 	location?: string;
 	selection?: Selection;
+	/** Facts about the file at the end of its bar, such as its status and its line counts. */
+	meta?: ReactNode;
 }
 
 // A suggestion can supply the start lines. Other excerpts need a hunk header before we number them.
@@ -54,12 +57,14 @@ function diffLines(input: string, offsets?: { old: number; next: number }) {
 }
 
 export function GitLabDiff({
+	fileLink,
 	diff,
 	register,
 	offsets,
 	children,
 }: {
 	children?: ReactElement;
+	fileLink?: ReactElement;
 	diff: Diff;
 	register: Register;
 	offsets?: { old: number; next: number };
@@ -166,11 +171,18 @@ export function GitLabDiff({
 						<>
 							<DocCode />
 							<bdi className={css.strong}>
-								<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								{fileLink ? (
+									<InlineLink render={fileLink} tone="inherit">
+										{diff.location}
+									</InlineLink>
+								) : (
+									<ProviderLink href={diff.url}>{diff.location}</ProviderLink>
+								)}
 							</bdi>
 						</>
 					)}
 					{!children && validRange(selection) && <GitLabLineRange selection={selection} />}
+					{diff.meta}
 				</div>
 			)}
 			{children ? renderLines(lines.slice(0, split)) : annotatedLines()}

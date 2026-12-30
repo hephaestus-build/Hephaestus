@@ -102,7 +102,7 @@ export function YourActivity() {
 		enabled: singleAccount,
 	});
 	const overview = useActivityPerson({ ...scope, enabled: singleAccount });
-	const grouped = selection.all && scope.enabled && view !== "timeline";
+	const grouped = selection.all && scope.enabled;
 	const groupedRead = useQuery({
 		...getOwnActivityBySourceOptions({ path: { workspaceSlug }, query: periodQuery(period) }),
 		enabled: grouped,

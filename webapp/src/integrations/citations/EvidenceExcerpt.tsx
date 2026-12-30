@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { lazy, type ReactElement, type ReactNode } from "react";
 import type { EvidenceDiff, EvidencePiece, EvidenceTurn } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import {
 	codeCitationLocator,
 	DIFF_SIDE_LABELS,
@@ -9,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/component
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { adapters } from "@/integrations/registry";
-import { asDate, formatDate, formatDateTime } from "@/lib/dates";
+import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
@@ -41,14 +42,18 @@ function Turn({
 	views: CitationViews;
 }) {
 	const { author, text, sent } = turn;
-	const when = sent && formatDateTime(sent);
+
 	const byline = (
 		<div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 			<ItemReference to={author} level="named" interactive={hasText(author.url)} />
 			{sent && (
 				<ProviderLink href={turn.message.url}>
-					<time className="text-xs text-muted-foreground" dateTime={sent.toISOString()}>
-						{when}
+					<time
+						className="text-xs text-muted-foreground"
+						title={`${formatDate(sent)}, ${formatTime(sent)}`}
+						dateTime={sent.toISOString()}
+					>
+						<RelativeTime value={sent} tooltip={false} />
 					</time>
 				</ProviderLink>
 			)}
@@ -353,8 +358,13 @@ function Excerpt({
 					<span className="text-xs font-medium">
 						{sent ? (
 							<>
-								Hephaestus sent feedback on{" "}
-								<time dateTime={sent.toISOString()}>{formatDateTime(sent)}</time>
+								Hephaestus sent feedback{" "}
+								<time
+									title={`${formatDate(sent)}, ${formatTime(sent)}`}
+									dateTime={sent.toISOString()}
+								>
+									<RelativeTime value={sent} tooltip={false} />
+								</time>
 							</>
 						) : (
 							"Preview of feedback from Hephaestus"

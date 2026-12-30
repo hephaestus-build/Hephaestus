@@ -1,9 +1,11 @@
-import { lazy } from "react";
+import { createElement, lazy } from "react";
+import type { ProviderPlace } from "@/api/types.gen";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
+	type ItemParts,
 } from "@/integrations/define-integration";
 import { channelState, messageState } from "@/integrations/slack/components/states";
 import {
@@ -22,6 +24,8 @@ import {
 	Workflow,
 } from "@/integrations/slack/foundations/glyphs";
 import type { ChannelInfo } from "@/integrations/slack/items/thread/Channel";
+import { isAvailableReference } from "@/lib/item-reference";
+import { firstNonBlank } from "@/lib/text";
 import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
@@ -66,12 +70,71 @@ export function channelTraits(
 		external: connect ? true : undefined,
 	};
 }
+/** The channel of a thread, from the place that the server gives. Another kind of place is no channel. */
+export function channelOf(place?: ProviderPlace): ChannelInfo | undefined {
+	if (!isAvailableReference(place) || (place.kind !== "chat.channel" && place.kind !== "channel")) {
+		return;
+	}
+	const name = firstNonBlank(place.nativeLabel, place.title);
+	return name === undefined
+		? undefined
+		: {
+				name,
+				...channelTraits(place.traits),
+				archived: place.state?.code === "ARCHIVED" ? true : undefined,
+			};
+}
+const ThreadMessages = lazy(async () => {
+	const messages = await import("./items/thread/ThreadMessages");
+	return { default: messages.ThreadMessages };
+});
+
+const ThreadPage = lazy(async () => {
+	const page = await import("./items/thread/ThreadPage");
+	return { default: page.ThreadPage };
+});
+
 export const adapter = {
-	...integration,
-	discussion: lazy(async () => {
-		const { ThreadMessages } = await import("./items/thread/ThreadMessages");
-		return { default: ThreadMessages };
+	sourceSummary: lazy(async () => {
+		const { SourceSummary } = await import("./components/SourceSummary");
+		return { default: SourceSummary };
 	}),
+	workDetail({ discussion, item, history }) {
+		const { reference } = item;
+		if (!discussion || discussion.messages.length === 0 || !isAvailableReference(reference)) {
+			return;
+		}
+		const { place, origin } = reference;
+		const channel = channelOf(place);
+		const actors = history.flatMap(({ actor }) =>
+			isAvailableReference(actor) &&
+			actor.kind === "person" &&
+			actor.origin.provider === origin.provider &&
+			actor.origin.sourceKey === origin.sourceKey
+				? [actor]
+				: [],
+		);
+		return {
+			renderItem: (parts: ItemParts) =>
+				createElement(ThreadPage, { ...parts, thread: discussion, actors, channel }),
+			// `message:<ts>` is one message of the thread.
+			renderPart(anchor: string) {
+				const message = anchor.startsWith("message:")
+					? discussion.messages.find(({ ts }) => ts === anchor.slice("message:".length))
+					: undefined;
+				return (
+					message &&
+					createElement(ThreadMessages, {
+						discussion: { ...discussion, partial: true, messages: [message] },
+						actors,
+						targets: false,
+					})
+				);
+			},
+		};
+	},
+	...integration,
+	discussion: ThreadMessages,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/slack/items/thread/Preview")),
 

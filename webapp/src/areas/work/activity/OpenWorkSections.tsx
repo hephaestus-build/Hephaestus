@@ -4,14 +4,18 @@ import { ItemGroup } from "@/components/ui/item";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { WorkLogRowsSkeleton } from "./ActivityWorkLog";
 
-import type { OpenWork, WorkItem, WorkItemList } from "@/api/types.gen";
+import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import type { ItemLinks } from "@/integrations/define-integration";
+import { refKey } from "@/integrations/items/ladder";
+
+import type { OpenWork, OwnActivitySource, WorkItem, WorkItemList } from "@/api/types.gen";
 import { Section, sectionTitleVariants } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { providerGrammar } from "@/integrations/items/grammar";
-import { ItemScope } from "@/integrations/items/ItemReference";
+import { ItemScope, ItemReference } from "@/integrations/items/ItemReference";
 import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { useWorkGlyph } from "@/integrations/registry";
@@ -19,6 +23,7 @@ import { ITEM_KIND, workNames } from "@/lib/item-kinds";
 import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { andList } from "@/lib/text";
+import type { GroupState } from "./ActivityGroups";
 
 import { ACTIVITY_TONES } from "./activity-tones";
 import {
@@ -54,11 +59,128 @@ const COUNTED = OPEN_WORK_GROUPS.filter((group) => OPEN_WORK_GROUP_DEFS[group].c
 const WAITING = OPEN_WORK_GROUPS.filter((group) => !OPEN_WORK_GROUP_DEFS[group].counted);
 const grammar = providerGrammar({ kinds: [] });
 
+interface NeedsYouProps extends Pick<ItemLinks, "itemLink"> {
+	state: OpenWorkState;
+	groups?: GroupState<Pick<OwnActivitySource, "source" | "openWork">>;
+}
+
+/** A reviewer ID identifies this reader only within the connection that supplied the request. */
+function needsAttention(openWork: OpenWork) {
+	const groups = groupOpenWork(openWork);
+	return COUNTED.flatMap((group) =>
+		groups[group].flatMap((work) => {
+			if (!isAvailableReference(work.reference)) {
+				return [];
+			}
+			const request =
+				group === "review-requested"
+					? work.reviewers?.find(
+							({ user, state }) => user.id === openWork.viewerId && state === "REQUESTED",
+						)
+					: undefined;
+			const verdict = group === "returned" ? "CHANGES_REQUESTED" : "APPROVED";
+			const actor =
+				group === "review-requested"
+					? request?.requestedBy
+					: work.reviewers?.find(({ state }) => state === verdict)?.user;
+			const who = actor?.reference;
+			const named = isAvailableReference(who) ? (
+				<ItemReference to={who} level="named" quiet />
+			) : null;
+			let action;
+			if (group === "review-requested") {
+				action = named ? <>{named} asked for your review</> : "Review requested";
+			} else if (group === "approved") {
+				action = named ? <>{named} approved your change</> : "Approved";
+			} else if (work.checks === "FAILURE") {
+				action = "Checks failed";
+			} else {
+				action = named ? <>{named} requested changes</> : "Changes requested";
+			}
+			const requested = request?.requestedAt;
+			const opened = work.createdAt;
+			const reason = (
+				<span key="reason" className="font-medium text-foreground">
+					{action}
+					{requested ? (
+						<>
+							{" "}
+							<RelativeTime value={requested} />
+						</>
+					) : (
+						opened && (
+							<>
+								{" "}
+								· opened <RelativeTime value={opened} />
+							</>
+						)
+					)}
+				</span>
+			);
+			return [{ key: refKey(work.reference), work, reason, requested }];
+		}),
+	);
+}
+
+export function NeedsYou({ state, groups, itemLink }: NeedsYouProps) {
+	const read = groups ?? state;
+	if (read.status !== "ready") {
+		return (
+			<Section size="lg" title="Needs your attention">
+				{read.status === "error" ? (
+					<QueryErrorAlert title="We could not load open work" {...read} />
+				) : (
+					<GroupSkeleton rows={2} />
+				)}
+			</Section>
+		);
+	}
+	const sources =
+		"groups" in read
+			? read.groups.flatMap(({ source, openWork }) =>
+					isAvailableReference(source) ? [openWork] : [],
+				)
+			: [read.openWork];
+	const rows = sources.flatMap(needsAttention).sort((a, b) => {
+		// Unknown request times come last. Opening the work did not start a review wait.
+		if (a.requested && b.requested) {
+			return a.requested.getTime() - b.requested.getTime();
+		}
+		if (a.requested || b.requested) {
+			return a.requested ? -1 : 1;
+		}
+		return (a.work.createdAt?.getTime() ?? Infinity) - (b.work.createdAt?.getTime() ?? Infinity);
+	});
+	const partial = sources.some(
+		({ pullRequests, reviewRequests }) => pullRequests.hasMore || reviewRequests.hasMore,
+	);
+	return (
+		<Section size="lg" title="Needs your attention">
+			{rows.length > 0 ? (
+				<ItemScope items={rows.map(({ work }) => work.reference)}>
+					<ItemGroup variant="outline" render={<ul aria-label="Work that needs your attention" />}>
+						{rows.map(({ key, work, reason }) => (
+							<WorkItemRow key={key} work={work} reason={reason} itemLink={itemLink} />
+						))}
+					</ItemGroup>
+				</ItemScope>
+			) : (
+				<p className="text-sm text-muted-foreground">No requests or changes to show.</p>
+			)}
+			{partial && (
+				<p className="text-sm text-muted-foreground">
+					Only the most recently updated work is included.
+				</p>
+			)}
+		</Section>
+	);
+}
+
 /** Review requests that other reviewers covered stay available under Waiting on others. */
 export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 	if (state.status === "error") {
 		return (
-			<Section size="lg" title="Needs you">
+			<Section size="lg" title="Needs your attention">
 				<QueryErrorAlert
 					error={state.error}
 					title="We could not load open work"
@@ -80,7 +202,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 					: []
 			}
 		>
-			<Section size="lg" title="Needs you">
+			<Section size="lg" title="Needs your attention">
 				{ready ? (
 					<div className="space-y-4">
 						<GroupLists groups={COUNTED} items={ready.groups} reviewNow={reviewNow} />
@@ -88,7 +210,7 @@ export function OpenWorkSections({ state, reviewNow }: OpenWorkSectionsProps) {
 							<div className="space-y-1 text-sm text-muted-foreground">
 								<p className="flex items-center gap-2">
 									<CircleCheckIcon size={16} className={cn("shrink-0", ACTIVITY_TONES.success)} />
-									Nothing needs you
+									Nothing needs your attention
 								</p>
 								{/* The server leaves out work whose repository it cannot confirm, and does not say so. */}
 								<p>Hephaestus checks which work you can access before showing it here.</p>

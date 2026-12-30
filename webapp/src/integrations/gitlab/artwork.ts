@@ -21,7 +21,9 @@ import {
 } from "@/integrations/gitlab/components/states";
 import * as icon from "@/integrations/gitlab/foundations/glyphs";
 import { ci, headChecks } from "@/integrations/gitlab/items/pull-request/pipeline-state";
+import { filePart } from "@/integrations/items/file-part";
 import type { NativeProps } from "@/integrations/native";
+import { isAvailableReference } from "@/lib/item-reference";
 import { adapter as integration } from "./integration";
 
 const workKinds = new Map([
@@ -112,13 +114,17 @@ const work = new Map<string, ReadonlyMap<string, NativeState>>([
 const runs = new Map<string, NativeState>(Object.entries(ci));
 const checks = new Map<string, NativeState>(Object.entries(headChecks));
 
-const WorkContent = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.WorkContent };
+const WorkPage = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPage };
+});
+const WorkPart = lazy(async () => {
+	const content = await import("./components/WorkPage");
+	return { default: content.WorkPart };
 });
 
 export const adapter = {
-	workDetail({ gitlab }, level) {
+	workDetail({ gitlab }) {
 		if (!gitlab) {
 			return;
 		}
@@ -126,10 +132,20 @@ export const adapter = {
 			shownCommit: gitlab.headSha,
 			discussions: gitlab.discussions,
 			work: gitlab.work,
-			content: (afterSummary) =>
-				createElement(WorkContent, { detail: gitlab, level, afterSummary }),
+			renderItem: (parts) => createElement(WorkPage, { ...parts, detail: gitlab }),
+			// A part is one changed file, or one line of it: `file:<path>` or `file:<path>:<OLD|NEW>:<line>`.
+			renderPart: (anchor, parts) =>
+				gitlab.work.type === "PULL_REQUEST" &&
+				isAvailableReference(gitlab.work.reference) &&
+				filePart(anchor, gitlab.changes)
+					? createElement(WorkPart, { ...parts, detail: gitlab, anchor })
+					: undefined,
 		};
 	},
+	workSummary: lazy(async () => {
+		const { WorkSummary } = await import("./components/WorkSummary");
+		return { default: WorkSummary };
+	}),
 	...integration,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),
 

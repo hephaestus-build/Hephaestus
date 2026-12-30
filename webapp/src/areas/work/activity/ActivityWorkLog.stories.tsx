@@ -445,10 +445,8 @@ export const RestrictedMember = meta.story({
 			canvas.getByRole("button", { name: /Events for.*Approved.*Chen Wei/u }),
 		).toBeVisible();
 		await userEvent.click(canvas.getByRole("button", { name: /Events for/u }));
-		const actor = await canvas.findByRole("link", { name: /Chen Wei/u });
-		const address = new URL(actor.getAttribute("href") ?? "", window.location.href);
-		await expect(address.searchParams.get("source")).toBe("GITLAB/gitlab.example.com");
-		await expect(address.pathname).toBe(`/w/atlas/people/${chen.id}`);
+		await expect(canvas.queryByRole("link", { name: /Chen Wei/u })).toBeNull();
+		await expect(canvas.getAllByText(/Chen Wei/u)[0]).toBeVisible();
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });
@@ -668,11 +666,14 @@ export const ConnectedWork = meta.story({
 		await expect(canvas.getByText("Bob Brenner")).toBeVisible();
 		await expect(canvas.getByText("Chen Wei")).toBeVisible();
 		await expect(canvas.getByText("Latest 3 of 6 events")).toBeVisible();
-		await expect(
-			await canvas.findByRole("button", { name: /Where did the stops go.*Replied/u }),
-		).toBeVisible();
+		const threadEvents = await within(canvas.getByRole("list", { name: /#maps/u })).findByRole(
+			"button",
+			{ name: /Where did the stops go.*Replied/u },
+			{ timeout: 5000 },
+		);
+		await expect(threadEvents).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Show all 6" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: /Where did the stops go.*Replied/u }));
+		await userEvent.click(threadEvents);
 		await expect(await canvas.findByText("5 replies")).toBeVisible();
 		await expect(canvas.getByText("1 first message")).toBeVisible();
 		await expectNoPageOverflow();

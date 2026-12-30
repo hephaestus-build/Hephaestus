@@ -11,8 +11,10 @@ export interface Actor {
 	name: string;
 	id?: number;
 	avatarUrl?: string;
+	/** Empty when the tool reported no username. */
 	handle: string;
-	type?: "group" | "bot";
+	/** `unknown` is an account that the tool no longer names. */
+	type?: "group" | "bot" | "unknown";
 	role?: "Owner" | "Maintainer" | "Developer" | "Reporter" | "Planner" | "Guest";
 }
 
@@ -27,8 +29,11 @@ export function GitLabAvatar({
 
 	const initials = getInitials(name, handle);
 	const letters = size === glSize.icon ? initials.at(0) : initials;
-	const symbol = type === "bot" ? <icon.Tanuki size={(size * 2) / 3} /> : letters;
-	const seed = id ?? (handle.codePointAt(0) ?? 0) + handle.length;
+	let symbol = type === "bot" ? <icon.Tanuki size={(size * 2) / 3} /> : letters;
+	if (type === "unknown") {
+		symbol = <icon.User size={(size * 2) / 3} />;
+	}
+	const seed = type === "unknown" ? 6 : (id ?? (handle.codePointAt(0) ?? 0) + handle.length);
 	const props = {
 		className: cn(css.base, css.avatar),
 		"data-gl-size": size,
@@ -58,9 +63,11 @@ export function GitLabIdentity({ actor, register }: { actor: Actor; register: Re
 			<GitLabAvatar actor={actor} size={native ? glSize.profile : glSize.large} />
 			<span className={native ? css.stack : css.row}>
 				<bdi className={css.strong}>{actor.name}</bdi>
-				<bdi className={css.subtle} dir="ltr">
-					@{actor.handle}
-				</bdi>
+				{hasText(actor.handle) && (
+					<bdi className={css.subtle} dir="ltr">
+						@{actor.handle}
+					</bdi>
+				)}
 			</span>
 			{actor.type === "bot" && <span className={css.tag}>Bot</span>}
 			{actor.role && <span className={css.tag}>{actor.role}</span>}

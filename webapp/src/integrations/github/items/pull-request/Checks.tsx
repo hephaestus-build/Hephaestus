@@ -2,12 +2,14 @@ import { GitCommitIcon, WorkflowIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { WorkCheckRuns } from "@/api/types.gen";
 import { CopyButton } from "@/components/ui/copy-button";
+import { useNow } from "@/hooks/use-now";
 import type { Register } from "@/integrations/define-integration";
 import { GitHubAnnotation, type GitHubAnnotationData } from "@/integrations/github/components/Diff";
 import { GitHubReference } from "@/integrations/github/components/Reference";
 import { checks } from "@/integrations/github/components/states";
+import { Timestamp } from "@/integrations/github/components/Timestamp";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { asDate, durationBetween, formatDateTime } from "@/lib/dates";
+import { asDate, durationBetween } from "@/lib/dates";
 import { GitHubJob, type GitHubJobData } from "./Job";
 import { GitHubCheckGroups, type GitHubWorkflowData } from "./MergeBox";
 import { GitHubPullHeader, type GitHubPull } from "./Work";
@@ -22,6 +24,7 @@ interface SnapshotProps {
 function SnapshotChecks({ snapshot, headSha, commitUrl }: SnapshotProps) {
 	const { runs, sha, observedAt, complete } = snapshot;
 	const observed = asDate(observedAt);
+	const now = new Date(useNow());
 	return (
 		<div className={cn(s.base, s.stack)}>
 			<div className={cn(s.group, s.muted)}>
@@ -36,7 +39,7 @@ function SnapshotChecks({ snapshot, headSha, commitUrl }: SnapshotProps) {
 					/>
 				</ProviderLink>
 				<CopyButton value={sha} aria-label="Copy checked commit hash" />
-				{observed && <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>}
+				{observed && <Timestamp at={observed} asOf={now} />}
 				{!complete && <span>Some checks may be missing.</span>}
 			</div>
 			{runs.length > 0 && (

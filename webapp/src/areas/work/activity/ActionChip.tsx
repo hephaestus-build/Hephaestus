@@ -31,7 +31,7 @@ export function ActionChip({ action, display, provider }: ActionChipProps) {
 	return (
 		<CountChip
 			icon={def.icon}
-			ink={display === "labelled" ? def.ink : undefined}
+			ink={work ? undefined : def.ink}
 			tone={work ? "muted" : def.tone}
 			phrase={phrase}
 			wrap={work}

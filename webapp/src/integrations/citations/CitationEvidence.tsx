@@ -17,7 +17,7 @@ import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
-import { EvidenceExcerpt } from "./EvidenceFrame";
+import { EvidenceExcerpt, ReviewedItem, sameItem } from "./EvidenceFrame";
 import { EvidenceReaderContext, type EvidenceLocator } from "./readers";
 import { ResultEvidence } from "./ResultEvidence";
 
@@ -116,6 +116,7 @@ export function CitationEvidence({
 	children,
 }: CitationEvidenceProps): ReactNode {
 	const scope = use(EvidenceReaderContext);
+	const here = use(ReviewedItem);
 	if (citations.length === 0) {
 		return children ?? null;
 	}
@@ -238,7 +239,7 @@ export function CitationEvidence({
 						aria-label={file ?? undefined}
 						className="grid min-w-0 grid-cols-1 divide-y overflow-hidden rounded-lg border"
 					>
-						{piece.kind === "DIFF" && (
+						{piece.kind === "DIFF" && !sameItem(here, piece.source) && (
 							<div className="p-3">
 								<ItemReference to={piece.source} level="placed" />
 							</div>
