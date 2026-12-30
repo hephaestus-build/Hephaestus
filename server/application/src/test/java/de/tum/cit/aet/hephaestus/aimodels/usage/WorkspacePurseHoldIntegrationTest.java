@@ -157,11 +157,15 @@ class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     private List<UUID> waiters(long pool, long workspace) {
-        return jdbc.queryForList(
-                "SELECT source_id FROM llm_call_permit WHERE pool_id=? AND workspace_id=?",
-                UUID.class,
-                pool,
-                workspace);
+        return jdbc
+                .queryForList(
+                        "SELECT source_id FROM llm_call_permit WHERE pool_id=? AND workspace_id=?",
+                        UUID.class,
+                        pool,
+                        workspace)
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
     }
 
     private long onePlacePool() {
