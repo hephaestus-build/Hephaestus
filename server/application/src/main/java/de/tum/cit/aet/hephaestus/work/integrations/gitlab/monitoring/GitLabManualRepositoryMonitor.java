@@ -9,8 +9,8 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryAlreadyMonitoredEx
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorkspacesException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnectedException;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositorySelectionChangedException;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.Objects;
@@ -36,7 +36,7 @@ public class GitLabManualRepositoryMonitor {
     private final TransactionTemplate transactionTemplate;
 
     /** @param expectedNativeId the project that must be at the path, or null for any */
-    public RepositoryToMonitor add(
+    public RepositoryMonitor add(
             SyncedWorkspace workspace, ActiveConnection source, String nameWithOwner, @Nullable Long expectedNativeId) {
         Long workspaceId = workspace.id();
         var stoppedBefore = stops.find(workspaceId, source.connectionId());
@@ -51,7 +51,7 @@ public class GitLabManualRepositoryMonitor {
         long nativeId = grants.confirmWithOwnCredential(
                         source.fencingToken(), workspace, nameWithOwner, expectedNativeId)
                 .nativeId();
-        RepositoryToMonitor monitor = transactionTemplate.execute(status -> {
+        RepositoryMonitor monitor = transactionTemplate.execute(status -> {
             var current = grants.lockAnsweringConnection(workspaceId, source.fencingToken());
             if (scope.refusesNew(nameWithOwner, nativeId, source)) {
                 throw new RepositoryExcludedFromWorkspacesException(nameWithOwner);

@@ -5,7 +5,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
 
-/** A purge includes stopped projects with live items and monitors left by a disconnected source. */
 interface WorkspaceMirrorSources extends org.springframework.data.repository.Repository<Repository, Long> {
 
     @Query(
@@ -13,18 +12,12 @@ interface WorkspaceMirrorSources extends org.springframework.data.repository.Rep
             nativeQuery = true)
     List<Long> organizationIds(long workspaceId);
 
-    /** A null connection selects the whole workspace. Paths can change before either copy records the rename. */
+    /** The stored repositories whose item is live in the workspace. A null connection selects all of them. */
     @Query(value = """
-            SELECT r.id FROM repository_to_monitor m JOIN repository r
-              ON r.provider_id = m.provider_id AND r.native_id = m.native_id
-            WHERE m.workspace_id = :workspaceId
-              AND (CAST(:connectionId AS bigint) IS NULL OR m.connection_id = :connectionId)
-            UNION
-            SELECT i.source_id FROM item i
+            SELECT DISTINCT i.source_id FROM item i
             WHERE i.workspace_id = :workspaceId
               AND (CAST(:connectionId AS bigint) IS NULL OR i.connection_id = :connectionId)
               AND i.kind = 'scm.repository' AND i.parent_id IS NULL AND i.source_id IS NOT NULL AND i.removed_at IS NULL
-            ORDER BY id
             """, nativeQuery = true)
     List<Long> repositoryIds(long workspaceId, @Nullable Long connectionId);
 }

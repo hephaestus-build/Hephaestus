@@ -14,10 +14,10 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -57,7 +57,7 @@ public class ScmPlaces implements PlaceReader {
     private final ScmReferences references;
     private final RepositoryReadAccess access;
     private final RepositoryRepository repositories;
-    private final RepositoryToMonitorRepository monitors;
+    private final RepositoryMonitors monitors;
     private final TeamRepository teams;
     private final WorkspaceTeamSettingsService settings;
     private final WorkspaceAccessService authorization;
@@ -218,8 +218,8 @@ public class ScmPlaces implements PlaceReader {
             Map<Long, Map<String, Node>> byPath) {
         var readable = access.features(workspaceId, accountId);
         if (readable.isEmpty()) return;
-        var states = monitors.findByWorkspaceId(workspaceId).stream()
-                .collect(Collectors.toMap(RepositoryToMonitor::getId, Function.identity()));
+        var states = monitors.ofWorkspace(workspaceId).stream()
+                .collect(Collectors.toMap(RepositoryMonitor::id, Function.identity()));
         repositories.findMonitoredRepositories(workspaceId).stream()
                 .filter(row ->
                         readable.containsKey(new RepositoryReadAccess.Source(row.getConnectionId(), row.getId())))
@@ -250,14 +250,14 @@ public class ScmPlaces implements PlaceReader {
                 });
     }
 
-    private static Coverage coverage(@Nullable RepositoryToMonitor monitor) {
+    private static Coverage coverage(@Nullable RepositoryMonitor monitor) {
         if (monitor == null) return new Coverage(null, null, false, null);
-        var issues = monitor.getIssuesSyncedAt();
-        var reviews = monitor.getPullRequestsSyncedAt();
+        var issues = monitor.issuesReadAt();
+        var reviews = monitor.changesReadAt();
         return new Coverage(
                 null,
                 issues == null || reviews == null ? null : issues.isBefore(reviews) ? issues : reviews,
-                monitor.isBackfillComplete() && monitor.getUnavailableSince() == null,
+                monitor.historyRead() && monitor.unavailableSince() == null,
                 null);
     }
 

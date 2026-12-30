@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auditlog.AuditLog;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository.SharedRow;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
+import de.tum.cit.aet.hephaestus.work.spi.ToolRepositories.Reach;
 import de.tum.cit.aet.hephaestus.workspaces.contract.MemberLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.LinkedHashMap;
@@ -38,7 +38,7 @@ public class SharedRepositories {
             boolean chosen,
             List<Long> connectionIds) {}
 
-    private final RepositoryToMonitorRepository monitors;
+    private final RepositoryMonitors monitors;
     private final WorkspaceQueries workspaces;
     private final MemberLocks admins;
     private final AuditLog audit;
@@ -49,8 +49,8 @@ public class SharedRepositories {
     }
 
     private List<SharedRepository> shared(long workspaceId) {
-        return monitors.findShared(workspaceId).stream()
-                .collect(Collectors.groupingBy(SharedRow::getRepositoryId, LinkedHashMap::new, Collectors.toList()))
+        return monitors.reachedBySeveral(workspaceId).stream()
+                .collect(Collectors.groupingBy(Reach::repositoryId, LinkedHashMap::new, Collectors.toList()))
                 .values()
                 .stream()
                 .map(SharedRepositories::shared)
@@ -72,8 +72,7 @@ public class SharedRepositories {
                     HttpStatus.CONFLICT, "This connection does not reach the repository now. Choose another one.");
         Long chosen = before.chosen() ? before.actingConnectionId() : null;
         if (Objects.equals(chosen, connectionId)) return before;
-        monitors.clearChosenToAct(workspaceId, repositoryId);
-        if (connectionId != null) monitors.chooseToAct(workspaceId, repositoryId, connectionId);
+        monitors.chooseToAct(workspaceId, repositoryId, connectionId);
         audit.record(ConfigAuditEntry.updated(
                 ConfigAuditEntityType.REPOSITORY_CONNECTION,
                 repositoryId,
@@ -90,13 +89,13 @@ public class SharedRepositories {
                 .orElseThrow(() -> new EntityNotFoundException("Shared repository", repositoryId));
     }
 
-    private static SharedRepository shared(List<SharedRow> rows) {
+    private static SharedRepository shared(List<Reach> rows) {
         var acting = rows.getFirst();
         return new SharedRepository(
-                acting.getRepositoryId(),
-                acting.getNameWithOwner(),
-                acting.getConnectionId(),
-                acting.getChosen(),
-                rows.stream().map(SharedRow::getConnectionId).sorted().toList());
+                acting.repositoryId(),
+                acting.path(),
+                acting.connectionId(),
+                acting.chosen(),
+                rows.stream().map(Reach::connectionId).sorted().toList());
     }
 }

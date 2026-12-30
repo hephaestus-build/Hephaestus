@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryAboutToBeDeletedEvent;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorSources;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.Collection;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -21,7 +21,7 @@ public class UnusedRepositories {
     private static final Logger log = LoggerFactory.getLogger(UnusedRepositories.class);
 
     private final RepositoryRepository repositories;
-    private final RepositoryMonitorSources monitorSources;
+    private final RepositoryMonitors monitors;
     private final ApplicationEventPublisher events;
 
     /**
@@ -42,7 +42,7 @@ public class UnusedRepositories {
      * until its work is removed. A row of the same name on another provider is neither deleted nor counted.
      */
     public void deleteIfUnused(long repositoryId) {
-        long monitorCount = monitorSources.countForRepository(repositoryId);
+        long monitorCount = monitors.countForRepository(repositoryId);
         if (monitorCount > 0) {
             log.debug(
                     "Skipped repository deletion: reason=stillMonitored, repositoryId={}, monitorCount={}",
@@ -52,7 +52,7 @@ public class UnusedRepositories {
         }
         if (repositories.acquireDeletionClaim(repositoryId).isEmpty()) return;
         // A publisher can claim the source between the fast check and our deletion claim.
-        if (monitorSources.countForRepository(repositoryId) > 0) return;
+        if (monitors.countForRepository(repositoryId) > 0) return;
         if (repositories.isIndexedByAnyWorkspace(repositoryId)) {
             log.debug("Skipped repository deletion: reason=stillIndexed, repositoryId={}", repositoryId);
             return;

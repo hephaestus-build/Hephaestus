@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.MonitoredRepositoryRow;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
-import de.tum.cit.aet.hephaestus.work.spi.WorkspaceRepositoryMonitors;
-import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class WorkspaceRepositoryListing {
     private final WorkspaceAccessService access;
-    private final WorkspaceRepositoryMonitors monitors;
+    private final RepositoryMonitors monitors;
     private final RepositoryRepository repositories;
     private final RepositoryReadAccess repositoryReadAccess;
     private final WorkspaceMemberships memberships;
@@ -27,9 +27,9 @@ public class WorkspaceRepositoryListing {
     public List<String> names(long workspaceId, long connectionId) {
         if (access.isAdmin()) {
             // Admins see monitors as soon as they exist, before their repositories are synced.
-            return monitors.monitors(workspaceId).stream()
-                    .filter(monitor -> monitor.getConnectionId() == connectionId)
-                    .map(RepositoryToMonitor::getNameWithOwner)
+            return monitors.ofWorkspace(workspaceId).stream()
+                    .filter(monitor -> monitor.connectionId() == connectionId)
+                    .map(RepositoryMonitor::path)
                     .sorted()
                     .toList();
         }

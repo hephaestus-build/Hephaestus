@@ -113,7 +113,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider.SyncContext;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
@@ -193,7 +193,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private RepositoryToMonitorRepository monitors;
 
     @Autowired
-    private RepositoryMonitorQuery workspaceMonitors;
+    private RepositoryMonitors workspaceMonitors;
 
     @Autowired
     private RepositoryRepository repositories;

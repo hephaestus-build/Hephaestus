@@ -51,7 +51,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryExcludedFromWorksp
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryIdentity;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeFilter;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetProvider;
@@ -162,7 +162,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
     private RepositoryToMonitorRepository monitorRows;
 
     @Autowired
-    private RepositoryMonitorQuery monitorQuery;
+    private RepositoryMonitors monitorQuery;
 
     @Autowired
     private SqlStatementCounter statements;

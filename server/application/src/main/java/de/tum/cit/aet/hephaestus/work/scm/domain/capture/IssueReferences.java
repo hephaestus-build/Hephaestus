@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 
 import de.tum.cit.aet.hephaestus.work.evidence.UnreadIssue;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -173,10 +173,10 @@ final class IssueReferences {
         }
     }
 
-    List<UnreadIssue> record(ObjectNode root, RepositoryMonitorQuery monitors, long workspaceId, long connectionId) {
+    List<UnreadIssue> record(ObjectNode root, RepositoryMonitors monitors, long workspaceId, long connectionId) {
         if (links.isEmpty()) return List.of();
         var connected = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
-        connected.addAll(monitors.monitoredPaths(workspaceId, connectionId));
+        monitors.ofSource(workspaceId, connectionId).forEach(monitor -> connected.add(monitor.path()));
         var shown = root.putArray("otherRepositories");
         if (links.size() > LIMIT) root.put("otherRepositoriesOmitted", links.size() - LIMIT);
         return links.values().stream()

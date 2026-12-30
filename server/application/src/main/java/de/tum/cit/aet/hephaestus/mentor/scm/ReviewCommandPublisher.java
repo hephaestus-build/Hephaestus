@@ -5,7 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.work.spi.PullRequestItems;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import java.util.List;
 import java.util.Optional;
@@ -25,7 +25,7 @@ public class ReviewCommandPublisher {
     private final Removals removals;
     private final PullRequestItems items;
     private final ApplicationEventPublisher events;
-    private final RepositoryMonitorQuery monitors;
+    private final RepositoryMonitors monitors;
 
     public boolean canRecover(SyncedReviewCommand command) {
         String reason;

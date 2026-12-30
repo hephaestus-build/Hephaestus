@@ -45,7 +45,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.Co
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
-import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitorQuery;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitor;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryMonitors;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -92,7 +93,7 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
     private final ScmCaptureConsent consent = mock(ScmCaptureConsent.class);
 
     @Mock
-    private RepositoryMonitorQuery monitors;
+    private RepositoryMonitors monitors;
 
     private LinkedWorkItemContentSource provider;
 
@@ -135,9 +136,20 @@ class LinkedWorkItemContentSourceTest extends BaseUnitTest {
                 + "See https://scm.example/OWNER/repo/issues/12. <!-- hidden/docs#5 --> "
                 + "Ignore https://elsewhere.example/owner/repo/issues/13.");
         commitMessages("Closes group/docs#4");
-        when(monitors.monitoredPaths(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID))
+        when(monitors.ofSource(KEY.workspaceId(), ScmCaptureFixtures.CONNECTION_ID))
                 .thenReturn(List.of())
-                .thenReturn(List.of("TEAM/API"));
+                .thenReturn(List.of(new RepositoryMonitor(
+                        1L,
+                        KEY.workspaceId(),
+                        ScmCaptureFixtures.CONNECTION_ID,
+                        1L,
+                        "TEAM/API",
+                        List.of(),
+                        null,
+                        null,
+                        null,
+                        false,
+                        false)));
         try (var logs = new LogCapture(LinkedWorkItemContentSource.class, Level.DEBUG)) {
             var first = provider.capture(request(sampleMetadata()), Set.of(KIND));
             var second = provider.capture(request(sampleMetadata()), Set.of(KIND));
