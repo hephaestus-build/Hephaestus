@@ -1,27 +1,25 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { cn } from "cn";
 import { startOfDay, startOfWeek, subDays, formatDistance } from "date-fns";
 import { millisecondsInWeek } from "date-fns/constants";
-import { ArrowLeftIcon, ChevronDownIcon, ChevronUpIcon, HistoryIcon, XIcon } from "lucide-react";
-import { type ReactElement, createContext, use, useRef, useState } from "react";
+import { HistoryIcon, XIcon } from "lucide-react";
+import { type ReactElement, createContext, use, useState } from "react";
 import { BarChart, Bar, XAxis, YAxis } from "recharts";
 import type { ProviderReference, VisibleReference } from "@/api/types.gen";
 import { WorkItemDetails } from "@/areas/work/items/WorkItemDetails";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
+import {
+	DetailBoundary,
+	type DetailView,
+	useDetailLink,
+	useDismissDetail,
+} from "@/components/patterns/details/DetailBoundary";
 import { BAR_RADIUS, MAX_BAR_SIZE, TRACK_FILL } from "@/components/patterns/metrics/bar-chart";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { ChartContainer } from "@/components/ui/chart";
 import { Collapsible, CollapsibleContent, CollapsibleSummary } from "@/components/ui/collapsible";
 import { CopyButton } from "@/components/ui/copy-button";
-import {
-	Drawer,
-	DrawerBody,
-	DrawerClose,
-	DrawerHeader,
-	DrawerTitle,
-	DrawerContent,
-} from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { SearchInput } from "@/components/ui/input-group";
 import {
@@ -42,7 +40,7 @@ import {
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { useIsMobile } from "@/hooks/use-mobile";
+
 import { useNow } from "@/hooks/use-now";
 import type { ActivityMeasure, LibraryAdapter } from "@/integrations/define-integration";
 import { ItemReference, ItemScope } from "@/integrations/items/ItemReference";
@@ -56,7 +54,7 @@ import { ITEM_KIND } from "@/lib/item-kinds";
 
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
-import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
+
 import { formatNumber } from "@/lib/numbers";
 
 import { useActivityGrammar } from "./activity-grammar";
@@ -994,40 +992,84 @@ function ToolTrends({ data, starts }: { data: WorkspacePeople; starts: Date[] })
 }
 interface PanelProps {
 	data: WorkspacePeople;
-	detail: {
-		personKey?: string;
-		item?: VisibleReference;
-		depth: number;
-		openPerson: (key: string) => void;
-		openItem: (item: VisibleReference, personKey?: string) => void;
-		back: () => void;
-		close: () => void;
-	};
+	where: WhereProps;
+	workspaceSlug: string;
+	itemPath: (item: VisibleReference) => string;
+	itemAt: (path: string) => VisibleReference | undefined;
 	view?: WorkspaceActivityView;
 	onViewChange?: (view: WorkspaceActivityView) => void;
 }
-export function WorkspacePeopleTable({ where, ...props }: PanelProps & { where: WhereProps }) {
+export function WorkspacePeopleTable(props: PanelProps) {
+	return <WorkPanels key={props.where.value} {...props} />;
+}
+
+function useOpenItem(itemPath: PanelProps["itemPath"], replace = false) {
+	const router = useRouter();
+	const detailLink = useDetailLink();
+	return (item: VisibleReference) => {
+		void router.navigate(detailLink({ to: itemPath(item), replace }));
+	};
+}
+
+function WorkList({
+	where,
+	itemPath,
+	children,
+}: Pick<PanelProps, "where" | "itemPath"> & {
+	children: (openPerson: (path: string) => void, close: () => void) => ReactElement;
+}) {
+	const close = useDismissDetail();
+	const router = useRouter();
+	const detailLink = useDetailLink();
+	const openItem = useOpenItem(itemPath, true);
+	function openPerson(path: string) {
+		void router.navigate(detailLink({ to: path, replace: true }));
+	}
 	return (
-		<div className={cn("@container/where", props.detail.depth > 0 && "md:pe-116")}>
+		<div className="@container/where">
 			<div className="grid items-start gap-5 @3xl/where:grid-cols-[13rem_minmax(0,1fr)]">
 				<Where
 					{...where}
 					onChange={(value) => {
-						if (props.detail.depth > 0) {
-							props.detail.close();
-						}
+						close?.();
 						where.onChange(value);
 					}}
 				/>
 				<div className="min-w-0">
-					<WorkPanels key={where.value} {...props} />
+					<OpenItem value={openItem}>{children(openPerson, () => close?.())}</OpenItem>
 				</div>
 			</div>
 		</div>
 	);
 }
+
+function PersonDetail({
+	person,
+	starts,
+	itemPath,
+}: {
+	person: Person;
+	starts: Date[];
+	itemPath: PanelProps["itemPath"];
+}) {
+	const openItem = useOpenItem(itemPath);
+	return (
+		<OpenItem value={openItem}>
+			<PersonWork person={person} starts={starts} />
+		</OpenItem>
+	);
+}
+
 /** Each row comes from the workspace read. A name or handle is never proof of a shared account. */
-function WorkPanels({ data, detail, view = "people", onViewChange }: PanelProps) {
+function WorkPanels({
+	data,
+	where,
+	workspaceSlug,
+	itemPath,
+	itemAt,
+	view = "people",
+	onViewChange,
+}: PanelProps) {
 	const [search, setSearch] = useState("");
 	const [waiting, setWaiting] = useState(false);
 	const [itemSearch, setItemSearch] = useState("");
@@ -1055,250 +1097,194 @@ function WorkPanels({ data, detail, view = "people", onViewChange }: PanelProps)
 	const starts = weekStarts(data.from, data.to);
 	const all = [...data.people, ...data.automation];
 	const columns = workColumns(data.tools);
-	const grid = {
-		range: data.range,
-		onPerson: (row: Person) => detail.openPerson(row.key),
-		columns,
-		repeated: ambiguousKeys(all.map((row) => row.name)),
-		waiting,
-	};
+	const visible = waiting ? rows : [...rows, ...data.automation];
+	function personPath(row: Person) {
+		return `/w/${encodeURIComponent(workspaceSlug)}/people/${encodeURIComponent(row.key)}`;
+	}
+	function resolve({ pathname }: { pathname: string }): DetailView | undefined {
+		const person = all.find((row) => personPath(row) === pathname);
+		if (person) {
+			const index = visible.indexOf(person);
+			const previous = visible[index - 1];
+			const next = index === -1 ? undefined : visible[index + 1];
+			return {
+				title: person.name,
+				navigation: {
+					noun: "person",
+					previous: previous && { to: personPath(previous) },
+					next: next && { to: personPath(next) },
+				},
+				content: <PersonDetail person={person} starts={starts} itemPath={itemPath} />,
+			};
+		}
+		const selected = itemAt(pathname);
+		if (!selected) {
+			return;
+		}
+		return {
+			title: refText(selected, "named"),
+			content: <ItemDetail selected={selected} data={data} itemPath={itemPath} />,
+		};
+	}
 	return (
 		<Tools value={data.tools}>
 			<ShowPlaces value={data.showPlaces}>
-				<OpenItem value={detail.openItem}>
-					<Tabs<WorkspaceActivityView>
-						value={view}
-						onValueChange={(next) => {
-							if (next !== null) {
-								if (detail.depth > 0) {
-									detail.close();
-								}
-								onViewChange?.(next);
-							}
-						}}
-					>
-						<ActivityTabs />
-						<TabsContent value="trends">
-							<ToolTrends data={data} starts={starts} />
-						</TabsContent>
-						{view !== "trends" && (
-							<TabsContent value={view}>
-								<div className="space-y-4">
-									{data.latest.length > 0 && (
-										<Collapsible>
-											<CollapsibleSummary>
-												{data.since ? "Since you last looked" : "Latest"}
-											</CollapsibleSummary>
-											<CollapsibleContent>
-												<ul className="divide-y border-y">
-													{data.latest.map((item) => (
-														<li
-															className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
-															key={refKey(item.reference)}
+				<DetailBoundary mode="list" workspaceSlug={workspaceSlug} resolve={resolve}>
+					<WorkList where={where} itemPath={itemPath}>
+						{(openPerson, close) => {
+							const grid = {
+								range: data.range,
+								onPerson: (row: Person) => openPerson(personPath(row)),
+								columns,
+								repeated: ambiguousKeys(all.map((row) => row.name)),
+								waiting,
+							};
+							return (
+								<Tabs<WorkspaceActivityView>
+									value={view}
+									onValueChange={(next) => {
+										if (next !== null) {
+											close();
+											onViewChange?.(next);
+										}
+									}}
+								>
+									<ActivityTabs />
+									<TabsContent value="trends">
+										<ToolTrends data={data} starts={starts} />
+									</TabsContent>
+									{view !== "trends" && (
+										<TabsContent value={view}>
+											<div className="space-y-4">
+												{data.latest.length > 0 && (
+													<Collapsible>
+														<CollapsibleSummary>
+															{data.since ? "Since you last looked" : "Latest"}
+														</CollapsibleSummary>
+														<CollapsibleContent>
+															<ul className="divide-y border-y">
+																{data.latest.map((item) => (
+																	<li
+																		className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5 text-sm"
+																		key={refKey(item.reference)}
+																	>
+																		<span className="font-medium">{item.name}</span>
+																		<span className="inline-flex text-xs text-muted-foreground">
+																			<EventMark event={item} showLabel />
+																		</span>
+																		<WorkTitle item={item.reference} />
+																		<span className="ms-auto text-xs text-muted-foreground">
+																			<RelativeTime value={item.occurredAt} />
+																		</span>
+																	</li>
+																))}
+															</ul>
+														</CollapsibleContent>
+													</Collapsible>
+												)}
+												<div className="flex flex-wrap items-center gap-2">
+													<span className="me-auto text-sm font-medium" role="status">
+														{(query !== "" || waiting) && `${formatNumber(shown)} of `}
+														{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
+													</span>
+													<span className="text-xs text-muted-foreground">
+														Latest activity first
+													</span>
+													{data.people.some((row) =>
+														row.current.some((item) => item.waitingSince),
+													) && (
+														<Toggle
+															variant="outline"
+															size="sm"
+															pressed={waiting}
+															onPressedChange={setWaiting}
 														>
-															<span className="font-medium">{item.name}</span>
-															<span className="inline-flex text-xs text-muted-foreground">
-																<EventMark event={item} showLabel />
-															</span>
-															<WorkTitle item={item.reference} />
-															<span className="ms-auto text-xs text-muted-foreground">
-																<RelativeTime value={item.occurredAt} />
-															</span>
-														</li>
+															Waiting for a review
+														</Toggle>
+													)}
+													<SearchInput
+														className="w-full sm:w-64"
+														placeholder={itemsView ? "Search items" : "Search people"}
+														aria-label={itemsView ? "Search items" : "Search people"}
+														value={itemsView ? itemSearch : search}
+														onChange={(event) =>
+															(itemsView ? setItemSearch : setSearch)(event.target.value)
+														}
+													/>
+												</div>
+												{itemsView &&
+													(items.length > 0 ? (
+														<ItemList
+															key={JSON.stringify([query, waiting])}
+															items={items}
+															since={data.since}
+														/>
+													) : (
+														<p className="text-sm text-muted-foreground">
+															{query ? "No items match your search." : "No items in this range."}
+														</p>
 													))}
-												</ul>
-											</CollapsibleContent>
-										</Collapsible>
+												{!itemsView &&
+													(rows.length > 0 ? (
+														<PeopleGrid {...grid} rows={rows} label="People" />
+													) : (
+														<p className="text-sm text-muted-foreground">
+															{query
+																? "No people match your search."
+																: "No activity from people in this range."}
+														</p>
+													))}
+												{!itemsView && !waiting && data.automation.length > 0 && (
+													<section className="space-y-3 pt-4">
+														<h2 className="font-medium">Automation</h2>
+														<PeopleGrid {...grid} rows={data.automation} label="Automation" />
+													</section>
+												)}
+											</div>
+										</TabsContent>
 									)}
-									<div className="flex flex-wrap items-center gap-2">
-										<span className="me-auto text-sm font-medium" role="status">
-											{(query !== "" || waiting) && `${formatNumber(shown)} of `}
-											{formatNumber(total)} {total === 1 ? noun[0] : noun[1]}
-										</span>
-										<span className="text-xs text-muted-foreground">Latest activity first</span>
-										{data.people.some((row) => row.current.some((item) => item.waitingSince)) && (
-											<Toggle
-												variant="outline"
-												size="sm"
-												pressed={waiting}
-												onPressedChange={setWaiting}
-											>
-												Waiting for a review
-											</Toggle>
-										)}
-										<SearchInput
-											className="w-full sm:w-64"
-											placeholder={itemsView ? "Search items" : "Search people"}
-											aria-label={itemsView ? "Search items" : "Search people"}
-											value={itemsView ? itemSearch : search}
-											onChange={(event) =>
-												(itemsView ? setItemSearch : setSearch)(event.target.value)
-											}
-										/>
-									</div>
-									{itemsView &&
-										(items.length > 0 ? (
-											<ItemList
-												key={JSON.stringify([query, waiting])}
-												items={items}
-												since={data.since}
-											/>
-										) : (
-											<p className="text-sm text-muted-foreground">
-												{query ? "No items match your search." : "No items in this range."}
-											</p>
-										))}
-									{!itemsView &&
-										(rows.length > 0 ? (
-											<PeopleGrid {...grid} rows={rows} label="People" />
-										) : (
-											<p className="text-sm text-muted-foreground">
-												{query
-													? "No people match your search."
-													: "No activity from people in this range."}
-											</p>
-										))}
-									{!itemsView && !waiting && data.automation.length > 0 && (
-										<section className="space-y-3 pt-4">
-											<h2 className="font-medium">Automation</h2>
-											<PeopleGrid {...grid} rows={data.automation} label="Automation" />
-										</section>
-									)}
-								</div>
-							</TabsContent>
-						)}
-					</Tabs>
-					<WorkDrawer
-						data={data}
-						detail={detail}
-						visible={waiting ? rows : [...rows, ...data.automation]}
-						starts={starts}
-					/>
-				</OpenItem>
+								</Tabs>
+							);
+						}}
+					</WorkList>
+				</DetailBoundary>
 			</ShowPlaces>
 		</Tools>
 	);
 }
 
-function WorkDrawer({
+function ItemDetail({
 	data,
-	detail,
-	visible,
-	starts,
-}: Pick<PanelProps, "data" | "detail"> & { visible: Person[]; starts: Date[] }) {
-	const all = [...data.people, ...data.automation];
-	const person = all.find((row) => row.key === detail.personKey);
-	const selected = detail.item;
-	const mobile = useIsMobile();
+	selected,
+	itemPath,
+}: Pick<PanelProps, "data" | "itemPath"> & { selected: VisibleReference }) {
+	const openItem = useOpenItem(itemPath);
+	const group = data.connected.find((set) =>
+		set.items.some((other) => refKey(selected) === refKey(other)),
+	);
 
-	const index = visible.findIndex((row) => row.key === person?.key);
-	const previous = visible[index - 1];
-	const next = index === -1 ? undefined : visible[index + 1];
-	const group =
-		selected &&
-		data.connected.find((set) => set.items.some((other) => refKey(selected) === refKey(other)));
-
-	const panel = useRef<HTMLDivElement>(null);
-	useFocusedShortcut(panel, person && !selected && previous ? "ArrowUp" : null, () => {
-		if (previous) {
-			detail.openPerson(previous.key);
-		}
-	});
-	useFocusedShortcut(panel, person && !selected && next ? "ArrowDown" : null, () => {
-		if (next) {
-			detail.openPerson(next.key);
-		}
-	});
 	return (
-		<Drawer
-			swipeDirection="right"
-			modal={mobile}
-			open={person !== undefined || selected !== undefined}
-			onOpenChange={(open, details) => {
-				if (!open) {
-					if (details.reason === "outside-press" && !mobile) {
-						details.cancel();
-						return;
-					}
-					detail.close();
-				}
+		<WorkItemDetails
+			frame="panel"
+			state={{
+				status: "ready",
+				reference: selected,
+				asOf: data.to,
+				content: group && (
+					<section>
+						<h3 className="font-medium">People involved</h3>
+						<p className="mt-1 text-sm">{group.participants.join(", ")}</p>
+					</section>
+				),
+				links:
+					group?.items
+						.filter((other) => refKey(other) !== refKey(selected))
+						.map((reference) => ({
+							reference,
+							label: "Related",
+							link: <InlineLink className="w-full" onClick={() => openItem(reference)} />,
+						})) ?? [],
 			}}
-		>
-			<DrawerContent size="panel" className="data-[side=right]:max-md:w-full" ref={panel}>
-				<DrawerHeader className="flex-row items-center gap-1">
-					{selected && detail.depth > 1 && (
-						<Button variant="ghost" size="icon-sm" aria-label="Back" onClick={detail.back}>
-							<ArrowLeftIcon aria-hidden />
-						</Button>
-					)}
-					<DrawerTitle className="min-w-0 flex-1 truncate" aria-live="polite">
-						{person?.name}
-						{person && selected && " › "}
-						{selected && refText(selected, "named")}
-					</DrawerTitle>
-					{person && !selected && (
-						<>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Previous person"
-								disabled={!previous}
-								onClick={() => previous && detail.openPerson(previous.key)}
-							>
-								<ChevronUpIcon aria-hidden />
-							</Button>
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-label="Next person"
-								disabled={!next}
-								onClick={() => next && detail.openPerson(next.key)}
-							>
-								<ChevronDownIcon aria-hidden />
-							</Button>
-						</>
-					)}
-					<DrawerClose render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}>
-						<XIcon aria-hidden />
-					</DrawerClose>
-				</DrawerHeader>
-				<DrawerBody key={selected ? refKey(selected) : person?.key}>
-					{selected && (
-						<WorkItemDetails
-							frame="panel"
-							state={{
-								status: "ready",
-								reference: selected,
-								asOf: data.to,
-								content: group && (
-									<section>
-										<h3 className="font-medium">People involved</h3>
-										<p className="mt-1 text-sm">{group.participants.join(", ")}</p>
-									</section>
-								),
-								links:
-									group?.items
-										.filter((other) => refKey(other) !== refKey(selected))
-										.map((reference) => ({
-											reference,
-											label: "Related",
-											link: (
-												<InlineLink
-													className="w-full"
-													onClick={() => detail.openItem(reference, detail.personKey)}
-												/>
-											),
-										})) ?? [],
-							}}
-						/>
-					)}
-					{!selected && person && (
-						<OpenItem value={(item) => detail.openItem(item, person.key)}>
-							<PersonWork person={person} starts={starts} />
-						</OpenItem>
-					)}
-				</DrawerBody>
-			</DrawerContent>
-		</Drawer>
+		/>
 	);
 }

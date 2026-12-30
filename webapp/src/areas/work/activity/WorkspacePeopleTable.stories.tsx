@@ -1,4 +1,3 @@
-import { useLocation, useRouter } from "@tanstack/react-router";
 import { BuildingIcon, HashIcon, FolderGit2Icon, FolderIcon, BookOpenIcon } from "lucide-react";
 import { useState, type ComponentProps } from "react";
 import { expect, screen, within, fn } from "storybook/test";
@@ -696,45 +695,10 @@ function sample(
 }
 const data = { ...sample(tools), since: minutesBefore(300) };
 const github = sample([pull]);
-declare module "@tanstack/react-router" {
-	interface HistoryState {
-		workExample?: { personKey?: string; item?: VisibleReference };
-	}
-}
-function useExampleDetail() {
-	const router = useRouter();
-	const location = useLocation();
-	const depth = location.state.detailDepth ?? 0;
-	const { personKey, item } = location.state.workExample ?? {};
-	function open(key: string | undefined, reference?: VisibleReference) {
-		const replace = depth > 0 && !reference;
-		const path = reference
-			? `/w/atlas/work/items/${encodeURIComponent(refKey(reference))}`
-			: `/w/atlas/people/${encodeURIComponent(key ?? "")}`;
-		void router.navigate({
-			to: location.pathname,
-			search: (previous) => ({ ...previous, detailPage: path }),
-			state: {
-				detailDepth: replace ? depth : depth + 1,
-				workExample: { personKey: key, item: reference },
-			},
-			mask: { to: path, unmaskOnReload: true },
-			replace,
-			resetScroll: false,
-		});
-	}
-	return {
-		personKey,
-		item,
-		depth,
-		openPerson: (key: string) => open(key),
-		openItem: (reference: VisibleReference, key?: string) => open(key, reference),
-		close: () => router.history.go(-depth),
-		back: () => router.history.back(),
-	};
+function itemPath(item: VisibleReference) {
+	return `/w/atlas/work/items/${item.origin.provider}-${item.kind}-${item.id}`;
 }
 function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
-	const detail = useExampleDetail();
 	const [where, setWhere] = useState(args.where.value);
 	const places = samplePlaces(args.data.tools);
 	const selected = places
@@ -744,6 +708,19 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 		args.data.tools.some((tool) => tool.provider === source.origin.provider),
 	);
 	const result = selected ? sample(sources, args.data.people.length, selected) : args.data;
+	const references = [
+		...result.items.flatMap((entry) => [
+			entry.latest.reference,
+			...entry.related.map((link) => link.reference),
+		]),
+		...[...result.people, ...result.automation].flatMap((row) => [
+			...row.events.map((event) => event.reference),
+			...row.current.map((entry) => entry.reference),
+			...row.cells.flatMap((cell) => cell.items.filter(isAvailableReference)),
+		]),
+		...result.timings.flatMap((series) => series.points.flatMap((point) => point.items)),
+	];
+	const byPath = new Map(references.map((reference) => [itemPath(reference), reference]));
 	const { since } = args.data;
 	const recent = result.latest.filter((event) => since === undefined || event.occurredAt > since);
 	return (
@@ -751,7 +728,7 @@ function WorkspaceExample(args: ComponentProps<typeof WorkspacePeopleTable>) {
 			{(view, setView) => (
 				<WorkspacePeopleTable
 					{...args}
-					detail={detail}
+					itemAt={(path) => byPath.get(path)}
 					data={{
 						...result,
 						since: recent.length === 0 ? undefined : since,
@@ -779,7 +756,9 @@ const meta = preview.meta({
 	args: {
 		data,
 		where: whereProps,
-		detail: { depth: 0, openPerson: fn(), openItem: fn(), back: fn(), close: fn() },
+		workspaceSlug: "atlas",
+		itemPath,
+		itemAt: () => undefined,
 	},
 	render: (args) => <WorkspaceExample {...args} />,
 });
