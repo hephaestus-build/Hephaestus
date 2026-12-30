@@ -239,9 +239,7 @@ public class ItemPlans {
     public void quiet(long workspaceId, String id, @Nullable String by, long person, @Nullable Instant until) {
         PersonQuiet row = quietRows.find(workspaceId, person).orElse(null);
         if (until == null) {
-            if (row != null) {
-                quietRows.delete(row);
-            }
+            quietRows.end(workspaceId, person);
         } else if (row == null) {
             quietRows.save(new PersonQuiet(workspaceId, person, until));
         } else {
@@ -299,25 +297,27 @@ public class ItemPlans {
     }
 
     /**
+     * What a Mentor wants to add.
+     *
+     * @param released the person released the words, or everybody on the work may open their sources
+     */
+    public record Word(
+            Advice.Kind kind,
+            @Nullable String text,
+            @Nullable String until,
+            boolean released) {}
+
+    /**
      * What a Mentor adds after a review. Everybody who reads the work session reads it, so it needs the person's
      * release or sources that everybody on the work may open.
      */
     @Transactional
-    public Answer<Advice> advise(
-            long workspaceId,
-            long itemId,
-            String id,
-            String mentor,
-            long person,
-            Advice.Kind kind,
-            @Nullable String text,
-            @Nullable String until,
-            boolean released) {
+    public Answer<Advice> advise(long workspaceId, long itemId, String id, String mentor, long person, Word word) {
         Step step = lock(workspaceId, itemId);
         if (!mentor.equals(Sessions.mentor(workspaceId, person))) {
             return step.refuse(Reason.NOT_YOURS);
         }
-        if (!released && kind != Advice.Kind.NOTHING) {
+        if (!word.released() && word.kind() != Advice.Kind.NOTHING) {
             return step.refuse(Reason.NOT_RELEASED);
         }
         PlanAdvice row = adviceRows.of(workspaceId, itemId).stream()
@@ -327,14 +327,14 @@ public class ItemPlans {
         if (step.arrived(id) == null) {
             long n = step.arrive(
                     id,
-                    "advice " + kind.name().toLowerCase(Locale.ROOT),
+                    "advice " + word.kind().name().toLowerCase(Locale.ROOT),
                     List.of(Touch.advice(People.person(person))),
-                    kind == Advice.Kind.NOTHING ? Stops.NEVER : Stops.ONCE,
+                    word.kind() == Advice.Kind.NOTHING ? Stops.NEVER : Stops.ONCE,
                     mentor);
             if (row == null) {
                 row = new PlanAdvice(workspaceId, itemId, person);
             }
-            row.replace(kind, text, until, n);
+            row.replace(word.kind(), word.text(), word.until(), n);
             row = adviceRows.save(row);
         }
         return new Done<>(step.n(), Objects.requireNonNull(row).advice());
@@ -436,7 +436,7 @@ public class ItemPlans {
             }
         }
         if (pass != null) {
-            passes.delete(pass);
+            passes.used(workspaceId, itemId, request.by());
         }
         SendIntent intent = intentRows.save(new SendIntent(
                 workspaceId,
@@ -714,7 +714,7 @@ public class ItemPlans {
         }
         for (PlanAdvice advice : adviceRows.of(workspaceId, itemId)) {
             if (Sessions.mentor(workspaceId, advice.person()).equals(session)) {
-                adviceRows.delete(advice);
+                adviceRows.forget(workspaceId, itemId, advice.person());
             }
         }
         return step.arrive("ended:" + session, "session ended", List.of(), Stops.NEVER, null);

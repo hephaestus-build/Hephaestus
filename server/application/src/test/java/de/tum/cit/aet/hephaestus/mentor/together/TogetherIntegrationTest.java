@@ -90,6 +90,19 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheMentorOfAPersonWhoseRemovalStarted() {
+        jdbc.update(
+                "UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?",
+                Long.valueOf(mentor.split("/")[1]));
+
+        assertThatThrownBy(() -> call(
+                        mentor, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", mentor, item))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, mentor))
+                .isZero();
+    }
+
+    @Test
     void shouldRefuseASessionThatIsNotOnTheItemOrNamesAnother() {
         String matter = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 

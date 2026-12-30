@@ -1,5 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -26,10 +30,21 @@ public record Entry(
         WRONG,
     }
 
-    public enum State {
+    public enum State implements Lifecycle<State> {
         PLANNED,
         SAYING,
         SAID,
-        CLOSED,
+        CLOSED;
+
+        private static final Map<State, Set<State>> LEGAL = Map.of(
+                PLANNED, Set.of(SAYING, CLOSED),
+                SAYING, Set.of(PLANNED, SAID, CLOSED),
+                SAID, Set.of(SAYING),
+                CLOSED, Set.of(PLANNED, SAYING));
+
+        @Override
+        public boolean canTransitionTo(State next) {
+            return Objects.requireNonNull(LEGAL.get(this)).contains(next);
+        }
     }
 }

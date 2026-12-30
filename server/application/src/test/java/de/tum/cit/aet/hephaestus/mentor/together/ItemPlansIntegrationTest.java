@@ -716,14 +716,31 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         String mentor = Sessions.mentor(ws, maya);
 
-        assertThat(plans.advise(ws, item, "advice-0", mentor, maya, Advice.Kind.WAIT, "until Friday", null, false))
+        assertThat(plans.advise(
+                        ws,
+                        item,
+                        "advice-0",
+                        mentor,
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", null, false)))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_RELEASED));
         assertThat(plans.advise(
-                        ws, item, "advice-0", Sessions.mentor(ws, jonas), maya, Advice.Kind.NOTHING, null, null, true))
+                        ws,
+                        item,
+                        "advice-0",
+                        Sessions.mentor(ws, jonas),
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.NOTHING, null, null, true)))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
-        plans.advise(ws, item, "advice-1", mentor, maya, Advice.Kind.WAIT, "until Friday", "Friday", true);
+        plans.advise(
+                ws,
+                item,
+                "advice-1",
+                mentor,
+                maya,
+                new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", "Friday", true));
 
         assertThat(plans.picture(ws, item).advice())
                 .extracting(Advice::person, Advice::kind, Advice::text)

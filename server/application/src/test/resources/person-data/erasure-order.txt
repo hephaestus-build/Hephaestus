@@ -99,6 +99,14 @@ MENTOR mentor_check_in
 MENTOR mentor_contact_settings
 MENTOR mentoring_plan_person
 MENTOR mentoring_plan_person_milestone
+MENTOR feedback_plan
+MENTOR send_intent
+MENTOR item_news
+MENTOR feedback_plan_advice
+MENTOR person_quiet
+MENTOR send_pass
+MENTOR session_item_read
+MENTOR feedback_plan_ended_session
 DELIVERY agent_action
 AI agent_run
 INSTANCE product_feedback_filing
