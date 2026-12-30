@@ -893,10 +893,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         @Test
         void shouldAddNoCloseToAnEntryRecordedBeforeSourceKeys() {
             long issueId = issue("ISSUE", 301L, 12, testUser);
-            jdbc.update(
-                    "UPDATE issue SET state='CLOSED', closed_at=? WHERE id=?",
-                    java.sql.Timestamp.from(closedAt),
-                    issueId);
+            jdbc.update("UPDATE issue SET state='CLOSED', closed_at=? WHERE id=?", Timestamp.from(closedAt), issueId);
             // The entry an earlier release wrote for this close, with the key shape it wrote.
             new TransactionTemplate(transactionManager)
                     .executeWithoutResult(ignored -> activityEventRepository.insertIfAbsent(
@@ -912,7 +909,7 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
             var issue = new Issue();
             issue.setId(issueId);
             issue.setNativeId(301L);
-            issue.setProviderId(gitProvider.getId());
+            issue.setProviderId(Objects.requireNonNull(gitProvider.getId()));
             issue.setNumber(12);
             issue.setTitle("Closed issue");
             issue.setState(Issue.State.CLOSED);
