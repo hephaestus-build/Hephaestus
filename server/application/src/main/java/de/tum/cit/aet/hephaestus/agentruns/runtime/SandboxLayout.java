@@ -3,12 +3,7 @@ package de.tum.cit.aet.hephaestus.agentruns.runtime;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import org.springframework.modulith.NamedInterface;
 
-/**
- * Shared constants for the Pi sandbox workspace ABI documented at
- * {@code docs/contributor/agent/agent-workspace-abi.mdx}. Avoid duplicating these literals —
- * they are the wire contract between the server-side workspace materialiser and the in-container
- * runner.
- */
+/** Paths and contract versions of a captured evidence folder. A saved case of an earlier release has the same names. */
 @NamedInterface(name = "sandbox", propagate = false)
 public final class SandboxLayout {
 
