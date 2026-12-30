@@ -2868,7 +2868,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
 
         // A second attempt would find the budget open and start a review. The decided occasion makes none.
-        when(budget.canRequest(prepared.item().workspaceId())).thenReturn(true);
+        doReturn(true).when(budget).canRequest(prepared.item().workspaceId());
         offerAgain(prepared, occasion);
         var repeated =
                 events.findById(occasion.getId()).map(OccasionHistory::of).orElseThrow();

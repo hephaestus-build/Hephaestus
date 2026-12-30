@@ -2168,7 +2168,8 @@ ALTER TABLE public.review
     ADD COLUMN cause_id varchar(512),
     ADD COLUMN cause_root varchar(512),
     ADD COLUMN question text,
-    ADD COLUMN question_sources jsonb,
+    ADD COLUMN question_sources jsonb CONSTRAINT ck_review_question_sources
+        CHECK (jsonb_typeof(question_sources) = 'array'),
     ADD CONSTRAINT ck_review_cause CHECK ((cause_source IS NULL) = (cause_id IS NULL)
         AND cause_source IN ('EVENT','SCHEDULE','PERSON','SESSION','TASK','MESSAGE','VERSION','RELEASE')),
     ADD CONSTRAINT ck_review_question CHECK (question IS NOT NULL OR question_sources IS NULL);

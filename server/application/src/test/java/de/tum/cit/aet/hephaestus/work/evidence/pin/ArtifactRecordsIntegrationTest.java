@@ -111,7 +111,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM artifact WHERE workspace_id=?", Long.class, right))
                         .isZero();
             });
-            erasure.erased(new SourceErased(left, "peer/item"));
+            transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(left, "peer/item")));
             assertThat(records.hold(left, id)).isTrue();
             var link = new ArtifactsRetiring.Link(review, id);
             var expected = new ArtifactsRetiring(left, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN);
@@ -123,7 +123,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThat(records.hold(left, id)).isTrue();
             assertThat(records.find(left, key).orElseThrow().metadata()).isEqualTo(metadata);
             events.clear();
-            erasure.erased(new SourceErased(left, "origin/thread"));
+            transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(left, "origin/thread")));
             assertThat(records.hold(left, id)).isFalse();
             assertThat(records.find(left, key).orElseThrow().metadata()).isNull();
             assertThat(records.publish(right, id, "version2")).isTrue();
