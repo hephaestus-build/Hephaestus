@@ -8,13 +8,13 @@ import {
 } from "./activity-search";
 
 it("keeps the person's category behind the item and stops at that item", () => {
-	const detail = ["person:ada", "activity:reviews", "item:work:123", "item:456"];
+	const detail = ["person:ada", "activity:reviews", "item:9007199254740993", "item:456"];
 	expect(
 		parseActivityStack(detail, WORKSPACE_ACTIVITY_LEVEL_KINDS).map(({ target }) => target),
 	).toStrictEqual([
 		{ kind: "person", login: "ada" },
 		{ kind: "activity", category: "reviews", person: "ada" },
-		{ kind: "item", itemId: "work:123" },
+		{ kind: "item", itemId: "9007199254740993" },
 	]);
 	expect(parsePublicActivityStack(detail).map(({ kind }) => kind)).toStrictEqual([
 		"person",
@@ -27,3 +27,14 @@ it("opens an item directly from the reader's timeline", () => {
 		parseActivityStack(["item:123"], SELF_ACTIVITY_LEVEL_KINDS).map(({ target }) => target),
 	).toStrictEqual([{ kind: "item", itemId: "123" }]);
 });
+
+it.each(["", "work:123", "0", "12345678901234567890"])(
+	"drops a malformed item ID %s and keeps the level behind it",
+	(id) => {
+		expect(
+			parseActivityStack(["activity:reviews", `item:${id}`], SELF_ACTIVITY_LEVEL_KINDS).map(
+				({ kind }) => kind,
+			),
+		).toStrictEqual(["activity"]);
+	},
+);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORK_ITEM_ID } from "@/areas/work/items/work-item-id";
 
 import {
 	type DetailStackEntry,
@@ -74,7 +75,9 @@ export function parseActivityStack(
 	for (const level of parseDetailStack(raw, kinds)) {
 		if (level.kind === "item") {
 			// Following a link from the drawer opens the item's page.
-			entries.push({ kind: "item", id: level.id, target: { kind: "item", itemId: level.id } });
+			if (WORK_ITEM_ID.test(level.id)) {
+				entries.push({ kind: "item", id: level.id, target: { kind: "item", itemId: level.id } });
+			}
 			break;
 		}
 		const target = levelTarget(level, person);

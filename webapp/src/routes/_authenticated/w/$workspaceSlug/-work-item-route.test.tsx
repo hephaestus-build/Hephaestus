@@ -1,10 +1,11 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { beforeAll, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 import { getWorkItemQueryKey } from "@/api/@tanstack/react-query.gen";
 import type { GetWorkItemResponse } from "@/api/types.gen";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { WORK_LOG } from "@/stories/activity-story-data";
 import { pull, issue, thread } from "@/stories/integrations/examples";
@@ -17,9 +18,9 @@ import {
 } from "@/test/router-harness";
 
 const timeline = "/w/acme/work?view=workspace&list=timeline";
-const page = "/w/acme/work/items/901";
 const path = "*/workspaces/:workspaceSlug/work/items/:itemId";
-const request = { id: "901", kind: pull.kind, reference: pull };
+const request = { id: "9007199254740993", kind: pull.kind, reference: pull };
+const page = `/w/acme/work/items/${request.id}`;
 const bug = { id: "902", kind: issue.kind, reference: issue };
 const queryKey = getWorkItemQueryKey({ path: { workspaceSlug: "acme", itemId: request.id } });
 const reviewId = "6a3f581d-338a-473c-9037-28ca4c36c17a";
@@ -47,13 +48,23 @@ function readItems(reads: string[]) {
 
 beforeAll(async () => loadRouteCode(timeline, page), ROUTE_RENDER_WAIT.timeout);
 
-it("reads the admitted item on demand and follows its peer in the same workspace", async () => {
+beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-	const reads: string[] = [];
 	server.use(
 		http.get("*/workspaces/acme/activity/facets", () =>
 			HttpResponse.json({ teams: [], repositories: [] }),
 		),
+		http.get("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+		),
+		http.get("*/workspaces", () => HttpResponse.json([workspaceListItem("acme")])),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership())),
+	);
+});
+
+it("reads the admitted item on demand and follows its peer in the same workspace", async () => {
+	const reads: string[] = [];
+	server.use(
 		http.get("*/workspaces/acme/activity/work", () =>
 			HttpResponse.json({
 				content: [
@@ -97,7 +108,7 @@ it("reads the admitted item on demand and follows its peer in the same workspace
 	);
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(router.state.location.pathname).toBe("/w/acme/work/items/902");
-	expect(reads).toStrictEqual(["acme/901", "acme/902"]);
+	expect(reads).toStrictEqual([`acme/${request.id}`, "acme/902"]);
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
 });
 
@@ -106,10 +117,13 @@ it("removes the previous title and all peers when access is refused", async () =
 	const client = renderRouteAt(page);
 	await screen.findByRole("link", { name: /Closes.*#41/u }, ROUTE_RENDER_WAIT);
 	await screen.findByRole("link", { name: "Open review" }, ROUTE_RENDER_WAIT);
-	server.use(http.get(path, () => new HttpResponse(null, { status: 404 })));
+	server.use(
+		http.get(path, () => HttpResponse.json({ title: "Not Found", status: 404 }, { status: 404 })),
+	);
 	await act(async () => {
 		await client.invalidateQueries({ queryKey });
 	});
+	await screen.findByText("We could not find this work");
 	await waitFor(() => expect(client.getQueryData(queryKey)).toBeUndefined());
 	expect(
 		screen.queryByText(
@@ -152,3 +166,27 @@ it("removes a discussion when the reader can still open the item but no longer r
 	expect(screen.queryByText("Current discussion")).toBeNull();
 	expect(screen.getByRole("heading", { level: 1 }).textContent).toContain(thread.title);
 });
+
+it("keeps a denied item out of a directly opened drawer", async () => {
+	server.use(
+		http.get("*/workspaces/acme/activity/work", () => HttpResponse.json({ content: [] })),
+		http.get(path, () => HttpResponse.json({ title: "Forbidden", status: 403 }, { status: 403 })),
+	);
+	const client = renderRouteAt(`${timeline}&detail=item:${request.id}`);
+	const panel = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+	await panel.findByText("You do not have access to this work", {}, ROUTE_RENDER_WAIT);
+	expect(panel.queryByRole("link")).toBeNull();
+	expect(panel.queryByRole("button", { name: "Retry" })).toBeNull();
+	expect(client.getQueryData(queryKey)).toBeUndefined();
+});
+
+it.each(["work:123", "12345678901234567890"])(
+	"rejects an invalid item address before requesting %s",
+	async (itemId) => {
+		const reads: string[] = [];
+		server.use(readItems(reads));
+		renderRouteAt(`/w/acme/work/items/${itemId}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toStrictEqual([]);
+	},
+);
