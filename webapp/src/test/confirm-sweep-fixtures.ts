@@ -712,6 +712,17 @@ export const DIRECTORY_PERSON = {
 	accounts: [{ key: "account.ada", automated: false, places: [], reference: ada.reference }],
 } satisfies Person;
 
+export const directoryHandlers = [
+	http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
+	http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
+	http.get("*/workspaces/:workspaceSlug/people", () =>
+		HttpResponse.json({ content: [DIRECTORY_PERSON] }),
+	),
+	http.get(`*/workspaces/:workspaceSlug/people/${DIRECTORY_PERSON.key}`, () =>
+		HttpResponse.json(DIRECTORY_PERSON),
+	),
+];
+
 const people = peopleOf(PEOPLE);
 
 /** The answer that the text to copy is made from: opening the dialog reads it. */
@@ -1036,14 +1047,7 @@ export function workspaceHandlers() {
 		http.get("*/workspaces/:workspaceSlug/practices/results/:resultId/evidence/HEADER", () =>
 			HttpResponse.json({ kind: "UNAVAILABLE" }),
 		),
-		http.get("*/workspaces/:workspaceSlug/places", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/tools", () => HttpResponse.json([])),
-		http.get("*/workspaces/:workspaceSlug/people", () =>
-			HttpResponse.json({ content: [DIRECTORY_PERSON] }),
-		),
-		http.get(`*/workspaces/:workspaceSlug/people/${DIRECTORY_PERSON.key}`, () =>
-			HttpResponse.json(DIRECTORY_PERSON),
-		),
+		...directoryHandlers,
 		http.get("*/workspaces/:workspaceSlug/practices/feedback/practice-page", () =>
 			HttpResponse.json([]),
 		),

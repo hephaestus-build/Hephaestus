@@ -8,6 +8,7 @@ import { setCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import { nextFrame } from "@/test/async";
+import { directoryHandlers } from "@/test/confirm-sweep-fixtures";
 import { ConversationFake } from "@/test/conversation-server";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
@@ -171,8 +172,7 @@ describe("keyboard shortcuts without a modifier", () => {
 			http.get("*/workspaces/:workspaceSlug", ({ params }) =>
 				HttpResponse.json(workspaceListItem(String(params.workspaceSlug))),
 			),
-			// The destination's own data is not under test here.
-			http.get("*/workspaces/:workspaceSlug/teams", () => HttpResponse.json(null, { status: 503 })),
+			...directoryHandlers,
 			...new ConversationFake("acme").handlers(),
 		);
 	});
