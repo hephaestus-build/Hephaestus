@@ -158,7 +158,12 @@ export const LongTitlePhone = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: { reference: { ...merge, title: longTitle }, aside: "Lee Park asked you for a review" },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: longTitle })).toBeVisible();
+		const title = canvas.getByRole("link", { name: longTitle });
+		const mark = canvas.getByRole("img", { name: "Merge request · Open" });
+		await expect(title).toBeVisible();
+		await expect(title.getBoundingClientRect().top).toBeLessThan(
+			mark.getBoundingClientRect().bottom,
+		);
 		await expect(canvas.getByText("Pipeline failed")).toBeVisible();
 		await expectNoPageOverflow();
 	},

@@ -52,7 +52,7 @@ function rowState({ item: data, reference }: NativeWorkProps) {
 }
 
 /**
- * A GitLab merge request or issue in a list, in a card, or as one line in a sentence.
+ * A GitLab merge request or issue in a list or as one line in a sentence.
  * It names a person only by the name that the tool sent.
  */
 export function WorkSummary(props: NativeWorkProps) {
@@ -116,38 +116,42 @@ export function WorkSummary(props: NativeWorkProps) {
 		}),
 	);
 	return (
-		<div className={cn(css.base, css.workRow)}>
-			<div className={cn(css.stack, css.mainInfo)}>
-				<div className={cn(css.pair, "flex-wrap")}>
-					{mark("mt-0.5 shrink-0 self-start")}
-					<InlineLink render={link} tone="inherit" className="wrap-anywhere">
-						<b>
-							<bdi>{title}</bdi>
-						</b>
-					</InlineLink>
-					{listed?.labels.map((label) => (
-						<GitLabLabel key={label.name} label={label} register="compact" />
-					))}
+		<div className={cn(css.base, "@container/work-row")}>
+			<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-2 py-2.5 @2xl/work-row:grid-cols-[auto_minmax(0,1fr)_auto]">
+				{mark("mt-0.5")}
+				<div className={css.stack}>
+					<div className={css.row}>
+						<InlineLink render={link} tone="inherit" className="wrap-anywhere">
+							<b>
+								<bdi>{title}</bdi>
+							</b>
+						</InlineLink>
+						{listed?.labels.map((label) => (
+							<GitLabLabel key={label.name} label={label} register="compact" />
+						))}
+					</div>
+					<div className={cn(css.row, css.subtle)}>
+						{address}
+						{attribution(author?.name, "created")}
+						{extra}
+					</div>
+					{aside != null && <div className={css.subtle}>{aside}</div>}
 				</div>
-				<div className={cn(css.row, css.subtle)}>
-					{address}
-					{attribution(author?.name, "created")}
-					{extra}
-				</div>
-				{aside != null && <div className={css.subtle}>{aside}</div>}
-			</div>
-			<div className={cn(css.row, css.subtle, css.controls)}>
-				{pipeline && <Badge value={pipeline} register="compact" />}
-				{decision && <Badge value={decision} register="compact" />}
-				<AvatarStack
-					actors={[...verdicts.keys()]}
-					label="Reviewers"
-					standing={(actor) => verdicts.get(actor)}
-				/>
-				{updatedAt && (
-					<span>
-						updated <Age at={updatedAt} />
-					</span>
+				{(pipeline != null || decision != null || verdicts.size > 0 || updatedAt != null) && (
+					<div className={cn(css.row, css.subtle, "col-start-2 @2xl/work-row:col-start-3")}>
+						{pipeline && <Badge value={pipeline} register="compact" />}
+						{decision && <Badge value={decision} register="compact" />}
+						<AvatarStack
+							actors={[...verdicts.keys()]}
+							label="Reviewers"
+							standing={(actor) => verdicts.get(actor)}
+						/>
+						{updatedAt && (
+							<span>
+								updated <Age at={updatedAt} />
+							</span>
+						)}
+					</div>
 				)}
 			</div>
 		</div>

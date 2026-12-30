@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequestStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -63,8 +64,16 @@ public class ReviewRequestService {
     }
 
     /** Runs with no transaction: the pins and source reads fetch from the provider. */
-    public ReviewRequestOutcomeDTO request(long workspaceId, long itemId, long accountId) {
-        return request(workspaceId, itemId, accountId, this::assuredAdmin, null, null, List.of());
+    public ReviewRequestOutcomeDTO request(long workspaceId, long itemId, long accountId, @Nullable String question) {
+        return request(
+                workspaceId,
+                itemId,
+                accountId,
+                this::assuredAdmin,
+                null,
+                null,
+                List.of(),
+                question == null || question.isBlank() ? null : new ReviewQuestion(question.strip(), List.of()));
     }
 
     // A browser request for another person's work uses admin authority, so it needs the admin passkey proof.
@@ -98,11 +107,12 @@ public class ReviewRequestService {
                 () -> role.isAtLeast(Membership.WorkspaceRole.ADMIN),
                 requestKey,
                 answer,
-                List.of());
+                List.of(),
+                null);
     }
 
     public ReviewRequestOutcomeDTO again(long workspaceId, long itemId, long accountId, long practiceId, UUID target) {
-        return request(workspaceId, itemId, accountId, () -> false, target, null, List.of(practiceId));
+        return request(workspaceId, itemId, accountId, () -> false, target, null, List.of(practiceId), null);
     }
 
     private ReviewRequestOutcomeDTO request(
@@ -112,7 +122,8 @@ public class ReviewRequestService {
             BooleanSupplier admin,
             @Nullable UUID requestKey,
             ReviewRequest.@Nullable CommentAnswer answer,
-            List<Long> practices) {
+            List<Long> practices,
+            @Nullable ReviewQuestion question) {
         var item = items.require(workspaceId, itemId);
         // A kind without roles has nobody to review. Refuse it before the access check (422).
         if (descriptors.descriptorFor(item.kind()).map(d -> d.roles().isEmpty()).orElse(true))
@@ -142,6 +153,7 @@ public class ReviewRequestService {
                                             + (practices.isEmpty() ? "" : ":" + practices.getFirst())))
                     .practiceIds(practices)
                     .commentAnswer(answer)
+                    .question(question)
                     .build());
             return new ReviewRequestOutcomeDTO(ReviewRequestStatus.SUBMITTED, id, null);
         } catch (ReviewRequestRefused refused) {

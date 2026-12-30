@@ -2161,9 +2161,9 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var read = blockFirstFingerprintRead(item);
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account));
+            var first = executor.submit(() -> requests.request(item.workspaceId(), item.itemId(), account, null));
             awaitLatch(read.reading());
-            var second = requests.request(item.workspaceId(), item.itemId(), account);
+            var second = requests.request(item.workspaceId(), item.itemId(), account, null);
             // Keep the winning request queued past the wait so the duplicate check decides the race.
             outsideRequestCooldown(item.workspaceId(), Objects.requireNonNull(second.reviewId()));
             read.release().countDown();
@@ -7103,7 +7103,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             var third = push(changing, "e", "d");
             long workspace = manual.item().workspaceId();
 
-            var requested = requests.request(workspace, manual.item().itemId(), memberAccount(workspace));
+            var requested = requests.request(workspace, manual.item().itemId(), memberAccount(workspace), null);
             assertThat(requested.status()).isEqualTo(ReviewRequestStatus.SUBMITTED);
             assertThat(itemReviews(manual)).singleElement().satisfies(review -> {
                 assertThat(review.getId()).isEqualTo(requested.reviewId());
