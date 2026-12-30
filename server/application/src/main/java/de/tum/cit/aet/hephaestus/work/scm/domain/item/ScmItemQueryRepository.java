@@ -237,7 +237,8 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
     @WorkspaceAgnostic("Reads the native SCM mirror row of an indexed item; its repository is authorized before use")
     @Query(value = """
         SELECT work.repository_id AS repository_id, work.deleted_at IS NOT NULL AS deleted,
-          work.base_ref_oid AS base_ref_oid, work.head_ref_oid AS head_ref_oid, work.title, work.body
+          work.base_ref_oid AS base_ref_oid, work.head_ref_oid AS head_ref_oid,
+          work.head_ref_name AS head_ref_name, work.title, work.body
         FROM issue work WHERE work.id=:sourceId
           AND work.issue_type=CASE :kind WHEN 'scm.pull_request' THEN 'PULL_REQUEST' WHEN 'scm.issue' THEN 'ISSUE' END
         """, nativeQuery = true)
@@ -327,6 +328,9 @@ public interface ScmItemQueryRepository extends Repository<Item, Long>, ItemOrig
 
         @Nullable
         String getHeadRefOid();
+
+        @Nullable
+        String getHeadRefName();
 
         @Nullable
         String getTitle();
