@@ -36,7 +36,7 @@ export interface OverviewReads {
 	sources?: readonly { provider: string; people: ActivityPeople }[];
 	/** The requests of a code tool in its own word: "Pull requests", "Merge requests". */
 	requestLabel?: (provider: string) => string | undefined;
-	/** The open requests of each code tool by lane, as `openWorkFromLanes` gives them from the counts of work. */
+	/** The open requests of each code tool by lane, where the route has them. No read fills it yet. */
 	openWork?: readonly OverviewOpenWork[];
 }
 
