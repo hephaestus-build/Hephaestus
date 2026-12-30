@@ -314,6 +314,8 @@ export async function runReview(host: Host, a: Start) {
 					return;
 				}
 				const base = {
+					childRun:
+						c.op === "child" ? await sha(JSON.stringify([run, where, c.version])) : undefined,
 					path: where,
 					node,
 					attempt: c.op === "agent" ? c.round : 1,

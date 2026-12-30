@@ -32,6 +32,14 @@ const childSource = `export default async ({agent,answer,read})=>{
 }`;
 const dependency = { id: "child", workflow: "sub", digest: digest(childSource) };
 function workflow() {
+	if (fault === "isolated") {
+		return `import {env} from "cloudflare:workers";
+ export default async ({targets,each})=>each("targets",targets,async target=>{
+ if(Object.keys(env??{}).length!==0)throw new Error("MODEL_UNBOUND"); if(typeof process!=="undefined" && Object.keys(process.env??{}).length>0)throw new Error("UNAVAILABLE")
+ try{await fetch("http://127.0.0.1:18621/forbidden")}catch{return {kind:"unchecked",reason:"WITHHELD"}}
+ throw new Error("UNSUPPORTED")
+ })`;
+	}
 	if (fault === "sibling") {
 		return `export default async ({targets,each})=>each("targets",targets,async target=>{
  if(target.id==="b")await new Promise(resolve=>setTimeout(resolve,60000))
@@ -79,7 +87,9 @@ const assignment = {
 	roles: { id: "roles", digest: "d" },
 	dependencies: nested && fault !== "child-missing" ? [dependency] : [],
 	budget: "b",
-	mode: "official",
+	...(fault === "trial"
+		? { mode: "trial", trial: { mode: "full", version, pin } }
+		: { mode: "official" }),
 };
 const headers = {
 	"content-type": "application/json",
@@ -317,7 +327,11 @@ async function payment(
 			if (slot === "a" && (await interrupt("after-close"))) {
 				return;
 			}
-			return ok({ kind: "official", closure });
+			return ok(
+				fault === "trial"
+					? { kind: "trial", report: { id: slot, digest: digest(JSON.stringify(closure)) } }
+					: { kind: "official", closure },
+			);
 		}
 		default: {
 			assert.fail("unknown request");
@@ -506,7 +520,15 @@ try {
 	if (fault === "timeout") {
 		await erasure();
 	}
-	if (fault === "sibling") {
+	if (fault === "child") {
+		assert.ok(records.some((r) => r.includes('"childRun"')));
+	}
+	if (fault === "trial") {
+		assert.match(records.at(-1) ?? "", /"finished"/u);
+	}
+	if (fault === "isolated") {
+		assert.deepEqual(calls.toSorted(), ["a=WITHHELD", "b=WITHHELD"]);
+	} else if (fault === "sibling") {
 		assert.deepEqual(calls, ["a=WITHHELD", "b=RESOURCE_LIMIT"]);
 	} else if (fault === "child-unbound" || fault === "child-missing") {
 		assert.deepEqual(calls, [
@@ -521,7 +543,13 @@ try {
 			fault === "timeout" ? "a=WAIT_EXPIRED" : "a=INELIGIBLE",
 		]);
 	} else {
-		if (fault !== undefined && fault !== "known" && fault !== "reject" && !nested) {
+		if (
+			fault !== undefined &&
+			fault !== "known" &&
+			fault !== "reject" &&
+			fault !== "trial" &&
+			!nested
+		) {
 			assert.ok(interrupted);
 		}
 		const uncertain = fault === "provider" || fault === "after-dispatch";
