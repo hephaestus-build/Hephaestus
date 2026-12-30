@@ -291,7 +291,7 @@ export const AdminWorkspaceSetup = meta.story({
 	args: { state: derived({ isAdmin: true, workspaceSetupOpen: true }) },
 	play: async ({ canvas }) => {
 		const setup = within(canvas.getByRole("list", { name: "Set up" }));
-		await expect(setup.getByText(/^Connect a source/u)).toBeVisible();
+		await expect(setup.getByText(/^Connect a tool/u)).toBeVisible();
 		await expect(setup.getByRole("link", { name: "Open the setup summary" })).toHaveAttribute(
 			"href",
 			"#admin-settings",

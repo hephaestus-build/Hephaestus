@@ -4,7 +4,7 @@ import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/comp
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 
-import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
+import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceRepositoryTokenSettings";
 
 export interface WorkspaceGitHubReconnectProps {
 	reference: IntegrationCatalogEntry["reference"];

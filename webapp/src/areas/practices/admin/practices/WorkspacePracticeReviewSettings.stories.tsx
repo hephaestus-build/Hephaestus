@@ -1,7 +1,7 @@
 import { expect, fireEvent, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { ModelAssignment, PracticeReviewScopePreview } from "@/api/types.gen";
-import { RefGroup } from "@/integrations/items/ItemReference";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { accounts } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { pending } from "@/test/async";

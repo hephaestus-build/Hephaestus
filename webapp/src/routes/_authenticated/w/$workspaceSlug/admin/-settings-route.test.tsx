@@ -128,7 +128,7 @@ describe("workspace settings route", () => {
 			{ name: "The app is suspended in GitHub" },
 			ROUTE_RENDER_WAIT,
 		);
-		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations/scm");
+		expect(link.getAttribute("href")).toBe("/w/acme/admin/integrations");
 	});
 
 	it("says practice reviews are on from the workspace list and offers no feature switches", async () => {
@@ -488,7 +488,7 @@ describe("the setup summary", () => {
 
 		await screen.findByRole("list", { name: "Setup summary" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(setupRow("Review model").textContent).toContain("Unknown"));
-		expect(setupRow("Work sources").textContent).toContain("Connect a source");
+		expect(setupRow("Tools").textContent).toContain("Connect a tool");
 		expect(setupRow("Practice reviews").textContent).toContain("Off");
 		expect(setupRow("Practices").textContent).toContain("None chosen");
 		expect(setupRow("First review").textContent).toContain("None yet");

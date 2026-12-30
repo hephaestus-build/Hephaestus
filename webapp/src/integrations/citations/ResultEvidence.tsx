@@ -8,7 +8,7 @@ import { refKey } from "@/integrations/items/ladder";
 import { isAvailableReference, type Visible } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
-import { EvidenceExcerpt, Unavailable } from "./EvidenceFrame";
+import { LazyEvidenceExcerpt, Unavailable } from "./evidence-scope";
 import {
 	BoardEvidenceReaderContext,
 	EvidenceReaderContext,
@@ -91,7 +91,7 @@ export function ResultExcerpt({
 			request={{ resultId, locator: { piece } }}
 		>
 			{(state) => (
-				<EvidenceExcerpt
+				<LazyEvidenceExcerpt
 					state={state.status === "ready" && state.piece.kind !== piece ? unavailable : state}
 				/>
 			)}
@@ -126,7 +126,7 @@ export function ResultEvidence({ resultId, locator }: ResultEvidenceProps) {
 		>
 			<Reader workspaceSlug={workspaceSlug} reader={reader} request={{ resultId, locator }}>
 				{(state) => (
-					<EvidenceExcerpt
+					<LazyEvidenceExcerpt
 						state={state.status === "ready" && state.piece.kind === "SECTION" ? unavailable : state}
 						discussion={discussion}
 					/>
@@ -160,7 +160,7 @@ export function BoardResultEvidence({
 				request={{ boardKey, reviewId, resultId, index }}
 			>
 				{(state) => (
-					<EvidenceExcerpt
+					<LazyEvidenceExcerpt
 						state={state.status === "ready" && state.piece.kind !== "SECTION" ? unavailable : state}
 					/>
 				)}
@@ -228,10 +228,10 @@ function renderPassages(
 	second: EvidenceState,
 ) {
 	if (first.status !== "ready") {
-		return <EvidenceExcerpt state={first} />;
+		return <LazyEvidenceExcerpt state={first} />;
 	}
 	if (second.status !== "ready") {
-		return <EvidenceExcerpt state={second} />;
+		return <LazyEvidenceExcerpt state={second} />;
 	}
 	if (
 		!matchesVersion(first.piece, earlier.version, item) ||
@@ -254,11 +254,11 @@ function renderPassages(
 			<div className="grid min-w-0 gap-4 @2xl:grid-cols-2">
 				<div className="grid min-w-0 content-start gap-2">
 					{earlier.label}
-					<EvidenceExcerpt state={first} />
+					<LazyEvidenceExcerpt state={first} />
 				</div>
 				<div className="grid min-w-0 content-start gap-2">
 					{later.label}
-					<EvidenceExcerpt state={second} />
+					<LazyEvidenceExcerpt state={second} />
 				</div>
 			</div>
 		</div>

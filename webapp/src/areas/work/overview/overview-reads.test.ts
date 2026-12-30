@@ -1,11 +1,13 @@
 import { assert, describe, expect, it } from "vitest";
 
 import type { SourceActivityCount, SourceActivitySummary } from "@/api/types.gen";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { activityPeople, storyWorld } from "@/stories/world/world-api";
 
 import {
 	countsOfSources,
 	coverageOf,
+	groupsOfSources,
 	measuresOf,
 	newcomersOf,
 	overviewFromReads,
@@ -239,5 +241,26 @@ describe("countsOfSources", () => {
 
 	it("has nothing for a read without an answer", () => {
 		expect(countsOfSources(undefined, ["slack:T1"])).toBeUndefined();
+	});
+});
+
+/** The answer of one organization of a tool that has three of them. */
+const organization = (sourceKey: string) => ({
+	source: exampleReference({ provider: "GITHUB", kind: "site", id: sourceKey, sourceKey }),
+});
+
+describe("groupsOfSources", () => {
+	it("keeps the answers of the sources by key and drops another source of the same tool", () => {
+		const kept = groupsOfSources(
+			[organization("17"), organization("18"), organization("19")],
+			["18", "19"],
+		);
+		expect(kept.map(({ source }) => source.id)).toStrictEqual(["18", "19"]);
+	});
+
+	it("has no answer of a source that the reader may not see, which has no key", () => {
+		expect(groupsOfSources([{ source: { availability: "UNAVAILABLE" } }], ["17"])).toStrictEqual(
+			[],
+		);
 	});
 });

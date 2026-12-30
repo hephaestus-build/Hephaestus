@@ -1,4 +1,9 @@
-import type { ActivityPeople, ActivitySourcePeople, SourceActivitySummary } from "@/api/types.gen";
+import type {
+	ActivityPeople,
+	ActivitySourcePeople,
+	ProviderReference,
+	SourceActivitySummary,
+} from "@/api/types.gen";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type {
@@ -58,6 +63,20 @@ export function countsOfSources(
 		current: ofSources(summary.current),
 		previous: summary.previous && ofSources(summary.previous),
 	};
+}
+
+/**
+ * The answers by source of the sources that the selection reads now, as `countsOfSources` keeps
+ * the counts. A source that the reader may not see has no key, so it has no part.
+ */
+export function groupsOfSources<T extends { source: ProviderReference }>(
+	groups: readonly T[],
+	sources: readonly string[],
+): T[] {
+	const read = new Set(sources);
+	return groups.filter(
+		({ source }) => isVisibleReference(source) && read.has(source.origin.sourceKey),
+	);
 }
 
 /** What the numbers rest on, where the people read says that the history is not complete. */

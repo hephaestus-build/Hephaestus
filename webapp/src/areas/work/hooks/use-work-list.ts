@@ -88,7 +88,9 @@ export function answered(query: WorkQuery, { workspace, grants }: WorkSites) {
 		(type !== undefined && toolKey(type.provider) !== tool) ||
 		// A list of all connections, or of one of two, is not the list of the tool.
 		(tool !== undefined && !whole && selection.selected?.sourceKey !== connection) ||
-		(tool !== undefined && !whole && connection === undefined)
+		(tool !== undefined && !whole && connection === undefined) ||
+		// The read does not combine connections under a team.
+		(selection.all && team !== undefined)
 	) {
 		return;
 	}
@@ -135,7 +137,7 @@ export function useWorkList({
 		selection?.readCode === true &&
 		(!own || (details.data !== undefined && selection.hasOwnCode(details.data)));
 
-	const repo = own ? selection?.repo : selection?.timelineRepo;
+	const repo = selection?.timelineRepo;
 	const request = {
 		path,
 		query: {
@@ -158,14 +160,21 @@ export function useWorkList({
 	const queryKey = own ? ownOptions.queryKey : allOptions.queryKey;
 	useQueryReadRefusal(queryKey, read.isError, read.error);
 	const paused = usePausedNextPage(queryKey, read.fetchStatus);
+	// The address of all connections together names none of them. So its kept answer can hold
+	// the work of a connection that left the workspace.
+	const together = selection?.all === true ? new Set(selection.codeSources) : undefined;
 	const state = infiniteListState(
 		read,
-		(pages) => ({
-			page: activityWorkPage(
-				pages.flatMap((page) => page.content),
+		(pages) => {
+			const page = activityWorkPage(
+				pages.flatMap(({ content }) => content),
 				pages.at(-1)?.nextCursor,
-			),
-		}),
+			);
+			const content = page.content.filter(
+				({ reference }) => together?.has(reference.origin.sourceKey) ?? true,
+			);
+			return { page: { ...page, content } };
+		},
 		paused,
 	);
 

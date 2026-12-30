@@ -46,6 +46,7 @@ const copy: CopyWorkActionProps = {
 };
 
 const NORMAL_PEOPLE = peopleOf(PEOPLE, { automation: AUTOMATION });
+const codeSources = activitySources(REPOSITORIES.map((repository) => repository.reference));
 const chatSource = activitySources([
 	...REPOSITORIES.map((repository) => repository.reference),
 	{
@@ -106,7 +107,8 @@ const meta = preview.meta({
 		listLink: (query) => <DetailStackLink entry={{ kind: "list", id: query }} />,
 		personLink: (key) => <DetailStackLink entry={{ kind: "person", id: key }} />,
 		toolFilter: <ActivityToolFilter choices={chatSource} onChange={fn()} />,
-		facets: { teams: TEAMS, repositories: REPOSITORIES },
+		// All tools are chosen, so the bar has no filter of one tool.
+		facets: { teams: TEAMS, repositories: [] },
 		timeline: {
 			status: "ready",
 			stale: false,
@@ -203,6 +205,8 @@ export const Default = meta.story({
 	play: async ({ canvas, canvasElement, userEvent }) => {
 		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 		await expectOneBarAboveTheSections(canvasElement);
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("All tools");
+		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		const people = canvas.getByRole("table", { name: "Work" });
 		await expect(within(people).getByText("Bob Brenner")).toBeVisible();
 		await expect(within(people).queryByText("dependabot[bot]")).toBeNull();
@@ -217,6 +221,21 @@ export const Default = meta.story({
 		const activity = within(canvas.getByRole("table", { name: "Activity" }));
 		await expect(activity.getByRole("columnheader", { name: "Last 90 days" })).toBeVisible();
 		await expect(activity.getByText("Replies")).toBeVisible();
+	},
+});
+
+/** One tool is chosen: the bar has the filter of that tool, under the tool's own word. */
+export const OneTool = meta.story({
+	args: {
+		toolFilter: (
+			<ActivityToolFilter choices={chatSource} selected={codeSources[0]} onChange={fn()} />
+		),
+		facets: { teams: TEAMS, repositories: REPOSITORIES },
+	},
+	play: async ({ canvas, canvasElement }) => {
+		await expectOneBarAboveTheSections(canvasElement);
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).not.toHaveTextContent("All tools");
+		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 	},
 });
 

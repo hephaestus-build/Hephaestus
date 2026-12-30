@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RefGroup } from "@/integrations/items/ItemReference";
+import { RefGroup } from "@/integrations/items/RefGroup";
 import { group, writeSentence, sentence } from "@/integrations/items/sentence";
 import { isVisibleReference, type ProviderReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";

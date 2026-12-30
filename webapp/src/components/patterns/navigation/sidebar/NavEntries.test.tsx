@@ -43,7 +43,6 @@ const WORKSPACE_DESTINATIONS: Destination[] = [
 	["/w/acme/admin/mentoring-plans", "Mentoring"],
 	[`/w/acme/admin/mentoring-plans/${PLAN}`, "Mentoring"],
 	["/w/acme/admin/integrations", "Integrations"],
-	["/w/acme/admin/integrations/scm", "Integrations"],
 	["/w/acme/admin/integrations/failed-events", "Integrations"],
 	["/w/acme/admin/models", "AI models"],
 	["/w/acme/admin/usage", "AI models"],

@@ -12,7 +12,6 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/comp
 import { providerGrammar } from "@/integrations/items/grammar";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { PanelState } from "@/lib/panel-state";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 
 type Cause = (typeof ConnectionProblemTypeSchema)["examples"][number];
 
@@ -74,14 +73,16 @@ function NoticeRow({ notice, workspaceSlug }: { notice: WorkspaceNotice; workspa
 		notice.cause,
 		() => "Connection needs attention",
 	)(source.name);
-	const to =
-		definitionFor(DETAIL_ROUTE, notice.tool, undefined) ?? "/w/$workspaceSlug/admin/integrations";
 	return (
 		<Item render={<li />} variant="row">
 			<ItemContent>
 				<ItemTitle>
 					{open ? (
-						<InlineLink render={<Link to={to} params={{ workspaceSlug }} />}>{title}</InlineLink>
+						<InlineLink
+							render={<Link to="/w/$workspaceSlug/admin/integrations" params={{ workspaceSlug }} />}
+						>
+							{title}
+						</InlineLink>
 					) : (
 						title
 					)}

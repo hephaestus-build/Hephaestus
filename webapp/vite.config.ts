@@ -10,6 +10,7 @@ import pkg from "./package.json" with { type: "json" };
 import { bundleBudget } from "./tools/bundle-budget/bundle-budget-plugin.ts";
 import { BUNDLE_LICENSE_FILE, bundlePackages } from "./tools/bundle-packages.ts";
 import { checkoutMeta } from "./tools/checkout-meta.ts";
+import { entryPreload } from "./tools/entry-preload.ts";
 import { loadLintConfig } from "./tools/oxlint/load-config.ts";
 import { precompress } from "./tools/precompress.ts";
 import { appSourcePlugins } from "./vite.shared.ts";
@@ -42,6 +43,8 @@ const uiSdkParts = Object.keys(uiSdk.exports)
 	.filter((subpath) => subpath !== "./package.json")
 	.map((subpath) => `@ui-sdk/react${subpath.slice(1)}`);
 
+const preload = entryPreload();
+
 const viteConfig = defineConfig(({ command, mode }) => ({
 	define: {
 		__DEV_FLAGS__: JSON.stringify({
@@ -59,6 +62,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 		...appSourcePlugins(),
 		checkoutMeta(),
 		bundlePackages(),
+		preload.plugin,
 		precompress(),
 		bundleBudget(),
 	],
@@ -66,6 +70,7 @@ const viteConfig = defineConfig(({ command, mode }) => ({
 	html: { cspNonce: "HEPHAESTUS_CSP_NONCE" },
 	build: {
 		license: { fileName: BUNDLE_LICENSE_FILE },
+		modulePreload: { resolveDependencies: preload.resolveDependencies },
 		// index.html preloads the wordmark's font. An inlined font still paints late.
 		assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined),
 		rolldownOptions: {
