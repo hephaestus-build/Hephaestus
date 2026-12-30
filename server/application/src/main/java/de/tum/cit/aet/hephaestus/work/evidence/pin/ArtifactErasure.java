@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -33,6 +34,7 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final ArtifactRecords records;
+    private final Workspaces spaces;
 
     @Override
     public List<PersonDataContributor> contributors() {
@@ -62,7 +64,7 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
                     public PersonDataSelection select(PersonScope scope) {
                         var rows = new ArrayList<PersonDataSelection.RowKey>();
                         if (authorized(scope)) {
-                            for (long workspace : records.workspaces())
+                            for (long workspace : spaces.allIds())
                                 rows.addAll(records.inWorkspace(
                                         workspace, () -> super.select(scope).rows()));
                         }
@@ -128,12 +130,7 @@ class ArtifactErasure implements PersonDataCatalog.WorkStores, WorkspacePurgeCon
     public void deleteWorkspaceData(Long workspaceId) {
         Long account = jdbc.getJdbcOperations().queryForObject("SELECT public.current_owner_account()", Long.class);
         if (account != null) {
-            if (!Boolean.TRUE.equals(jdbc.getJdbcOperations()
-                    .queryForObject(
-                            "SELECT EXISTS(SELECT 1 FROM workspace WHERE id=? AND personal_account_id=?)",
-                            Boolean.class,
-                            workspaceId,
-                            account))) throw new SecurityException();
+            if (spaces.personalId(account).filter(workspaceId::equals).isEmpty()) throw new SecurityException();
             records.inWorkspace(workspaceId, () -> {
                 records.purge(workspaceId);
                 return true;

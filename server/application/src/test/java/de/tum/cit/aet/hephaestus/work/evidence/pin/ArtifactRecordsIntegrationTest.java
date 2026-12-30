@@ -84,6 +84,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             assertThatThrownBy(() -> store.select(person)).isInstanceOf(SecurityException.class);
             transactions.executeWithoutResult(_ -> {
                 owners.ofJob(contributor);
+                assertThatThrownBy(() -> erasure.deleteWorkspaceData(left)).isInstanceOf(SecurityException.class);
                 assertThat(store.select(person).rows()).hasSize(2);
                 assertThatThrownBy(() -> store.select(new PersonScope(owner, List.of(), List.of())))
                         .isInstanceOf(SecurityException.class);

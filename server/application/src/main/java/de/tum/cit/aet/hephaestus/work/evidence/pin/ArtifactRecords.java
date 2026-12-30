@@ -66,11 +66,6 @@ class ArtifactRecords implements ArtifactIndex {
         return action.get();
     }
 
-    List<Long> workspaces() {
-        // A former contributor need not have a current membership. Purged workspaces can still owe object deletion.
-        return jdbc.query("SELECT id FROM workspace ORDER BY id", (rs, row) -> rs.getLong(1));
-    }
-
     @Override
     public Optional<Stored> find(long workspaceId, String request) {
         bind(workspaceId);

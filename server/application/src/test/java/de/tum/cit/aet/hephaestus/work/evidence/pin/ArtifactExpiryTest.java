@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -32,15 +33,17 @@ class ArtifactExpiryTest {
         var objects = mock(EvidenceObjects.class);
         var fence = mock(PersonDataCopyFence.class);
         var cleanup = mock(CleanupRuns.Cleanup.class);
-        var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence);
+        var spaces = mock(Workspaces.class);
+        var expiry = new ArtifactExpiry(records, objects, _ -> cleanup, fence, spaces);
         var address = new ArtifactRecords.Address(4, UUID.randomUUID());
         when(fence.erase()).thenReturn(mock(PersonDataCopyFence.Lease.class));
-        when(records.workspaces()).thenReturn(List.of(3L));
+        when(spaces.allIds()).thenReturn(List.of(3L));
         when(objects.captureWorkspaces()).thenReturn(Set.of(4L));
         when(records.due(4, 20)).thenReturn(List.of(address));
         doThrow(new IllegalStateException()).doNothing().when(objects).erase(4, address.id());
 
         assertThatThrownBy(expiry::sweep).isInstanceOf(IllegalStateException.class);
+        verify(records).due(3, 20);
         verify(records, never()).removed(address);
         verify(cleanup).failed(0);
         expiry.sweep();

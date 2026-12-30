@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.CleanupRuns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import java.util.ArrayList;
 import java.util.TreeSet;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -16,16 +17,22 @@ import org.springframework.stereotype.Component;
 @WorkspaceAgnostic("Delete expired or revoked evidence objects across workspaces by their exact addresses")
 class ArtifactExpiry {
     private final ArtifactRecords records;
+    private final Workspaces spaces;
     private final @Nullable EvidenceObjects objects;
     private final CleanupRuns.Cleanup cleanup;
     private final PersonDataCopyFence fence;
 
     ArtifactExpiry(
-            ArtifactRecords records, @Nullable EvidenceObjects objects, CleanupRuns runs, PersonDataCopyFence fence) {
+            ArtifactRecords records,
+            @Nullable EvidenceObjects objects,
+            CleanupRuns runs,
+            PersonDataCopyFence fence,
+            Workspaces spaces) {
         this.records = records;
         this.objects = objects;
         cleanup = runs.cleanup("artifact_expiry");
         this.fence = fence;
+        this.spaces = spaces;
     }
 
     @Scheduled(fixedDelay = 60000)
@@ -34,7 +41,7 @@ class ArtifactExpiry {
         int deleted = 0;
         try {
             // A capture holds admission through its PUT. Wait for it before listing even an erased address.
-            var workspaces = new TreeSet<>(records.workspaces());
+            var workspaces = new TreeSet<>(spaces.allIds());
             if (objects != null) workspaces.addAll(objects.captureWorkspaces());
             var batch = new ArrayList<ArtifactRecords.Address>();
             for (long workspace : workspaces) {
