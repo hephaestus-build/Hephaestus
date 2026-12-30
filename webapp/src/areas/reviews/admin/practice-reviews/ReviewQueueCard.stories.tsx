@@ -122,12 +122,10 @@ export const TestWorkspace = meta.story({
 			"2 running",
 			"Needs a look: 1 d 18 h oldest wait",
 		]);
-		// Nothing waits, so there is no oldest wait to tell.
-		await expect(canvas.queryByText(/oldest wait/u)).toBeNull();
-		// A held review says how long it has waited since its request, not "0 s".
+		// A waiting review says how long it has waited since its request, not "0 s".
 		await expect(
 			canvas.getByRole("table", { name: "First in the queue" }).querySelectorAll("tbody tr")[2],
-		).toHaveTextContent("On hold1 d 18 h");
+		).toHaveTextContent("Waiting1 d 18 h");
 		// Only what opens its reviews is a figure; the merge's share is said in the (i).
 		await expect(figuresIn(canvas, "Review time figures")).toEqual(["272 finished"]);
 		// Running and finished counts open their reviews.
