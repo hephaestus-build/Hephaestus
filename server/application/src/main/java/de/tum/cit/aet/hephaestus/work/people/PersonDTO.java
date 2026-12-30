@@ -14,6 +14,11 @@ public record PersonDTO(
         @NonNull @Schema(description = "Stable for one person. Actors in work and activity carry the same key")
         String key,
 
+        @NonNull @Schema(description = "The member's name, else the name or handle of the account. It can be empty")
+        String name,
+
+        @Nullable String avatarUrl,
+
         @Nullable @Schema(description = "Absent if no current member linked this account")
         AccountRefDTO member,
 

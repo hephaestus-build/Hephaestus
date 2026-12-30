@@ -42,6 +42,8 @@ export interface WaitingLanesProps {
 	 * brings its own link. The default is the label as a link.
 	 */
 	renderItem?: (item: WaitingItem) => ReactNode;
+	/** Leaves out the line of the oldest item of each lane, where the picture must stay low. */
+	compact?: boolean;
 	className?: string;
 }
 
@@ -82,6 +84,7 @@ export function WaitingLanes({
 	laneLink,
 	itemLink,
 	renderItem,
+	compact = false,
 	className,
 }: WaitingLanesProps) {
 	const now = useNow();
@@ -116,7 +119,7 @@ export function WaitingLanes({
 										{formatNumber(held)}
 									</span>
 								</p>
-								{oldest !== undefined && (
+								{oldest !== undefined && !compact && (
 									<p className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
 										<span className="shrink-0 tabular-nums">
 											Oldest <Duration ms={age(oldest)} />
@@ -132,7 +135,7 @@ export function WaitingLanes({
 								)}
 								{oldest !== undefined && held > lane.items.length && (
 									<p className="text-xs text-muted-foreground tabular-nums">
-										Shows the oldest {formatNumber(lane.items.length)}
+										Showing the {formatNumber(lane.items.length)} oldest
 									</p>
 								)}
 							</div>

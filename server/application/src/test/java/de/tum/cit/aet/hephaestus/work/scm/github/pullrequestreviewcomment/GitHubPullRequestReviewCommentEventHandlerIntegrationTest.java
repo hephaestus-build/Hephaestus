@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestReviewCommentState;
@@ -87,6 +90,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private PullRequestReviewRepository reviews;
 
     private IdentityProvider gitProvider;
     private Repository testRepository;
@@ -406,11 +412,40 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
 
     @Test
     void shouldStoreAnInlineCommentOnlyAfterSubmission() {
+        createTestPullRequest(12345L, 10);
         long replyId = 987654321L;
         syncReply(replyId, GHPullRequestReviewCommentState.PENDING, 0);
         assertThat(storedReplies(replyId)).isZero();
         syncReply(replyId);
         assertThat(storedReplies(replyId)).isOne();
+    }
+
+    @Test
+    void shouldLinkAnAlreadyStoredCommentWhenSyncFindsItsSubmittedReview() {
+        createTestPullRequest(12345L, 10);
+        long replyId = 987654321L;
+        syncReply(replyId);
+        assertThat(visibleReplies(replyId)).isZero();
+        var review = new PullRequestReview();
+        review.setNativeId(123456L);
+        review.setProviderId(gitProviderId());
+        review.setPullRequest(testPullRequest);
+        review.setState(PullRequestReview.State.COMMENTED);
+        review.setSubmittedAt(Instant.now());
+        review.setHtmlUrl(testRepository.getHtmlUrl() + "/pull/10#review");
+        reviews.saveAndFlush(review);
+        syncReply(replyId);
+        assertThat(visibleReplies(replyId)).isOne();
+        assertThat(storedReplies(replyId)).isOne();
+    }
+
+    private long visibleReplies(long replyId) {
+        return required(jdbc.queryForObject(
+                "SELECT count(*) FROM pull_request_review_comment c WHERE c.native_id = ? AND c.provider_id = ? AND "
+                        + PullRequestReviewCommentRepository.SUBMITTED,
+                Long.class,
+                replyId,
+                gitProviderId()));
     }
 
     private long storedReplies(long replyId) {
@@ -428,6 +463,9 @@ class GitHubPullRequestReviewCommentEventHandlerIntegrationTest extends BaseInte
     private void syncReply(long replyId, GHPullRequestReviewCommentState state, int expected) {
         var reply = new GHPullRequestReviewComment();
         reply.setState(state);
+        var review = new GHPullRequestReview();
+        review.setFullDatabaseId(BigInteger.valueOf(123456L));
+        reply.setPullRequestReview(review);
         reply.setFullDatabaseId(BigInteger.valueOf(replyId));
         reply.setId("PRRC_" + replyId);
         reply.setPath("README.md");

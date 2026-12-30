@@ -123,6 +123,7 @@ import type {
 	GetOwnReviewResponse,
 	GetPasskeyStatusResponse,
 	GetPersonResponse,
+	GetPlaceResponse,
 	GetPracticeComparisonResponse,
 	GetPracticeGroupResponse,
 	GetPracticeResponse,
@@ -145,7 +146,6 @@ import type {
 	GetSourceActivityResponse,
 	GetSourceActivitySummaryResponse,
 	GetWorkItemResponse,
-	GetWorkPlacesResponse,
 	GetWorkspaceJoinLinkResponse,
 	GetWorkspaceMembershipResponse,
 	GetWorkspaceResponse,
@@ -178,6 +178,7 @@ import type {
 	ListOwnReviewsResponse,
 	ListPeopleResponse,
 	ListPersonDataDeliveriesResponse,
+	ListPlacesResponse,
 	ListPracticeCasesResponse,
 	ListPracticeGroupsResponse,
 	ListPracticesResponse,
@@ -3620,15 +3621,13 @@ const workPlaceSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-const placesSchemaResponseTransformer = (data: any) => {
-	data.places = data.places.map((item: any) => workPlaceSchemaResponseTransformer(item));
+export const listPlacesResponseTransformer = async (data: any): Promise<ListPlacesResponse> => {
+	data = data.map((item: any) => workPlaceSchemaResponseTransformer(item));
 	return data;
 };
 
-export const getWorkPlacesResponseTransformer = async (
-	data: any,
-): Promise<GetWorkPlacesResponse> => {
-	data = placesSchemaResponseTransformer(data);
+export const getPlaceResponseTransformer = async (data: any): Promise<GetPlaceResponse> => {
+	data = workPlaceSchemaResponseTransformer(data);
 	return data;
 };
 

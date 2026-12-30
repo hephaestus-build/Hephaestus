@@ -39,8 +39,7 @@ class WorkOptionsPerToolTest extends BaseUnitTest {
         assertThat(validator.validateContribution(editor)).isEmpty();
         assertThat(validator.validateContribution(outline)).isEmpty();
 
-        var controller = new WorkOptionsController(
-                mock(MemberWorkSources.class), new IntegrationManifestRegistry(List.of(editor, outline)), descriptors);
+        var controller = new WorkOptions(new IntegrationManifestRegistry(List.of(editor, outline)), descriptors);
         var chapter = controller.options(Map.of(QUILLROOM, List.of())).kinds().getFirst();
         assertThat(chapter.kind()).isEqualTo(DocumentEvents.DOCUMENT.value());
         assertThat(chapter.provider()).isEqualTo(QUILLROOM);

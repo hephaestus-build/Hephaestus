@@ -4,7 +4,8 @@ import type { WorkFile } from "@/api/types.gen";
 import {
 	zAdmittedWorkDetail,
 	zPerson,
-	zPlaces,
+	zTool,
+	zWorkPlace,
 	zSourceActivity,
 	zTeamInfo,
 	zWorkItem,
@@ -93,7 +94,7 @@ const mergedLately = (world: World, placeId: string) =>
 /** The place keys of accounts that name no place of the same answer. */
 const unknownPlaceKeys = (world: World) => {
 	const { places, people } = selectPeople(world);
-	const keys = new Set(places.places.map((place) => place.key));
+	const keys = new Set(places.map((place) => place.key));
 	return people
 		.flatMap((person) => person.accounts)
 		.flatMap((account) => account.places)
@@ -177,14 +178,12 @@ const withFiles = (world: World) =>
 		(item) => item.readable && (workDetail(world, item).github?.changes?.files.length ?? 0) > 0,
 	);
 const undeclaredKinds = (world: World) => {
-	const { places } = selectPeople(world);
+	const { places, tools } = selectPeople(world);
 	const declared = new Set(
-		places.tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.provider}:${kind.code}`)),
+		tools.flatMap((tool) => tool.placeKinds.map((kind) => `${tool.key}:${kind.code}`)),
 	);
-	return places.places.filter(
-		(place) =>
-			place.reference.origin.provider !== "FIGMA" &&
-			!declared.has(`${place.reference.origin.provider}:${place.kind ?? ""}`),
+	return places.filter(
+		(place) => place.tool !== "FIGMA" && !declared.has(`${place.tool}:${place.kind ?? ""}`),
 	).length;
 };
 const waitingHours = (world: World) =>
@@ -349,7 +348,7 @@ describe("the story world", () => {
 		expect(unknownPlaceKeys(normal)).toBe(0);
 		expect(unknownPlaceKeys(small)).toBe(0);
 		const { places, people } = selectPeople(normal);
-		expect(places.places.length).toBeGreaterThan(50);
+		expect(places.length).toBeGreaterThan(50);
 		expect(count(people, (person) => person.member === undefined)).toBeGreaterThan(5);
 		expect(
 			count(people, (person) =>
@@ -381,8 +380,9 @@ describe("the story world", () => {
 		const details = pickedItems(world)
 			.filter((item) => item.readable)
 			.map((item) => toWire(workDetail(world, item)));
-		const { places, people } = selectPeople(world);
-		expect(zPlaces.safeParse(toWire(places)).error).toBeUndefined();
+		const { places, tools, people } = selectPeople(world);
+		expect(zTool.array().safeParse(toWire(tools)).error).toBeUndefined();
+		expect(zWorkPlace.array().safeParse(toWire(places)).error).toBeUndefined();
 		expect(zPerson.array().safeParse(toWire(people)).error).toBeUndefined();
 		expect(zTeamInfo.array().safeParse(toWire(selectWorkspace(world).teams)).error).toBeUndefined();
 		expect(zWorkItem.array().safeParse(work).error).toBeUndefined();

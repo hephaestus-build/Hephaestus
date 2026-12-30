@@ -9,13 +9,11 @@ import type {
 } from "@/areas/work/work-reads";
 import type {
 	Noun,
-	OverviewAttention,
 	OverviewFlow,
 	OverviewLane,
 	OverviewLaneItem,
 	OverviewOpenWork,
 	OverviewReviewing,
-	ReviewSectionTitles,
 } from "./work-overview";
 
 const DAY_MS = 24 * 3_600_000;
@@ -43,51 +41,6 @@ function mondaysOf(from: string | undefined, to: string | undefined): string[] {
 		mondays.push(new Date(week).toISOString().slice(0, 10));
 	}
 	return mondays;
-}
-
-export interface AttentionCounts {
-	/** `kind=scm.pull_request&waits=review&waitsFor=me&by=tool` */
-	reviewRequests: WorkCounts;
-	/** `kind=scm.pull_request&waits=author&person=me&role=author&by=tool` */
-	changesRequested: WorkCounts;
-	/** `kind=scm.pull_request&waits=checks&person=me&role=author&by=tool` */
-	failedChecks: WorkCounts;
-}
-
-/**
- * What waits for the reader, one entry per section and tool, because two tools never add up. The
- * title is the tool's own, the count's own query is the link, and `oldest` is the earliest
- * opening. A section with nothing and a tool that declares no review sections have no entry.
- */
-export function attentionFromCounts(
-	{ reviewRequests, changesRequested, failedChecks }: AttentionCounts,
-	reviewSections: (provider: string) => ReviewSectionTitles | undefined,
-): OverviewAttention[] {
-	const sections = [
-		{ key: "requests", counts: reviewRequests },
-		{ key: "changes", counts: changesRequested },
-		{ key: "failed", counts: failedChecks },
-	] as const;
-	const entries: OverviewAttention[] = [];
-	for (const section of sections) {
-		for (const { by, count, oldest } of section.counts.groups) {
-			// The contract names a tool by its code in capitals, whatever case the read writes.
-			const provider = by.tool?.toUpperCase();
-			const titles = provider === undefined ? undefined : reviewSections(provider);
-			if (provider !== undefined && titles !== undefined && count.count > 0) {
-				entries.push({
-					key: `${section.key}-${provider}`,
-					label: titles[section.key],
-					count: count.count,
-					oldest,
-					provider,
-					kind: "scm.pull_request",
-					query: count.query,
-				});
-			}
-		}
-	}
-	return entries;
 }
 
 /** The rows of a page as the items of a lane. A row without its opening has no place on the axis. */

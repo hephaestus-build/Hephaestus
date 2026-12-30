@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { MIN_FOR_MEDIAN } from "@/components/patterns/metrics/age-scale";
 
 import { worldOverview } from "./world-overview";
-import { findPlace, waitingForReview } from "./world/world-api";
+import { findPlace } from "./world/world-api";
 import { buildWorld, type WorldItem } from "./world/world-model";
 
 // The world on its own fixed clock: the numbers of a test must not move with the day it runs on.
@@ -38,9 +38,6 @@ function numbersOf(placeId: string | undefined) {
 	const openWork = overview.openWork ?? [];
 	const flows = overview.flows ?? [];
 	const tables = overview.places ?? [];
-	const requested = (places ?? [undefined]).flatMap((place) =>
-		waitingForReview(world, { placeId: place, personId: world.cast.mondayReader }),
-	);
 	const ofTool = (tool: string) => {
 		const requests = items.filter((item) => item.tool === tool && isRequest(item));
 		const open = requests.filter((item) => item.state === "OPEN");
@@ -66,15 +63,6 @@ function numbersOf(placeId: string | undefined) {
 				inLane: review.filter((item) => readablePlaces.has(itemById.get(item.key)?.placeId ?? ""))
 					.length,
 			},
-			attention: {
-				count: sum(
-					(overview.attention ?? [])
-						.filter((entry) => entry.provider === tool && entry.label === "Review requests")
-						.map((entry) => entry.count),
-				),
-				list: requested.filter((request) => itemById.get(String(request.item.id))?.tool === tool)
-					.length,
-			},
 			merged: {
 				inFlow: flow?.merged.count ?? 0,
 				inWorld: requests.filter(
@@ -84,11 +72,6 @@ function numbersOf(placeId: string | undefined) {
 						item.closedAt >= from &&
 						item.closedAt < to,
 				).length,
-				sinceLastVisit: sum(
-					(overview.since?.facts ?? [])
-						.filter((fact) => fact.provider === tool && fact.kind === "scm.pull_request")
-						.map((fact) => fact.count),
-				),
 			},
 			steps: (flow?.steps ?? []).map((step) => ({
 				count: step.count,
@@ -135,17 +118,9 @@ describe.each([
 		}
 	});
 
-	it("counts for the reader the review requests that the world lists", () => {
-		for (const { attention } of numbers.tools) {
-			expect(attention.count).toBe(attention.list);
-		}
-		expect(numbers.tools.some(({ attention }) => attention.count > 0)).toBe(true);
-	});
-
-	it("counts the merged requests of the period, and no more since the last visit", () => {
+	it("counts the merged requests of the period", () => {
 		for (const { merged } of numbers.tools) {
 			expect(merged.inFlow).toBe(merged.inWorld);
-			expect(merged.sinceLastVisit).toBeLessThanOrEqual(merged.inFlow);
 		}
 	});
 

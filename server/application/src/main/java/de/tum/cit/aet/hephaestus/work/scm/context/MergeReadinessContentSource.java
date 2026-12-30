@@ -186,11 +186,11 @@ public class MergeReadinessContentSource implements ContentSource {
             long workspaceId, long developerId, long pullRequestId, LongConsumer repositories) {
         return build(workspaceId, developerId, (root, actors) -> {
             var matches = actors.stream()
-                    .flatMap(scope -> queryRepository
-                            .findAuthoredPullRequestOnInstance(
-                                    workspaceId, scope.userIds(), scope.providerId(), pullRequestId)
-                            .stream()
-                            .map(pull -> new Match(scope, pull)))
+                    .flatMap(scope ->
+                            queryRepository
+                                    .findAuthoredPullRequestOnInstance(workspaceId, scope, pullRequestId)
+                                    .stream()
+                                    .map(pull -> new Match(scope, pull)))
                     .toList();
             if (matches.size() != 1) {
                 root.put("status", "NOT_FOUND");
@@ -213,16 +213,17 @@ public class MergeReadinessContentSource implements ContentSource {
     ObjectNode buildPayload(Long workspaceId, Long developerId) {
         return build(workspaceId, developerId, (root, actors) -> {
             int limit = MAX_DETAILED + MAX_LISTED;
-            var open = ScmConversationWorkQuery.recent(
-                    actors,
-                    limit + 1,
-                    scope -> queryRepository
-                            .findOpenAuthoredPullRequestsOnInstance(
-                                    workspaceId, scope.userIds(), scope.providerId(), PageRequest.of(0, limit + 1))
-                            .stream()
-                            .map(pull -> new Match(scope, pull))
-                            .toList(),
-                    match -> match.pull().getUpdatedAt());
+            var open =
+                    ScmConversationWorkQuery.recent(
+                            actors,
+                            limit + 1,
+                            scope -> queryRepository
+                                    .findOpenAuthoredPullRequestsOnInstance(
+                                            workspaceId, scope, PageRequest.of(0, limit + 1))
+                                    .stream()
+                                    .map(pull -> new Match(scope, pull))
+                                    .toList(),
+                            match -> match.pull().getUpdatedAt());
             ArrayNode detailed = root.putArray("pullRequests");
             ArrayNode notLoaded = root.putArray("notLoaded");
             for (int i = 0; i < Math.min(open.size(), MAX_DETAILED + MAX_LISTED); i++) {
@@ -432,7 +433,7 @@ public class MergeReadinessContentSource implements ContentSource {
         Map<PullRequestReviewThread, List<PullRequestReviewComment>> others = new LinkedHashMap<>();
         Set<PullRequestReviewThread> repliedTo = new HashSet<>();
         boolean threadsUnread =
-                scan(page -> queryRepository.findThreadCommentsUnresolvedFirst(pr.getId(), page), comment -> {
+                scan(page -> queryRepository.findThreadCommentsUnresolvedFirst(pr.getId(), actors, page), comment -> {
                     PullRequestReviewThread thread = comment.getThread();
                     if (thread == null) {
                         return true;
@@ -491,12 +492,7 @@ public class MergeReadinessContentSource implements ContentSource {
         node.put("threadsStatus", threadsCut || notReadWhole ? "TRUNCATED" : "COMPLETE");
 
         List<Issue> closing = queryRepository.findClosingIssuesOfAuthoredPullRequest(
-                workspaceId,
-                actors.userIds(),
-                actors.providerId(),
-                actors.confirmed(),
-                pr.getId(),
-                PageRequest.of(0, MAX_CLOSING_ISSUES + 1));
+                workspaceId, actors, pr.getId(), PageRequest.of(0, MAX_CLOSING_ISSUES + 1));
         boolean closingCut = closing.size() > MAX_CLOSING_ISSUES;
         ArrayNode closes = node.putArray("closingIssues");
         for (Issue issue : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_ISSUES))) {
@@ -513,7 +509,7 @@ public class MergeReadinessContentSource implements ContentSource {
         }
         // Every closing issue is in the pull request's repository, so one question covers those that were left out.
         Repository repository = pr.getRepository();
-        boolean confirmed = repository != null && actors.confirmed().contains(repository.getId());
+        boolean confirmed = repository != null && actors.issues().contains(repository.getId());
         node.put("closingIssuesStatus", !confirmed ? "UNKNOWN" : closingCut ? "TRUNCATED" : "COMPLETE");
         return node;
     }

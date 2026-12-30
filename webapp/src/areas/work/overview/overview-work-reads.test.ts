@@ -10,7 +10,6 @@ import type {
 	WorkItemPage,
 } from "@/areas/work/work-reads";
 import {
-	attentionFromCounts,
 	flowFromReads,
 	openWorkFromLanes,
 	placeRowsFromCounts,
@@ -54,107 +53,6 @@ const item = (id: string, openedAt: string | undefined, title = `Change ${id}`):
 	openedAt: openedAt === undefined ? undefined : new Date(openedAt),
 });
 const page = (content: WorkReadItem[]): WorkItemPage => ({ content });
-
-const sections = (provider: string) =>
-	({
-		GITHUB: { requests: "Review requests", changes: "Changes requested", failed: "Failing checks" },
-		GITLAB: {
-			requests: "Review requests",
-			changes: "Changes requested",
-			failed: "Failed pipelines",
-		},
-	})[provider];
-
-describe("attentionFromCounts", () => {
-	const mine = "kind=scm.pull_request&person=me&role=author";
-
-	it("gives one entry per section and tool, with the tool's title, the count's query and the earliest opening", () => {
-		const oldest = new Date("2026-12-20T09:12:00Z");
-		const attention = attentionFromCounts(
-			{
-				reviewRequests: counts([
-					group({ tool: "GITHUB" }, 7, "tool=GITHUB&waits=review&waitsFor=me", { oldest }),
-					group({ tool: "gitlab" }, 2, "tool=gitlab&waits=review&waitsFor=me"),
-				]),
-				changesRequested: counts([
-					group({ tool: "GITHUB" }, 1, `${mine}&tool=GITHUB&waits=author`),
-				]),
-				failedChecks: counts([group({ tool: "gitlab" }, 3, `${mine}&tool=gitlab&waits=checks`)]),
-			},
-			sections,
-		);
-		expect(attention).toStrictEqual([
-			{
-				key: "requests-GITHUB",
-				label: "Review requests",
-				count: 7,
-				oldest,
-				provider: "GITHUB",
-				kind: "scm.pull_request",
-				query: "tool=GITHUB&waits=review&waitsFor=me",
-			},
-			{
-				key: "requests-GITLAB",
-				label: "Review requests",
-				count: 2,
-				oldest: undefined,
-				provider: "GITLAB",
-				kind: "scm.pull_request",
-				query: "tool=gitlab&waits=review&waitsFor=me",
-			},
-			{
-				key: "changes-GITHUB",
-				label: "Changes requested",
-				count: 1,
-				oldest: undefined,
-				provider: "GITHUB",
-				kind: "scm.pull_request",
-				query: `${mine}&tool=GITHUB&waits=author`,
-			},
-			{
-				key: "failed-GITLAB",
-				label: "Failed pipelines",
-				count: 3,
-				oldest: undefined,
-				provider: "GITLAB",
-				kind: "scm.pull_request",
-				query: `${mine}&tool=gitlab&waits=checks`,
-			},
-		]);
-	});
-
-	it("has no entry when nothing waits", () => {
-		const nothing = {
-			reviewRequests: counts([]),
-			changesRequested: counts([]),
-			failedChecks: counts([]),
-		};
-		expect(attentionFromCounts(nothing, sections)).toStrictEqual([]);
-	});
-
-	it("leaves out a section that a tool counts as zero", () => {
-		const attention = attentionFromCounts(
-			{
-				reviewRequests: counts([group({ tool: "GITHUB" }, 0, "waits=review")]),
-				changesRequested: counts([group({ tool: "GITHUB" }, 2, "waits=author")]),
-				failedChecks: counts([]),
-			},
-			sections,
-		);
-		expect(attention.map(({ key, count }) => [key, count])).toStrictEqual([["changes-GITHUB", 2]]);
-	});
-	it("has no entry for a tool that declares no review sections", () => {
-		const attention = attentionFromCounts(
-			{
-				reviewRequests: counts([group({ tool: "OUTLINE" }, 4, "waits=review")]),
-				changesRequested: counts([]),
-				failedChecks: counts([]),
-			},
-			sections,
-		);
-		expect(attention).toStrictEqual([]);
-	});
-});
 
 const lane = (key: string, count: number) => group({ lane: key }, count, `lane=${key}`);
 

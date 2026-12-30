@@ -213,6 +213,16 @@ export const DenseLanes = meta.story({
 	},
 });
 
+/** Over a table that must stay in view, a lane is one line: its name, its count and its marks. */
+export const Compact = meta.story({
+	args: { compact: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Review requested" })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: "#231 Save offline routes" })).toBeNull();
+		await expect(canvas.queryByText(/^Oldest/u)).toBeNull();
+	},
+});
+
 /**
  * A read gives the oldest rows of a long lane. The lane says how many it holds, and that the
  * picture shows only the oldest of them.
@@ -235,8 +245,8 @@ export const OldestOfMore = meta.story({
 	play: async ({ canvas }) => {
 		const [review, approved] = canvas.getAllByRole("listitem");
 		await expect(review).toHaveTextContent(/Review requested\s*214/u);
-		await expect(review).toHaveTextContent("Shows the oldest 50");
-		await expect(approved).not.toHaveTextContent("Shows the oldest");
+		await expect(review).toHaveTextContent("Showing the 50 oldest");
+		await expect(approved).not.toHaveTextContent(/Showing the \d+ oldest/u);
 	},
 });
 

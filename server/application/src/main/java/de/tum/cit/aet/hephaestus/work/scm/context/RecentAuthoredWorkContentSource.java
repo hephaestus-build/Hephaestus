@@ -87,21 +87,23 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
                 actors,
                 MAX_PULL_REQUESTS,
                 found -> queryRepository.findRecentAuthoredPullRequests(
-                        workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_PULL_REQUESTS)),
+                        workspaceId, found, PageRequest.of(0, MAX_PULL_REQUESTS)),
                 ScmConversationWorkQuery::lastUpdated);
         List<Issue> issues = ScmConversationWorkQuery.recent(
                 actors,
                 MAX_ISSUES,
-                found -> queryRepository.findRecentAuthoredIssues(
-                        workspaceId, found.providerId(), found.userIds(), PageRequest.of(0, MAX_ISSUES)),
+                found -> queryRepository.findRecentAuthoredIssues(workspaceId, found, PageRequest.of(0, MAX_ISSUES)),
                 ScmConversationWorkQuery::lastUpdated);
 
         ArrayNode prArr = root.putArray("pullRequests");
         for (PullRequest pr : prs) {
             ObjectNode node = prArr.addObject();
             node.put("sourceId", pr.getId());
-            node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
-            node.put("reviewsResource", ConversationContextPaths.reviewAttempts("pull_request", pr.getId()));
+            boolean code = ScmConversationWorkQuery.canReadCode(actors, pr);
+            if (code) {
+                node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
+                node.put("reviewsResource", ConversationContextPaths.reviewAttempts("pull_request", pr.getId()));
+            }
             node.put("number", pr.getNumber());
             node.put("title", pr.getTitle());
             putRepository(node, pr);
@@ -114,11 +116,11 @@ public class RecentAuthoredWorkContentSource implements ContentSource {
             node.put("isDraft", pr.isDraft());
             putDates(node, pr);
             putInstant(node, "mergedAt", pr.getMergedAt());
-            if (pr.countsKnown()) {
+            if (code && pr.countsKnown()) {
                 node.put("additions", pr.getAdditions());
                 node.put("deletions", pr.getDeletions());
             }
-            if (pr.getHeadRefName() != null) {
+            if (code && pr.getHeadRefName() != null) {
                 node.put("branch", pr.getHeadRefName());
             }
         }

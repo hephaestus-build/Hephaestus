@@ -186,7 +186,7 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                         new AvailableMonitor(50, 42, true, 7L, 1L, NOW, NOW, false),
                         new AvailableMonitor(60, 42, false, 8L, 1L, NOW, NOW, false)));
 
-        assertThat(access.confirmedByConnection(WORKSPACE, 1L)).isEqualTo(Map.of(7L, Set.of(5L)));
+        assertThat(access.features(WORKSPACE, 1L)).isEqualTo(Map.of(new Source(7, 5), Feature.ALL));
         assertThat(access.confirmedMonitors(WORKSPACE, 8L, () -> List.of(1L))).isEmpty();
     }
 
@@ -282,7 +282,6 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
             assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isPresent();
             assertThat(access.proof(WORKSPACE, 7, 5, 2, required)).isEmpty();
             assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
-            assertThat(access.confirmedByConnection(WORKSPACE, 2)).isEmpty();
 
             for (var unavailable : Arrays.asList(FeatureAccess.DISABLED, null)) {
                 gitLabProject(selected, unavailable, NOW);
@@ -290,6 +289,10 @@ class RepositoryReadAccessAdapterTest extends BaseUnitTest {
                 assertThat(access.features(WORKSPACE, 2).get(key)).isEqualTo(others);
                 assertThat(access.proof(WORKSPACE, 7, 5, 1, required)).isEmpty();
                 assertThat(access.proof(WORKSPACE, 7, 5, 2, others)).isPresent();
+                assertThat(access.confirmedMonitors(WORKSPACE, 7, () -> List.of(2L)))
+                        .containsExactly(50L);
+                assertThat(access.confirmedForAll(WORKSPACE, List.of(5L), () -> List.of(2L)))
+                        .containsExactly(5L);
             }
         }
         gitLabProject(Feature.ISSUES, FeatureAccess.ENABLED, NOW.minus(Duration.ofDays(2)));

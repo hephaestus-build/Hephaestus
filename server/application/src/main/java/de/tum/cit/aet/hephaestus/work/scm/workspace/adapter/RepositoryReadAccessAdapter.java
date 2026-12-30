@@ -131,7 +131,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
         Set<Long> candidates = Set.copyOf(repositoryIds);
         return confirmed(
                         workspaceId,
-                        monitored(workspaceId).stream()
+                        monitored(workspaceId, Set.of()).stream()
                                 .filter(repository -> candidates.contains(repository.id()))
                                 .toList(),
                         accountIds)
@@ -148,16 +148,8 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
     }
 
     @Override
-    public Map<Long, Set<Long>> confirmedByConnection(long workspaceId, long accountId) {
-        return confirmed(workspaceId, monitored(workspaceId), () -> List.of(accountId)).stream()
-                .collect(Collectors.groupingBy(
-                        row -> row.selection().connectionId(),
-                        Collectors.mapping(MonitoredRepository::id, Collectors.toSet())));
-    }
-
-    @Override
     public Set<Long> confirmedMonitors(long workspaceId, long connectionId, Supplier<List<Long>> accountIds) {
-        var rows = monitored(workspaceId).stream()
+        var rows = monitored(workspaceId, Set.of()).stream()
                 .filter(row -> row.selection().connectionId() == connectionId)
                 .toList();
         return confirmed(workspaceId, rows, accountIds).stream()

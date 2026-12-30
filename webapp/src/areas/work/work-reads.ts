@@ -1,11 +1,8 @@
 import type { WorkListItem } from "@/integrations/items/work-list-item";
 
-export type {
-	WorkListItem as WorkItem,
-	WorkLabel,
-	WorkPerson,
-	PersonRef,
-} from "@/integrations/items/work-list-item";
+export type WorkItem = WorkListItem & { reason?: string };
+
+export type { WorkLabel, WorkPerson, PersonRef } from "@/integrations/items/work-list-item";
 
 export interface WorkQuery {
 	place?: string;
@@ -55,7 +52,7 @@ export interface WorkCount {
 	before?: { count: number; query: string };
 }
 export interface WorkItemPage {
-	content: WorkListItem[];
+	content: WorkItem[];
 	nextCursor?: string;
 }
 export interface WorkCountGroup {

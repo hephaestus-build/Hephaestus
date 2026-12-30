@@ -31,6 +31,29 @@ function Trail() {
 }
 
 describe("WorkLevelLink", () => {
+	it("puts the row before or after in the place of the level, in the same entry and off the trail", async () => {
+		const { router } = await renderWithRouter(
+			<>
+				<WorkLevelLink level={itemLevel("412")}>Pull request</WorkLevelLink>
+				<WorkLevelLink level={itemLevel("498")} inPlace>
+					Next
+				</WorkLevelLink>
+				<Trail />
+			</>,
+			"/",
+		);
+		const user = userEvent.setup();
+		const start = router.history.location.state.__TSR_index;
+
+		await act(async () => user.click(screen.getByRole("link", { name: "Pull request" })));
+		await act(async () => user.click(screen.getByRole("link", { name: "Next" })));
+		await waitFor(() => expect(detailOf(router.state.location.search)).toStrictEqual(["item:498"]));
+		// Closing the level still goes back to the rows, as it did for the row that opened it.
+		expect(router.history.location.state.__TSR_index).toBe(start + 1);
+		expect(router.history.location.state).toMatchObject({ detailPush: true, detailPushes: 1 });
+		expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+	});
+
 	it("pushes, steps across with its own entry and a trail, and leaves the level in front alone", async () => {
 		const { router } = await renderWithRouter(
 			<>

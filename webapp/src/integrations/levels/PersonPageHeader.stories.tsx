@@ -1,4 +1,3 @@
-import { FilterIcon, PanelRightOpenIcon } from "lucide-react";
 import { expect, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
@@ -10,17 +9,12 @@ import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { GitHubIcon } from "@/stories/tool-marks";
 
 import { placeLevel } from "./level-kinds";
-import { type LevelAction, LevelActions } from "./LevelActions";
+import { LevelActions } from "./LevelActions";
 import type { PersonIdentity } from "./person-header-parts";
 import { PersonPageHeader } from "./PersonPageHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
 
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
-
-const PERSON_ACTIONS: LevelAction[] = [
-	{ label: "Work by Ilse Brandvold", icon: FilterIcon, render: <a href="#work" /> },
-	{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-];
 
 /** A maintainer of the Tidewater workspace. */
 const ILSE: PersonIdentity = {
@@ -54,8 +48,8 @@ const meta = preview.meta({
 		back: <PageBackLink render={<a href="#people" />}>People</PageBackLink>,
 		actions: (
 			<LevelActions
+				work={<a href="#work" />}
 				tool={{ ...GITHUB, href: "https://github.example/ilse-brandvold" }}
-				actions={PERSON_ACTIONS.slice(0, 1)}
 			/>
 		),
 	},

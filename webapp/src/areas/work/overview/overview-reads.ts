@@ -1,25 +1,16 @@
-import type { ActivityPeople, OpenWork, SourceActivitySummary, WorkItem } from "@/api/types.gen";
-import { groupOpenWork } from "@/areas/work/activity/open-work-groups";
-import { isVisibleReference } from "@/lib/item-reference";
+import type { ActivityPeople, SourceActivitySummary } from "@/api/types.gen";
 
 import type {
-	OverviewAttention,
 	OverviewCoverage,
 	OverviewMeasure,
 	OverviewNewcomer,
 	OverviewYear,
-	ReviewSectionTitles,
 	WorkOverviewData,
 } from "./work-overview";
 
 export interface OverviewReads {
 	/** The period as the page says it: "Last 30 days" and "Previous 30 days". */
 	period: { label: string; previous: string };
-	/**
-	 * The reader's own open work: `getOpenWorkOptions`. With it the overview has "Needs your
-	 * attention", so pass it only where a connected tool declares review sections.
-	 */
-	openWork?: OpenWork;
 	/** The people read of the same period: `getActivityPeopleOptions`. */
 	people?: ActivityPeople;
 	/** The counts per tool and day of the same period: `getSourceActivitySummaryOptions`. */
@@ -28,99 +19,9 @@ export interface OverviewReads {
 	year?: SourceActivitySummary;
 	/** A count's name in its tool's words, "Issues closed". A kind that its tool does not name has no row. */
 	activityLabel: (provider: string, kind: string) => string | undefined;
-	/** The titles of a tool's review sections, from its declaration. A tool without them has no entry in what waits for the reader. */
-	reviewSections: (provider: string) => ReviewSectionTitles | undefined;
 }
 
 const DAY_MS = 24 * 3_600_000;
-
-const providerOf = (item: WorkItem) =>
-	isVisibleReference(item.reference) ? item.reference.origin.provider : undefined;
-
-function oldestOf(items: readonly WorkItem[]): Date | undefined {
-	let oldest: Date | undefined;
-	for (const { createdAt } of items) {
-		if (createdAt !== undefined && (oldest === undefined || createdAt < oldest)) {
-			oldest = createdAt;
-		}
-	}
-	return oldest;
-}
-
-/**
- * What waits for the reader, from their own open work, by the page's own grouping: a review that
- * is requested from them and that nobody covered, and their own pull requests that came back. A
- * request to one of their teams comes last, marked as the team's. Each tool has its own entries
- * under its own titles, because two tools never add up. A section with nothing has no entry.
- */
-export function attentionOf(
-	open: OpenWork,
-	reviewSections: OverviewReads["reviewSections"],
-): OverviewAttention[] {
-	const groups = groupOpenWork(open);
-	const mine = "person=me&role=author&state=open";
-	const sections = [
-		{
-			key: "requests",
-			title: "requests",
-			query: "waits=review&waitsFor=me",
-			items: groups["review-requested"],
-			more: open.reviewRequests.hasMore,
-		},
-		{
-			key: "changes",
-			title: "changes",
-			query: `${mine}&waits=author`,
-			items: groups.returned.filter(
-				(item) => item.checks !== "FAILURE" || item.reviewDecision === "CHANGES_REQUESTED",
-			),
-			more: open.pullRequests.hasMore,
-		},
-		{
-			key: "failed",
-			title: "failed",
-			query: `${mine}&waits=checks`,
-			items: groups.returned.filter((item) => item.checks === "FAILURE"),
-			more: open.pullRequests.hasMore,
-		},
-		// Asked of a team of the reader: after everything that is asked of the reader.
-		{
-			key: "team-requests",
-			title: "requests",
-			query: "waits=review&waitsFor=my-teams",
-			items: groups["team-requested"],
-			more: open.teamReviewRequests.hasMore,
-			team: true,
-		},
-	] as const;
-	const entries: OverviewAttention[] = [];
-	for (const section of sections) {
-		const byTool = new Map<string, WorkItem[]>();
-		for (const item of section.items) {
-			const provider = providerOf(item);
-			if (provider !== undefined) {
-				byTool.set(provider, [...(byTool.get(provider) ?? []), item]);
-			}
-		}
-		for (const [provider, items] of byTool) {
-			const titles = reviewSections(provider);
-			if (titles !== undefined) {
-				entries.push({
-					key: `${section.key}-${provider}`,
-					label: titles[section.title],
-					...("team" in section && { team: true }),
-					count: items.length,
-					more: section.more,
-					oldest: oldestOf(items),
-					provider,
-					kind: "scm.pull_request",
-					query: `tool=${provider.toLowerCase()}&${section.query}`,
-				});
-			}
-		}
-	}
-	return entries;
-}
 
 /** What the numbers rest on, where the people read says that the history is not complete. */
 export function coverageOf(people: ActivityPeople): OverviewCoverage | undefined {
@@ -258,21 +159,17 @@ export function yearsOf(
  */
 export function overviewFromReads({
 	period,
-	openWork,
 	people,
 	summary,
 	year,
 	activityLabel,
-	reviewSections,
 }: OverviewReads): WorkOverviewData {
-	const attention = openWork === undefined ? [] : attentionOf(openWork, reviewSections);
 	const newcomers = people === undefined ? [] : newcomersOf(people);
 	const measures = measuresOf(summary, activityLabel);
 	const years = year === undefined ? [] : yearsOf(year, activityLabel);
 	return {
 		period: { ...period, span: { from: summary.current.from, to: summary.current.to } },
 		coverage: people === undefined ? undefined : coverageOf(people),
-		attention: openWork === undefined ? undefined : attention,
 		newcomers: newcomers.length > 0 ? { rows: newcomers } : undefined,
 		measures: measures.length > 0 ? measures : undefined,
 		years: years.length > 0 ? { tools: years } : undefined,

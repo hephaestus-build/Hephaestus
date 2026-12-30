@@ -1,4 +1,4 @@
-import type { AccountRef, VisibleReference } from "@/api/types.gen";
+import type { AccountRef, Person, VisibleReference, WorkPlace } from "@/api/types.gen";
 import type { PeoplePlace } from "@/integrations/places/people";
 import { byProvider, displayHost } from "@/integrations/registry";
 import { asDate, formatDate } from "@/lib/dates";
@@ -7,22 +7,18 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { firstNonBlank } from "@/lib/text";
 import type { DirectoryData, DirectoryEntry } from "./PeopleDirectory";
 
-interface PlaceList {
+export interface PlaceList {
 	tools: readonly {
-		provider: string;
+		key: string;
 		placeKinds: readonly { code: string; roles: readonly { code: string; name: string }[] }[];
 	}[];
-	places: readonly {
-		key: string;
-		parentKey?: string | null;
-		kind?: string | null;
-		reference: VisibleReference;
-		peopleVisible: boolean;
-	}[];
+	places: readonly Pick<
+		WorkPlace,
+		"key" | "tool" | "kind" | "parentKey" | "membersVisible" | "reference"
+	>[];
 }
-interface PersonRow {
-	key: string;
-	member?: (Pick<AccountRef, "id" | "avatarUrl"> & { displayName?: string | null }) | null;
+interface PersonRow extends Pick<Person, "key" | "name" | "avatarUrl"> {
+	member?: Pick<AccountRef, "id">;
 	accounts: readonly {
 		key: string;
 		reference: VisibleReference;
@@ -39,11 +35,16 @@ interface PersonRow {
 
 function visiblePlaces({ places }: PlaceList) {
 	const nodes = new Map<string, PeoplePlace>();
-	for (const { key, kind, reference, peopleVisible } of places) {
-		if (!peopleVisible || kind == null || !isAvailableReference(reference)) {
+	for (const { key, kind, tool: toolKey, reference, membersVisible } of places) {
+		if (
+			!membersVisible ||
+			kind == null ||
+			toolKey !== reference.origin.provider ||
+			!isAvailableReference(reference)
+		) {
 			continue;
 		}
-		const tool = byProvider.get(reference.origin.provider);
+		const tool = byProvider.get(toolKey);
 		const view = tool?.people?.places.get(kind);
 		if (!tool || !view) {
 			continue;
@@ -84,20 +85,17 @@ export function directoryData(
 ): DirectoryData {
 	const { nodes, roots } = visiblePlaces(list);
 	const people: DirectoryEntry[] = [];
-	for (const { key, member, accounts } of rows) {
+	for (const { key, member, accounts, name, avatarUrl } of rows) {
 		const available = accounts.filter(({ reference }) => isAvailableReference(reference));
-		const primary = available[0]?.reference;
-		if (!member && !primary) {
+		if (!member && available.length === 0) {
 			continue;
 		}
 		const entry: DirectoryEntry = {
 			id: key,
 			accountId: member?.id,
 			isYou: readerId !== undefined && member?.id === readerId,
-			avatarUrl: member?.avatarUrl ?? primary?.avatarUrl,
-			name:
-				firstNonBlank(member?.displayName, primary?.title, primary?.nativeLabel) ??
-				(member ? "Unnamed member" : "Unnamed account"),
+			avatarUrl,
+			name: firstNonBlank(name.trim()) ?? (member ? "Unnamed member" : "Unnamed account"),
 			accounts: [],
 		};
 		for (const account of available) {
@@ -113,7 +111,7 @@ export function directoryData(
 					continue;
 				}
 				const kind = list.tools
-					.find((t) => t.provider === tool.provider)
+					.find((t) => t.key === tool.provider)
 					?.placeKinds.find((t) => t.code === place.kind);
 				const from = fact.grantedBy == null ? undefined : nodes.get(fact.grantedBy);
 				const expiry = asDate(fact.expiresAt);

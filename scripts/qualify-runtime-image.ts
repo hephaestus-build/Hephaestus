@@ -8,11 +8,17 @@ import { createInterface } from "node:readline";
 
 async function probe() {
 	assert.equal(process.getuid?.(), 1000);
-	execFileSync("/bin/sh", [
-		"-c",
-		'for tool in npm npx corepack yarn yarnpkg pnpm pnpx; do ! command -v "$tool" || exit 1; done',
-	]);
-	execFileSync(process.execPath, ["dist/converter/convert.mjs", "--check-release"]);
+	execFileSync(
+		"/bin/sh",
+		[
+			"-c",
+			'for tool in npm npx corepack yarn yarnpkg pnpm pnpx; do ! command -v "$tool" || exit 1; done',
+		],
+		{ stdio: "inherit" },
+	);
+	execFileSync(process.execPath, ["dist/converter/convert.mjs", "--check-release"], {
+		stdio: "inherit",
+	});
 	const token = randomUUID();
 	const engine = spawn(
 		"/usr/local/bin/workerd",

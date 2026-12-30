@@ -58,9 +58,9 @@ export const Directory = meta.story({
 function TidewaterDirectory(props: ComponentProps<typeof PeopleDirectory>) {
 	const [{ data, reader }] = useState(() => {
 		const world = storyWorld();
-		const { places, people } = selectPeople(world);
+		const { places, tools, people } = selectPeople(world);
 		return {
-			data: directoryData(places, people),
+			data: directoryData({ places, tools }, people, String(world.cast.maintainer)),
 			reader: findPerson(world, world.cast.maintainer),
 		};
 	});
@@ -250,7 +250,7 @@ export const Empty = meta.story({ args: { data: { places: [], people: [] } } });
 export const UnnamedMember = meta.story({
 	args: {
 		data: directoryData({ tools: [], places: [] }, [
-			{ key: "member-9", member: { id: "9", displayName: null }, accounts: [] },
+			{ key: "member-9", name: "", member: { id: "9" }, accounts: [] },
 		]),
 	},
 	play: async ({ canvas }) => {
@@ -432,7 +432,7 @@ export const SubgroupOnly = meta.story({
 			{
 				tools: [
 					{
-						provider: "GITLAB",
+						key: "GITLAB",
 						placeKinds: [{ code: "SUBGROUP", roles: [{ code: "GUEST", name: "Guest" }] }],
 					},
 				],
@@ -446,7 +446,8 @@ export const SubgroupOnly = meta.story({
 							title: "Research Cloud",
 							id: "21",
 						}),
-						peopleVisible: true,
+						membersVisible: true,
+						tool: "GITLAB",
 					},
 					{
 						key: "experiments",
@@ -458,13 +459,15 @@ export const SubgroupOnly = meta.story({
 							title: "Experiments",
 							id: "22",
 						}),
-						peopleVisible: true,
+						membersVisible: true,
+						tool: "GITLAB",
 					},
 				],
 			},
 			[
 				{
 					key: "account:123",
+					name: "Experiment runner",
 					accounts: [
 						{
 							key: "service",
