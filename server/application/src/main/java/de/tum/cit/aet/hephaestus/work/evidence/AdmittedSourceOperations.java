@@ -33,6 +33,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -50,6 +52,7 @@ class AdmittedSourceOperations implements SourceOperations {
     private final Clock clock;
 
     @Override
+    @Transactional(propagation = Propagation.NEVER)
     public Optional<Snapshot> capture(Access access, String work, @Nullable String revision) {
         if (revision != null && !validRevision(revision)) return Optional.empty();
         try {
