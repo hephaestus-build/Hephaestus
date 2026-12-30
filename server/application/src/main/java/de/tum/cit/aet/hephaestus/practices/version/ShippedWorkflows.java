@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.TreeMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.ClassPathResource;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The build verified the source and executable of each package before it wrote this resource. */
@@ -50,7 +51,9 @@ public final class ShippedWorkflows {
                 throw new IllegalStateException("The workflow release is inconsistent.");
             }
             var meta = new WorkflowMetaDTO(
-                    published.required("graph").required("name").asString(), List.of(), List.of());
+                    published.required("graph").required("name").asString(),
+                    List.of(),
+                    published.required("roles").valueStream().map(JsonNode::asString).toList());
             items.put(key, new WorkflowFiles.Checked(Collections.unmodifiableSortedMap(files), meta, digest));
         }
         if (!items.containsKey("default")) throw new IllegalStateException("The default workflow is missing.");

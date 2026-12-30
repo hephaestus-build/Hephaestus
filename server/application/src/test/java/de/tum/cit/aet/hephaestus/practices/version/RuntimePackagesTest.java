@@ -9,12 +9,24 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 
 @Tag("unit")
 class RuntimePackagesTest {
     private final WorkflowVersionRepository versions = mock(WorkflowVersionRepository.class);
     private final RuntimePackages packages = new RuntimePackages(versions);
+
+    @Test
+    void shouldKeepModelRequirementsWhenPlanningShippedWorkflows() {
+        assertThat(ShippedWorkflows.standard().meta().models()).containsExactly("judge");
+        var files = new WorkflowFiles(JsonMapper.builder().build());
+        var bundled = ShippedWorkflows.bundled();
+        assertThat(files.check(bundled.get("asks-answerable-questions")).meta().models())
+                .containsExactly("reader", "judge");
+        assertThat(files.check(bundled.get("merges-only-after-approval")).meta().models())
+                .isEmpty();
+    }
 
     @Test
     void shouldPinOnlyExactReferencesToPublishedDependenciesOfThisWorkspace() {
