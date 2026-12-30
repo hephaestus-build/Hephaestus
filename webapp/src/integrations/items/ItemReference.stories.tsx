@@ -7,6 +7,9 @@ import { minutesBefore } from "@/stories/story-clock";
 import { ItemReference, ItemScope } from "./ItemReference";
 import { articleRef, facts, merge, mirror, pull, sam, unavailable } from "./token-examples";
 
+/** The preview loads its code when it opens. */
+const LOADED = { timeout: 3000 };
+
 const meta = preview.meta({
 	component: ItemReference,
 	parameters: { layout: "padded" },
@@ -29,7 +32,9 @@ export const Default = meta.story({
 		const panel = await settledPopup();
 		await expect(panel.closest("p")).toBeNull();
 		await expectWithinViewport(panel);
-		await expect(within(panel).getByRole("button", { name: "Copy atlas/web#18" })).toBeEnabled();
+		await expect(
+			await within(panel).findByRole("button", { name: "Copy atlas/web#18" }, LOADED),
+		).toBeEnabled();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(link).not.toHaveAttribute("data-open"));
 		await expect(link).toHaveFocus();
@@ -107,10 +112,9 @@ export const Mark = meta.story({
 		const popup = await screen.findByRole("dialog", { name: /Keep the route/u });
 		await expectSettledVisible(popup);
 		const panel = within(popup);
-		await expect(panel.getByRole("link", { name: /Open in GitLab/u })).toHaveAttribute(
-			"href",
-			merge.url,
-		);
+		await expect(
+			await panel.findByRole("link", { name: /Open in GitLab/u }, LOADED),
+		).toHaveAttribute("href", merge.url);
 		await userEvent.click(panel.getByRole("button", { name: "Open here" }));
 		await expect(args.onOpen).toHaveBeenCalledWith(merge);
 	},
@@ -157,10 +161,9 @@ export const AcrossHosts = meta.story({
 		await expect(second).toHaveAttribute("href", mirror.url);
 		await userEvent.hover(second);
 		const popup = await settledPopup();
-		await expect(within(popup).getByRole("link", { name: /Open in GitLab/u })).toHaveAttribute(
-			"href",
-			mirror.url,
-		);
+		await expect(
+			await within(popup).findByRole("link", { name: /Open in GitLab/u }, LOADED),
+		).toHaveAttribute("href", mirror.url);
 	},
 });
 
@@ -195,7 +198,9 @@ export const NativePreview = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const write = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 		try {
-			await userEvent.click(canvas.getByRole("button", { name: "Copy atlas/web#18" }));
+			await userEvent.click(
+				await canvas.findByRole("button", { name: "Copy atlas/web#18" }, LOADED),
+			);
 			await expect(write).toHaveBeenCalledWith("atlas/web#18");
 		} finally {
 			write.mockRestore();
@@ -237,6 +242,8 @@ export const NoLiveLink = meta.story({
 		const panel = await screen.findByRole("dialog");
 		await expect(panel.closest("p")).toBeNull();
 		await expectSettledVisible(panel);
+		// The card is there with its copy button, and it has no link.
+		await within(panel).findByRole("button", { name: /^Copy /u }, LOADED);
 		await expect(within(panel).queryByRole("link")).toBeNull();
 		await userEvent.keyboard("{Escape}");
 		await waitFor(async () => expect(trigger).toHaveFocus());
