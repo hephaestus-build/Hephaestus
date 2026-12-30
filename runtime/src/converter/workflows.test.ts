@@ -13,7 +13,7 @@ import type {
 	Workflow,
 } from "#src/contract/kit.ts";
 import { investigate, tools } from "#src/investigate.ts";
-import { parseAnswer } from "#src/schema.ts";
+import { parseAnswer, read as readSchema } from "#src/schema.ts";
 import subjects from "./workflows/commit-subjects-explain-each-change.ts";
 import standard from "./workflows/default.ts";
 import comments from "./workflows/engaging-with-inline-review-comments.ts";
@@ -22,7 +22,7 @@ const failure = new Error("Model unavailable");
 const pin: Pin = {
 	work: "work",
 	revision: "rev",
-	asOf: "now",
+	asOf: "2026-01-03T00:00:00Z",
 	manifest: { id: "pin", digest: "digest" },
 };
 const target: Target = {
@@ -284,9 +284,7 @@ await test("preserve the item body paths when the default workflow reads the req
 	}
 });
 
-await test("a wrong citation returns to the same investigation with the earlier read still visible", async () => {
-	const original = page("recovery", "The next build restores the missing section.");
-	const later = page("message", "The next test checks a log.");
+async function review(sources: Sources, replies: unknown[]) {
 	const prompts: string[] = [];
 	let sessions = 0;
 	const result = await run(
@@ -295,11 +293,6 @@ await test("a wrong citation returns to the same investigation with the earlier 
 				...kit,
 				async agent(_name, prompt, options) {
 					sessions += 1;
-					const replies = [
-						{ op: "read", query: { op: "source", scope: "tests" } },
-						verdict({ ...later, text: original.text }),
-						verdict(original),
-					];
 					const response = await investigate(
 						{
 							prompt,
@@ -308,7 +301,7 @@ await test("a wrong citation returns to the same investigation with the earlier 
 							tools: tools.parse(options.tools),
 						},
 						[...(options.evidence ?? [])],
-						async (query) => kit.read("extra", query),
+						async (query) => readSchema.parse(await kit.read("extra", query)),
 						async (body) => {
 							prompts.push(body);
 							return JSON.stringify(replies.shift());
@@ -318,14 +311,59 @@ await test("a wrong citation returns to the same investigation with the earlier 
 					return options.schema.parse(response.value);
 				},
 			}),
-		{ record: [original], tests: [later] },
+		sources,
 	);
 	assert.equal(sessions, 1);
+	return { value: result.value, prompts };
+}
+
+await test("a wrong citation returns to the same investigation with the earlier read still visible", async () => {
+	const original = page("recovery", "The next build restores the missing section.");
+	const later = page("message", "The next test checks a log.");
+	const { value, prompts } = await review({ record: [original], tests: [later] }, [
+		{ op: "read", query: { op: "source", scope: "tests" } },
+		verdict({ ...later, text: original.text }),
+		verdict(original),
+	]);
 	assert.equal(prompts.length, 3);
 	const correction = prompts.at(-1) ?? "";
 	assert.match(correction, /BAD_QUOTE/u);
 	assert.ok(correction.includes(original.text) && correction.includes(later.text));
-	assert.deepEqual(result.value, verdict(original));
+	assert.deepEqual(value, verdict(original));
+});
+
+await test("a withheld search cannot support a claim that a test is missing", async () => {
+	const query = { op: "search", scope: "tests", mode: "literal", pattern: "restore" } as const;
+	const search = {
+		id: "tests",
+		scope: "tests",
+		pin,
+		query,
+		scanned: 0,
+		total: 0,
+		matches: 0,
+		status: "complete",
+		omitted: [],
+	} as const;
+	const claim = {
+		kind: "missing",
+		expected: query.pattern,
+		scope: query.scope,
+		search,
+		statement: "There is no restore test.",
+		quotes: [quote(record)],
+		severity: "MINOR",
+	} as const;
+	const finding = {
+		kind: "result",
+		judgment: { outcome: "NOT_MET", summary: "No restore test.", problems: [claim] },
+	} satisfies Answer;
+	const read = { op: "read", query };
+	const denied = await review({ tests: "withheld" }, [read, finding, finding]);
+	assert.match(denied.prompts.at(-1) ?? "", /UNPROVEN_ABSENCE/u);
+	assert.deepEqual(denied.value, { kind: "unchecked", reason: "UNPROVEN_ABSENCE" });
+	const available = await review({ tests: [] }, [read, finding]);
+	assert.deepEqual(available.value, finding);
 });
 
 await test("supply the earlier retry evidence alongside later fallback and continuation controls", async () => {
