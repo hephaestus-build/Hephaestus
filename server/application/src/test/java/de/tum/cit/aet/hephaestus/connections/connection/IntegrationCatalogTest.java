@@ -13,17 +13,33 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class IntegrationCatalogTest extends BaseUnitTest {
-    @Test
-    void shouldReportTheStateOfEachDeclaredTool() {
-        var catalog = new IntegrationCatalog(
-                List.of(
-                        new ConnectableTool(IntegrationKind.GITHUB, true),
-                        new ConnectableTool(IntegrationKind.GITLAB, false),
-                        new ConnectableTool(IntegrationKind.OUTLINE, true)),
+    private static IntegrationCatalog catalog(ConnectableTool... tools) {
+        return new IntegrationCatalog(
+                List.of(tools),
                 TestTool.tools().stream()
                         .map(tool -> new ConnectionSettingsType(
                                 tool.kind(), tool.kind().name(), TestTool.Settings.class))
                         .toList());
+    }
+
+    /** One Slack workspace for each workspace is a decision about the product, not a missing part. */
+    @Test
+    void shouldLetAWorkspaceHaveSeveralConnectionsOfOutlineAndOfSourceControlButOneOfSlack() {
+        var catalog = catalog(
+                new ConnectableTool(IntegrationKind.GITLAB, true),
+                new ConnectableTool(IntegrationKind.OUTLINE, true),
+                new ConnectableTool(IntegrationKind.SLACK, true));
+
+        assertThat(catalog.connectableKinds().stream().filter(catalog::severalConnections))
+                .containsExactlyInAnyOrder(IntegrationKind.GITLAB, IntegrationKind.OUTLINE);
+    }
+
+    @Test
+    void shouldReportTheStateOfEachDeclaredTool() {
+        var catalog = catalog(
+                new ConnectableTool(IntegrationKind.GITHUB, true),
+                new ConnectableTool(IntegrationKind.GITLAB, false),
+                new ConnectableTool(IntegrationKind.OUTLINE, true));
 
         assertThat(catalog.tools())
                 .isEqualTo(Map.of(

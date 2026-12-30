@@ -364,45 +364,34 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @Test
     @WithAdminUser
-    void shouldRefuseAnotherTeamWhileTheWorkspaceHoldsAConnection() {
+    void shouldConnectAnotherTeamBesideTheFirstOne() {
         ensureAdminMembership(workspace);
         acceptTeam("team-2");
 
-        connectRequest("team-2")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
-                                + " one.");
+        connectRequest("team-2").expectStatus().isCreated().expectBody(Void.class);
 
         assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
                 .extracting(Connection::getProviderAccountId, Connection::getState)
-                .containsExactly(tuple("team-1", ConnectionState.ACTIVE));
+                .containsExactlyInAnyOrder(
+                        tuple("team-1", ConnectionState.ACTIVE), tuple("team-2", ConnectionState.ACTIVE));
+        Connection first = connectionRepository.findById(connection.getId()).orElseThrow();
+        assertThat(first.getCredentialsGeneration()).isEqualTo(connection.getCredentialsGeneration());
     }
 
-    /** The row of a former team is written again, not inserted, so no insert can refuse it. */
+    /** The row of a former team is written again, not inserted. */
     @Test
     @WithAdminUser
-    void shouldRefuseAFormerTeamWhileAnotherOneIsConnected() {
+    void shouldConnectAFormerTeamAgainBesideTheOtherOne() {
         ensureAdminMembership(workspace);
         long former = formerTeam("team-2");
         acceptTeam("team-2");
 
-        connectRequest("team-2")
-                .expectStatus()
-                .isEqualTo(HttpStatus.CONFLICT)
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
-                                + " one.");
+        connectRequest("team-2").expectStatus().isOk().expectBody(Void.class);
 
-        assertThat(connectionRepository.findById(former)).hasValueSatisfying(row -> {
-            assertThat(row.getState()).isEqualTo(ConnectionState.DISCONNECTED);
-            assertThat(row.hasCredentials()).isFalse();
-        });
+        assertThat(connectionRepository.findByWorkspaceId(workspace.getId()))
+                .extracting(Connection::getId, Connection::getState)
+                .containsExactlyInAnyOrder(
+                        tuple(connection.getId(), ConnectionState.ACTIVE), tuple(former, ConnectionState.ACTIVE));
     }
 
     @Test
@@ -731,9 +720,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .isEqualTo(HttpStatus.CONFLICT)
                 .expectBody()
                 .jsonPath("$.detail")
-                .isEqualTo(
-                        "This workspace already has a connection to Outline. Disconnect it before you connect another"
-                                + " one.");
+                .isEqualTo("This Outline workspace is already connected at " + SERVER_URL
+                        + ". A second connection would show its work twice. If Outline moved to the new"
+                        + " address, disconnect that connection first, then connect again.");
 
         Connection stored = connectionRepository.findById(connection.getId()).orElseThrow();
         assertThat(stored.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -744,16 +733,16 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     /** Both requests are past the key check before either one writes, so the lock of the workspace chooses. */
     @Test
     @WithAdminUser
-    void shouldConnectOneTeamWhenTwoConnectAtOnce() throws Exception {
+    void shouldConnectATeamOnceWhenTwoAddressesOfItConnectAtOnce() throws Exception {
         ensureAdminMembership(workspace);
         disconnect();
         var bothChecked = new CyclicBarrier(2);
-        Map.of("team-2", SERVER_URL, "team-3", NEW_SERVER_URL)
-                .forEach((team, serverUrl) -> lenient()
-                        .when(outlineApiClient.validateToken(serverUrl, team + "-key"))
+        List.of(SERVER_URL, NEW_SERVER_URL)
+                .forEach(serverUrl -> lenient()
+                        .when(outlineApiClient.validateToken(serverUrl, "team-2-key"))
                         .thenAnswer(call -> {
                             bothChecked.await(30, TimeUnit.SECONDS);
-                            return new OutlineIdentity(team, "Acme", "user-1");
+                            return new OutlineIdentity("team-2", "Acme", "user-1");
                         }));
 
         List<HttpStatusCode> answers;
@@ -761,9 +750,9 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
             // The request threads have no security context.
             String token = TestAuthUtils.getCurrentUserToken();
             Consumer<HttpHeaders> headers = request -> request.setBearerAuth(token);
-            var second = executor.submit(() -> connectStatus(SERVER_URL, "team-2", headers));
-            var third = executor.submit(() -> connectStatus(NEW_SERVER_URL, "team-3", headers));
-            answers = List.of(second.get(60, TimeUnit.SECONDS), third.get(60, TimeUnit.SECONDS));
+            var first = executor.submit(() -> connectStatus(SERVER_URL, "team-2", headers));
+            var second = executor.submit(() -> connectStatus(NEW_SERVER_URL, "team-2", headers));
+            answers = List.of(first.get(60, TimeUnit.SECONDS), second.get(60, TimeUnit.SECONDS));
         }
 
         assertThat(answers).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);

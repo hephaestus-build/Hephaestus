@@ -70,9 +70,10 @@ public class IntegrationCatalog implements Connections {
         return tool != null && tool.storesDataByConnection();
     }
 
-    /** Whether a workspace can have more than one connection of the tool: only an admin of source control can choose. */
+    /** Whether a workspace can have more than one connection of the tool: only where an admin can choose between them. */
     boolean severalConnections(IntegrationKind kind) {
-        return connectable.containsKey(kind) && kind.family() == IntegrationFamily.SCM;
+        return connectable.containsKey(kind)
+                && (kind.family() == IntegrationFamily.SCM || kind.equals(IntegrationKind.OUTLINE));
     }
 
     boolean turnedOn(IntegrationKind kind) {

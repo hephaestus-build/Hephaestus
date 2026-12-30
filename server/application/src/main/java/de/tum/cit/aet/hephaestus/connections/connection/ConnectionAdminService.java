@@ -157,9 +157,8 @@ public class ConnectionAdminService {
         }
     }
 
-    /** Only the settings of source control name a connection, so an admin could not choose between two of another tool. */
     private void refuseSecondConnection(long workspaceId, IntegrationKind kind, ConnectionConfig config) {
-        if (kind.family() != IntegrationFamily.SCM
+        if (!tools.severalConnections(kind)
                 && connectionRepository.findViewsByWorkspaceId(workspaceId).stream()
                         .anyMatch(other -> other.active()
                                 && other.kind().equals(kind)
@@ -187,6 +186,16 @@ public class ConnectionAdminService {
                         : "This workspace already has a connection to " + kind.displayName()
                                 + ". Disconnect it before you connect another one.",
                 cause);
+    }
+
+    private static ResponseStatusException connectedAtAnotherAddress(Connection connected) {
+        String tool = connected.getKind().displayName();
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "This " + tool + " workspace is already connected at "
+                        + connected.getConfig().configuredUrl()
+                        + ". A second connection would show its work twice. If " + tool
+                        + " moved to the new address, disconnect that connection first, then connect again.");
     }
 
     private InlineConnection connectInline(
@@ -225,7 +234,7 @@ public class ConnectionAdminService {
         Connection connection = previous.map(existing -> {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     // The same account at another address is the same row, so no index can refuse it.
-                    if (!locked.admitsServerOf(config)) throw alreadyConnected(kind, null);
+                    if (!locked.admitsServerOf(config)) throw connectedAtAnotherAddress(locked);
                     if (adoption.firstAttemptPendingElsewhere(locked, config)) {
                         // Time does not end this wait: no removal is sent until an instance admin acts.
                         registrations.requireProviderChanges();
