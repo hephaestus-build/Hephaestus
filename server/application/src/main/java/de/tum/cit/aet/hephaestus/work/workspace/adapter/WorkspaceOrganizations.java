@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class WorkspaceOrganizations implements WorkspaceRoots.Organizations, WorkspaceBoundPurge {
+class WorkspaceOrganizations implements WorkspaceRoots.ToolOrganizations, WorkspaceBoundPurge {
     private final WorkspaceOrganizationRepository links;
     private final OwnerScope owners;
 
@@ -37,6 +37,13 @@ class WorkspaceOrganizations implements WorkspaceRoots.Organizations, WorkspaceB
                 .collect(Collectors.toMap(
                         WorkspaceOrganizationRepository.Link::workspaceId,
                         WorkspaceOrganizationRepository.Link::organizationId));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Long> linkedTo(long workspaceId) {
+        owners.ofWorkspaceJob(workspaceId);
+        return links.linkedTo(workspaceId);
     }
 
     @Override

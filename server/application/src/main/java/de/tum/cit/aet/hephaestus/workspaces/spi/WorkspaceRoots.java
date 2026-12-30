@@ -12,12 +12,33 @@ import org.jspecify.annotations.Nullable;
  * workspace row. Only the workspace module changes the row.
  */
 public interface WorkspaceRoots {
-    /** Work owns the exclusive organization link, including while its workspace is closed. */
-    interface Organizations {
+    /** The exclusive links between organizations and workspaces, also while a workspace is closed. */
+    interface OrganizationLinks {
         Optional<Long> workspaceOf(long organizationId);
 
+        /** The organization of each workspace through the given connection, by workspace. */
         Map<Long, Long> linked(Map<Long, Long> connectionsByWorkspace);
 
+        /** The organizations of all connections of the workspace. */
+        List<Long> linkedTo(long workspaceId);
+
+        /** @return whether the workspace has this organization through this connection afterwards */
+        boolean link(long workspaceId, long connectionId, long organizationId);
+
+        void unlink(long workspaceId, long connectionId);
+
+        /** Releases the stored links under the workspace lock. A purge includes unassigned reservations. */
+        List<Long> release(long workspaceId, @Nullable Long connectionId);
+    }
+
+    /**
+     * The links that one tool stores. Each tool has one bean. It answers nothing, and changes nothing, for a connection
+     * or organization of another tool. Callers ask all of them through {@link Organizations}.
+     */
+    interface ToolOrganizations extends OrganizationLinks {}
+
+    /** The links of all tools. */
+    interface Organizations extends OrganizationLinks {
         default Optional<Long> organizationOf(long workspaceId, @Nullable Long connectionId) {
             if (connectionId == null) return Optional.empty();
             return Optional.ofNullable(linked(Map.of(workspaceId, connectionId)).get(workspaceId));
@@ -26,13 +47,6 @@ public interface WorkspaceRoots {
         default Optional<Long> organizationOf(Workspace workspace) {
             return organizationOf(workspace.getId(), workspace.getMembershipConnectionId());
         }
-
-        boolean link(long workspaceId, long connectionId, long organizationId);
-
-        void unlink(long workspaceId, long connectionId);
-
-        /** Releases the stored links under the workspace lock. A purge includes unassigned reservations. */
-        List<Long> release(long workspaceId, @Nullable Long connectionId);
     }
 
     /**

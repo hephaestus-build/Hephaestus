@@ -1,17 +1,12 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.item.Item;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 
-interface WorkspaceMirrorSources extends org.springframework.data.repository.Repository<Repository, Long> {
-
-    @Query(
-            value = "SELECT organization_id FROM workspace_organization WHERE workspace_id = :workspaceId",
-            nativeQuery = true)
-    List<Long> organizationIds(long workspaceId);
-
+interface WorkspaceMirrorSources extends Repository<Item, Long> {
     /** The stored repositories whose item is live in the workspace. A null connection selects all of them. */
     @Query(value = """
             SELECT DISTINCT i.source_id FROM item i

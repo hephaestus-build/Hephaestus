@@ -160,7 +160,7 @@ public class ScmWorkspaceContentEraser implements ConnectionDataErasure {
                 if (ids.isEmpty()) return ids;
                 var kept = Set.copyOf(teamRepository.findIdsWithoutOrganizationLinkedTo(
                         organization.getProviderId(),
-                        sources.organizationIds(workspaceId).toArray(Long[]::new),
+                        links.linkedTo(workspaceId).toArray(Long[]::new),
                         repositoryIds(workspaceId, null).toArray(Long[]::new)));
                 return ids.stream().filter(id -> !kept.contains(id)).toList();
             });

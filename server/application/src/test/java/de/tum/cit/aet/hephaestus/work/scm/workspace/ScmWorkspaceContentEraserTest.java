@@ -242,7 +242,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         when(links.release(WORKSPACE_ID, 7L)).thenReturn(List.of(17L));
         when(organizations.find(17L)).thenReturn(Optional.of(organization(17L, "acme")));
         when(sources.repositoryIds(WORKSPACE_ID, 7L)).thenReturn(List.of(101L));
-        when(sources.organizationIds(WORKSPACE_ID)).thenReturn(List.of(18L));
+        when(links.linkedTo(WORKSPACE_ID)).thenReturn(List.of(18L));
         when(sources.repositoryIds(WORKSPACE_ID, null)).thenReturn(List.of(102L));
         when(teamRepository.findIdsWithoutOrganizationLinkedTo(3L, new Long[] {17L}, new Long[] {101L}))
                 .thenReturn(List.of(201L, 202L));
