@@ -225,6 +225,7 @@ enum TableScope {
                         "passkey_challenge",
                         "passkey_credential",
                         "passkey_recovery_code",
+                        "mentor_profile",
                         "personal_goal",
                         "product_feedback_consent",
                         "slack_personal_context_grant");
