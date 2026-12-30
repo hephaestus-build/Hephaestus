@@ -228,6 +228,35 @@ const count = async (n: number, conversation = side) =>
 }
 console.log("ok the web app");
 
+// A person stops an answer while the model still writes. Their next question does not wait for it.
+{
+	const never = Promise.withResolvers<undefined>();
+	world.thinks = never.promise;
+	const [slow, next] = [randomUUID(), randomUUID()];
+	const ask = async (id: string, text: string) =>
+		accepted(world.post(maya, "event", id, said(id, text, { conversation: "stopped" }), "7"));
+	await accepted(input("stopped", { kind: "conversation", id: "stopped", op: "open" }));
+	const before = world.asked;
+	await ask(slow, "A slow question");
+	const turnOf = async (id: string) =>
+		z
+			.object({ turn: z.object({ id: z.uuid(), status: z.string() }) })
+			.parse(await timeline("submission", { id })).turn;
+	await world.until("the model has the slow question", async () => world.asked > before);
+	world.thinks = Promise.resolve();
+	const { id: turn } = await turnOf(slow);
+	await accepted(input("stop", { kind: "stop", conversation: "stopped", turn }));
+	await ask(next, "The next question");
+	await world.until("the next answer", async () => {
+		const answered = await turnOf(next);
+		return answered.status === "DONE";
+	});
+	const stopped = await turnOf(slow);
+	assert.equal(stopped.status, "STOPPED");
+	never.resolve(undefined);
+}
+console.log("ok a stopped answer holds up nothing");
+
 // A direct message of a tool. The answer leaves through Java, and its receipt comes later.
 {
 	const surface = { kind: "tool", connection: "T", channel: "D" };

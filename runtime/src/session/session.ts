@@ -235,7 +235,11 @@ export async function receiveSession(
 // from them. Rows of PostgreSQL are read through Java when a turn needs them, never copied.
 export class Session extends Erasable<Env> {
 	private session?: Promise<{ harness: Harness }>;
-	private readonly active = new Set<number>();
+	// The turns that run now, each with its transcript as soon as the model can work on it.
+	private readonly active = new Map<
+		number,
+		{ turn: Turn; transcript?: Awaited<ReturnType<typeof conversation>> }
+	>();
 	// The cause of the turn behind a model request, found by the message that carries the rows of now.
 	private readonly causes = new WeakMap<object, Cause>();
 	// The same message, where the rows of now could not be read.
@@ -387,6 +391,9 @@ export class Session extends Erasable<Env> {
 			}
 		});
 		await this.reset();
+		if (result.ok && entry.body.kind === "stop") {
+			this.halt();
+		}
 		return result;
 	}
 	async inspect(at: Identity, query: Inspection) {
@@ -466,6 +473,7 @@ export class Session extends Erasable<Env> {
 						kv.put("closed", true);
 					}
 				});
+				this.halt();
 				await storage.setAlarm(Date.now() + 1);
 			}
 			if (op === "open") {
@@ -852,7 +860,7 @@ export class Session extends Erasable<Env> {
 		if (this.active.has(turn.position)) {
 			return;
 		}
-		this.active.add(turn.position);
+		this.active.set(turn.position, { turn });
 		const again = (reason: string) => storage.transactionSync(() => journal.again(turn, reason));
 		try {
 			if (this.closing) {
@@ -874,6 +882,7 @@ export class Session extends Erasable<Env> {
 			if (!journal.current(turn)) {
 				return;
 			}
+			this.active.set(turn.position, { turn, transcript: room });
 			storage.kv.put(`pi:turn:${room.id}`, turn.position);
 			const submission = await room.submit(
 				{
@@ -886,6 +895,8 @@ export class Session extends Erasable<Env> {
 			);
 			const known = `pi:known:${transcriptOf(turn)}`;
 			storage.kv.put(known, Math.max(storage.kv.get<number>(known) ?? 0, journal.newest(turn)));
+			// A stop can come while the input is on its way.
+			this.halt();
 			await submission.wait(cx);
 			again("The turn ended without a decision.");
 		} catch {
@@ -894,6 +905,14 @@ export class Session extends Erasable<Env> {
 			}
 		} finally {
 			this.active.delete(turn.position);
+		}
+	}
+	// The next question of a conversation does not wait for the model request of a stopped turn.
+	private halt() {
+		for (const { turn, transcript } of this.active.values()) {
+			if (transcript && this.journal.timeline.state(turn.id)?.status === "STOPPED") {
+				this.ctx.waitUntil(transcript.abort(cx));
+			}
 		}
 	}
 	private async wakeAfter(run: Promise<unknown>) {
@@ -971,7 +990,8 @@ export class Session extends Erasable<Env> {
 			}
 		}
 		for (const turn of first.values()) {
-			if (!this.active.has(turn.position)) {
+			// An end of the earlier turn's request must not reach the next turn of the conversation.
+			if (![...this.active.values()].some((one) => one.turn.room === turn.room)) {
 				this.ctx.waitUntil(this.wakeAfter(this.run(turn, harness, java, sizes)));
 			}
 		}

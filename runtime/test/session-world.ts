@@ -96,6 +96,8 @@ export class World extends AsyncDisposableStack {
 	hold: (session: Address) => boolean = none;
 	// The model answers after this. A script that returns "stop" stops the process instead.
 	thinks: Promise<unknown> = Promise.resolve();
+	// How many requests reached the model.
+	asked = 0;
 	script: (view: View, owner: string) => Call | "stop" = noScript;
 	private readonly dies = new Map<string, (() => void) | undefined>();
 	private waking: { session: Address; key: string }[] = [];
@@ -298,6 +300,7 @@ export class World extends AsyncDisposableStack {
 		const raw = await bodyOf(request);
 		const op = request.url?.split("/").at(-1) ?? "";
 		if (op === "completions") {
+			this.asked += 1;
 			await this.thinks;
 			if (this.die("provider:before")) {
 				response.destroy();
