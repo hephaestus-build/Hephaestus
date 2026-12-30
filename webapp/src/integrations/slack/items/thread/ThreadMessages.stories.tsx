@@ -31,6 +31,7 @@ export const Complete = meta.story({
 		await expect(canvas.getByText("Priya Nair")).toBeVisible();
 		await expect(canvas.queryByText("Unknown account")).toBeNull();
 		await expect(canvas.queryByText("This is part of the thread.")).toBeNull();
+		await expect(canvas.queryByText(/As of/u)).toBeNull();
 		const [sent] = canvas.getAllByText("about 3 hours ago");
 		await expect(sent).toHaveAttribute("datetime", threadStarted.toISOString());
 		// The exact time is on hover, to the minute.
