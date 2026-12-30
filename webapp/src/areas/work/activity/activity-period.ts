@@ -9,6 +9,7 @@ import {
 	toDayParam,
 } from "@/lib/date-range-search";
 import { formatDayRange } from "@/lib/dates";
+import { capitalise } from "@/lib/text";
 
 import { ACTIVITY_RANGE_DEFS, ACTIVITY_RANGES } from "./activity-range";
 
@@ -107,6 +108,11 @@ export function previousPeriodName(period: ActivityPeriod): string | undefined {
 	return period.kind === "preset"
 		? PRESET_LABELS[period.preset].previous
 		: daysBefore(differenceInCalendarDays(period.to, period.from) + 1);
+}
+
+/** The same period as the label of a figure: "Previous 30 days". */
+export function previousPeriodLabel(period: ActivityPeriod): string {
+	return capitalise((previousPeriodName(period) ?? "").replace(/^the /u, ""));
 }
 
 /**

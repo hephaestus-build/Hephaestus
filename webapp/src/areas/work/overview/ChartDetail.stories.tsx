@@ -1,13 +1,12 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { periodLabel, previousPeriodName } from "@/areas/work/activity/activity-period";
+import { periodLabel, previousPeriodLabel } from "@/areas/work/activity/activity-period";
 import { chartDays } from "@/areas/work/chart-level";
 import { filterText, type WorkQuery } from "@/areas/work/work-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LevelBody } from "@/integrations/levels/LevelBody";
 import { workType } from "@/integrations/registry";
-import { capitalise } from "@/lib/text";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { minutesBefore } from "@/stories/story-clock";
@@ -48,7 +47,7 @@ function overviewOf(period: ChartPeriod): WorkOverviewData {
 		period: {
 			...overview.period,
 			label: periodLabel(days),
-			previous: capitalise(previousPeriodName(days) ?? ""),
+			previous: previousPeriodLabel(days),
 		},
 	};
 }
