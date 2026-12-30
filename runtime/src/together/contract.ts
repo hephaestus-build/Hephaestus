@@ -34,6 +34,7 @@ type Done<T> = { ok: true } & T;
 /** What runs, what is open and what was said on a matter. Every write on a matter returns it. */
 export interface Picture {
 	matter: Ref;
+	/** Each task on the matter. Its words are empty if a reader of the asking session may not open them. */
 	tasks: Task[];
 	/** Questions and requests on the matter that have not ended, with who has them. */
 	open: { message: Message; deliveries: Delivery[] }[];

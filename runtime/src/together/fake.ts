@@ -466,7 +466,7 @@ export class Database {
 			messages: waiting.flatMap((one) => this.messages.get(one.message) ?? []),
 			owed,
 			ends: ends.map(({ circle: _circle, ...delivery }) => delivery),
-			tasks,
+			tasks: tasks.map((task) => this.taskFor(session, task)),
 			news,
 			briefings: briefings.map((one) => ({
 				...one,
@@ -865,6 +865,29 @@ export class Database {
 			personal: personal.length,
 		};
 	}
+	/**
+	 * A task as a session may see it. That it runs is known to everybody on its subject, so nobody
+	 * starts it twice. Its words are shown only if each reader of the session may open them.
+	 */
+	private taskFor(session: Address, task: Task): Task {
+		const mine = this.people(circles(session)[0] ?? { people: [] });
+		const may = (sources: Source[]) =>
+			mine.every((person) => sources.every((source) => this.opens(person, source)));
+		const { by } = task.instruction;
+		const readers = typeof by === "string" ? circles(by)[0] : { people: [by.person] };
+		const { result, offered, waitsFor, ...rest } = task;
+		const shown =
+			by === session || may([{ kind: "conversation", id: "", readers: readers ?? { people: [] } }]);
+		return {
+			...rest,
+			...(shown ? {} : { instruction: { ...task.instruction, text: "" }, inputs: [] }),
+			...(offered === undefined ? {} : { offered: shown ? offered : { ...offered, why: "" } }),
+			...(waitsFor === undefined || !shown ? {} : { waitsFor }),
+			...(result === undefined || !(task.owner === session || may(result.sources))
+				? {}
+				: { result }),
+		};
+	}
 	look(session: Address, matter: Ref): Picture {
 		const about = (matters: Ref[]) => matters.some((one) => same(one, matter));
 		const mine = circles(session)[0] ?? { people: [] };
@@ -885,7 +908,9 @@ export class Database {
 			.filter((one) => one.deliveries.length > 0);
 		const picture: Picture = {
 			matter,
-			tasks: [...this.tasks.values()].filter((task) => about(task.matters)),
+			tasks: [...this.tasks.values()]
+				.filter((task) => about(task.matters))
+				.map((task) => this.taskFor(session, task)),
 			open,
 		};
 		const item = matter.kind === "item" ? this.items.get(matter.id) : undefined;

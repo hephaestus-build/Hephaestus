@@ -32,9 +32,14 @@ export function internalIds(text: string, known: readonly string[]) {
 }
 
 export const refText = (ref: Ref) => `${ref.kind}:${ref.id}`;
-const who = (owner: Task["owner"]) =>
+export const ownerText = (owner: Task["owner"]) =>
 	typeof owner === "string" ? owner : `person:${owner.person}`;
 export const quote = (text: string) => `"${text.replaceAll("\n", " ").trim()}"`;
+/** The words of a task, or that they are for other readers. */
+export const taskWords = (task: Task) =>
+	task.instruction.text === ""
+		? "(its words are not for the readers of this session)"
+		: quote(task.instruction.text);
 const expects = {
 	nothing: "For your information.",
 	answer: "Expects an answer.",
@@ -67,8 +72,8 @@ function messageText(message: Message) {
 const endText = (end: Delivery) =>
 	`- ${end.message} to ${end.to}: ${end.state === "impossible" ? "not delivered" : end.state}${end.reason === undefined ? "" : `. ${end.reason}`}`;
 function taskText(task: Task, session?: Address) {
-	const mine = task.owner === session ? "yours" : `of ${who(task.owner)}`;
-	const parts = [`- ${task.id}, ${mine}, ${task.state}: ${quote(task.instruction.text)}`];
+	const mine = task.owner === session ? "yours" : `of ${ownerText(task.owner)}`;
+	const parts = [`- ${task.id}, ${mine}, ${task.state}: ${taskWords(task)}`];
 	if (task.offered !== undefined) {
 		parts.push(
 			task.offered.to === session

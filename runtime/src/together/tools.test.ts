@@ -233,7 +233,7 @@ await test("a task: started once, offered, accepted, returned", async () => {
 	const second = { ...start, name: "explain-retry-shorter", text: "Explain it in two sentences." };
 	assert.match(
 		await work.start_task.run(second, onWork),
-		/^Nothing was started\. Your task-1 runs on this subject.*call steer/u,
+		/^Nothing was started\..*\n- task-1, yours: "Explain the retry rule to Maya\."\n.*call steer/u,
 	);
 	assert.equal(db.tasks.size, 1);
 	assert.equal(
@@ -272,6 +272,35 @@ await test("a task: started once, offered, accepted, returned", async () => {
 	assert.match(await work.steer.run({ task: "task-1", text: "Shorter." }, onWork), /^Refused/u);
 	assert.equal(await mentor.give_back.run({ task: "task-1" }, withMaya), "task-1 is returned.");
 	assert.match(await work.look.run({ about: "item:pr-7" }, onWork), /task-1, yours, givenBack/u);
+});
+
+await test("a task of another session is seen before the same work starts twice, without private words", async () => {
+	const db = database();
+	const work = together(seat(db, work7));
+	const mentor = together(seat(db, mayas));
+	const check = { about: ["item:pr-7"], name: "check", text: "Does the retry work?" };
+	await work.start_task.run(check, onWork);
+	const own = { about: ["item:pr-7"], name: "her-question", text: "SECRET: she is afraid of it." };
+	assert.match(
+		await mentor.start_task.run(own, withMaya),
+		/^Nothing was started\..*\n- task-1, of work:pr-7: "Does the retry work\?"\n.*ask that session/u,
+	);
+	assert.match(
+		await mentor.start_task.run({ ...own, besides: "task-1" }, withMaya),
+		/^Started task-2/u,
+	);
+	const task2 = db.tasks.get("task-2");
+	assert.ok(task2);
+	task2.result = {
+		text: "SECRET result",
+		sources: [{ kind: "conversation", id: "private-maya", readers: { people: ["maya"] } }],
+	};
+	const looked = await work.look.run({ about: "item:pr-7" }, onWork);
+	assert.match(looked, /task-2, of mentor:team\/maya, running: \(its words are not for/u);
+	const refused = await work.start_task.run({ ...check, name: "again" }, onWork);
+	await mentor.hand_over.run({ task: "task-2", to: "work:pr-7", why: "SECRET why" }, withMaya);
+	assert.doesNotMatch(looked + refused + wake(db, work7).text, /SECRET/u);
+	assert.match(await mentor.look.run({ about: "item:pr-7" }, withMaya), /SECRET: she is afraid/u);
 });
 
 await test("a form that is not right is refused in words, and nothing is written", async () => {

@@ -10,7 +10,7 @@ import { arr, bool, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi
 
 import type { Draft, Together } from "./contract.ts";
 import type { Address, Cause, Id, Ref, Role, Source, Until } from "./forms.ts";
-import { pictureText, quote, refText } from "./render.ts";
+import { ownerText, pictureText, quote, refText, taskWords } from "./render.ts";
 
 /** What the tools need from the session that carries them. */
 export interface Seat<C = ToolExecutionApi> {
@@ -144,10 +144,7 @@ export function together<C>(seat: Seat<C>) {
 		if (answer.ok) {
 			return done;
 		}
-		const owner =
-			answer.owner === undefined
-				? ""
-				: ` Its owner is ${typeof answer.owner === "string" ? answer.owner : `person:${answer.owner.person}`}.`;
+		const owner = answer.owner === undefined ? "" : ` Its owner is ${ownerText(answer.owner)}.`;
 		return `Refused: ${answer.reason}.${owner}`;
 	};
 	return {
@@ -284,7 +281,7 @@ export function together<C>(seat: Seat<C>) {
 		}),
 		start_task: tool({
 			name: "start_task",
-			description: `Start work that you own until it is done or handed over. Call look first: if the same work runs, do not start it again. To correct work of yours that runs, use steer. Set "besides" to the id of your running task only if this is different work on the same subject. ${forms}`,
+			description: `Start work that you own until it is done or handed over. Call look first: if the same work runs, do not start it again. To correct work of yours that runs, use steer. Set "besides" to the id of a running task, yours or of another session, only if this is different work on the same subject. ${forms}`,
 			parameters: obj({ about: arr(str()), text: str(), name: str(), besides: opt(str()) }),
 			run: async (a, api) => {
 				const matters = each(a.about, ref);
@@ -296,16 +293,20 @@ export function together<C>(seat: Seat<C>) {
 					matters.map(async (matter) => seat.call("look", { session: seat.session, matter })),
 				);
 				const tasks = pictures.flatMap((picture) => picture.tasks);
-				const running = tasks.some((task) => task.key === key)
-					? undefined
-					: tasks.find(
-							(task) =>
-								task.owner === seat.session &&
-								task.id !== a.besides &&
-								(task.state === "running" || task.state === "waiting"),
-						);
-				if (running !== undefined) {
-					return `Nothing was started. Your ${running.id} runs on this subject: ${quote(running.instruction.text)} To correct it, call steer. If this is different work, call start_task again with besides="${running.id}".`;
+				const running = tasks.filter(
+					(task) => task.state === "running" || task.state === "waiting",
+				);
+				// Another session's task counts too: it may already settle this question.
+				if (
+					running.length > 0 &&
+					!tasks.some((task) => task.key === key) &&
+					!running.some((task) => task.id === a.besides)
+				) {
+					const lines = running.map(
+						(task) =>
+							`- ${task.id}, ${task.owner === seat.session ? "yours" : `of ${ownerText(task.owner)}`}: ${taskWords(task)}`,
+					);
+					return `Nothing was started. This runs on the subject already:\n${[...new Set(lines)].join("\n")}\nTo correct a task of yours, call steer. If one of another session settles your question, ask that session with send. If yours is different work, call start_task again with besides set to one of these ids.`;
 				}
 				const request = {
 					by: seat.session,
@@ -316,12 +317,8 @@ export function together<C>(seat: Seat<C>) {
 					cause: await seat.cause(api),
 				};
 				const answer = await write(api, "start", request, async () => seat.call("start", request));
-				const owner =
-					typeof answer.task.owner === "string"
-						? answer.task.owner
-						: `person:${answer.task.owner.person}`;
 				return answer.existing
-					? `This work already exists as ${answer.task.id}, owned by ${owner}, ${answer.task.state}. Nothing was started.`
+					? `This work already exists as ${answer.task.id}, owned by ${ownerText(answer.task.owner)}, ${answer.task.state}. Nothing was started.`
 					: `Started ${answer.task.id}. You own it.`;
 			},
 		}),
