@@ -84,44 +84,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             + "de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus.PENDING))")
     boolean existsPurgeBlockingWork(@Param("workspaceId") Long workspaceId);
 
-    /**
-     * The practices of a job: each one is a session of the measurement with one model call in flight. A historical job
-     * with no recorded assignments counts as one.
-     */
-    String PRACTICES = """
-        CASE WHEN jsonb_typeof(j.input->'assignments')='array'
-             THEN GREATEST(1, jsonb_array_length(j.input->'assignments')) ELSE 1 END""";
-
-    interface StoppedCallCount {
-        String getKind();
-
-        String getReason();
-
-        long getCalls();
-    }
-
-    @Query(
-            value = "SELECT kind, reason, calls FROM public.close_review_steps(:workspaceId, :jobId)",
-            nativeQuery = true)
-    List<StoppedCallCount> closeCalls(@Param("workspaceId") long workspaceId, @Param("jobId") UUID jobId);
-
-    /**
-     * Unfenced by the run: a requester's cancel ends whichever attempt runs, and its run with it.
-     *
-     * @return rows updated (0 or 1)
-     */
-    @WorkspaceAgnostic("ID-based cancel; job ID from worker-local drain or user-scoped admin call")
-    @Modifying(flushAutomatically = true, clearAutomatically = true)
-    @Query("UPDATE ReviewJob j SET j.status = de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus.CANCELLED, "
-            + "j.completedAt = :now, j.errorMessage = :error, j.cancellationReason = :reason "
-            + "WHERE j.id = :id AND j.status IN :fromStatuses")
-    int transitionToCancelled(
-            @Param("id") UUID id,
-            @Param("now") Instant now,
-            @Param("error") @Nullable String error,
-            @Param("reason") ReviewJobCancellationReason reason,
-            @Param("fromStatuses") Collection<ReviewJobStatus> fromStatuses);
-
     /** The caller bound the workspace: the steps show no row without it. */
     @Query("SELECT DISTINCT j.reviewId FROM ReviewJob j"
             + " WHERE j.workspaceId = :workspaceId AND j.reviewId IN :reviewIds AND (j.output IS NOT NULL"
@@ -211,8 +173,6 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             return handedOff == null ? List.of(getRunId()) : List.of(getRunId(), handedOff);
         }
     }
-
-    String NOT_ADMITTED = "j.admissionDigest IS NULL";
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT j FROM ReviewJob j WHERE j.id = :id AND j.workspaceId = :workspaceId")

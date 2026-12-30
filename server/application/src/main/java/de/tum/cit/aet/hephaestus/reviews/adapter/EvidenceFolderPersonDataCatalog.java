@@ -10,8 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataStores;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.spi.JobEvidence;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
@@ -74,7 +72,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     private final ObjectMapper mapper;
     private final RecordedScmWork recordedWork;
     private final ObjectProvider<PrivateFeedbackCalls> privateCalls;
-    private final ObjectProvider<ReviewJobLifecycleService> lifecycles;
     private final ObjectProvider<UnattributedResults> unattributed;
 
     public EvidenceFolderPersonDataCatalog(
@@ -83,7 +80,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
             ObjectMapper mapper,
             RecordedScmWork recordedWork,
             ObjectProvider<PrivateFeedbackCalls> privateCalls,
-            ObjectProvider<ReviewJobLifecycleService> lifecycles,
             ObjectProvider<UnattributedResults> unattributed,
             ObjectProvider<CalibrationCleanup> calibration) {
         this.calibration = calibration;
@@ -92,7 +88,6 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
         this.mapper = mapper;
         this.recordedWork = recordedWork;
         this.privateCalls = privateCalls;
-        this.lifecycles = lifecycles;
         this.unattributed = unattributed;
     }
 
@@ -218,7 +213,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                                 .toList();
                     }
 
-                    // The copies' erasure cancels the jobs and deletes these rows first; this deletes what remains.
+                    // The copies' erasure deletes these rows first; this deletes what remains.
                     @Override
                     public void prepareErasure(PersonDataSelection selection, PersonScope frozenScope) {}
 
@@ -542,8 +537,7 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
     }
 
     /**
-     * Marks the selected copies erased, then cancels their open jobs and deletes their captured work and their steps. From
-     * then on, no attempt can admit or retain the copies or store a step.
+     * Marks the selected copies erased, then deletes the captured work and the steps of their jobs.
      */
     private void requestRemoval(PersonDataSelection selection) {
         var jobs = new LinkedHashMap<UUID, Long>();
@@ -561,24 +555,9 @@ public class EvidenceFolderPersonDataCatalog implements PersonDataCatalog, JobEv
                     UUID.fromString(key.columns().get("job_id")),
                     Long.parseLong(key.columns().get("workspace_id")));
         jobs.forEach((jobId, workspaceId) -> {
-            if (running(jobId, workspaceId)) {
-                try {
-                    lifecycles.getObject().cancel(workspaceId, jobId);
-                } catch (ReviewJobStateConflictException raced) {
-                    if (running(jobId, workspaceId)) throw raced;
-                }
-            }
             jdbc.update("DELETE FROM review_attempt_input WHERE job_id=? AND workspace_id=?", jobId, workspaceId);
             eraseSteps(jobId, workspaceId);
         });
-    }
-
-    private boolean running(UUID jobId, long workspaceId) {
-        return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS(SELECT 1 FROM review_job WHERE id=? AND workspace_id=? AND status IN ('QUEUED','RUNNING'))",
-                Boolean.class,
-                jobId,
-                workspaceId));
     }
 
     /** A receipt that retention deleted is removed too. */
