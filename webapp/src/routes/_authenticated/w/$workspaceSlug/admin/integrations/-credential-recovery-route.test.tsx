@@ -41,14 +41,15 @@ import { holdReadRetry } from "@/test/read-retry";
 import { loadRouteCode, ROUTE_RENDER_WAIT, renderRouteAtWithRouter } from "@/test/router-harness";
 
 const overviewUrl = "/w/acme/admin/integrations";
-const scmUrl = `${overviewUrl}/scm`;
-const slackUrl = `${overviewUrl}/slack`;
-const outlineUrl = `${overviewUrl}/outline`;
+/** The level of a connection, and the level that adds one. */
+const levelUrl = (id: number) => `${overviewUrl}?detail=connection%3A${id}`;
+const addUrl = (kind: string) => `${overviewUrl}?detail=add%3A${kind}`;
+/** Each test serves connection 7 unless it says otherwise. */
+const scmUrl = levelUrl(7);
+const slackUrl = levelUrl(7);
+const outlineUrl = levelUrl(7);
 
-beforeAll(
-	async () => loadRouteCode(overviewUrl, scmUrl, slackUrl, outlineUrl),
-	ROUTE_RENDER_WAIT.timeout,
-);
+beforeAll(async () => loadRouteCode(overviewUrl), ROUTE_RENDER_WAIT.timeout);
 
 const acme = { path: { workspaceSlug: "acme" } };
 const catalogKey = getIntegrationCatalogQueryKey(acme);
@@ -229,39 +230,17 @@ const stopReceipt = (stop: number) => `00000000-0000-4000-8000-${String(stop).pa
 
 async function openInOtherWorkspace(
 	router: ReturnType<typeof renderRouteAtWithRouter>["router"],
-	integration: "scm" | "slack" | "outline",
+	id: number,
 ) {
-	await act(async () => router.navigate({ to: `/w/other/admin/integrations/${integration}` }));
+	await act(async () =>
+		router.navigate({ href: `/w/other/admin/integrations?detail=connection%3A${id}` }),
+	);
 }
 
 describe("selecting a source control connection", () => {
-	it("clears a project draft when the only account at a legacy address changes", async () => {
-		const { entry, detail } = mockConnection("GITLAB");
-		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		const user = userEvent.setup();
-		await user.type(
-			await screen.findByLabelText("Add a project", undefined, ROUTE_RENDER_WAIT),
-			"team/draft",
-		);
-		entry.connectionId = 8;
-		entry.reference = exampleReference({
-			provider: "GITLAB",
-			kind: "tool",
-			id: "8",
-			title: "Second GitLab",
-		});
-		server.use(
-			http.get("*/workspaces/acme/connections/8", () =>
-				HttpResponse.json({ ...detail, id: 8, reference: entry.reference }),
-			),
-		);
-		await reread(queryClient, catalogKey);
-		await waitFor(() => expect(screen.getByLabelText("Add a project")).toHaveProperty("value", ""));
-	});
-
 	it("reads the connection in the address and clears its draft on switching", async () => {
 		const reads = serveTwoConnections();
-		const { router } = renderRouteAtWithRouter(`${scmUrl}?connectionId=8`);
+		const { router } = renderRouteAtWithRouter(levelUrl(8));
 		const user = userEvent.setup();
 		const input = await screen.findByLabelText(
 			"New personal access token",
@@ -269,31 +248,25 @@ describe("selecting a source control connection", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await user.type(input, "draft");
-		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["8"])));
-		await act(async () =>
-			router.navigate({
-				to: "/w/$workspaceSlug/admin/integrations/scm",
-				params: { workspaceSlug: "acme" },
-				search: { connectionId: 7 },
-			}),
+		// The list reads every connection. The level shows the one in the address.
+		await waitFor(() => expect(new Set(reads)).toStrictEqual(new Set(["7", "8"])));
+		expect(within(screen.getByRole("dialog")).queryAllByText("Second GitHub")).not.toHaveLength(0);
+		await act(async () => router.navigate({ href: levelUrl(7) }));
+		await waitFor(() =>
+			expect(within(screen.getByRole("dialog")).queryAllByText("Second GitHub")).toHaveLength(0),
 		);
-		await waitFor(() => expect(reads.at(-1)).toBe("7"));
 		await expect(screen.findByLabelText("New personal access token")).resolves.toHaveProperty(
 			"value",
 			"",
 		);
 	});
-	it.each(["", "?connectionId=99"])(
-		"returns to the catalog when the address selects no unique connection (%s)",
-		async (search) => {
-			serveTwoConnections();
-			const { router } = renderRouteAtWithRouter(scmUrl + search);
-			await waitFor(
-				() => expect(router.state.location.pathname).toBe(overviewUrl),
-				ROUTE_RENDER_WAIT,
-			);
-		},
-	);
+	it("says that a connection is unavailable when the address names none of the workspace", async () => {
+		serveTwoConnections();
+		const { router } = renderRouteAtWithRouter(levelUrl(99));
+		await screen.findByText("Connection unavailable", undefined, ROUTE_RENDER_WAIT);
+		expect(router.state.location.search.detail).toBe("connection:99");
+		expect(screen.queryByLabelText("New personal access token")).toBeNull();
+	});
 });
 
 function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
@@ -317,9 +290,11 @@ describe("connecting another tool", () => {
 		const { router } = renderRouteAtWithRouter(overviewUrl);
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("link", { name: "Connect GitHub" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", { name: "Add organization to GitHub" }, ROUTE_RENDER_WAIT),
 		);
-		await waitFor(() => expect(router.state.location.search).toStrictEqual({ connect: "GITHUB" }));
+		await waitFor(() =>
+			expect(router.state.location.search).toStrictEqual({ detail: "add:GITHUB" }),
+		);
 		await press(user, "Continue to GitHub");
 		await dismissConfirmAccess();
 		expect(install.requests).toHaveLength(1);
@@ -346,17 +321,13 @@ describe("connecting another tool", () => {
 			search: "",
 		},
 		{ reason: "ambiguous", offers: [offer("GITHUB"), offer("GITHUB")], search: "" },
-		{ reason: "conflicting ID", offers: [offer("GITHUB")], search: "&connectionId=7" },
 	])(
-		"returns to Integrations without opening another account ($reason)",
+		"opens no form for an account that the catalog does not offer ($reason)",
 		async ({ offers, search }) => {
 			const { entry } = mockConnection("GITHUB", 42);
 			serveRead("*/workspaces/acme/connections/catalog", [entry, ...offers]);
-			const { router } = renderRouteAtWithRouter(`${scmUrl}?connect=GITHUB${search}`);
-			await waitFor(
-				() => expect(router.state.location.pathname).toBe(overviewUrl),
-				ROUTE_RENDER_WAIT,
-			);
+			renderRouteAtWithRouter(addUrl("GITHUB") + search);
+			await screen.findByText("Connection unavailable", undefined, ROUTE_RENDER_WAIT);
 			expect(screen.queryByRole("link", { name: /Manage installation/u })).toBeNull();
 			expect(screen.queryByRole("button", { name: "Continue to GitHub" })).toBeNull();
 		},
@@ -369,7 +340,7 @@ describe("connecting another tool", () => {
 			creationPolicy: "SELF_SERVICE",
 			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
 		});
-		const { router, queryClient } = renderRouteAtWithRouter(`${scmUrl}?connect=GITLAB`);
+		const { queryClient } = renderRouteAtWithRouter(addUrl("GITLAB"));
 		const user = userEvent.setup();
 		await user.type(
 			await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
@@ -377,7 +348,7 @@ describe("connecting another tool", () => {
 		);
 		catalog.answer([entry]);
 		await reread(queryClient, catalogKey);
-		await waitFor(() => expect(router.state.location.pathname).toBe(overviewUrl));
+		await screen.findByText("Connection unavailable");
 		expect(screen.queryByLabelText("Access token")).toBeNull();
 	});
 
@@ -410,7 +381,7 @@ describe("connecting another tool", () => {
 		const { router } = renderRouteAtWithRouter(overviewUrl);
 		const user = userEvent.setup();
 		await user.click(
-			await screen.findByRole("link", { name: "Connect GitLab" }, ROUTE_RENDER_WAIT),
+			await screen.findByRole("link", { name: "Add group to GitLab" }, ROUTE_RENDER_WAIT),
 		);
 
 		const input = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
@@ -427,9 +398,9 @@ describe("connecting another tool", () => {
 		await press(user, "Next");
 		expect(screen.queryByLabelText("Short name")).toBeNull();
 		await user.click(await screen.findByRole("radio", { name: /^Selected projects/u }));
-		expect(screen.getByRole("button", { name: "Connect GitLab" })).toHaveProperty("disabled", true);
+		expect(screen.getByRole("button", { name: "Connect" })).toHaveProperty("disabled", true);
 		await user.click(await screen.findByRole("checkbox", { name: "Web" }));
-		await press(user, "Connect GitLab");
+		await press(user, "Connect");
 		await dismissConfirmAccess();
 		expect(write.requests).toHaveLength(1);
 		expect(JSON.stringify(sessionStorage)).not.toContain("sample-token");
@@ -457,9 +428,9 @@ describe("connecting another tool", () => {
 			state: "ACTIVE",
 			reference,
 		});
-		await press(user, "Connect GitLab");
+		await press(user, "Connect");
 		await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search).toStrictEqual({ connectionId: 8 });
+		expect(router.state.location.search).toStrictEqual({ detail: "connection:8" });
 		const sent = {
 			kind: "GITLAB",
 			serverUrl,
@@ -605,7 +576,9 @@ describe("GitLab", () => {
 		);
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		const warning = "GitLab no longer accepts this token";
-		await screen.findByText(warning, undefined, ROUTE_RENDER_WAIT);
+		// The row of the list says it too. These checks read the level.
+		const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+		await level.findByText(warning, undefined, ROUTE_RENDER_WAIT);
 		await screen.findByText("The token expires on 5 December 2026.");
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 
@@ -616,20 +589,20 @@ describe("GitLab", () => {
 		await press(user, "Replace token");
 		await screen.findByText("This connection changed.");
 		expect(input).toHaveProperty("value", "  new-token  ");
-		screen.getByText(warning);
+		level.getByText(warning);
 
 		await press(user, "Replace token");
 		await waitFor(() => expect(input).toHaveProperty("value", ""));
 		expect(sent).toStrictEqual([{ token: "new-token" }, { token: "new-token" }]);
 		// Both reads after the replacement failed, so nothing says yet that GitLab accepts the token.
-		screen.getByText(warning);
+		level.getByText(warning);
 
 		// The catalog can carry the old refusal for longer than the connection itself.
 		catalog.answer([refusedEntry]);
 		connection.answer({ ...detail, tokenExpiresAt: "2031-01-02" });
 		await reread(queryClient, catalogKey, readQueryKey({ path: { workspaceSlug: "acme", id: 7 } }));
 		await screen.findByText("The token expires on 2 January 2031.");
-		expect(screen.queryByText(warning)).toBeNull();
+		expect(level.queryByText(warning)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 
 		catalog.answer([entry]);
@@ -654,8 +627,8 @@ describe("GitLab", () => {
 			requests.push(`${request.method} ${apiPathOf(request.url)}`);
 		};
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
-		const outage = "We could not load the Source control connection";
-		await screen.findByText(outage, undefined, ROUTE_RENDER_WAIT);
+		// Before the first answer nothing says which tool the connection belongs to.
+		await screen.findByText("Couldn’t load integrations", undefined, ROUTE_RENDER_WAIT);
 		server.events.on("request:start", record);
 		try {
 			expect(statusReads).toStrictEqual([]);
@@ -682,7 +655,7 @@ describe("GitLab", () => {
 
 			catalog.fail(503);
 			await reread(queryClient, catalogKey);
-			await screen.findByText(outage);
+			await screen.findByText(/^We could not load the .+ connection$/u);
 			showsNothingToManage();
 
 			catalog.answer([entry]);
@@ -1021,7 +994,7 @@ describe("GitHub", () => {
 				});
 			}),
 		);
-		renderRouteAtWithRouter(`${scmUrl}?status=success`);
+		renderRouteAtWithRouter(`${scmUrl}&status=success&tool=GITHUB`);
 		// jsdom's name drops the space before the new-tab words; Chromium keeps it, and the stories check it.
 		const manage = { name: /^Manage installation on GitHub/u };
 		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
@@ -1038,7 +1011,7 @@ describe("GitHub", () => {
 		expect(requests).toStrictEqual([]);
 		await press(user, "Disconnect GitHub");
 		await screen.findByText(/on the GitHub account/u);
-		screen.getByText("acme-org");
+		expect(screen.getAllByText("acme-org")).not.toHaveLength(0);
 		expect(screen.queryByRole("link", manage)).toBeNull();
 		try {
 			await press(user, "Reconnect GitHub");
@@ -1108,7 +1081,8 @@ describe("GitHub", () => {
 		);
 		const { queryClient, router } = renderRouteAtWithRouter(scmUrl);
 		const user = userEvent.setup();
-		await screen.findByText("The stored token cannot be read", undefined, ROUTE_RENDER_WAIT);
+		const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+		await level.findByText("The stored token cannot be read", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull();
 		await press(user, "Disconnect GitHub…");
 		const dialog = within(await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" }));
@@ -1128,7 +1102,7 @@ describe("GitHub", () => {
 		await press(user, "Replace token");
 		await screen.findByRole("button", { name: "Replacing token…" });
 		try {
-			await openInOtherWorkspace(router, "scm");
+			await openInOtherWorkspace(router, 7);
 			await waitFor(() => expect(otherPages).toStrictEqual(["0"]));
 			expect(screen.queryByText("123,456")).toBeNull();
 			expect(screen.getByLabelText(label)).toHaveProperty("value", "");
@@ -1200,18 +1174,11 @@ function serveSyncRuns(kind: "GITHUB" | "GITLAB") {
 	return { entry, state };
 }
 
-/** A stopping run that the overview cannot repeat. */
-function offersNoRetry() {
-	const button = screen.getByRole("button", { name: "Stopping…" });
-	expect(button.getAttribute("aria-disabled")).toBe("true");
-	expect(screen.queryByRole("button", { name: /^Check and retry/u })).toBeNull();
-}
-
 describe("a sync", () => {
 	const followedRun = { name: /This run/u };
 
 	it("is followed from its start to its end, announced once for each change, and canceled as the run that is shown", async () => {
-		const { entry, state } = serveSyncRuns("GITHUB");
+		const { state } = serveSyncRuns("GITHUB");
 		state.previous = [{ ...queuedJob, id: 50, status: "FAILED" }];
 		const { queryClient } = renderRouteAtWithRouter(scmUrl);
 		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
@@ -1288,52 +1255,31 @@ describe("a sync", () => {
 			cancelReply.resolve();
 			observer.disconnect();
 		}
-
-		entry.connectionId = 8;
-		entry.reference = exampleReference({
-			provider: entry.kind,
-			kind: "tool",
-			id: "8",
-			title: entry.displayName,
-		});
-		await reread(queryClient, catalogKey);
-		await screen.findByText("No syncs yet");
-		expect(screen.queryByRole("link", { name: "Sync history" })).toBeNull();
 	});
 
-	it("shows no health after a refusal on the overview, repeats only a stopping sync, and is followed on its own page", async () => {
+	it("says in the list how the sync of a connection stands, and follows the run in its level", async () => {
 		const { state } = serveSyncRuns("GITLAB");
 		const { queryClient } = renderRouteAtWithRouter(overviewUrl);
-		await screen.findByRole("button", { name: "Sync now" }, ROUTE_RENDER_WAIT);
+		const row = await screen.findByRole("link", { name: /acme-org/u }, ROUTE_RENDER_WAIT);
 		state.statusFailure = 403;
 		await refreshSync(queryClient);
-		await waitFor(() => expect(screen.queryByRole("button", { name: "Sync now" })).toBeNull());
-		expect(screen.queryByRole("status", { name: /connection health/iu })).toBeNull();
+		await within(row).findByText("Couldn’t load the sync state");
 
 		state.statusFailure = undefined;
 		const stopping = { ...runningJob, cancelRequested: true };
 		state.job = { ...stopping, type: "BACKFILL" };
 		await refreshSync(queryClient);
-		await screen.findByText("Backfill stopping");
-		offersNoRetry();
-		state.job = { ...stopping, type: "INITIAL" };
+		await within(row).findByText("Backfill stopping");
+		state.job = queuedJob;
 		await refreshSync(queryClient);
-		await screen.findByText("Initial sync stopping");
-		offersNoRetry();
+		await within(row).findByText("Reconciliation queued");
 
-		state.job = stopping;
-		await refreshSync(queryClient);
-		const user = userEvent.setup();
-		await press(user, "Check and retry sync");
-		await screen.findByText("GitLab: Sync queued");
-		expect(state.commands).toStrictEqual([{ type: "RECONCILIATION" }]);
-
-		await user.click(screen.getByRole("link", { name: /^View details/u }));
-		await screen.findByText("Sync queued", undefined, ROUTE_RENDER_WAIT);
+		await userEvent.setup().click(row);
+		const level = within(await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT));
+		await level.findByText("Reconciliation queued", undefined, ROUTE_RENDER_WAIT);
 		state.job = { ...queuedJob, status: "SUCCEEDED" };
 		await refreshSync(queryClient);
-		await screen.findByText("Sync succeeded");
-		within(screen.getByRole("row", followedRun)).getByText("Succeeded");
+		await level.findByText("Succeeded");
 	});
 });
 
@@ -1541,18 +1487,18 @@ describe("Slack", () => {
 
 		catalog.fail(403);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("You do not have access to the Slack connection");
+		await screen.findByText("You do not have access to Slack");
 		showsNoChannel();
 		expect(screen.queryByRole("button", { name: "Add channel" })).toBeNull();
 		catalog.fail(503);
 		await reread(queryClient, catalogKey);
-		await screen.findByText("We could not load the Slack connection");
+		await screen.findByText("Couldn’t load Slack");
 		showsNoChannel();
 
 		catalog.answer([entry]);
 		await reread(queryClient, catalogKey);
 		await screen.findByText("#team-design");
-		await openInOtherWorkspace(router, "slack");
+		await openInOtherWorkspace(router, 7);
 		await screen.findByText("No channels monitored yet", undefined, ROUTE_RENDER_WAIT);
 		showsNoChannel();
 	});
@@ -1640,7 +1586,7 @@ describe("Outline", () => {
 		expect(versions).toStrictEqual(['"4"']);
 
 		await enter("second-key");
-		await openInOtherWorkspace(router, "outline");
+		await openInOtherWorkspace(router, 7);
 		await waitFor(() => {
 			expect(screen.getByLabelText("API key")).toHaveProperty("value", "");
 			expect(screen.getByLabelText("Server URL")).toHaveProperty("value", "");

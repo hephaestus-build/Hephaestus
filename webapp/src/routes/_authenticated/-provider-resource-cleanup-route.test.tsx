@@ -339,7 +339,7 @@ describe("provider resource cleanup routes", () => {
 		await userEvent.click(
 			await screen.findByRole(
 				"link",
-				{ name: "Open connection administration for own, connection 7" },
+				{ name: "Open connection for own, connection 7" },
 				ROUTE_RENDER_WAIT,
 			),
 		);
@@ -366,13 +366,12 @@ describe("provider resource cleanup routes", () => {
 		renderRouteAt("/admin/provider-resource-cleanup");
 		const link = await screen.findByRole(
 			"link",
-			{ name: "Open connection administration for own, connection 7" },
+			{ name: "Open connection for own, connection 7" },
 			ROUTE_RENDER_WAIT,
 		);
 		const target = new URL(String(link.getAttribute("href")), window.location.origin);
-		expect(target.pathname).toBe("/w/own/admin/integrations/outline");
-		expect(target.searchParams.get("connectionId")).toBe("7");
-		expect(target.searchParams.get("cleanupConnection")).toBe("7");
+		expect(target.pathname).toBe("/w/own/admin/integrations");
+		expect(target.searchParams.get("detail")).toBe("connection:7");
 		expect(screen.queryByRole("button", { name: "Confirm removal" })).toBeNull();
 		screen.getByText(
 			"Confirm that removal is complete, then release the block in connection administration.",

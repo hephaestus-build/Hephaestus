@@ -134,9 +134,12 @@ export function dataPages({
 			mark: repositoryMark?.(reference),
 			keywords: [noun.one, noun.many, origin.name, ...(hasText(origin.host) ? [origin.host] : [])],
 			link: linkOptions({
-				to: "/w/$workspaceSlug/admin/integrations/scm",
+				to: "/w/$workspaceSlug/admin/integrations",
 				params,
-				search: { repository, connectionId },
+				search: {
+					repository,
+					detail: connectionId === undefined ? undefined : [`connection:${connectionId}`],
+				},
 			}),
 		});
 	}

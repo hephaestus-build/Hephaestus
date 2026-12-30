@@ -172,8 +172,8 @@ const OPENED_ELSEWHERE = new Set([
 	// The workspace switcher. The address of a workspace opens Practices or Work.
 	"/w/$workspaceSlug",
 	"/workspaces/new",
-	"/workspaces/new/github",
-	"/workspaces/new/gitlab",
+	// The steps after a workspace is created.
+	"/w/$workspaceSlug/admin/setup",
 	// Get started and the conversation.
 	"/w/$workspaceSlug/example",
 	"/w/$workspaceSlug/onboarding",

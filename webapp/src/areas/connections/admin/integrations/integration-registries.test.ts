@@ -9,20 +9,14 @@ import {
 	SyncJobTypeSchema,
 } from "@/api/schemas.gen";
 import { setupByProvider } from "@/integrations/setup";
-import { DETAIL_ROUTE } from "@/lib/provider/integration-routes";
 import { connectionProblemCopy, PROBLEM_COPY, REPAIR_COPY } from "./connection-problem-copy";
 import { JOB_STATUS_DEFS, JOB_TRIGGER_LABEL, JOB_TYPE_LABEL } from "./sync-format";
 
 describe("integration registries", () => {
-	it("does not offer a settings page for submitted Figma work", () => {
-		expect(DETAIL_ROUTE.FIGMA).toBeUndefined();
-	});
-
 	it.each([
 		["sync job status", Object.keys(JOB_STATUS_DEFS), SyncJobStatusSchema],
 		["sync job trigger", Object.keys(JOB_TRIGGER_LABEL), SyncJobTriggerSchema],
 		["sync job type", Object.keys(JOB_TYPE_LABEL), SyncJobTypeSchema],
-		["integration detail route", Object.keys(DETAIL_ROUTE), IntegrationKindSchema],
 		["connection problem", Object.keys(PROBLEM_COPY), ConnectionProblemTypeSchema],
 		["connection repair", Object.keys(REPAIR_COPY), ConnectionProblemActionSchema],
 		["integration words", [...setupByProvider.keys()], IntegrationKindSchema],

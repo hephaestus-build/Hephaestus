@@ -265,11 +265,9 @@ export const InstanceOverviewWithOwner = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(
-			canvas.getByRole("link", { name: /^Open connection administration/u }),
-		).toHaveAttribute(
+		await expect(canvas.getByRole("link", { name: /^Open connection/u })).toHaveAttribute(
 			"href",
-			"/w/platform/admin/integrations/outline?connectionId=7&cleanupConnection=7",
+			"/w/platform/admin/integrations?detail=connection%3A7",
 		);
 		await expect(
 			canvas.getByText(

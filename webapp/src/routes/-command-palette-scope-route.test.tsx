@@ -31,7 +31,7 @@ beforeAll(async () => {
 		"/product-feedback",
 		"/w/acme/people",
 		"/w/acme/conversation",
-		"/w/acme/admin/integrations/scm",
+		"/w/acme/admin/integrations",
 	);
 	await import("@/routes/-CommandPaletteContainer");
 }, ROUTE_RENDER_WAIT.timeout);
@@ -417,9 +417,9 @@ describe("repositories by name", () => {
 				await user.keyboard("{Enter}");
 
 				await waitFor(() =>
-					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations/scm"),
+					expect(router.state.location.pathname).toBe("/w/acme/admin/integrations"),
 				);
-				expect(router.state.location.search.connectionId).toBe(7);
+				expect(router.state.location.search.detail).toStrictEqual(["connection:7"]);
 				expect(new URLSearchParams(router.state.location.searchStr).get("repository")).toBe(
 					repository,
 				);

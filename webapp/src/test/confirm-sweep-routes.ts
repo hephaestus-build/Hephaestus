@@ -45,15 +45,6 @@ export const ACCOUNT_ROUTES = {
 		heading: "Open an integration from workspace administration",
 	},
 	"/_authenticated/workspaces/new/": { url: "/workspaces/new", heading: "Create workspace" },
-	"/_authenticated/workspaces/new/github": {
-		url: "/workspaces/new/github",
-		heading: "Connect GitHub",
-	},
-	"/_authenticated/workspaces/new/gitlab": {
-		url: "/workspaces/new/gitlab",
-		// The form has this heading. Without a GitLab server or a linked account, the page has another.
-		heading: "Connect to GitLab",
-	},
 	"/_authenticated/mcp/authorize": {
 		url: `/mcp/authorize?request=${MCP_REQUEST}`,
 		heading: `Allow ${isolated("Claude Code")} to access ${isolated("Acme")}?`,
@@ -151,21 +142,13 @@ export const WORKSPACE_ADMIN_ROUTES = {
 		url: "/w/acme/admin/integrations",
 		heading: "Integrations",
 	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: "/w/acme/admin/integrations/scm",
-		heading: "Source control",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/slack": {
-		url: "/w/acme/admin/integrations/slack",
-		heading: "Slack",
-	},
-	"/_authenticated/w/$workspaceSlug/admin/integrations/outline": {
-		url: "/w/acme/admin/integrations/outline",
-		heading: "Outline",
-	},
 	"/_authenticated/w/$workspaceSlug/admin/integrations/failed-events": {
 		url: "/w/acme/admin/integrations/failed-events",
 		heading: "Failed events",
+	},
+	"/_authenticated/w/$workspaceSlug/admin/setup": {
+		url: "/w/acme/admin/setup",
+		heading: "Acme",
 	},
 	"/_authenticated/w/$workspaceSlug/admin/members": {
 		url: "/w/acme/admin/members",
@@ -198,14 +181,20 @@ export const WORKSPACE_ADMIN_ROUTES = {
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-/** The pages that differ in a workspace that follows a GitLab group. */
-export const GITLAB_WORKSPACE_ROUTES = {
-	"/_authenticated/w/$workspaceSlug/admin/integrations/scm": {
-		url: `/w/${GITLAB_WORKSPACE}/admin/integrations/scm`,
-		heading: "Source control",
+/**
+ * The level of each connection, which opens over Integrations. One route has them all, so their
+ * keys name the level, not a route.
+ */
+export const CONNECTION_LEVEL_ROUTES = {
+	code: { url: "/w/acme/admin/integrations?detail=connection%3A1", heading: "Integrations" },
+	messages: { url: "/w/acme/admin/integrations?detail=connection%3A2", heading: "Integrations" },
+	documents: { url: "/w/acme/admin/integrations?detail=connection%3A3", heading: "Integrations" },
+	projects: {
+		url: `/w/${GITLAB_WORKSPACE}/admin/integrations?detail=connection%3A1`,
+		heading: "Integrations",
 		mustReach: ["Projects to follow"],
 	},
-} satisfies Partial<Record<RouteId, SweptRoute>>;
+} satisfies Record<string, SweptRoute>;
 
 /**
  * Review settings lists a feedback mode for every practice, so it has the most controls of any page.
@@ -330,7 +319,6 @@ export const SWEPT_ROUTE_IDS: readonly string[] = [
 	ACCOUNT_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
-	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
@@ -362,7 +350,6 @@ const ALL_SWEPT_ROUTES: readonly SweptRoute[] = [
 	SETTINGS_SECTION_ROUTES,
 	INSTANCE_ROUTES,
 	WORKSPACE_ADMIN_ROUTES,
-	GITLAB_WORKSPACE_ROUTES,
 	PRACTICE_ADMIN_ROUTES,
 	PRACTICE_REVIEW_ROUTES,
 	MEMBER_ROUTES,
