@@ -9,7 +9,6 @@ import type {
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
-import type { WorkViewer } from "./levels/work-viewer";
 import type { NativeProps } from "./native";
 
 export type Prefix = "GH" | "GL" | "SL" | "OL" | "FG";
@@ -123,7 +122,6 @@ export interface ItemParts extends ItemLinks {
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
 	item: WorkItem;
 	reference: VisibleReference;
-	viewer: WorkViewer;
 	size: "reference" | "row" | "card";
 	link?: ReactElement;
 	hidePlace?: boolean;

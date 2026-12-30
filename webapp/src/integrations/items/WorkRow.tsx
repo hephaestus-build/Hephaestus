@@ -4,14 +4,12 @@ import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { useWorkReference } from "@/integrations/items/work-reference";
-import type { WorkViewer } from "@/integrations/levels/work-viewer";
 import { useArtwork } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
 	item: WorkItem | SourceActivity | VisibleReference;
-	viewer: WorkViewer;
 	hidePlace?: boolean;
 	aside?: ReactNode;
 }

@@ -38,7 +38,6 @@ const meta = preview.meta({
 	component: WorkRow,
 	args: {
 		item: change,
-		viewer: "member",
 		itemLink: (id) => <a href={`#work-${id}`} />,
 	},
 });
@@ -75,22 +74,6 @@ export const InTrail = meta.story({
 		await expect(await canvas.findByText("#18")).toBeVisible();
 		await expect(canvas.getByRole("link")).toHaveTextContent("Save the last stop");
 		await expectNoPageOverflow();
-	},
-});
-export const Visitor = meta.story({
-	args: {
-		viewer: "visitor",
-		item: {
-			...change,
-			author: undefined,
-			reviewers: undefined,
-			reference: { ...change.reference, itemId: undefined },
-		},
-	},
-	play: async ({ canvas }) => {
-		await expect(await canvas.findByText("Checks failing")).toBeVisible();
-		await expect(canvas.queryByRole("link")).toBeNull();
-		await expect(canvas.queryByText(/sam|lee|requested|\byou\b/iu)).toBeNull();
 	},
 });
 export const Unavailable = meta.story({
