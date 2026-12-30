@@ -372,7 +372,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("thread_actor_receipt");
         });
         required.remove("thread_message");
-        assertThat(declared).doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note", "session");
+        assertThat(declared)
+                .doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note", "session");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
