@@ -1,11 +1,13 @@
 import { cn } from "cn";
 import { createContext, use, useId, useLayoutEffect, lazy, Suspense, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type {
 	EvidenceDiff,
 	EvidenceLine,
 	VisibleReference,
 	ProviderReference,
 } from "@/api/types.gen";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import {
@@ -21,10 +23,12 @@ import { ItemReference } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
+import { focusOnArrival } from "@/lib/focus-on-arrival";
 import { isAvailableReference } from "@/lib/item-reference";
 import { problemStatusOf } from "@/lib/problem-detail";
 import { rendersContent } from "@/lib/react-node";
 import { hasText } from "@/lib/text";
+import { useFindingDestination } from "./FindingTarget";
 import type { EvidenceState } from "./readers";
 
 const Content = lazy(async () => {
@@ -40,6 +44,52 @@ export function sameItem(item: VisibleReference | undefined, source: ProviderRef
 		isAvailableReference(source) &&
 		source.origin.provider === item.origin.provider &&
 		refKey(item) === refKey(source)
+	);
+}
+
+function FindingNote({ id, children }: { id: string; children: ReactNode }) {
+	return (
+		<div
+			id={id}
+			tabIndex={-1}
+			data-agent-hidden
+			className="my-2 flex min-w-0 scroll-mt-24 items-start gap-2 rounded-md border-s-2 border-brand bg-card p-3 text-start font-sans text-sm leading-5 font-normal wrap-anywhere whitespace-normal text-card-foreground focus-visible:ring-2 focus-visible:ring-ring"
+		>
+			<HephaestusMark label="Hephaestus" className="mt-0.5" />
+			<div className="grid min-w-0 gap-1">{children}</div>
+		</div>
+	);
+}
+
+function Jump({
+	id,
+	children,
+	onNavigate,
+}: {
+	id: string;
+	children: ReactNode;
+	onNavigate?: () => void;
+}) {
+	return (
+		<InlineLink
+			href={`#${id}`}
+			tone="action"
+			onClick={(event) => {
+				if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+					return;
+				}
+				event.preventDefault();
+				const root = event.currentTarget.ownerDocument;
+				onNavigate?.();
+				requestAnimationFrame(() => {
+					const target = root.getElementById(id);
+					target?.scrollIntoView({ block: "center" });
+					focusOnArrival(target);
+				});
+			}}
+		>
+			{children}
+		</InlineLink>
 	);
 }
 
@@ -61,30 +111,25 @@ function LineFinding({
 			return;
 		}
 		const note = (
-			<div
-				id={id}
-				tabIndex={-1}
-				data-agent-hidden
-				className="scroll-mt-24 rounded-md border-s-2 border-brand bg-card p-3 text-sm wrap-anywhere text-card-foreground"
-			>
+			<FindingNote id={id}>
 				{children}
 				{piece.omissions.map((text, index) => (
 					<p key={index} className="text-xs text-muted-foreground">
 						{text}
 					</p>
 				))}
-			</div>
+			</FindingNote>
 		);
 		setFindings((previous) => [...previous, { id, line, note }]);
 		return () => setFindings((previous) => previous.filter((entry) => entry.id !== id));
 	}, [id, line, children, setFindings, piece.omissions]);
 	return (
-		<InlineLink href={`#${id}`} tone="action">
+		<Jump id={id} onNavigate={lines?.onNavigate}>
 			<code dir="ltr" className="text-xs wrap-anywhere">
 				{codeCitationLocator(piece)}
 			</code>
 			{piece.side === "OLD" && <> · {DIFF_SIDE_LABELS.OLD}</>}
-		</InlineLink>
+		</Jump>
 	);
 }
 
@@ -106,6 +151,9 @@ export function EvidenceExcerpt({
 	copyQuote?: string | null;
 	children?: ReactNode;
 }) {
+	const id = useId();
+	const here = use(ReviewedItem);
+	const placement = useFindingDestination(state.status === "ready" ? state.piece : undefined, here);
 	if (state.status === "loading") {
 		return (
 			<>
@@ -145,9 +193,17 @@ export function EvidenceExcerpt({
 			</div>
 		);
 	}
-	const here = use(ReviewedItem);
 	const lines = use(ReviewLines);
 	const onItem = piece.kind !== "QUOTE" && sameItem(here, piece.source);
+	const destination = onItem ? placement : undefined;
+	if (destination && rendersContent(children)) {
+		return (
+			<>
+				<Jump id={id}>{destination.label}</Jump>
+				{createPortal(<FindingNote id={id}>{children}</FindingNote>, destination.element)}
+			</>
+		);
+	}
 	if (onItem && lines && piece.kind === "DIFF" && rendersContent(children)) {
 		const line = citedLine(lines.changes, piece);
 		if (line) {

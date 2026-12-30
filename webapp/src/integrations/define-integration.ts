@@ -98,8 +98,17 @@ export interface NativeActivity {
 /** Code hosts put the review between the request summary and the conversation. */
 export type ItemContent = ReactElement | ((afterSummary: ReactElement) => ReactElement);
 
+export interface ItemLinks {
+	partLink?: (anchor: string) => ReactElement;
+	resultLink?: (id: string) => ReactElement;
+	itemLink?: (id: string) => ReactElement;
+	personLink?: (key: string) => ReactElement;
+	placeLink?: (key: string) => ReactElement;
+}
+
 /** The integration places the review and navigation in the native reading order. */
-export interface ItemParts {
+export interface ItemParts extends ItemLinks {
+	density: "level" | "page";
 	reference: VisibleReference;
 	level: 2 | 3;
 	asOf: Date;
@@ -118,6 +127,7 @@ export interface Artwork {
 	) =>
 		| {
 				renderItem?: (parts: ItemParts) => ReactElement;
+				renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
 				content?: ItemContent;
 				sidebar?: ReactElement;
 				historyDetails?: ReactElement;

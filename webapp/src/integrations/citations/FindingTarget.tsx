@@ -15,7 +15,10 @@ type Target =
 	| { section: FigJamSection }
 	| { passage: string };
 
-type Destination = { target: Target; element: HTMLElement };
+interface Destination {
+	target: Target;
+	element: HTMLElement;
+}
 
 const Register = createContext<Dispatch<SetStateAction<Destination[]>> | null>(null);
 const Locations = createContext<{ destinations: Destination[]; revision?: string } | null>(null);
@@ -32,12 +35,16 @@ export function FindingTargets({ children, revision }: { children: ReactNode; re
 
 export function FindingTarget(target: Target) {
 	const register = use(Register);
-	if (!register) return null;
+	if (!register) {
+		return null;
+	}
 	return (
 		<div
 			className="empty:hidden"
 			ref={(element) => {
-				if (!element) return;
+				if (!element) {
+					return;
+				}
 				const destination = { target, element };
 				register((items) => [...items, destination]);
 				return () => register((items) => items.filter((item) => item !== destination));
@@ -51,7 +58,7 @@ function locate(
 	item: VisibleReference,
 	revision: string | undefined,
 	target: Target,
-) {
+): string | undefined {
 	function belongs(ref: VisibleReference) {
 		return (
 			ref.origin.provider === item.origin.provider && ref.origin.sourceKey === item.origin.sourceKey
@@ -70,7 +77,9 @@ function locate(
 			return "View message";
 		}
 	}
-	if (!hasText(revision)) return;
+	if (!hasText(revision)) {
+		return;
+	}
 	if (
 		piece.kind === "PASSAGE" &&
 		"passage" in target &&
@@ -81,28 +90,29 @@ function locate(
 	) {
 		return "View passage";
 	}
-	if (piece.kind === "SECTION" && "section" in target && piece.version === revision) {
-		const node = piece.nodes.find(
-			({ element }) =>
-				isAvailableReference(element) && belongs(element) && element.id === piece.selectedId,
-		);
-		if (
-			node &&
-			target.section.elements.some(
-				(entry) => `${revision}/${entry.id}` === piece.selectedId && entry.text === node.text,
-			)
-		) {
-			return target.section.title ?? "View section";
-		}
+	if (piece.kind !== "SECTION" || !("section" in target) || piece.version !== revision) {
+		return;
 	}
+	const node = piece.nodes.find(
+		({ element }) =>
+			isAvailableReference(element) && belongs(element) && element.id === piece.selectedId,
+	);
+	return node &&
+		target.section.elements.some(
+			(entry) => `${revision}/${entry.id}` === piece.selectedId && entry.text === node.text,
+		)
+		? (target.section.title ?? "View section")
+		: undefined;
 }
 
-export function useFindingDestination(piece: EvidencePiece, item?: VisibleReference) {
+export function useFindingDestination(piece: EvidencePiece | undefined, item?: VisibleReference) {
 	const locations = use(Locations);
-	if (!locations || !item) return;
+	if (!locations || !item || !piece) {
+		return;
+	}
 	const matches = locations.destinations.flatMap(({ target, element }) => {
 		const label = locate(piece, item, locations.revision, target);
-		return label ? [{ element, label }] : [];
+		return hasText(label) ? [{ element, label }] : [];
 	});
 	return matches.length === 1 ? matches[0] : undefined;
 }

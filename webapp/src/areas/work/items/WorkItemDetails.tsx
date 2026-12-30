@@ -16,7 +16,8 @@ import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/hooks/use-now";
 import { ReviewedItem } from "@/integrations/citations/EvidenceFrame";
-import type { ItemContent } from "@/integrations/define-integration";
+import { FindingTargets } from "@/integrations/citations/FindingTarget";
+import type { ItemContent, ItemParts, ItemLinks } from "@/integrations/define-integration";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
@@ -33,6 +34,8 @@ export type WorkItemState = PanelState<{
 	asOf: Date;
 	revision?: string;
 	links: WorkLink[];
+	renderItem?: (parts: ItemParts) => ReactElement;
+	renderPart?: (anchor: string, parts: ItemParts) => ReactElement | undefined;
 	content?: ItemContent;
 	sidebar?: ReactElement;
 	work?: WorkItem;
@@ -50,7 +53,9 @@ export type WorkItemState = PanelState<{
 	discussion?: GetWorkItemResponse["discussion"];
 }>;
 
-interface WorkItemDetailsProps {
+interface WorkItemDetailsProps extends ItemLinks {
+	openInFrame?: boolean;
+	part?: string;
 	state: WorkItemState;
 	frame: { back: ReactElement } | "panel";
 }
@@ -88,7 +93,13 @@ function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem })
 	);
 }
 
-export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
+export function WorkItemDetails({
+	state,
+	frame,
+	openInFrame,
+	part,
+	...navigation
+}: WorkItemDetailsProps) {
 	const now = useNow();
 	const item = state.status === "ready" ? state.reference : undefined;
 	const Discussion = useArtwork(item?.origin.provider)?.discussion;
@@ -127,52 +138,59 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 				subject?.href ??
 				discussion?.messages.find((message) => !message.reply && message.ts === discussion.threadTs)
 					?.url;
-			const commit =
-				reference.kind === "scm.pull_request" &&
-				revision !== undefined &&
-				/^[a-f0-9]{7,64}$/iu.test(revision);
-			description = (
-				<div data-agent-hidden className="grid gap-2">
-					<ItemSource item={state.reference} work={state.work} />
-					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
-						{commit && (
-							<span className="inline-flex items-center gap-1">
-								Commit <code>{revision.slice(0, 7)}</code>
-								<CopyButton value={revision} aria-label="Copy commit hash" />
-							</span>
-						)}
-						{reference.kind === "docs.document" && hasText(revision) && (
-							<span>
-								Revision <bdi>{revision}</bdi>
-							</span>
-						)}
-						<span>
-							As of{" "}
-							<time
-								title={`${formatDate(state.asOf)}, ${formatTime(state.asOf)}`}
-								dateTime={state.asOf.toISOString()}
-							>
-								{timeAgo(state.asOf, now)}
-							</time>
-						</span>
-						{source !== undefined && (
-							<ProviderLink href={source} explicit>
-								Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
-							</ProviderLink>
-						)}
-					</div>
-				</div>
-			);
 			const level = drawer ? 3 : 2;
 			const { review, content, sidebar } = state;
 			const hasSidebar = sidebar !== undefined || state.links.length > 0;
 			const feedback = (
 				<>
-					{review && <ItemReview review={review} level={level} reference={reference} />}
+					{review && (
+						<ItemReview
+							review={review}
+							level={level}
+							reference={reference}
+							resultLink={navigation.resultLink}
+						/>
+					)}
 					{state.feedback}
 					{state.reviews}
 				</>
 			);
+			const open =
+				source === undefined ? undefined : (
+					<ProviderLink href={source} explicit>
+						Open in {tool?.openIn?.(reference.kind) ?? reference.origin.name}
+					</ProviderLink>
+				);
+			const messages =
+				Discussion && discussion && discussion.messages.length > 0 ? (
+					<Discussion discussion={discussion} actors={state.discussionActors} />
+				) : undefined;
+			if (part !== undefined || state.renderItem) {
+				return (
+					<NativeItem
+						state={state}
+						frame={frame}
+						part={part}
+						parts={{
+							...navigation,
+							density: drawer ? "level" : "page",
+							level,
+							reference,
+							asOf: state.asOf,
+							revision,
+							review: feedback,
+							open: openInFrame === true ? undefined : open,
+							discussion: messages,
+							links:
+								state.links.length > 0 ? (
+									<LinkedWork links={state.links} level={level} />
+								) : undefined,
+							history: state.history,
+						}}
+					/>
+				);
+			}
+			description = <ItemDescription state={state} open={open} now={now} />;
 			body = (
 				<div
 					className={cn(
@@ -193,10 +211,10 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 								)}
 							</>
 						)}
-						{Discussion && discussion && discussion.messages.length > 0 && (
+						{messages && (
 							<Suspense fallback={null}>
 								<Section title="Thread" level={level} data-agent-hidden>
-									<Discussion discussion={discussion} actors={state.discussionActors} />
+									{messages}
 								</Section>
 							</Suspense>
 						)}
@@ -243,11 +261,50 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 	);
 }
 
+function NativeItem({
+	state,
+	frame,
+	parts,
+	part,
+}: {
+	state: Extract<WorkItemState, { status: "ready" }>;
+	frame: WorkItemDetailsProps["frame"];
+	part?: string;
+	parts: ItemParts;
+}) {
+	const content = part === undefined ? state.renderItem?.(parts) : state.renderPart?.(part, parts);
+	const native = (
+		<Suspense
+			fallback={
+				<LoadingRegion label="Loading work…">
+					<Skeleton className="h-32 w-full" />
+				</LoadingRegion>
+			}
+		>
+			<FindingTargets revision={parts.revision}>
+				{content ?? (
+					<p className="text-sm text-muted-foreground">This part of the work is unavailable.</p>
+				)}
+			</FindingTargets>
+		</Suspense>
+	);
+	return frame === "panel" ? (
+		<div data-agent-hidden>{native}</div>
+	) : (
+		<PageLayout data-agent-hidden className="gap-4 @3xl/surface:gap-4">
+			<div>{frame.back}</div>
+			{native}
+		</PageLayout>
+	);
+}
+
 function ItemReview({
+	resultLink,
 	review,
 	level,
 	reference,
 }: {
+	resultLink?: ItemLinks["resultLink"];
 	review: NonNullable<Extract<WorkItemState, { status: "ready" }>["review"]>;
 	level: 2 | 3;
 	reference: VisibleReference;
@@ -296,7 +353,13 @@ function ItemReview({
 							className="grid scroll-mt-4 gap-1 py-3 last:pb-0"
 						>
 							<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-								<span className="font-medium wrap-anywhere">{practiceName}</span>
+								{resultLink ? (
+									<InlineLink render={resultLink(resultId)} tone="action">
+										{practiceName}
+									</InlineLink>
+								) : (
+									<span className="font-medium wrap-anywhere">{practiceName}</span>
+								)}
 								<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
 							</div>
 							{!evidence && hasText(explanation) && (
@@ -308,5 +371,46 @@ function ItemReview({
 				</ul>
 			)}
 		</Section>
+	);
+}
+
+function ItemDescription({
+	state,
+	open,
+	now,
+}: {
+	state: Extract<WorkItemState, { status: "ready" }>;
+	open?: ReactElement;
+	now: number;
+}) {
+	const { reference, revision, work, asOf } = state;
+	const commit =
+		reference.kind === "scm.pull_request" &&
+		revision !== undefined &&
+		/^[a-f0-9]{7,64}$/iu.test(revision);
+	return (
+		<div data-agent-hidden className="grid gap-2">
+			<ItemSource item={reference} work={work} />
+			<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
+				{commit && (
+					<span className="inline-flex items-center gap-1">
+						Commit <code>{revision.slice(0, 7)}</code>
+						<CopyButton value={revision} aria-label="Copy commit hash" />
+					</span>
+				)}
+				{reference.kind === "docs.document" && hasText(revision) && (
+					<span>
+						Revision <bdi>{revision}</bdi>
+					</span>
+				)}
+				<span>
+					As of{" "}
+					<time title={`${formatDate(asOf)}, ${formatTime(asOf)}`} dateTime={asOf.toISOString()}>
+						{timeAgo(asOf, now)}
+					</time>
+				</span>
+				{open}
+			</div>
+		</div>
 	);
 }
