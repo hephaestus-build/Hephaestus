@@ -78,7 +78,7 @@ spec:
             - name: trust
               mountPath: /trust
         {{- end }}
-        # A sidecar stops after the engine. Without its executor, a stopping engine records a running review as failed.
+        # A sidecar stops after the engine, so a review in progress keeps its executor while the engine stops.
         - name: executor
           restartPolicy: Always
           image: {{ $image | quote }}
