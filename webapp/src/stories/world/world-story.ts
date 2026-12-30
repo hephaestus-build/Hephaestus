@@ -10,6 +10,7 @@ import {
 	type WorldLinkKind,
 	type WorldPerson,
 	type WorldPicks,
+	type WorldLinkTo,
 } from "./world-types";
 import {
 	addChange,
@@ -26,9 +27,10 @@ export function link(
 	source: WorldItem | undefined,
 	kind: WorldLinkKind,
 	target: WorldItem | undefined,
+	spots: Pick<WorldLinkTo, "from" | "to"> = {},
 ): void {
 	if (source !== undefined && target !== undefined && source !== target) {
-		source.links.push({ kind, itemId: target.id });
+		source.links.push({ kind, itemId: target.id, ...spots });
 	}
 }
 
@@ -376,7 +378,10 @@ export function castOf(
 	draft: Draft,
 	away: WorldPerson,
 	left: WorldPerson,
-	journeys: { developer: WorldPerson; busyReviewer: WorldPerson; outsider: WorldPerson },
+	journeys: Record<
+		"mondayReader" | "weeklyLead" | "weeklyMember" | "busyReviewer" | "outsider",
+		WorldPerson
+	>,
 ): WorldCast {
 	const maintainer = need(
 		draft.people.find((person) => person.role === "maintainer"),
@@ -403,7 +408,9 @@ export function castOf(
 		longName: longName.id,
 		noName: firstOf((person) => person.name === undefined && person.kind === "PERSON"),
 		student: firstOf((person) => person.role === "student"),
-		developer: journeys.developer.id,
+		mondayReader: journeys.mondayReader.id,
+		weeklyLead: journeys.weeklyLead.id,
+		weeklyMember: journeys.weeklyMember.id,
 		busyReviewer: journeys.busyReviewer.id,
 		outsider: journeys.outsider.id,
 	};

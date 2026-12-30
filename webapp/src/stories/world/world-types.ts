@@ -23,7 +23,8 @@ export type Role =
 
 export const WORLD_SEED = 20_260_815;
 /** A Wednesday morning in the 26th week. A story that needs "today" passes its own clock. */
-export const WORLD_NOW = new Date("2027-02-10T09:30:00Z");
+/** A Monday morning. */
+export const WORLD_NOW = new Date("2027-02-08T08:10:00Z");
 export const WORLD_WEEKS = 26;
 export const LAST_WEEK = WORLD_WEEKS - 1;
 
@@ -81,6 +82,22 @@ export type WorldItemKind =
 
 export type WorldLinkKind = "CLOSES" | "MENTIONS" | "DISCUSSED_IN" | "DESCRIBED_IN" | "PLANNED_ON";
 
+/** The exact place of a mention in a piece of work. `id` is the id of that part in the detail of the work. */
+export interface WorldSpot {
+	part: "DESCRIPTION" | "COMMENT" | "MESSAGE" | "PASSAGE";
+	id: string;
+	text: string;
+	at: Date;
+	authorId?: number;
+}
+export interface WorldLinkTo {
+	kind: WorldLinkKind;
+	itemId: string;
+	/** Where this work names the other one. */
+	from?: WorldSpot;
+	/** Where the other work names this one. */
+	to?: WorldSpot;
+}
 export interface WorldReviewer {
 	personId: number;
 	state: ReviewerState;
@@ -128,7 +145,7 @@ export interface WorldItem {
 	hasBody: boolean;
 	/** False: the reader may not open it in the tool. */
 	readable: boolean;
-	links: { kind: WorldLinkKind; itemId: string }[];
+	links: WorldLinkTo[];
 }
 
 export interface WorldEvent {
@@ -157,8 +174,11 @@ export interface WorldCast {
 	longName: number;
 	noName: number;
 	student: number;
-	/** A developer with two requests that wait and one piece of feedback on own work. */
-	developer: number;
+	/** The signed-in developer on Monday morning: two requests wait, and their own pull request has one open point. */
+	mondayReader: number;
+	/** The lead of `picks.weeklyTeam`, and a member with three open things in it. */
+	weeklyLead: number;
+	weeklyMember: number;
 	/** A reviewer with ten requests that wait. */
 	busyReviewer: number;
 	/** A contributor from outside the organization. */
@@ -186,7 +206,15 @@ export interface WorldPicks {
 	/** The place of the course team that merged nothing for two weeks. */
 	quietTeam: string;
 	/** The place of the team that a lead looks at before the weekly meeting. */
-	leadTeam: string;
+	weeklyTeam: string;
+	/** The request to the reader that starts a chain: it closes an issue, decided in a thread, written down in a passage. */
+	mondayPullRequest: string;
+	/** The other request to the reader. Hephaestus said nothing about it. */
+	mondaySecondPullRequest: string;
+	mondayIssue: string;
+	mondayThread: string;
+	/** The document with the passage. */
+	mondayPassage: string;
 }
 
 export interface WorldRelease {
@@ -226,6 +254,8 @@ export interface World {
 	/** Newest first. */
 	releases: WorldRelease[];
 	milestones: WorldMilestone[];
+	/** When the reader opened Hephaestus, the oldest first: the last five times. */
+	visits: Date[];
 	cast: WorldCast;
 	picks: WorldPicks;
 }
