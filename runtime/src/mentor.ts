@@ -1,76 +1,309 @@
+import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable";
 import { DurableObject } from "cloudflare:workers";
-import { z } from "zod";
-import type { Runtime } from "#src/contract/boundary.ts";
+import type { Instruction, Message } from "./contract/mentor.ts";
+import { Journal, Rejected, type Turn } from "./mentor/journal.ts";
+import { Access, capabilities, instructions } from "./mentor/tools.ts";
+import {
+	control,
+	inspect,
+	notice,
+	person,
+	stream,
+	type Entry,
+	type Inspection,
+} from "./mentor/wire.ts";
 import { refused } from "./registry.ts";
-import { id } from "./schema.ts";
+import { metered } from "./session-model.ts";
+import { conversation, cx, openSession, sessionModels } from "./session/index.ts";
 import { sha, type Env } from "./transport.ts";
 
-const numberId = z.string().regex(/^[1-9]\d*$/u);
-const notice = z.strictObject({
-	to: z.strictObject({ kind: z.literal("mentor"), person: numberId }),
-	cause: z.strictObject({ source: z.literal("review"), id, at: z.iso.datetime() }),
-	event: z.strictObject({ kind: z.literal("result"), review: id, result: id }),
-}) satisfies z.ZodType<Runtime["event"]["request"]>;
-interface Entry {
-	workspace: string;
-	audience: "PERSONAL" | "BOARD";
-	generation: number;
-	body: z.infer<typeof notice>;
-}
 const acknowledged = (position: number) => ({ ok: true, value: { position } });
-
-export async function receiveResult(
+const success = <T>(value: T) => ({ ok: true, value });
+export async function receiveMentor(
 	env: Env,
 	headers: Headers,
 	workspace: string,
 	key: string,
 	raw: unknown,
+	op: "event" | "inspect" | "stream" | "control",
 ) {
-	const parsed = notice.safeParse(raw);
-	if (!parsed.success) {
-		return Response.json(refused("invalid"));
-	}
+	const parsed = { event: notice, inspect, stream, control }[op].safeParse(raw);
+	if (!parsed.success) return Response.json(refused("invalid"));
 	const body = parsed.data;
-	const { person } = body.to;
+	const account = ("to" in body ? body.to : body.owner).person;
 	const audience = headers.get("x-runtime-audience");
+	const system =
+		"op" in body && body.op === "erase" && headers.get("x-runtime-principal") === "system";
 	if (
-		!numberId.safeParse(workspace).success ||
+		!person.safeParse(workspace).success ||
 		headers.get("x-runtime-workspace") !== workspace ||
-		headers.get("x-runtime-owner") !== `mentor:${person}` ||
-		headers.get("x-runtime-principal") !== `account:${person}` ||
+		headers.get("x-runtime-owner") !== "mentor:" + account ||
+		(!system && headers.get("x-runtime-principal") !== "account:" + account) ||
 		headers.get("x-runtime-generation") !== "1" ||
-		(audience !== "PERSONAL" && audience !== "BOARD")
-	) {
+		(audience !== "PERSONAL" &&
+			!(audience === "BOARD" && "event" in body && body.event.kind === "result"))
+	)
 		return Response.json(refused("denied"));
-	}
-	if (key !== body.cause.id || key !== `${body.event.result}/${person}`) {
-		return Response.json(refused("invalid"));
-	}
-	const name = await sha(JSON.stringify([workspace, person]));
+	const mentor = env.MENTOR.getByName(await sha(JSON.stringify([workspace, account])));
 	try {
-		const mentor = env.MENTOR.getByName(name);
-		return Response.json(await mentor.accept({ workspace, audience, generation: 1, body }));
+		if ("event" in body) {
+			if (
+				key !== body.cause.id ||
+				(body.event.kind === "result"
+					? body.cause.source !== "review" || key !== body.event.result + "/" + account
+					: body.cause.source === "review")
+			)
+				return Response.json(refused("invalid"));
+			return Response.json(await mentor.accept({ workspace, audience, generation: 1, body }));
+		}
+		if ("query" in body) return Response.json(await mentor.inspect(body.query));
+		if ("after" in body) return Response.json(await mentor.frame(body.conversation, body.after));
+		return Response.json(await mentor.control(body.op, body.cursor));
 	} catch {
 		return new Response(null, { status: 503 });
 	}
 }
 
-// The acknowledgement covers admission to the person's event stream. It does not confirm delivery.
 export class Mentor extends DurableObject<Env> {
+	private session?: Promise<Awaited<ReturnType<Mentor["open"]>>>;
+	private active = new Set<number>();
+	private get journal() {
+		return new Journal(this.ctx.storage.kv);
+	}
+	private async reset() {
+		const { storage } = this.ctx;
+		if (!storage.kv.get("reset")) return;
+		if (this.session) await (await this.session).harness.close(cx);
+		this.session = undefined;
+		storage.transactionSync(() => {
+			// Pi's transcript includes tool output and summaries. Rebuild from the retained messages.
+			for (const { name } of storage.sql
+				.exec<{ name: string }>(
+					"SELECT name FROM sqlite_master WHERE type='table' AND name GLOB 'pi_*'",
+				)
+				.toArray()) {
+				if (!/^pi_[a-z_]+$/u.test(name)) throw new Error("Unexpected session table");
+				storage.sql.exec('DROP TABLE "' + name + '"');
+			}
+			storage.kv.delete("reset");
+		});
+	}
 	async accept(entry: Entry) {
-		const { cause } = entry.body;
-		const index = `cause:${await sha(JSON.stringify([cause.source, cause.id]))}`;
-		const digest = await sha(JSON.stringify(entry));
+		const { cause, event, to } = entry.body;
+		const index = "cause:" + (await sha(JSON.stringify([cause.source, cause.id])));
+		// App retries receive a fresh server timestamp. The id and submitted content define the request.
+		const digest = await sha(
+			JSON.stringify(
+				cause.source === "app"
+					? [
+							to,
+							event.kind,
+							event.kind === "message" || event.kind === "correct" || event.kind === "stop"
+								? { ...event, message: { ...event.message, at: null } }
+								: event,
+						]
+					: entry,
+			),
+		);
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
-			const previous = await storage.get<{ digest: string; position: number }>(index);
-			if (previous) {
+			await this.reset();
+			if (storage.kv.get("revoked")) return refused("gone");
+			const previous = storage.kv.get<{ digest: string; position: number }>(index);
+			if (previous)
 				return previous.digest === digest ? acknowledged(previous.position) : refused("conflict");
+			await storage.setAlarm(Date.now() + 1);
+			try {
+				const position = storage.transactionSync(() => {
+					const journal = this.journal;
+					const position = journal.next();
+					storage.kv.put("identity", { workspace: entry.workspace, person: to.person });
+					if (entry.audience === "BOARD")
+						journal.log({
+							kind: "decision",
+							cause,
+							conversation: "main",
+							decision: String(position),
+							run: event.kind === "result" ? event.review : undefined,
+							state: "refused",
+							reason: "Board authority required",
+						});
+					else journal.apply(entry.body);
+					storage.kv.put(index, { digest, position });
+					return position;
+				});
+				await this.reset();
+				return acknowledged(position);
+			} catch (error) {
+				if (error instanceof Rejected) return refused("conflict");
+				throw error;
 			}
-			const position = ((await storage.get<number>("sequence")) ?? 0) + 1;
-			const key = `event:${String(position).padStart(16, "0")}`;
-			await storage.put({ sequence: position, [index]: { digest, position }, [key]: entry });
-			return acknowledged(position);
 		});
+	}
+	async inspect(query: Inspection) {
+		if (this.ctx.storage.kv.get("revoked")) return refused("gone");
+		const journal = this.journal;
+		return success({
+			position: journal.position,
+			page: { state: "available", value: journal.inspect(query) },
+		});
+	}
+	async frame(conversation: string, after: number) {
+		if (this.ctx.storage.kv.get("revoked")) return refused("gone");
+		const msg = this.journal
+			.rows<Message & { position: number }>("message:")
+			.find((m) => m.position > after && m.conversation.id === conversation);
+		return success(
+			msg
+				? {
+						state: "available",
+						value: {
+							kind: "message",
+							position: msg.position,
+							conversation,
+							turn: msg.nativeId,
+							generation: 1,
+							message: msg.nativeId,
+							revision: msg.revision,
+						},
+					}
+				: { state: "unavailable" },
+		);
+	}
+	async control(op: string, cursor?: string) {
+		return this.ctx.blockConcurrencyWhile(async () => {
+			const { storage } = this.ctx;
+			if (op === "erase" || op === "revoke" || op === "stop") {
+				storage.kv.put("revoked", true);
+				await storage.deleteAlarm();
+				if (this.session) await (await this.session).harness.close(cx);
+				this.session = undefined;
+				if (op === "erase") {
+					await storage.deleteAll();
+					storage.kv.put("revoked", true);
+				}
+				return success({ state: "canceled" });
+			}
+			if (op === "export") {
+				const rows = Array.from(storage.kv.list({ startAfter: cursor, limit: 50 })).filter(
+					([key]) => /^(room|message|activity|note|task|rule|read):/u.test(key),
+				);
+				return success({ state: "finished", rows, cursor: rows.at(-1)?.[0] });
+			}
+			return success({
+				state: storage.kv.get("revoked")
+					? "canceled"
+					: this.journal.pending().length
+						? "running"
+						: "waiting",
+			});
+		});
+	}
+	private async open(access: Access) {
+		const { storage } = this.ctx;
+		const { registry, task } = capabilities(storage, this.journal, access);
+		const models = sessionModels("mentor", (request, call) =>
+			metered(this.env, storage, access.binding, call)(request),
+		);
+		const harness = await openSession(storage, {
+			models,
+			registry,
+			settings: { toolExecution: "sequential", followUpMode: "one-at-a-time" },
+		});
+		return { harness, task };
+	}
+	private async room(harness: Harness, id: string) {
+		const { kv } = this.ctx.storage;
+		const key = "pi:room:" + id;
+		const room = await conversation(harness, kv.get<ConversationId>(key), instructions, "mentor");
+		kv.put(key, room.id);
+		return room;
+	}
+	private async run(turn: Turn, harness: Harness, access: Access) {
+		const journal = this.journal;
+		if (this.active.has(turn.position)) return;
+		this.active.add(turn.position);
+		try {
+			if (!journal.current(turn)) {
+				journal.finish(turn, { state: "refused", reason: "Superseded" });
+				return;
+			}
+			const context = await access.context(turn);
+			const room = await this.room(harness, turn.room.id);
+			if (!journal.current(turn)) return;
+			const notes =
+				turn.room.kind === "shared" ? undefined : journal.inspect({ op: "notes", after: 0 });
+			const earlier = journal
+				.rows<Message>("message:")
+				.filter((m) => m.conversation.id === turn.room.id)
+				.slice(-12);
+			const submission = await room.submit(
+				{
+					type: "input",
+					entry: { kind: "mentor.input", data: turn.position },
+					requestId: String(turn.position),
+					content: JSON.stringify({
+						input: turn.input,
+						cause: turn.cause,
+						destination: turn.room,
+						earlier,
+						notes,
+						...context,
+					}),
+				},
+				cx,
+			);
+			await submission.wait(cx);
+			journal.finish(turn, {
+				state: "failed",
+				reason: "The turn ended without a reply or a quiet decision.",
+			});
+		} catch {
+			journal.finish(turn, { state: "failed", reason: "The turn could not finish." });
+		} finally {
+			this.active.delete(turn.position);
+		}
+	}
+	async alarm() {
+		const { storage } = this.ctx;
+		const identity = storage.kv.get<{ workspace: string; person: string }>("identity");
+		if (!identity || storage.kv.get("revoked")) return;
+		await storage.setAlarm(Date.now() + 30000);
+		await this.reset();
+		const journal = this.journal;
+		const next = storage.transactionSync(() => journal.wake(Date.now()));
+		const access = new Access(this.env, identity.workspace, identity.person);
+		const { harness, task } = await (this.session ??= this.open(access));
+		harness.resume();
+		for (const job of journal.rows<Instruction & { state: string }>("task:")) {
+			if (job.state !== "running") continue;
+			const key = "pi:task:" + JSON.stringify([job.task, job.generation]);
+			let handle = storage.kv.get<TaskId<string>>(key);
+			if (!handle) {
+				const room = await this.room(harness, job.conversation);
+				handle = await room.commit(
+					(tx) =>
+						tx.createTask(task, job, { ownership: { kind: "conversation" }, background: true }),
+					cx,
+				);
+				storage.kv.put(key, handle);
+			}
+			this.ctx.waitUntil(
+				harness.waitForTask(handle, cx).then(() => storage.setAlarm(Date.now() + 1)),
+			);
+		}
+		const first = new Map<string, Turn>();
+		for (const turn of journal.pending())
+			if (!first.has(turn.room.id)) first.set(turn.room.id, turn);
+		for (const turn of first.values()) {
+			if (!this.active.has(turn.position))
+				this.ctx.waitUntil(
+					this.run(turn, harness, access).then(() => storage.setAlarm(Date.now() + 1)),
+				);
+		}
+		if (!first.size && !harness.wake().active) {
+			if (Number.isFinite(next)) await storage.setAlarm(next);
+			else await storage.deleteAlarm();
+		}
 	}
 }

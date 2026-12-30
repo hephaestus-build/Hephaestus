@@ -18,7 +18,7 @@ export async function openSession(
 	options: Omit<HarnessOptions, "settings"> & { settings?: HarnessSettings },
 ) {
 	const session = await Harness.open(
-		await openDurableObjectSqliteStorage(storage),
+		await openDurableObjectSqliteStorage(storage, { prefix: "pi_" }),
 		{
 			...options,
 			settings: {
