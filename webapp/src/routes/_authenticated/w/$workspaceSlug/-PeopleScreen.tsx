@@ -63,16 +63,12 @@ function Roster({
 }
 
 function Directory({
-	viewer,
 	retryRef,
 	workspaceSlug,
-	workspaceName,
 	places,
 	person,
 	search,
 }: ScreenProps & {
-	viewer: React.ComponentProps<typeof PeopleDirectory>["viewer"];
-	workspaceName: string;
 	places: Places;
 	retryRef: React.Ref<HTMLButtonElement>;
 }) {
@@ -113,11 +109,9 @@ function Directory({
 	const visible = new Set(list.map((row) => row.key));
 	return (
 		<PeopleDirectory
-			viewer={viewer}
 			retryRef={retryRef}
 			data={data}
 			workspaceSlug={workspaceSlug}
-			workspaceName={workspaceName}
 			view={{ place, q, person }}
 			visiblePeople={data.people.filter((entry) => visible.has(entry.id))}
 			state={rows}
@@ -151,7 +145,6 @@ export function PeopleScreen(props: ScreenProps) {
 	const {
 		chromeWorkspace: workspace,
 		role,
-		isAdmin,
 		error,
 		isLoading,
 		retryPending,
@@ -196,16 +189,7 @@ export function PeopleScreen(props: ScreenProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{data && (
-				<Directory
-					viewer={isAdmin ? "admin" : "member"}
-					retryRef={retryRef}
-					{...props}
-					key={workspaceSlug}
-					workspaceName={workspace.displayName}
-					places={data}
-				/>
-			)}
+			{data && <Directory retryRef={retryRef} {...props} key={workspaceSlug} places={data} />}
 		</PageLayout>
 	);
 }

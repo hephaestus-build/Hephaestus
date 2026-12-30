@@ -2,7 +2,6 @@ import { Link, useSearch } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ChevronRightIcon, ChevronUpIcon, ChevronDownIcon, ExpandIcon } from "lucide-react";
 import { useRef, type ReactNode } from "react";
-import type { WorkspaceMembership } from "@/api/types.gen";
 import { DetailDrawerStack } from "@/components/patterns/details/drawer/DetailDrawerStack";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
@@ -27,15 +26,12 @@ import {
 	TableRow,
 	TableSkeleton,
 } from "@/components/ui/table";
-import { Toggle } from "@/components/ui/toggle";
 import type { LibraryAdapter } from "@/integrations/define-integration";
 import { levelContextAt, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
 import { allPlaces, type PeoplePlace, type PlaceMembership } from "@/integrations/places/people";
 import { Where, PlacePicture } from "@/integrations/places/Where";
-import { settingsLink } from "@/lib/commands/settings-pages";
 import { useFocusedShortcut } from "@/lib/keyboard-shortcuts";
 import type { LoadState } from "@/lib/panel-state";
-import { WORKSPACE_ROLE_LABELS } from "@/lib/workspace-roles";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 import { peopleStack } from "./people-address";
 
@@ -57,16 +53,13 @@ export interface DirectoryEntry {
 export interface DirectoryData {
 	places: PeoplePlace[];
 	people: DirectoryEntry[];
-	linkAccount?: LibraryAdapter;
 }
 export interface DirectoryView {
 	place?: string;
 	person?: string;
 	q?: string;
-	changesOnly?: boolean;
 }
 interface Props {
-	viewer: "member" | "admin";
 	retryRef?: React.Ref<HTMLButtonElement>;
 	personStates?: ReadonlyMap<string, LoadState>;
 	placeRoster?: (placeKey: string, work: (entry: DirectoryEntry) => ReactNode) => ReactNode;
@@ -76,22 +69,11 @@ interface Props {
 	more?: MorePages;
 	view: DirectoryView;
 	onChange: (view: DirectoryView) => void;
-	workspaceName: string;
 	workspaceSlug: string;
 	workHref: (view: DirectoryView) => string;
-	readerAccountId?: string;
-	manage?: (place: PeoplePlace) => ReactNode;
-	membershipRule?: (place: PeoplePlace) => ReactNode;
-	access?: (entry: DirectoryEntry) => ReactNode;
-	syncChanges?: ReadonlyMap<string, "add" | "remove">;
-	workspaceAccess?: (accountId: string) =>
-		| (Pick<WorkspaceMembership, "role" | "roleSource" | "leftAt"> & {
-				through?: readonly string[];
-		  })
-		| undefined;
 }
 
-function Accounts({ entry, offer }: { entry: DirectoryEntry; offer?: LibraryAdapter }) {
+function Accounts({ entry }: { entry: DirectoryEntry }) {
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
 			{entry.accounts.map(({ tool, key, login, href, host, automated }) => (
@@ -113,14 +95,6 @@ function Accounts({ entry, offer }: { entry: DirectoryEntry; offer?: LibraryAdap
 					</bdi>
 				</InlineLink>
 			))}
-			{offer && (
-				<Link
-					{...settingsLink("account", "connected-accounts")}
-					className="underline-offset-2 hover:underline"
-				>
-					Connect your {offer.name} account
-				</Link>
-			)}
 		</div>
 	);
 }
@@ -308,18 +282,6 @@ function PersonPlace({
 	);
 }
 
-const peopleCount = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-
-function syncLabel(additions: number, removals: number) {
-	if (removals === 0) {
-		return `Next sync adds ${peopleCount(additions)}`;
-	}
-	if (additions === 0) {
-		return `Next sync removes ${peopleCount(removals)}`;
-	}
-	return `Next sync adds ${peopleCount(additions)} and removes ${peopleCount(removals)}`;
-}
-
 function personTitle(subject: DirectoryEntry) {
 	return (
 		<span className="flex items-center gap-3">
@@ -343,65 +305,28 @@ function personGroups(places: PeoplePlace[], person: DirectoryEntry, selected?: 
 	return groups;
 }
 
+/** A person's accounts and memberships, with the selected organization or group first. */
 export function PersonProfile({
-	viewer,
 	person,
 	places,
 	selected,
-	offer,
-	workspaceName,
-	workspaceAccess,
-	change,
-	access,
-}: Pick<Props, "viewer" | "workspaceAccess" | "access"> & {
-	workspaceName?: string;
+}: {
 	person: DirectoryEntry;
 	places: PeoplePlace[];
 	selected?: PeoplePlace;
-	offer?: LibraryAdapter;
-	change?: "add" | "remove";
 }) {
-	function workspaceRole(entry: DirectoryEntry) {
-		if (entry.accountId === undefined) {
-			return "No linked workspace account";
-		}
-		const membership = workspaceAccess?.(entry.accountId);
-		if (!membership) {
-			return "Role unavailable";
-		}
-		if (membership.leftAt !== null) {
-			return "No access";
-		}
-		const role = WORKSPACE_ROLE_LABELS[membership.role];
-		if (membership.roleSource === "PERSON") {
-			return (
-				<>
-					{role} <span className="text-muted-foreground">· Set manually</span>
-				</>
-			);
-		}
-		if (membership.through && membership.through.length > 0) {
-			return (
-				<span>
-					{role} through {membership.through.join(", ")}
-				</span>
-			);
-		}
-		return <span className="text-muted-foreground">{role}</span>;
-	}
 	const groups = personGroups(places, person, selected);
-	const showAccounts = person.accounts.length > 0 || offer !== undefined;
-	const showAccess = viewer === "admin" && workspaceAccess !== undefined;
+	const showAccounts = person.accounts.length > 0;
 	const single = groups.length === 1;
 	return (
 		<div className="space-y-5" data-agent-hidden>
 			{showAccounts && (
 				<section className="space-y-2">
 					<h2 className="font-semibold">Accounts</h2>
-					<Accounts entry={person} offer={offer} />
+					<Accounts entry={person} />
 				</section>
 			)}
-			{!showAccounts && groups.length === 0 && !showAccess && (
+			{!showAccounts && groups.length === 0 && (
 				<p className="text-sm text-muted-foreground">No connected accounts</p>
 			)}
 			{groups.length > 0 && (
@@ -416,25 +341,6 @@ export function PersonProfile({
 						/>
 					))}
 				</div>
-			)}
-			{showAccess && (
-				<section className="space-y-2 border-t pt-4">
-					<h2 className="font-semibold">Workspace access</h2>
-					<p className="text-sm">
-						{workspaceName !== undefined && (
-							<span className="text-muted-foreground">{workspaceName} · </span>
-						)}
-						{workspaceRole(person)}
-					</p>
-					{change && (
-						<p className="text-sm">
-							{change === "add"
-								? "Next sync adds this person as a member"
-								: "Next sync removes access"}
-						</p>
-					)}
-					{person.accountId !== undefined && access?.(person)}
-				</section>
 			)}
 		</div>
 	);
@@ -561,7 +467,6 @@ function PersonLevel({
 }
 
 export function PeopleDirectory({
-	viewer,
 	retryRef,
 	personStates,
 	placeRoster,
@@ -572,14 +477,7 @@ export function PeopleDirectory({
 	view,
 	onChange,
 	workHref,
-	workspaceName,
 	workspaceSlug,
-	membershipRule,
-	readerAccountId,
-	manage,
-	access,
-	syncChanges,
-	workspaceAccess,
 }: Props) {
 	const places = allPlaces(data.places);
 	const selected = places.find((place) => place.key === view.place);
@@ -596,38 +494,8 @@ export function PeopleDirectory({
 			<ChevronRightIcon size={14} aria-hidden />
 		</InlineLink>
 	);
-	const missing = (entry: DirectoryEntry) =>
-		readerAccountId !== undefined && readerAccountId === entry.accountId
-			? data.linkAccount
-			: undefined;
 	const back = () => onChange({ ...view, person: undefined });
-	const changeFor = (entry: DirectoryEntry) =>
-		viewer === "admin" && workspaceAccess ? syncChanges?.get(entry.id) : undefined;
-	function profile(person: DirectoryEntry, context?: PeoplePlace) {
-		return (
-			<PersonProfile
-				viewer={viewer}
-				person={person}
-				places={data.places}
-				selected={context ?? selected}
-				offer={missing(person)}
-				workspaceName={workspaceName}
-				workspaceAccess={workspaceAccess}
-				change={changeFor(person)}
-				access={access}
-			/>
-		);
-	}
-	const matches = visiblePeople ?? data.people;
-	const additions = matches.filter((entry) => changeFor(entry) === "add").length;
-	const removals = matches.filter((entry) => changeFor(entry) === "remove").length;
-	const hasChanges = additions + removals > 0;
-	const changesOnly =
-		viewer === "admin" &&
-		view.changesOnly === true &&
-		workspaceAccess !== undefined &&
-		syncChanges !== undefined;
-	const rows = changesOnly ? matches.filter((entry) => changeFor(entry) !== undefined) : matches;
+	const rows = visiblePeople ?? data.people;
 	const invalid = view.place !== undefined && !selected;
 	const path = selected && places.find((place) => place.children.includes(selected));
 	const search = useSearch({ strict: false });
@@ -730,7 +598,7 @@ export function PeopleDirectory({
 							</>
 						}
 					>
-						{profile(person, context)}
+						<PersonProfile person={person} places={data.places} selected={context ?? selected} />
 					</PersonLevel>
 				);
 			}}
@@ -750,7 +618,7 @@ export function PeopleDirectory({
 					title={personTitle(subject)}
 					actions={work(subject)}
 				/>
-				{profile(subject)}
+				<PersonProfile person={subject} places={data.places} selected={selected} />
 				{levels}
 			</div>
 		);
@@ -806,7 +674,7 @@ export function PeopleDirectory({
 										</div>
 										<div className="flex flex-wrap items-center gap-3">
 											{work()}
-											{viewer === "admin" && manage?.(selected)}
+
 											{selected.href !== undefined && (
 												<InlineLink href={selected.href} external>
 													Open in {selected.tool.name}
@@ -829,7 +697,7 @@ export function PeopleDirectory({
 									)}
 								</div>
 							)}
-							{viewer === "admin" && selected && membershipRule?.(selected)}
+
 							<SearchInput
 								aria-label="Search people"
 								placeholder="Search names and accounts"
@@ -838,20 +706,6 @@ export function PeopleDirectory({
 								maxLength={200}
 								onValueChange={(q) => onChange({ ...view, person: undefined, q: q || undefined })}
 							/>
-							{(changesOnly || hasChanges) && (
-								<div data-agent-hidden>
-									<Toggle
-										variant="quiet"
-										size="sm"
-										pressed={changesOnly}
-										onPressedChange={(pressed) =>
-											onChange({ ...view, changesOnly: pressed || undefined })
-										}
-									>
-										{hasChanges ? syncLabel(additions, removals) : "Changes at next sync"}
-									</Toggle>
-								</div>
-							)}
 							<PeopleTable
 								retryRef={retryRef}
 								state={state}

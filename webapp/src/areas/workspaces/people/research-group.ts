@@ -1,11 +1,5 @@
-import { FeatherIcon, LibraryIcon } from "lucide-react";
 import type { LibraryAdapter } from "@/integrations/define-integration";
-import type {
-	PeoplePlace,
-	PlaceMembership,
-	PeopleColumn,
-	PeoplePlaceView,
-} from "@/integrations/places/people";
+import type { PeoplePlace, PlaceMembership } from "@/integrations/places/people";
 import { byProvider } from "@/integrations/registry";
 import { storyAvatar } from "@/stories/people-story-data";
 import type { DirectoryData, DirectoryEntry } from "./PeopleDirectory";
@@ -52,21 +46,6 @@ const names = [
 	"Sam Park",
 	"Yara Salem",
 ];
-const pressColumns: PeopleColumn[] = [
-	{ title: "Editorial role", text: (member) => member.roleName },
-	{ title: "Edition", text: (member) => member.from },
-];
-const quillroom: LibraryAdapter = {
-	name: "Quillroom",
-	provider: "QUILLROOM",
-	mark: FeatherIcon,
-	people: {
-		places: new Map<string, PeoplePlaceView>([
-			["PRESS", { name: "Press", icon: LibraryIcon, children: "Desks", columns: pressColumns }],
-			["DESK", { name: "Desk", icon: FeatherIcon, columns: pressColumns }],
-		]),
-	},
-};
 function tool(provider: string) {
 	const value = byProvider.get(provider);
 	if (!value) {
@@ -133,10 +112,6 @@ function membership(root: PeoplePlace, index: number, person: string): PlaceMemb
 	if (root.tool === slack || root.tool === outline) {
 		return { person };
 	}
-	if (root.tool === quillroom) {
-		member.roleName = index % 4 === 0 ? "Editor" : "Correspondent";
-		member.from = "Winter 2027";
-	}
 	return member;
 }
 
@@ -202,7 +177,7 @@ function included(i: number, index: number) {
 	);
 }
 
-export function researchGroup({ withPress = false } = {}): DirectoryData {
+export function researchGroup(): DirectoryData {
 	const places = [
 		place(github, "11/org-1", "Atlas Lab", "ORGANIZATION", [
 			place(github, "11/2", "Platform", "TEAM", [place(github, "11/3", "API", "TEAM")]),
@@ -233,13 +208,6 @@ export function researchGroup({ withPress = false } = {}): DirectoryData {
 			place(outline, "41/2", "Getting started", "COLLECTION"),
 			place(outline, "41/3", "Experiment guides", "COLLECTION"),
 		]),
-		...(withPress
-			? [
-					place(quillroom, "51/1", "Field Notes", "PRESS", [
-						place(quillroom, "51/2", "Science desk", "DESK"),
-					]),
-				]
-			: []),
 	];
 	for (const [index, root] of places.entries()) {
 		root.mark = root.tool.mark;
@@ -270,5 +238,5 @@ export function researchGroup({ withPress = false } = {}): DirectoryData {
 			people.push(separate);
 		}
 	}
-	return { people, places, linkAccount: gitlab };
+	return { people, places };
 }
