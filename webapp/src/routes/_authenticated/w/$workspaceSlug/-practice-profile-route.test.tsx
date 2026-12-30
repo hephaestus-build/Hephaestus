@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { type DefaultBodyType, HttpResponse, http } from "msw";
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { getOwnResultQueryKey } from "@/api/@tanstack/react-query.gen";
 import { refText } from "@/integrations/items/sentence";
 import { articleRef } from "@/integrations/items/token-examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -945,6 +946,8 @@ describe("practice profile route", () => {
 		await screen.findByText(elsewhere, undefined, SETTLE_WAIT);
 		expect(screen.queryByText(canary)).toBeNull();
 
+		const key = getOwnResultQueryKey({ path: { workspaceSlug: "acme", resultId: observation.id } });
+		expect(queryClient.getQueryData(key)).toMatchObject({ explanation: canary });
 		server.use(
 			http.get(RESULT, () =>
 				HttpResponse.json({ status: 403, title: "Forbidden" }, { status: 403 }),
@@ -954,6 +957,7 @@ describe("practice profile route", () => {
 		await screen.findByText("You do not have access to this observation", undefined, SETTLE_WAIT);
 		expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
 		expect(screen.queryByRole("list", { name: "Reviews" })).toBeNull();
+		expect(queryClient.getQueryData(key)).toBeUndefined();
 	});
 
 	it("drops what an address does not know, and says that a practice never applied to the reader's work", async () => {

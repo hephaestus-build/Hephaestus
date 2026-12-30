@@ -169,6 +169,11 @@ export function YourPractices() {
 		queryFn:
 			observationFilter.observationId === undefined ? skipToken : askedObservationOptions.queryFn,
 	});
+	useQueryReadRefusal(
+		askedObservationOptions.queryKey,
+		askedObservation.isError,
+		askedObservation.error,
+	);
 	const reviews = usePracticeProfileReviews({
 		workspaceSlug,
 		listOpen: openLevelId(detailStack, "reviews") !== undefined || openReviewId !== undefined,
@@ -574,10 +579,9 @@ function OwnObservationDetail({
 	const canAsk = useConversationAnswers();
 	const audience = use(EvidenceReaderContext);
 	// The asked observation's own read fills this cache entry first; opening its row reuses it.
-	const result = useQuery({
-		...getOwnResultOptions({ path: { workspaceSlug, resultId } }),
-		refetchOnMount: false,
-	});
+	const options = getOwnResultOptions({ path: { workspaceSlug, resultId } });
+	const result = useQuery({ ...options, refetchOnMount: false });
+	useQueryReadRefusal(options.queryKey, result.isError, result.error);
 	if (result.isError) {
 		return (
 			<QueryErrorAlert
