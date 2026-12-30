@@ -108,7 +108,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Service-layer lifecycle test; HTTP authorization is covered by SlackChannelAdminControllerIntegrationTest.
+/** Service-layer lifecycle test; HTTP authorization is covered by ConnectionChannelControllerIntegrationTest.
  * SlackConversationSchemaContractIntegrationTest covers the Liquibase schema.
  *
  * Ingest requires timestamps after consent, but review requires a settled thread.
