@@ -35,7 +35,6 @@ class GitHubWorkApiIntegrationTest extends RepositoryWorkContract {
                 TYPES,
                 "/work/github/pull-requests",
                 "/work/github/issues",
-                "/work/github/insights",
-                "/work/github/repositories");
+                "/work/github/insights");
     }
 }

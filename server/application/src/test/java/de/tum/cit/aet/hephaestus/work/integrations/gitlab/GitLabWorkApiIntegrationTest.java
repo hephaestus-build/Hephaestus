@@ -35,7 +35,6 @@ class GitLabWorkApiIntegrationTest extends RepositoryWorkContract {
                 TYPES,
                 "/work/gitlab/merge-requests",
                 "/work/gitlab/issues",
-                "/work/gitlab/insights",
-                "/work/gitlab/projects");
+                "/work/gitlab/insights");
     }
 }
