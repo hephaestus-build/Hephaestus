@@ -26,6 +26,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	type ReviewStatus,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { WorkTypeLabel } from "@/components/practice-vocabulary/WorkTypeLabel";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { refText } from "@/integrations/items/sentence";
@@ -72,7 +73,10 @@ function kindOptions(
 		}),
 		...(chosen ?? []),
 	]);
-	return [...kinds].map((kind) => ({ value: kind, label: workKindFilterLabel(kind, options) }));
+	return [...kinds].map((kind) => {
+		const label = workKindFilterLabel(kind, options);
+		return { value: kind, label, content: <WorkTypeLabel itemKind={kind} label={label} /> };
+	});
 }
 
 /**
@@ -82,7 +86,7 @@ function kindOptions(
  */
 function trackedName(item: ItemRef | undefined, loading: boolean): ReviewSelectionName {
 	if (item !== undefined) {
-		return { status: "ready", name: refText(item.reference, "placed") };
+		return { status: "ready", name: refText(item.reference, "placed"), reference: item.reference };
 	}
 	return loading ? { status: "loading" } : { status: "ready", name: "a piece of work" };
 }

@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { FacetMultiSelect, type FacetOption } from "@/components/patterns/results/FacetMultiSelect";
 import { ReferenceFilterPill } from "@/components/patterns/results/ReferenceFilterPill";
@@ -8,6 +8,7 @@ export interface AppliedFacetPill {
 	/** The facet's own title, so a pill reads as the control that set it: "Severity: Major". */
 	title: string;
 	label: string;
+	content?: ReactNode;
 	onClear: () => void;
 }
 
@@ -23,12 +24,16 @@ export function facetPills<TValue extends string>(
 	selected: readonly TValue[] | undefined,
 	onChange: (values: TValue[]) => void,
 ): AppliedFacetPill[] {
-	return (selected ?? []).map((value) => ({
-		key: `${title}:${value}`,
-		title,
-		label: options.find((option) => option.value === value)?.label ?? "Selected",
-		onClear: () => onChange((selected ?? []).filter((other) => other !== value)),
-	}));
+	return (selected ?? []).map((value) => {
+		const option = options.find((candidate) => candidate.value === value);
+		return {
+			key: `${title}:${value}`,
+			title,
+			label: option?.label ?? "Selected",
+			content: option?.content,
+			onClear: () => onChange((selected ?? []).filter((other) => other !== value)),
+		};
+	});
 }
 
 /**
@@ -47,6 +52,7 @@ export function AppliedFacetPills({ pills }: { pills: AppliedFacetPill[] }) {
 					key={pill.key}
 					label={pill.title}
 					value={pill.label}
+					content={pill.content}
 					onClear={pill.onClear}
 				/>
 			))}

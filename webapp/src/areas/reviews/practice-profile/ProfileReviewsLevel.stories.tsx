@@ -311,6 +311,8 @@ export const TrackingAWork = meta.story({
 		await settledDrawerPanel();
 		const bar = screen.getByRole("group", { name: "Selection" });
 		await expect(within(bar).getByText("Tracking:")).toBeVisible();
+		await expect(within(bar).getByText("!1423")).toBeVisible();
+		await expect(within(bar).getByText("GitLab")).toBeVisible();
 		await expect(screen.getByText("Review 2 of 2")).toBeVisible();
 		for (const toggle of screen.getAllByRole("button", {
 			name: new RegExp(`^Track this work: ${refText(openItem.reference)}, `, "u"),
