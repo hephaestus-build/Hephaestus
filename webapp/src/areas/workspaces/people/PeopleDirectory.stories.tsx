@@ -297,14 +297,22 @@ export const Drawer = meta.story({
 	play: async ({ canvas }) => {
 		const ada = canvas.getByRole("row", { name: /Ada Lindqvist/u });
 		const [amara, otherAmara] = canvas.getAllByRole("row", { name: /Amara Okafor/u });
-		await openPerson("member-1");
+		const drawer = await openPerson("member-1");
 		const panel = await screen.findByRole("dialog", { name: "Ada Lindqvist" });
-		for (const name of within(panel).getAllByText("Ada Lindqvist")) {
+		for (const control of [
+			drawer.getByRole("button", { name: "Close" }),
+			drawer.getByRole("link", { name: "Work by Ada Lindqvist" }),
+		]) {
+			await expect(control.getBoundingClientRect().right).toBeLessThanOrEqual(
+				Math.min(window.innerWidth, panel.getBoundingClientRect().right),
+			);
+		}
+		for (const name of drawer.getAllByText("Ada Lindqvist")) {
 			await expect(name.closest("[data-agent-hidden]")).not.toBeNull();
 		}
 		await expect(ada).toHaveAttribute("data-variant", "highlighted");
-		await expect(within(panel).queryByText("Workspace access")).not.toBeInTheDocument();
-		await userEvent.click(within(panel).getByRole("button", { name: "Next person" }));
+		await expect(drawer.queryByText("Workspace access")).not.toBeInTheDocument();
+		await userEvent.click(drawer.getByRole("button", { name: "Next person" }));
 		await expect(await screen.findByRole("dialog", { name: "Amara Okafor" })).toBeVisible();
 		await expect(ada).not.toHaveAttribute("data-variant", "highlighted");
 		await expect(amara).toHaveAttribute("data-variant", "highlighted");

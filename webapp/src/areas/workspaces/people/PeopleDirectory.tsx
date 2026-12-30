@@ -200,11 +200,11 @@ function PersonPlace({
 		children.length > 1 &&
 		children.every(({ member }) => member.origin === first.origin && member.from === first.from);
 	return (
-		<section className={single ? "space-y-4 py-6" : "space-y-2 py-4"}>
+		<section className={single ? "space-y-4 py-6" : "space-y-2 py-3"}>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
 				<h2 className="flex min-w-0 items-center gap-2">
 					<InlineLink tone="action" onClick={() => choose(root.key)}>
-						<PlacePicture place={root} large={single} />
+						<PlacePicture place={root} size={single ? "lg" : "default"} />
 						<span className="ms-1 font-semibold wrap-anywhere">
 							{root.name}
 							{single && view && (
@@ -229,7 +229,7 @@ function PersonPlace({
 					className={
 						single
 							? "flex flex-wrap items-baseline gap-x-4 gap-y-2 text-sm sm:ps-12"
-							: "flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm sm:ps-9"
+							: "flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm sm:ps-11"
 					}
 				>
 					{single && !shared && <span className="text-muted-foreground">{noun}</span>}
@@ -529,7 +529,7 @@ export function PeopleDirectory({
 								<div className="space-y-3">
 									{path && <InlineLink onClick={() => choose(path.key)}>{path.name}</InlineLink>}
 									<div className="flex flex-wrap items-center gap-3">
-										<PlacePicture place={selected} large />
+										<PlacePicture place={selected} size="lg" />
 										<div className="min-w-0 flex-1">
 											<h2 className="text-lg font-semibold wrap-anywhere">{selected.name}</h2>
 											<div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
@@ -657,9 +657,9 @@ function PeopleTable({
 						);
 						return (
 							<TableRow key={entry.id} variant={target.to === current ? "highlighted" : "default"}>
-								<TableHead scope="row" variant="body" className="ps-0 pe-1">
+								<TableHead scope="row" variant="body" className="ps-0 pe-1 @sm/people:py-2">
 									<div className="flex min-w-0 items-center gap-2">
-										<PersonAvatar person={entry} className="hidden @sm/people:flex" />
+										<PersonAvatar person={entry} size="lg" className="hidden @sm/people:flex" />
 										<InlineLink className="block min-w-0" tone="action" render={<Link {...link} />}>
 											<bdi className="block truncate">{entry.name}</bdi>
 											<span className="flex items-center gap-2 text-xs font-normal text-muted-foreground">
