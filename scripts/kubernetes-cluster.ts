@@ -2725,11 +2725,19 @@ export function anchorChecks(counts: AnchorCounts): RollCheck[] {
 /** Asks a question, in the thread on `parentEntryId` when one is given, and refuses a refusal. */
 async function ask(conversation: string, token: string, text: string, parentEntryId?: string) {
 	const requestId = randomUUID();
-	const submitted = await submitTurn(conversation, token, {
-		requestId,
-		text,
-		...(parentEntryId === undefined ? {} : { parentEntryId }),
-	});
+	// A new runtime Pod is ready before every node routes to it. The same request ID asks once.
+	const submitted = await until(
+		"the runtime did not take the question",
+		1,
+		async () =>
+			submitTurn(conversation, token, {
+				requestId,
+				text,
+				...(parentEntryId === undefined ? {} : { parentEntryId }),
+			}),
+		(answer) => !("status" in answer) || answer.status !== "HTTP_503",
+		"turn removal",
+	);
 	if ("status" in submitted || !UUID.test(submitted.id) || !UUID.test(submitted.questionId)) {
 		throw new Error(`turn removal: the question was refused: ${JSON.stringify(submitted)}`);
 	}
