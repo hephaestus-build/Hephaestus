@@ -104,7 +104,6 @@ export function WorkItemDetails({
 	part,
 	...navigation
 }: WorkItemDetailsProps) {
-	const now = useNow();
 	const item = state.status === "ready" ? state.reference : undefined;
 	const Discussion = useArtwork(item?.origin.provider)?.discussion;
 	const subject = item && describeRef(item, "named", emptyScope);
@@ -197,7 +196,7 @@ export function WorkItemDetails({
 				);
 			}
 			description = (
-				<ItemDescription state={state} open={openInFrame === true ? undefined : open} now={now} />
+				<ItemDescription state={state} open={openInFrame === true ? undefined : open} />
 			);
 			body = (
 				<div className="grid min-w-0 grid-cols-1 gap-6">
@@ -428,13 +427,11 @@ function ItemReview({
 function ItemDescription({
 	state,
 	open,
-	now,
 }: {
 	state: Extract<WorkItemState, { status: "ready" }>;
 	open?: ReactElement;
-	now: number;
 }) {
-	const { reference, revision, work, asOf } = state;
+	const { reference, revision, work } = state;
 	const commit =
 		reference.kind === "scm.pull_request" &&
 		revision !== undefined &&
@@ -454,12 +451,6 @@ function ItemDescription({
 						Revision <bdi>{revision}</bdi>
 					</span>
 				)}
-				<span>
-					As of{" "}
-					<time title={`${formatDate(asOf)}, ${formatTime(asOf)}`} dateTime={asOf.toISOString()}>
-						{timeAgo(asOf, now)}
-					</time>
-				</span>
 				{open}
 			</div>
 		</div>

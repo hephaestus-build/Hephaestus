@@ -173,6 +173,7 @@ export const Default = meta.story({
 			"href",
 			"#review",
 		);
+		await expect(canvas.queryByText(/^As of /u)).toBeNull();
 	},
 });
 
@@ -448,6 +449,7 @@ export const Document = meta.story({
 			canvas.getByText(passageFinding),
 		);
 		await expect(canvas.getAllByText(passageFinding)).toHaveLength(1);
+		await expect(canvas.queryByText(/^As of /u)).toBeNull();
 	},
 });
 export const OnePassage = meta.story({
@@ -497,6 +499,7 @@ export const Board = meta.story({
 		await expect(await results.findByRole("link", { name: "What we try next" })).toBeVisible();
 		await expect(canvas.getAllByText(boardFinding)).toHaveLength(1);
 		await expect(results.queryByText(boardFinding)).toBeNull();
+		await expect(canvas.queryByText(/^As of /u)).toBeNull();
 	},
 });
 export const OneSticky = meta.story({
@@ -675,6 +678,7 @@ export const ReviewedPullRequest = meta.story({
 		const note = within(files).getByText(saveFinding);
 		const target = jump.getAttribute("href")?.slice(1) ?? "";
 		await expect(jump.ownerDocument.getElementById(target)).toContainElement(note);
+		await expect(canvas.queryByText(/^As of /u)).toBeNull();
 	},
 });
 

@@ -228,9 +228,8 @@ function Header({
 	reference,
 	now,
 	level,
-	asOf,
 	open,
-}: Shown & Pick<WorkPageProps, "level" | "asOf" | "open">) {
+}: Shown & Pick<WorkPageProps, "level" | "open">) {
 	const { work } = detail;
 	const Title = level === 2 ? "h1" : "h2";
 	const { place, origin, state: stored } = reference;
@@ -260,12 +259,7 @@ function Header({
 						</ProviderLink>
 					</span>
 				)}
-				<span className={cn(s.end, s.line)}>
-					<small>
-						As of <Timestamp at={asOf} asOf={now} />
-					</small>
-					{open}
-				</span>
+				{open && <span className={cn(s.end, s.line)}>{open}</span>}
 			</div>
 			<Title className={w.title}>
 				<bdi>{reference.title}</bdi>{" "}
@@ -408,7 +402,6 @@ export function WorkPage({
 	reference,
 	level,
 	density,
-	asOf,
 	review,
 	links,
 	history,
@@ -461,7 +454,6 @@ export function WorkPage({
 				reference={reference}
 				now={now}
 				level={level}
-				asOf={asOf}
 				open={open}
 			/>
 			{work.type === "PULL_REQUEST" ? (

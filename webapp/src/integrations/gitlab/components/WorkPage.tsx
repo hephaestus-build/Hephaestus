@@ -118,7 +118,7 @@ function Byline({ detail, noun }: { detail: GitLabDetail; noun: string }) {
 }
 
 function Header({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
-	const { reference, level, asOf, revision, open } = parts;
+	const { reference, level, revision, open } = parts;
 	const { work } = detail;
 	const available = isAvailableReference(work.reference);
 	const Title = level === 2 ? "h1" : "h2";
@@ -164,12 +164,7 @@ function Header({ detail, parts }: { detail: GitLabDetail; parts: ItemParts }) {
 						</li>
 					)}
 				</ol>
-				<div className={cn(css.row, css.subtle)}>
-					<span>
-						As of <Age at={asOf} />
-					</span>
-					{open}
-				</div>
+				{open && <div className={cn(css.row, css.subtle)}>{open}</div>}
 			</div>
 			<Title className={page.title} data-density={parts.density}>
 				<bdi dir="auto">

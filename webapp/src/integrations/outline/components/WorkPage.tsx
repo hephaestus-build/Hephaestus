@@ -28,7 +28,6 @@ export function WorkPage({
 	reference,
 	level,
 	density,
-	asOf,
 	revision,
 	review,
 	links,
@@ -96,9 +95,6 @@ export function WorkPage({
 								)}
 							</span>
 						)}
-						<span>
-							As of <Timestamp at={asOf} now={now} />
-						</span>
 						{open && <span>{open}</span>}
 					</div>
 				</header>
