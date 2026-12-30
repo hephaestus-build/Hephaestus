@@ -212,7 +212,13 @@ export function ReviewLevel({
 	const review = state.status === "ready" ? state.review : undefined;
 	const Body = path === undefined ? "div" : DrawerBody;
 	const Footer = path === undefined ? "div" : DrawerFooter;
-	const title = review && <ItemReference to={review.item.reference} level="rich" />;
+	const title = review && (
+		<ItemReference
+			to={review.item.reference}
+			itemId={review.item.removedAt ? undefined : review.item.id}
+			level="rich"
+		/>
+	);
 	const chips = review && <ReviewStatusLine review={review} />;
 	const header =
 		path === undefined ? (

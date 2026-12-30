@@ -81,7 +81,15 @@ export const History = meta.story({
 		resolve: (address) => {
 			const view = resolve(address);
 			return view && address.pathname === first
-				? { ...view, content: <div className="pt-[150vh]">{view.content}</div> }
+				? {
+						...view,
+						content: (
+							<div>
+								<div className="h-screen" />
+								{view.content}
+							</div>
+						),
+					}
 				: view;
 		},
 	},
@@ -97,7 +105,9 @@ export const History = meta.story({
 		canvas.getByText(second);
 		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
 		const previous = await screen.findByRole("dialog", { name: "Fix the login form" });
-		await waitFor(async () => expect(within(previous).getByRole("region").scrollTop).toBe(position));
+		await waitFor(async () =>
+			expect(within(previous).getByRole("region").scrollTop).toBe(position),
+		);
 		await userEvent.click(within(previous).getByRole("link", { name: "Update the tests" }));
 		await screen.findByRole("dialog", { name: "Update the tests" });
 		await userEvent.keyboard("{Escape}");

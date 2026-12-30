@@ -87,7 +87,11 @@ export function DetailBoundary({
 			return address;
 		}
 		const destination = router.buildLocation(address);
-		if (!inside(destination.pathname) || !resolve(destination)) {
+		if (
+			(!target && destination.pathname === location.pathname) ||
+			!inside(destination.pathname) ||
+			!resolve(destination)
+		) {
 			return address;
 		}
 		return {
@@ -178,25 +182,27 @@ function DetailBody({ id, children }: { id: string; children: ReactNode }) {
 	useLayoutEffect(() => {
 		const element = content.current;
 		const body = element?.parentElement;
-		if (!body || !element || !saved || saved.scrollY === 0) {
+		if (!body || !saved || saved.scrollY === 0) {
 			return;
 		}
+		let position = body.scrollTop;
 		const observer = new ResizeObserver(() => {
 			body.scrollTop = saved.scrollY;
-			if (body.scrollTop >= saved.scrollY - 1) {
+			position = body.scrollTop;
+			if (position >= saved.scrollY - 1) {
 				observer.disconnect();
 			}
 		});
-		const stop = () => observer.disconnect();
+		function stopOnScroll() {
+			if (body?.scrollTop !== position) {
+				observer.disconnect();
+			}
+		}
 		observer.observe(element);
-		body.addEventListener("wheel", stop);
-		body.addEventListener("pointerdown", stop);
-		body.addEventListener("keydown", stop);
+		body.addEventListener("scroll", stopOnScroll);
 		return () => {
-			stop();
-			body.removeEventListener("wheel", stop);
-			body.removeEventListener("pointerdown", stop);
-			body.removeEventListener("keydown", stop);
+			observer.disconnect();
+			body.removeEventListener("scroll", stopOnScroll);
 		};
 	}, [saved]);
 	return (
