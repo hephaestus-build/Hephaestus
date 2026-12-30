@@ -257,7 +257,7 @@ export const WebhookNotRegistered = meta.story({
 export const NoWebhookEventsYet = meta.story({
 	args: { status: { ...baseStatus, lastEventProcessedAt: undefined } },
 	play: async ({ canvas }) => {
-		canvas.getByText(/no events yet/iu);
+		canvas.getByText(/no webhook events yet/iu);
 	},
 });
 
@@ -290,7 +290,7 @@ export const WebhookNotTracked = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByText(/webhook/iu)).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/no events yet/iu)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/no webhook events yet/iu)).not.toBeInTheDocument();
 		await expect(canvas.queryByText(/not registered/iu)).not.toBeInTheDocument();
 		canvas.getByText(/rate limit/iu);
 	},

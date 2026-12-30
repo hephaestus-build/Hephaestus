@@ -270,7 +270,7 @@ function NarrowCounts({ counts }: { counts: { label: string; count: number | und
 		return null;
 	}
 	return (
-		<span className="mt-0.5 block text-xs font-normal text-muted-foreground tabular-nums sm:hidden">
+		<span className="mt-0.5 block max-w-[30ch] text-xs font-normal whitespace-normal text-muted-foreground tabular-nums sm:hidden">
 			{known
 				.map(({ label, count }) => `${formatNumber(count ?? 0)} ${label.toLowerCase()}`)
 				.join(" · ")}
