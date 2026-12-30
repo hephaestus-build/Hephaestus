@@ -90,6 +90,8 @@ const replacements = [
 	"published-decisions-name-the-alternatives",
 	"merges-only-after-approval",
 	"merged-past-unresolved-review-threads",
+	"ships-a-preview-with-each-new-view",
+	"validates-and-escapes-untrusted-input",
 	"default",
 	"commit-subjects-explain-each-change",
 	"engaging-with-inline-review-comments",

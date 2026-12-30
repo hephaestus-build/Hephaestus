@@ -28,6 +28,8 @@ import threads from "./workflows/merged-past-unresolved-review-threads.ts";
 import approval from "./workflows/merges-only-after-approval.ts";
 import plans from "./workflows/plans-the-work-in-an-issue-first.ts";
 import decisions from "./workflows/published-decisions-name-the-alternatives.ts";
+import preview from "./workflows/ships-a-preview-with-each-new-view.ts";
+import input from "./workflows/validates-and-escapes-untrusted-input.ts";
 
 const failure = new Error("Model unavailable");
 const pin: Pin = {
@@ -213,6 +215,8 @@ async function run(
 	};
 }
 const allWorkflows = [
+	input,
+	preview,
 	threads,
 	approval,
 	decisions,
@@ -696,4 +700,91 @@ await test("review gates join inline replies, holds, later approvals and waivers
 		record: [page("record", { state: "MERGED", mergedAt: "2026-01-02" })],
 	});
 	assert.equal(malformed.outcome, "COULD_NOT_DETERMINE");
+});
+
+await test("group split declarations by source, line and name and retain authors and preview hosts", async () => {
+	const view = page("A.swift", "+ struct ViewA:\n+ View {", "peer");
+	const host = page("B.swift", "+ HStack { ViewA() }");
+	const candidate = { name: "ViewA", quotes: [quote(view)] };
+	const result = await run(preview, { change: [view, host, page("notes", "none")] }, (call) => {
+		if (call.name === "find") {
+			return call.pages[0] === view ? [candidate, candidate, { ...candidate, name: "ViewB" }] : [];
+		}
+		return verdict(view);
+	});
+	const checks = result.calls.filter((call) => call.name === "judge");
+	assert.equal(checks.length, 2);
+	assert.deepEqual(checks[0]?.focus, [quote(view)]);
+	assert.ok(checks[0].pages.includes(host));
+	assert.equal(result.outcome, "MET");
+	const none = await run(preview, { change: [page("notes", "no Swift")] });
+	assert.equal(none.outcome, "DOES_NOT_APPLY");
+	assert.equal(none.calls.length, 0);
+});
+await test("a failed view discovery blocks a pass but preserves a separate confirmed finding", async () => {
+	const source = page("A.swift", "+ struct A: View {");
+	const other = page("B.swift", "+ struct B: View {");
+	for (const problem of [false, true]) {
+		const result = await run(preview, { change: [source, other] }, (call) => {
+			if (call.name === "find" && call.pages[0] === other) {
+				throw failure;
+			}
+			if (call.name === "find") {
+				return [{ name: "A", quotes: [quote(source)] }];
+			}
+			return verdict(source, problem);
+		});
+		assert.equal(result.outcome, problem ? "NOT_MET" : "partial");
+	}
+});
+await test("refute traces separately and keep the original problem when another part fails", async () => {
+	const source = page("A.ts", "+ render(input)\n+ save(input)");
+	const other = page("B.ts", "+ unrelated()");
+	const trace = {
+		statement: "The operation uses outside input.",
+		severity: "MAJOR",
+		quotes: [quote(source)],
+	};
+	for (const problem of [false, true]) {
+		const result = await run(input, { change: [source, other] }, (call) => {
+			if (call.name === "find" && call.pages[0] === other) {
+				throw failure;
+			}
+			if (call.name === "find") {
+				return [trace, { ...trace, statement: "A second trace." }];
+			}
+			return verdict(source, problem && call.prompt.includes("A second trace."));
+		});
+		assert.equal(result.calls.filter((call) => call.name === "refute").length, 2);
+		assert.equal(result.outcome, problem ? "NOT_MET" : "partial");
+		if (result.value?.kind === "result" && result.value.judgment.outcome === "NOT_MET") {
+			assert.equal(result.value.judgment.problems[0].statement, "A second trace.");
+			assert.equal(result.value.judgment.problems[0].severity, "MAJOR");
+		}
+	}
+});
+await test("safe, uncertain and absent input traces have different results", async () => {
+	const source = page("A.ts", "+ save(input)");
+	const trace = { statement: "An input reaches save.", severity: "MINOR", quotes: [quote(source)] };
+	for (const outcome of ["MET", "COULD_NOT_DETERMINE", "DOES_NOT_APPLY"]) {
+		const result = await run(input, { change: [source] }, (call) => {
+			if (call.name === "find") {
+				return outcome === "DOES_NOT_APPLY" ? [] : [trace];
+			}
+			if (outcome === "COULD_NOT_DETERMINE") {
+				return {
+					kind: "result",
+					judgment: {
+						outcome,
+						summary: "Unknown",
+						question: "Is it external?",
+						settledBy: "Trace",
+						evidence: [{ kind: "observed", statement: "Input", quotes: trace.quotes }],
+					},
+				};
+			}
+			return verdict(source);
+		});
+		assert.equal(result.outcome, outcome);
+	}
 });
