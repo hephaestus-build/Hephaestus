@@ -1,4 +1,6 @@
 import type { SavedCase } from "@/api/types.gen";
+import { ITEM_KIND } from "@/lib/item-kinds";
+import { exampleReference } from "@/stories/integrations/test-data";
 import { daysAfter, minutesBefore } from "@/stories/story-clock";
 import type { Comparison, TestPlan, VersionTest } from "./calibration";
 
@@ -6,6 +8,14 @@ export const savedCase: SavedCase = {
 	caseRef: "case-1",
 	expected: null,
 	itemId: "52",
+	reference: exampleReference({
+		id: "52",
+		kind: ITEM_KIND.pullRequest,
+		provider: "GITHUB",
+		nativeLabel: "#52",
+		path: "example/web-shop",
+		title: "Keep the cart when you change the language",
+	}),
 	itemVersion: "d543a2f",
 	note: "The test instructions should name a browser.",
 	noteEditedAt: minutesBefore(30),

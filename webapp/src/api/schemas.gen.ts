@@ -141,7 +141,7 @@ export const ActionKindSchema = {
 
 export const ActivityActionSchema = {
 	type: "object",
-	description: "How often one kind of activity happened on a piece of work",
+	description: "How often one kind of activity happened",
 	properties: {
 		count: {
 			type: "integer",
@@ -155,6 +155,44 @@ export const ActivityActionSchema = {
 		},
 	},
 	required: ["count", "kind"],
+} as const;
+
+export const ActivityActionBucketSchema = {
+	type: "object",
+	properties: {
+		actions: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityAction",
+			},
+		},
+		start: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["actions", "start"],
+} as const;
+
+export const ActivityActionSeriesSchema = {
+	type: "object",
+	description:
+		"Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.",
+	properties: {
+		days: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityActionBucket",
+			},
+		},
+		weeks: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ActivityActionBucket",
+			},
+		},
+	},
+	required: ["days", "weeks"],
 } as const;
 
 export const ActivityBreakdownSchema = {
@@ -343,9 +381,61 @@ export const ActivityLastWorkSchema = {
 	required: ["occurredAt"],
 } as const;
 
+export const ActivityOccurrenceSchema = {
+	type: "object",
+	properties: {
+		actorId: {
+			type: "integer",
+			format: "int64",
+			description: "The person credited in this activity, who can differ from the operator",
+		},
+		kind: {
+			$ref: "#/components/schemas/ActivityKind",
+		},
+		occurredAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["actorId", "kind", "occurredAt"],
+} as const;
+
+export const ActivityOutcomeSchema = {
+	type: "object",
+	description: "Counts by outcome code in this review, at the time of its last result.",
+	properties: {
+		counts: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultIds: {
+			type: "array",
+			items: {
+				type: "string",
+				format: "uuid",
+			},
+		},
+		reviewId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
+	required: ["counts", "recordedAt", "resultIds", "reviewId"],
+} as const;
+
 export const ActivityPeopleSchema = {
 	type: "object",
 	properties: {
+		actionSeries: {
+			$ref: "#/components/schemas/ActivityActionSeries",
+		},
 		automation: {
 			type: "array",
 			items: {
@@ -386,6 +476,7 @@ export const ActivityPeopleSchema = {
 		},
 	},
 	required: [
+		"actionSeries",
 		"automation",
 		"coverage",
 		"from",
@@ -430,6 +521,9 @@ export const ActivityPersonSchema = {
 export const ActivityPersonDetailSchema = {
 	type: "object",
 	properties: {
+		actionSeries: {
+			$ref: "#/components/schemas/ActivityActionSeries",
+		},
 		breakdown: {
 			$ref: "#/components/schemas/ActivityBreakdown",
 		},
@@ -467,7 +561,17 @@ export const ActivityPersonDetailSchema = {
 			},
 		},
 	},
-	required: ["breakdown", "counts", "from", "kind", "person", "repositories", "to", "weeks"],
+	required: [
+		"actionSeries",
+		"breakdown",
+		"counts",
+		"from",
+		"kind",
+		"person",
+		"repositories",
+		"to",
+		"weeks",
+	],
 } as const;
 
 export const ActivityRepositorySchema = {
@@ -568,15 +672,35 @@ export const ActivityWorkSchema = {
 				$ref: "#/components/schemas/ActivityAction",
 			},
 		},
+		hasLinkedWork: {
+			type: "boolean",
+			description: "Whether the reader can open a related item",
+		},
 		id: {
 			type: "string",
 			description:
 				"Identifier of the group: work:<id of the pull request or issue>, or event:<id of the activity> for activity whose pull request or issue is not known",
 		},
+		itemId: {
+			type: "string",
+			description: "The work item the reader may open",
+		},
 		lastOccurredAt: {
 			type: "string",
 			format: "date-time",
 			description: "When the latest of this activity happened",
+		},
+		occurrences: {
+			type: "array",
+			description:
+				"The latest 20 occurrences, newest first. The action counts include older occurrences.",
+			items: {
+				$ref: "#/components/schemas/ActivityOccurrence",
+			},
+		},
+		outcome: {
+			$ref: "#/components/schemas/ActivityOutcome",
+			description: "The reader's latest visible review of this item",
 		},
 		people: {
 			type: "array",
@@ -591,7 +715,7 @@ export const ActivityWorkSchema = {
 				"The pull request or issue; null when it, or the review or comment the activity was, is no longer known or was deleted upstream",
 		},
 	},
-	required: ["actions", "id", "lastOccurredAt", "people"],
+	required: ["actions", "hasLinkedWork", "id", "lastOccurredAt", "occurrences", "people"],
 } as const;
 
 export const ActivityWorkListSchema = {
@@ -866,6 +990,58 @@ export const AdminWorkspaceViewSchema = {
 		"status",
 		"workspaceSlug",
 	],
+} as const;
+
+export const AdmittedWorkDetailSchema = {
+	type: "object",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		discussion: {
+			$ref: "#/components/schemas/WorkDiscussion",
+		},
+		item: {
+			$ref: "#/components/schemas/AdmittedWorkItem",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ActivityOutcome",
+		},
+		relations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkRelation",
+			},
+		},
+		revision: {
+			type: "string",
+		},
+	},
+	required: ["asOf", "item", "relations"],
+} as const;
+
+export const AdmittedWorkItemSchema = {
+	type: "object",
+	properties: {
+		id: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+		},
+		lastActivityAt: {
+			type: "string",
+			format: "date-time",
+		},
+		lastActivityKind: {
+			type: "string",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+	},
+	required: ["id", "kind", "reference"],
 } as const;
 
 export const AgentFactsSchema = {
@@ -4417,6 +4593,24 @@ export const CursorPageDTOActivityWorkSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/ActivityWork",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOAdmittedWorkItemSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AdmittedWorkItem",
 			},
 		},
 		nextCursor: {
@@ -16672,6 +16866,12 @@ export const ResultDetailSchema = {
 				$ref: "#/components/schemas/OwnFeedbackRef",
 			},
 		},
+		followUps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/ResultFollowUp",
+			},
+		},
 		id: {
 			type: "string",
 			format: "uuid",
@@ -16730,6 +16930,9 @@ export const ResultDetailSchema = {
 			type: "string",
 			format: "uuid",
 		},
+		reviewedHead: {
+			type: ["string", "null"],
+		},
 		severity: {
 			anyOf: [
 				{
@@ -16769,6 +16972,7 @@ export const ResultDetailSchema = {
 		"explanation",
 		"facts",
 		"feedback",
+		"followUps",
 		"id",
 		"item",
 		"itemVersion",
@@ -16784,6 +16988,7 @@ export const ResultDetailSchema = {
 		"problems",
 		"recordedAt",
 		"reviewId",
+		"reviewedHead",
 		"severity",
 		"summary",
 		"unverifiableReason",
@@ -16845,6 +17050,40 @@ export const ResultExampleSchema = {
 		},
 	},
 	required: ["citation", "note"],
+} as const;
+
+export const ResultFollowUpSchema = {
+	type: "object",
+	description:
+		"A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.",
+	properties: {
+		comparison: {
+			$ref: "#/components/schemas/ProblemBaselineState",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		priorProblemId: {
+			type: "string",
+			format: "uuid",
+		},
+		problemId: {
+			type: "string",
+			format: "uuid",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		reviewedHead: {
+			type: "string",
+		},
+	},
+	required: ["comparison", "itemVersion", "priorProblemId", "recordedAt", "resultId"],
 } as const;
 
 export const ResultListSchema = {
@@ -21770,6 +22009,9 @@ export const SavedCaseSchema = {
 			type: "string",
 			format: "date-time",
 		},
+		reference: {
+			$ref: "#/components/schemas/ProviderReference",
+		},
 	},
 	required: [
 		"capturedAt",
@@ -21779,6 +22021,7 @@ export const SavedCaseSchema = {
 		"itemId",
 		"itemVersion",
 		"limitations",
+		"reference",
 	],
 } as const;
 
@@ -24849,6 +25092,40 @@ export const WorkAcrossWorkspacesSchema = {
 	required: ["unavailable", "workspaces"],
 } as const;
 
+export const WorkAttachmentSchema = {
+	type: "object",
+	properties: {
+		bytes: {
+			type: "integer",
+			format: "int64",
+		},
+		type: {
+			type: "string",
+		},
+	},
+	required: ["bytes", "type"],
+} as const;
+
+export const WorkDiscussionSchema = {
+	type: "object",
+	description: "The permitted part of the current thread. It is not evidence for a past review.",
+	properties: {
+		messages: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkMessage",
+			},
+		},
+		partial: {
+			type: "boolean",
+		},
+		threadTs: {
+			type: "string",
+		},
+	},
+	required: ["messages", "partial", "threadTs"],
+} as const;
+
 export const WorkEventSchema = {
 	type: "object",
 	properties: {
@@ -24981,6 +25258,59 @@ export const WorkItemTypeSchema = {
 	enum: ["PULL_REQUEST", "ISSUE"],
 } as const;
 
+export const WorkMessageSchema = {
+	type: "object",
+	properties: {
+		author: {
+			type: "string",
+		},
+		details: {
+			$ref: "#/components/schemas/WorkMessageDetails",
+		},
+		edited: {
+			type: "boolean",
+		},
+		reply: {
+			type: "boolean",
+		},
+		sentAt: {
+			type: "string",
+			format: "date-time",
+		},
+		text: {
+			type: "string",
+		},
+		ts: {
+			type: "string",
+		},
+	},
+	required: ["author", "edited", "reply", "sentAt", "text", "ts"],
+} as const;
+
+export const WorkMessageDetailsSchema = {
+	type: "object",
+	properties: {
+		files: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkAttachment",
+			},
+		},
+		observedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reactions: {
+			type: "object",
+			additionalProperties: {
+				type: "integer",
+				format: "int32",
+			},
+		},
+	},
+	required: ["files", "observedAt", "reactions"],
+} as const;
+
 export const WorkNounSchema = {
 	type: "object",
 	properties: {
@@ -25068,6 +25398,24 @@ export const WorkOptionsSchema = {
 		},
 	},
 	required: ["kinds"],
+} as const;
+
+export const WorkRelationSchema = {
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/AdmittedWorkItem",
+		},
+		kind: {
+			$ref: "#/components/schemas/WorkRelationKind",
+		},
+	},
+	required: ["item", "kind"],
+} as const;
+
+export const WorkRelationKindSchema = {
+	type: "string",
+	enum: ["PARENT", "CHILD", "CLOSES", "CLOSED_BY"],
 } as const;
 
 export const WorkSourceSchema = {
@@ -25526,6 +25874,14 @@ export const WorkspaceListItemSchema = {
 			type: "string",
 			description: "Git provider account login associated with this workspace",
 		},
+		activitySources: {
+			type: "array",
+			description:
+				"Active repository sources for the activity selector. These grant no browser access.",
+			items: {
+				$ref: "#/components/schemas/ProviderReference",
+			},
+		},
 		closingAt: {
 			type: "string",
 			format: "date-time",
@@ -25602,6 +25958,7 @@ export const WorkspaceListItemSchema = {
 		},
 	},
 	required: [
+		"activitySources",
 		"createdAt",
 		"displayName",
 		"id",

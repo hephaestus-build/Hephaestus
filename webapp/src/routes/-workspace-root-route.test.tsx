@@ -1029,23 +1029,40 @@ describe("a signed-in person who is not a member", () => {
 		expect(paths.filter((path) => /^\/workspaces\/[^/]+\//u.test(path))).toStrictEqual([]);
 	});
 
-	it("names work across sources without choosing a workspace provider", async () => {
+	it("names work for the selected public source when two sources share a path", async () => {
 		visit();
-		const bob = person("bob", "Bob Brenner");
+		const gitlab = {
+			provider: "GITLAB",
+			sourceKey: "public:GITLAB:gitlab.test",
+			host: "gitlab.test",
+		};
+		const [github] = publicActivity().repositories;
+		assert(github);
 		server.use(
 			http.get("*/public/workspaces/:slug/activity", () =>
 				HttpResponse.json(
 					publicActivity({
-						people: [
-							person("ada", "Ada Lovelace"),
+						repositories: [
+							github,
 							{
-								...bob,
+								key: github.key,
 								reference: exampleWireReference({
-									provider: "GITLAB",
+									...gitlab,
+									kind: "scm.repository",
+									id: "project",
+									title: github.key,
+								}),
+							},
+						],
+						people: [
+							{
+								...person("bob", "Bob Brenner"),
+								reference: exampleWireReference({
+									...gitlab,
 									kind: "person",
 									id: "bob",
 									title: "Bob Brenner",
-									url: "https://gitlab.com/bob",
+									url: "https://gitlab.test/bob",
 								}),
 							},
 						],
@@ -1053,8 +1070,9 @@ describe("a signed-in person who is not a member", () => {
 				),
 			),
 		);
-		renderRouteAtWithRouter("/w/acme");
-		await screen.findByRole("columnheader", { name: /^Work$/u }, ROUTE_RENDER_WAIT);
+		renderRouteAtWithRouter("/w/acme?repo=source:public:GITLAB:gitlab.test");
+		await screen.findByRole("columnheader", { name: /merge requests/iu }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("columnheader", { name: /pull requests/iu })).toBeNull();
 		expect(document.documentElement.dataset.provider).toBeUndefined();
 	});
 });

@@ -725,6 +725,7 @@ export {
 	getUsersWithTeamsOptions,
 	getUsersWithTeamsQueryKey,
 } from "./react-query/getUsersWithTeams.gen.js";
+export { getWorkItemOptions, getWorkItemQueryKey } from "./react-query/getWorkItem.gen.js";
 export { getWorkOptionsOptions, getWorkOptionsQueryKey } from "./react-query/getWorkOptions.gen.js";
 export { getWorkspaceOptions, getWorkspaceQueryKey } from "./react-query/getWorkspace.gen.js";
 export {
@@ -1031,6 +1032,12 @@ export {
 	listSlackOptOutsOptions,
 	listSlackOptOutsQueryKey,
 } from "./react-query/listSlackOptOuts.gen.js";
+export {
+	listWorkItemsInfiniteOptions,
+	listWorkItemsInfiniteQueryKey,
+	listWorkItemsOptions,
+	listWorkItemsQueryKey,
+} from "./react-query/listWorkItems.gen.js";
 export {
 	listWorkspaceConfigAuditEventsInfiniteOptions,
 	listWorkspaceConfigAuditEventsInfiniteQueryKey,

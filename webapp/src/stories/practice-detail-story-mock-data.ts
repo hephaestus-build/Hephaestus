@@ -179,6 +179,8 @@ function recorded(
 		practiceVersionId: "41",
 		practiceVersionNumber: 3,
 		itemVersion: null,
+		reviewedHead: null,
+		followUps: [],
 		explanation: null,
 		evidence: null,
 		notRead: null,

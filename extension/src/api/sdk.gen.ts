@@ -764,6 +764,9 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkItemData,
+	GetWorkItemErrors,
+	GetWorkItemResponses,
 	GetWorkOptionsData,
 	GetWorkOptionsErrors,
 	GetWorkOptionsResponses,
@@ -989,6 +992,9 @@ import type {
 	ListSlackOptOutsData,
 	ListSlackOptOutsErrors,
 	ListSlackOptOutsResponses,
+	ListWorkItemsData,
+	ListWorkItemsErrors,
+	ListWorkItemsResponses,
 	ListWorkspaceConfigAuditEventsData,
 	ListWorkspaceConfigAuditEventsErrors,
 	ListWorkspaceConfigAuditEventsResponses,
@@ -12665,5 +12671,41 @@ export const getWorkOptions = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/work-options",
+		...options,
+	});
+
+/**
+ * List work you can read, newest additions first
+ */
+export const listWorkItems = <ThrowOnError extends boolean = false>(
+	options: Options<ListWorkItemsData, ThrowOnError>,
+): RequestResult<ListWorkItemsResponses, ListWorkItemsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListWorkItemsResponses, ListWorkItemsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/items",
+		...options,
+	});
+
+/**
+ * Read one item and its related work
+ */
+export const getWorkItem = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkItemData, ThrowOnError>,
+): RequestResult<GetWorkItemResponses, GetWorkItemErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkItemResponses, GetWorkItemErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/items/{itemId}",
 		...options,
 	});

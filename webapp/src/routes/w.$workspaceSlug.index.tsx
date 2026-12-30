@@ -96,12 +96,12 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 				if (source !== undefined) {
 					throw error;
 				}
-				return undefined;
+				return null;
 			});
 		const member = workspaces?.find(({ workspaceSlug }) => workspaceSlug === params.workspaceSlug);
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under
 		// these pages answers for it, as it does for every other address of the workspace.
-		if (workspaces === undefined || member !== undefined) {
+		if (workspaces === null || member !== undefined) {
 			if (source !== undefined) {
 				// PublicActivityDTO publishes the tool and host in place of the private connection ID.
 				const matches = activitySources(member?.activitySources ?? []).filter(

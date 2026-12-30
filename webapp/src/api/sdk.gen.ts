@@ -272,6 +272,7 @@ export { getSlackUserPreferences } from "./sdk/getSlackUserPreferences.gen.js";
 export { getStoppedGitLabProjects } from "./sdk/getStoppedGitLabProjects.gen.js";
 export { getUserSettings } from "./sdk/getUserSettings.gen.js";
 export { getUsersWithTeams } from "./sdk/getUsersWithTeams.gen.js";
+export { getWorkItem } from "./sdk/getWorkItem.gen.js";
 export { getWorkOptions } from "./sdk/getWorkOptions.gen.js";
 export { getWorkspace } from "./sdk/getWorkspace.gen.js";
 export { getWorkspaceJoinLink } from "./sdk/getWorkspaceJoinLink.gen.js";
@@ -347,6 +348,7 @@ export { listSlackChannelCandidates } from "./sdk/listSlackChannelCandidates.gen
 export { listSlackChannelConsentEvents } from "./sdk/listSlackChannelConsentEvents.gen.js";
 export { listSlackChannels } from "./sdk/listSlackChannels.gen.js";
 export { listSlackOptOuts } from "./sdk/listSlackOptOuts.gen.js";
+export { listWorkItems } from "./sdk/listWorkItems.gen.js";
 export { listWorkspaceConfigAuditEvents } from "./sdk/listWorkspaceConfigAuditEvents.gen.js";
 export { listWorkspaceNotices } from "./sdk/listWorkspaceNotices.gen.js";
 export { listWorkspaces } from "./sdk/listWorkspaces.gen.js";

@@ -63,7 +63,7 @@ export type AccountStatus = string;
 export type ActionKind = string;
 
 /**
- * How often one kind of activity happened on a piece of work
+ * How often one kind of activity happened
  */
 export type ActivityAction = {
 	/**
@@ -74,6 +74,19 @@ export type ActivityAction = {
 	 * What was done
 	 */
 	kind: ActivityKind;
+};
+
+export type ActivityActionBucket = {
+	actions: Array<ActivityAction>;
+	start: string;
+};
+
+/**
+ * Actions in the selected range by UTC day and week, oldest first. Weeks start on Monday. Empty periods are omitted.
+ */
+export type ActivityActionSeries = {
+	days: Array<ActivityActionBucket>;
+	weeks: Array<ActivityActionBucket>;
 };
 
 export type ActivityBreakdown = {
@@ -149,7 +162,29 @@ export type ActivityLastWork = {
 	work?: ActivityWorkReference;
 };
 
+export type ActivityOccurrence = {
+	/**
+	 * The person credited in this activity, who can differ from the operator
+	 */
+	actorId: number;
+	kind: ActivityKind;
+	occurredAt: string;
+};
+
+/**
+ * Counts by outcome code in this review, at the time of its last result.
+ */
+export type ActivityOutcome = {
+	counts: {
+		[key: string]: number;
+	};
+	recordedAt: string;
+	resultIds: Array<string>;
+	reviewId: string;
+};
+
 export type ActivityPeople = {
+	actionSeries: ActivityActionSeries;
 	automation: Array<ActivityPerson>;
 	coverage: ActivityCoverage;
 	from: string;
@@ -173,6 +208,7 @@ export type ActivityPerson = {
 };
 
 export type ActivityPersonDetail = {
+	actionSeries: ActivityActionSeries;
 	breakdown: ActivityBreakdown;
 	counts: ActivityCounts;
 	firstContributionAt?: string;
@@ -226,13 +262,29 @@ export type ActivityWork = {
 	 */
 	actions: Array<ActivityAction>;
 	/**
+	 * Whether the reader can open a related item
+	 */
+	hasLinkedWork: boolean;
+	/**
 	 * Identifier of the group: work:<id of the pull request or issue>, or event:<id of the activity> for activity whose pull request or issue is not known
 	 */
 	id: string;
 	/**
+	 * The work item the reader may open
+	 */
+	itemId?: string;
+	/**
 	 * When the latest of this activity happened
 	 */
 	lastOccurredAt: string;
+	/**
+	 * The latest 20 occurrences, newest first. The action counts include older occurrences.
+	 */
+	occurrences: Array<ActivityOccurrence>;
+	/**
+	 * The reader's latest visible review of this item
+	 */
+	outcome?: ActivityOutcome;
 	/**
 	 * Everyone this activity counts for, by name
 	 */
@@ -400,6 +452,23 @@ export type AdminWorkspaceView = {
 	providerType?: IdentityProviderType;
 	status: WorkspaceStatus;
 	workspaceSlug: string;
+};
+
+export type AdmittedWorkDetail = {
+	asOf: string;
+	discussion?: WorkDiscussion;
+	item: AdmittedWorkItem;
+	outcome?: ActivityOutcome;
+	relations: Array<WorkRelation>;
+	revision?: string;
+};
+
+export type AdmittedWorkItem = {
+	id: string;
+	kind: string;
+	lastActivityAt?: string;
+	lastActivityKind?: string;
+	reference: VisibleReference;
 };
 
 export type AgentFacts = {
@@ -2307,6 +2376,17 @@ export type Currentness = string;
  */
 export type CursorPageDtoActivityWork = {
 	content: Array<ActivityWork>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoAdmittedWorkItem = {
+	content: Array<AdmittedWorkItem>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -8068,6 +8148,7 @@ export type ResultDetail = {
 	explanation: string | null;
 	facts: WorkflowFacts | null;
 	feedback: Array<OwnFeedbackRef>;
+	followUps: Array<ResultFollowUp>;
 	id: string;
 	item: ItemRef;
 	itemVersion: string | null;
@@ -8089,6 +8170,7 @@ export type ResultDetail = {
 	problems: Array<Problem>;
 	recordedAt: string;
 	reviewId: string;
+	reviewedHead: string | null;
 	severity: Severity | null;
 	summary: string | null;
 	/**
@@ -8109,6 +8191,19 @@ export type ResultEvidence = {
 export type ResultExample = {
 	citation: EvidenceCitation;
 	note: string;
+};
+
+/**
+ * A recorded comparison on the same work. ABSENT has no later problem and identifies no cause.
+ */
+export type ResultFollowUp = {
+	comparison: ProblemBaselineState;
+	itemVersion: string;
+	priorProblemId: string;
+	problemId?: string;
+	recordedAt: string;
+	resultId: string;
+	reviewedHead?: string;
 };
 
 export type ResultList = {
@@ -9673,6 +9768,7 @@ export type SavedCase = {
 	limitations: Array<string>;
 	note?: string;
 	noteEditedAt?: string;
+	reference: ProviderReference;
 };
 
 export type ScanAvailability = {
@@ -11332,6 +11428,20 @@ export type WorkAcrossWorkspaces = {
 	workspaces: Array<WorkInWorkspace>;
 };
 
+export type WorkAttachment = {
+	bytes: number;
+	type: string;
+};
+
+/**
+ * The permitted part of the current thread. It is not evidence for a past review.
+ */
+export type WorkDiscussion = {
+	messages: Array<WorkMessage>;
+	partial: boolean;
+	threadTs: string;
+};
+
 export type WorkEvent = {
 	key: string;
 	label: string;
@@ -11425,6 +11535,24 @@ export type WorkItemList = {
 
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
 
+export type WorkMessage = {
+	author: string;
+	details?: WorkMessageDetails;
+	edited: boolean;
+	reply: boolean;
+	sentAt: string;
+	text: string;
+	ts: string;
+};
+
+export type WorkMessageDetails = {
+	files: Array<WorkAttachment>;
+	observedAt: string;
+	reactions: {
+		[key: string]: number;
+	};
+};
+
 export type WorkNoun = {
 	many: string;
 	one: string;
@@ -11446,6 +11574,13 @@ export type WorkOption = {
 export type WorkOptions = {
 	kinds: Array<WorkOption>;
 };
+
+export type WorkRelation = {
+	item: AdmittedWorkItem;
+	kind: WorkRelationKind;
+};
+
+export type WorkRelationKind = "PARENT" | "CHILD" | "CLOSES" | "CLOSED_BY";
 
 export type WorkSource = {
 	active: boolean;
@@ -11686,6 +11821,10 @@ export type WorkspaceListItem = {
 	 * Git provider account login associated with this workspace
 	 */
 	accountLogin?: string;
+	/**
+	 * Active repository sources for the activity selector. These grant no browser access.
+	 */
+	activitySources: Array<ProviderReference>;
 	/**
 	 * When GitHub reported that the app installation of this workspace was uninstalled. The workspace stays suspended until the app is installed again on the same GitHub organization or personal account, or an owner deletes it. Null if it is not closed
 	 */
@@ -19833,7 +19972,12 @@ export type GetOpenWorkData = {
 		 */
 		workspaceSlug: string;
 	};
-	query?: never;
+	query?: {
+		/**
+		 * Repository source key from this workspace
+		 */
+		source?: string;
+	};
 	url: "/workspaces/{workspaceSlug}/activity/me/open-work";
 };
 
@@ -31199,3 +31343,75 @@ export type GetWorkOptionsResponses = {
 };
 
 export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];
+
+export type ListWorkItemsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/items";
+};
+
+export type ListWorkItemsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkItemsError = ListWorkItemsErrors[keyof ListWorkItemsErrors];
+
+export type ListWorkItemsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoAdmittedWorkItem;
+};
+
+export type ListWorkItemsResponse = ListWorkItemsResponses[keyof ListWorkItemsResponses];
+
+export type GetWorkItemData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/items/{itemId}";
+};
+
+export type GetWorkItemErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkItemError = GetWorkItemErrors[keyof GetWorkItemErrors];
+
+export type GetWorkItemResponses = {
+	/**
+	 * OK
+	 */
+	200: AdmittedWorkDetail;
+};
+
+export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
