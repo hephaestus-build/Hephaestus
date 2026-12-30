@@ -103,12 +103,12 @@ class ConnectionControllerTest extends BaseUnitTest {
         gitlabStrategy = new FakeStrategy(IntegrationKind.GITLAB);
         when(outlineCheck.kind()).thenReturn(IntegrationKind.OUTLINE);
         when(gitlabCheck.kind()).thenReturn(IntegrationKind.GITLAB);
+        sources = spy(new WorkspaceTokens(
+                List.of(), new TokenChecks(List.of(outlineCheck, gitlabCheck)), mock(ConnectionProvisioning.class)));
         controller = controller(githubStrategy, gitlabStrategy);
     }
 
     private ConnectionController controller(ConnectionStrategy... strategies) {
-        sources = spy(new WorkspaceTokens(
-                List.of(), new TokenChecks(List.of(outlineCheck, gitlabCheck)), mock(ConnectionProvisioning.class)));
         return new ConnectionController(
                 admin, new ConnectionStrategies(List.of(strategies)), sources, BROWSER_BINDING, PUBLIC_URLS);
     }

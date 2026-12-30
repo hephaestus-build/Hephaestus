@@ -6,7 +6,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup.Provider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources.Access;
@@ -21,7 +20,8 @@ import org.junit.jupiter.api.Test;
 
 class RepositorySourceQueryTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.test";
-    private static final Provider PROVIDER = new Provider(7L, IdentityProviderType.GITLAB, SERVER);
+    private static final IdentityProviderLookup.Provider PROVIDER =
+            new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITLAB, SERVER);
 
     private final ActiveConnections sources = mock(ActiveConnections.class);
     private final IdentityProviderLookup providers = mock(IdentityProviderLookup.class);
@@ -46,7 +46,7 @@ class RepositorySourceQueryTest extends BaseUnitTest {
 
     @Test
     void shouldKeepDistinctProviderRegistrationsAtTheSameOrigin() {
-        var alias = new Provider(8L, IdentityProviderType.GITLAB, SERVER + "/");
+        var alias = new IdentityProviderLookup.Provider(8L, IdentityProviderType.GITLAB, SERVER + "/");
         when(sources.activeSources(1L))
                 .thenReturn(List.of(
                         gitLab(10L, 41L, SERVER), gitLab(11L, 42L, SERVER), gitLab(12L, 43L, alias.serverUrl())));
