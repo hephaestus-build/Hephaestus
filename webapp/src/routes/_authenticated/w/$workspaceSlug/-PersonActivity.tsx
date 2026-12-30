@@ -18,6 +18,7 @@ import {
 	useActivityPerson,
 	useActivityWork,
 } from "@/areas/work/hooks/use-activity";
+import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { Button } from "@/components/ui/button";
@@ -36,7 +37,12 @@ export function personActivityDetail(
 	address: { pathname: string; search: Record<string, unknown> },
 ) {
 	const prefix = `/w/${encodeURIComponent(workspace.workspaceSlug)}/people/`;
-	if (!address.pathname.startsWith(prefix)) {
+	if (
+		workspace.status === "SUSPENDED" ||
+		!address.pathname.startsWith(prefix) ||
+		address.search.settings !== undefined ||
+		stackInSearch(address.search.detail).length > 0
+	) {
 		return;
 	}
 	const search = personActivitySearch.safeParse(address.search);

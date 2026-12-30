@@ -118,6 +118,9 @@ it("keeps the person and filters when opening and closing a category", async () 
 it("only resolves person drawers with an unambiguous workspace, source and id", () => {
 	const search = { source: "17" };
 	expect(personActivityDetail(workspace, { pathname, search })).toBeDefined();
+	expect(
+		personActivityDetail({ ...workspace, status: "SUSPENDED" }, { pathname, search }),
+	).toBeUndefined();
 	for (const path of [
 		"/w/other/people/7",
 		"/w/acme/people/0",
@@ -129,6 +132,8 @@ it("only resolves person drawers with an unambiguous workspace, source and id", 
 	for (const invalid of [
 		{},
 		{ source: "removed" },
+		{ source: "17", settings: "account" },
+		{ source: "17", detail: ["person:ada"] },
 		{ source: ["17"] },
 		{ source: "17", repo: "source:18" },
 	]) {
