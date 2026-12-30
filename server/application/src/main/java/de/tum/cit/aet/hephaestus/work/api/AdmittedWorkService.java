@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.contract.ItemOrigins;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ActivityOutcomes;
 import de.tum.cit.aet.hephaestus.work.spi.CaptureRefusedException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemActions;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemReferenceSource.Batch;
@@ -59,6 +60,7 @@ public class AdmittedWorkService implements OpenWork {
     private final ActivityOutcomes outcomes;
     private final List<WorkDetailReader> details;
     private final List<WorkResults> results;
+    private final List<ItemActions> actions;
     private final SystemSecrets secrets;
     private final Clock clock;
 
@@ -173,6 +175,13 @@ public class AdmittedWorkService implements OpenWork {
                                 .equals(review.outcome().resultIds())
                 ? review.results()
                 : null;
+        // An empty list would say that nothing can be done, and nobody here knows that without an owner.
+        var possible = actions.isEmpty()
+                ? null
+                : actions.stream()
+                        .flatMap(owner -> owner.forReader(workspaceId, act.requireSelf(), id).stream())
+                        .map(WorkActionDTO::from)
+                        .toList();
         var current = recheck(
                 workspaceId,
                 act,
@@ -197,7 +206,8 @@ public class AdmittedWorkService implements OpenWork {
                 detail == null ? null : detail.figma(),
                 detail == null ? List.of() : detail.history(),
                 detail == null || detail.omitted() == 0 ? null : detail.omitted(),
-                admittedResults);
+                admittedResults,
+                possible);
     }
 
     private @Nullable WorkDiscussionDTO discussion(ItemRef item, long accountId) {
