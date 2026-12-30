@@ -130,6 +130,7 @@ With backups on, the pgBackRest sidecar also requests its full 256 MiB limit.
 Check the allocatable CPU and memory on each node.
 Reserve space for the operating system, DNS, the Gateway and the storage provisioner.
 Include monitoring if you use it.
+
 During a server update, allow room for a replacement server while the old Pod drains.
 Count the migration Job and the stanza Job when backups are on.
 A scheduled backup can also start during the update.
