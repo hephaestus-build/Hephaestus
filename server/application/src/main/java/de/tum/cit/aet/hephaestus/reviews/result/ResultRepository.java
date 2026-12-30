@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
-import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -13,7 +12,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -402,8 +400,8 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         Instant getSealedAt();
     }
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
+    /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
+    @Query(value = "SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId FOR UPDATE", nativeQuery = true)
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
     /** Locks the results in id order, the order every deletion of results takes them in. */

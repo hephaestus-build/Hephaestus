@@ -43,8 +43,7 @@ public interface FeedbackQueryRepository extends Repository<Feedback, UUID> {
         WHERE r.workspace_id = :workspaceId AND r.about_account_id = :developerId
           AND r.practice_id = :practiceId AND NOT\s""" + ResultRepository.REPLACED + """
           AND r.outcome = 'NOT_MET'
-          AND r.evidence_version =\s""" + EvidenceVersion.CAPTURED + """
-          AND r.recorded_at > :since
+          AND r.recorded_at > :since AND r.evidence_version =\s""" + EvidenceVersion.CAPTURED + "\n" + """
           AND NOT\s"""
                     + ResultRepository.MARKED_INCORRECT + """
         ORDER BY r.recorded_at DESC, r.id DESC
