@@ -95,9 +95,7 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
            AND j.status='QUEUED'
         """, nativeQuery = true)
-    List<UUID> waitingRuns(
-            @Param("workspaceId") long workspaceId,
-            @Param("reviewIds") UUID[] reviewIds);
+    List<UUID> waitingRuns(@Param("workspaceId") long workspaceId, @Param("reviewIds") UUID[] reviewIds);
 
     /** The runs of the jobs of {@code reviewIds} that wait or run. */
     @Query(value = """

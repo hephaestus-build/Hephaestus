@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -107,8 +106,8 @@ class RuntimeRoleContextIntegrationTest {
     void shouldResolveEveryApplicationBean() {
         var database = PostgreSQLTestContainer.createApplicationDatabase("runtime_role_server");
         int maximum = 16;
-        var configuration = BootstrapUtils.resolveTestContextBootstrapper(getClass())
-                .buildMergedContextConfiguration();
+        var configuration =
+                BootstrapUtils.resolveTestContextBootstrapper(getClass()).buildMergedContextConfiguration();
         var runner = new WebApplicationContextRunner()
                 .withInitializer(application -> {
                     var conversion = new ApplicationConversionService();

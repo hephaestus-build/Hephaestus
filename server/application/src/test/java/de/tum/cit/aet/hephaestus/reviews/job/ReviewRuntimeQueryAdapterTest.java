@@ -201,13 +201,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     void shouldKeepFirstAttemptRuntimeUnsplitWhenExecutionStartWasNotRecorded() {
         var review = UUID.randomUUID();
         var row = job(
-                review,
-                ReviewJobStatus.COMPLETED,
-                0,
-                CREATED,
-                CREATED.plusSeconds(5),
-                null,
-                CREATED.plusSeconds(20));
+                review, ReviewJobStatus.COMPLETED, 0, CREATED, CREATED.plusSeconds(5), null, CREATED.plusSeconds(20));
 
         var result = timing(
                 List.of(finished(review)),

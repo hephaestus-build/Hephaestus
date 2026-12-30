@@ -21,9 +21,7 @@ class RunPriceOpacityArchTest extends HephaestusArchitectureTest {
                 .that()
                 .resideInAPackage("de.tum.cit.aet.hephaestus.agentruns.run.model..")
                 .or()
-                .belongToAnyOf(
-                        ConversationAdmission.class,
-                        ConversationLlmConfig.class)
+                .belongToAnyOf(ConversationAdmission.class, ConversationLlmConfig.class)
                 .should()
                 .dependOnClassesThat()
                 .belongToAnyOf(LlmPriceSnapshot.class, LlmPriceJson.class)

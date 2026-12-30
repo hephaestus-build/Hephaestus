@@ -116,9 +116,8 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
     /** Lowers the limit and starts a new mark; the caller holds the pool row lock. */
     @Modifying
     @Query(
-            value =
-                    "UPDATE llm_call_pool SET updated_at = clock_timestamp(), learned_limit = :limit, limit_credit = 0,"
-                            + " throttled_at = clock_timestamp() WHERE id = :id",
+            value = "UPDATE llm_call_pool SET updated_at = clock_timestamp(), learned_limit = :limit, limit_credit = 0,"
+                    + " throttled_at = clock_timestamp() WHERE id = :id",
             nativeQuery = true)
     int throttled(@Param("id") long id, @Param("limit") int limit);
 }

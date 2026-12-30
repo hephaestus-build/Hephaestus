@@ -446,5 +446,4 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         SELECT 1 FROM text_source b WHERE b.workspace_id=r.workspace_id AND b.result_id=r.id)
         """, nativeQuery = true)
     int deleteWithoutFeedbackBasis(long workspaceId, UUID[] ids);
-
 }

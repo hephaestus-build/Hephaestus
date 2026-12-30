@@ -308,8 +308,10 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
                 plan,
                 json.createObjectNode().put("text", "Work advice"));
         // The page call read the same earlier feedback through the work call of its review.
-        var pagePlan =
-                json.createObjectNode().put("person", reader).put("place", "PAGE").put("onWork", true);
+        var pagePlan = json.createObjectNode()
+                .put("person", reader)
+                .put("place", "PAGE")
+                .put("onWork", true);
         pagePlan.putArray("history").add(earlier.toString());
         pagePlan.putArray("results").add(source.result().toString());
         var call = ReviewStepFixtures.answeredFeedback(
@@ -478,17 +480,12 @@ class ReviewStepsReadIntegrationTest extends BaseIntegrationTest implements Empt
         }));
     }
 
-    private static UUID feedbackCall(
-            ReviewAdmissionData.Pending review, long reader, String place, UUID root) {
+    private static UUID feedbackCall(ReviewAdmissionData.Pending review, long reader, String place, UUID root) {
         return feedbackCall(review, reader, place, root, ReviewStepView.State.SUCCEEDED);
     }
 
     private static UUID feedbackCall(
-            ReviewAdmissionData.Pending review,
-            long reader,
-            String place,
-            UUID root,
-            ReviewStepView.State state) {
+            ReviewAdmissionData.Pending review, long reader, String place, UUID root, ReviewStepView.State state) {
         var id = ReviewStepFixtures.readerKey(review.review().getId(), reader, place);
         var privateAccount = place.equals("PAGE") ? reader : null;
         var answer = place.equals("PAGE") ? "{\"text\":\"%s\"}".formatted(WORDS) : "{\"nothing\":true}";

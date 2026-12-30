@@ -66,8 +66,7 @@ class LlmBudgetCapWriteTest extends BaseUnitTest {
                 workspaces,
                 mock(Workspaces.class),
                 mock(OwnerScope.class));
-        adminService =
-                new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup);
+        adminService = new LlmUsageAdminService(usageRepository, budgetRepository, choices, configAudit, fxRateLookup);
         workspaceService = new LlmUsageService(
                 usageRepository,
                 WorkspacePortFixtures.queries(workspaceRepository),

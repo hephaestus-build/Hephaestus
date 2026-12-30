@@ -94,8 +94,7 @@ public class PrivateFeedbackCalls {
         var earlier = calls.stream().flatMap(call -> call.earlier().stream()).collect(Collectors.toSet());
         var heldEarlier = removals.heldInSnapshot(Removals.Held.FEEDBACK, earlier);
         earlier.removeAll(heldEarlier);
-        var allowedEarlier =
-                earlier.isEmpty() ? Set.<UUID>of() : feedback.readable(workspaceId, accountId, earlier);
+        var allowedEarlier = earlier.isEmpty() ? Set.<UUID>of() : feedback.readable(workspaceId, accountId, earlier);
         return calls.stream()
                 .filter(call -> !heldJobs.contains(call.job())
                         && allowedResults.containsAll(call.results())

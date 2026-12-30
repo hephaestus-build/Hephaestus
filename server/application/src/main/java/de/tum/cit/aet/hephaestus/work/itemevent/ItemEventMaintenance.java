@@ -31,7 +31,6 @@ public class ItemEventMaintenance {
     public void sweep() {
         Instant now = clock.instant();
         retention.retire(now);
-        if (RuntimeRole.hasAgentRuntime(environment))
-            events.requestPins(now, properties.sweepBatchSize());
+        if (RuntimeRole.hasAgentRuntime(environment)) events.requestPins(now, properties.sweepBatchSize());
     }
 }

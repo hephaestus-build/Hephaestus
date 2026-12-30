@@ -131,8 +131,7 @@ public class LlmModelProbeGateway {
 
     private Answer send(UUID probeId, LlmModelResolver.ConnectionRef model, LlmApiProtocol protocol, ObjectNode body) {
         var credential = resolver.resolveProbeCredential(model);
-        if (credential == null)
-            return new Answer(502, "The configured model is not available.", Refusal.UNAVAILABLE);
+        if (credential == null) return new Answer(502, "The configured model is not available.", Refusal.UNAVAILABLE);
         if (!protocol.wire().equals(credential.apiProtocol()))
             return new Answer(502, "The configured model protocol changed.", Refusal.UNAVAILABLE);
         try {
@@ -199,13 +198,10 @@ public class LlmModelProbeGateway {
         var price = charge.price();
         var bound = price.upperBound(input, output);
         if (workspace != null
-                && budgets.hold(
-                                workspace, UsageSourceType.PROBE, price.fundingSource(), price.pricingState(), bound)
+                && budgets.hold(workspace, UsageSourceType.PROBE, price.fundingSource(), price.pricingState(), bound)
                         != LlmBudgetHold.FITS)
             return refused(
-                    429,
-                    Refusal.BUDGET,
-                    "The workspace budget blocked this test. Check AI models → Usage and budget.");
+                    429, Refusal.BUDGET, "The workspace budget blocked this test. Check AI models → Usage and budget.");
         if (!hasRoom(credential.callPoolId(), workspace, probeId))
             return refused(503, Refusal.CAPACITY, "The model has no free call. Try the test again later.");
         var call = new LlmUsageRecorder.OpenCall(

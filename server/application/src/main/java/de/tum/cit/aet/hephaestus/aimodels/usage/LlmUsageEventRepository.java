@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
-import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;

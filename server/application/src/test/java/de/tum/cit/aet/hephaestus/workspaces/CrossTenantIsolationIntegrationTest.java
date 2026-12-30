@@ -148,10 +148,7 @@ class CrossTenantIsolationIntegrationTest extends AbstractWorkspaceIntegrationTe
                         null,
                         null));
         return new TenantData(
-                slug,
-                result.getId(),
-                feedback.getId(),
-                question.turn().getId());
+                slug, result.getId(), feedback.getId(), question.turn().getId());
     }
 
     private Organization linkSyncedOrg(Workspace ws, IdentityProvider provider) {

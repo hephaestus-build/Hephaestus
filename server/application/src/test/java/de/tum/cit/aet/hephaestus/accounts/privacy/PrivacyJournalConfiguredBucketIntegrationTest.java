@@ -68,7 +68,8 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
 
     @Test
     void shouldHoldTheReplyUntilTheConfiguredBucketStoresTheFact() throws Exception {
-        long account = Objects.requireNonNull(persistAccount("Journal with a bucket").getId());
+        long account =
+                Objects.requireNonNull(persistAccount("Journal with a bucket").getId());
         String token = "mock-jwt-member-" + account;
         client.put()
                 .uri("/user/personal-goal")
@@ -81,8 +82,8 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        var goal = Objects.requireNonNull(owner.queryForObject(
-                "SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
+        var goal = Objects.requireNonNull(
+                owner.queryForObject("SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
 
         CompletableFuture<HttpStatusCode> reply = CompletableFuture.supplyAsync(() -> client.delete()
                 .uri("/user/personal-goal?revision=1")
@@ -96,7 +97,8 @@ class PrivacyJournalConfiguredBucketIntegrationTest extends AbstractWorkspaceInt
 
             // The deletion and its fact are committed, and the reply waits for the copy.
             assertThatThrownBy(() -> reply.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-            assertThat(owner.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, account))
+            assertThat(owner.queryForList(
+                            "SELECT words FROM personal_goal WHERE account_id = ?", String.class, account))
                     .containsOnlyNulls();
             assertThat(shipped(goal)).isFalse();
 

@@ -84,9 +84,7 @@ class ConversationContentSourceArchitectureTest extends HephaestusArchitectureTe
                 .filter(type -> type.getAccessesFromSelf().stream()
                         .noneMatch(ConversationContentSourceArchitectureTest::namesASource))
                 .map(JavaClass::getSimpleName);
-        assertThat(silent)
-                .as("content sources that name nothing")
-                .isEmpty();
+        assertThat(silent).as("content sources that name nothing").isEmpty();
     }
 
     /** A call of {@code Sources}, except the question which surfaces the turn reads, or of the shared SCM helpers. */

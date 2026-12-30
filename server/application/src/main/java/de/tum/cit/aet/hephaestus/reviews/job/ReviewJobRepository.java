@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import jakarta.persistence.LockModeType;

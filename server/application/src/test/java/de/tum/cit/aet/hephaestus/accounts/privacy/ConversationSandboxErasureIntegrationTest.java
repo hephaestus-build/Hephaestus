@@ -125,8 +125,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
         var copy = sandbox(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
-        var other = sandbox(
-                otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        var other = sandbox(otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         var review = sandbox(workspace.getId(), "review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var online = service(beans.getBean(ConversationSandboxCopies.class));
         var request = Objects.requireNonNull(
@@ -210,8 +209,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         long administratorId = Objects.requireNonNull(
                 accountRepository.saveAndFlush(administrator).getId());
         var copy = sandbox(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
-        var other = sandbox(
-                otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
+        var other = sandbox(otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         // Every store of the server, so the account step's own teardown of the space runs too.
         var copies = new FailingCopies(beans.getBean(ConversationSandboxCopies.class));
         var service = productionService(copies);
@@ -358,16 +356,10 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
 
     private Sandbox sandbox(long workspaceId, String subject, AgentSandboxKind kind) {
         var id = UUID.randomUUID();
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO agent_sandbox (id, workspace_id, subject_key, kind, claim_name, shutdown_at, state, created_at, last_used_at)
                 VALUES (?, ?, ?, ?, ?, now() + interval '1 hour', 'REQUESTED', now(), now())
-                """,
-                id,
-                workspaceId,
-                subject,
-                kind.name(),
-                "agent-" + id);
+                """, id, workspaceId, subject, kind.name(), "agent-" + id);
         return new Sandbox(id, workspaceId);
     }
 

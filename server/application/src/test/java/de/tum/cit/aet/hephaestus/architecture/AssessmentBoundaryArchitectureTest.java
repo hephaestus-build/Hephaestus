@@ -208,10 +208,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
     @Test
     void shouldRejectDirectJavaReadersAndAnExternalSqlReader() {
         var rawTypes = List.of(
-                ResultHistoryQuery.class,
-                ResultEvidenceQuery.class,
-                ReviewJobRepository.class,
-                ReviewJob.class);
+                ResultHistoryQuery.class, ResultEvidenceQuery.class, ReviewJobRepository.class, ReviewJob.class);
         var fixture = new ClassFileImporter()
                 .importClasses(
                         AssessmentReadFixture.class,

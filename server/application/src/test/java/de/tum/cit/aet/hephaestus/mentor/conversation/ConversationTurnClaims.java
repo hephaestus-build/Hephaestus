@@ -22,10 +22,7 @@ public class ConversationTurnClaims {
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
 
-    ConversationTurnClaims(
-            ConversationTurnService turns,
-            TransactionTemplate transactions,
-            JdbcTemplate jdbc) {
+    ConversationTurnClaims(ConversationTurnService turns, TransactionTemplate transactions, JdbcTemplate jdbc) {
         this.turns = turns;
         this.transactions = transactions;
         this.jdbc = jdbc;
@@ -45,7 +42,8 @@ public class ConversationTurnClaims {
     /** Starts this turn. */
     public ConversationTurn claim(ConversationTurn turn) {
         return lease("r.id = ?", turn.getRunId())
-                .orElseThrow(() -> new IllegalStateException("The turn's run was not queued, or a stop holds its turn"));
+                .orElseThrow(
+                        () -> new IllegalStateException("The turn's run was not queued, or a stop holds its turn"));
     }
 
     private Optional<ConversationTurn> lease(String which, Object... args) {

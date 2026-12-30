@@ -14,9 +14,7 @@ import org.jspecify.annotations.NullMarked;
 
 @NullMarked
 public record AssessmentReadFixture(
-        ResultHistoryQuery history,
-        ResultEvidenceQuery evidence,
-        ReviewJobRepository jobs) {
+        ResultHistoryQuery history, ResultEvidenceQuery evidence, ReviewJobRepository jobs) {
     public void read(EntityManager entities, long workspace, long account, UUID review, UUID job) {
         history.forDeveloper(workspace, account, Instant.EPOCH, 1);
         evidence.problemCitations(workspace, List.of(review));

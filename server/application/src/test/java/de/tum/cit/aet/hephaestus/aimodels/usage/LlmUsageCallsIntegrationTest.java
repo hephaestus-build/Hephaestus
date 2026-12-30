@@ -258,9 +258,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         complete(lease, measured, new LlmUsageRecorder.CallUsage(10, 0, 0, 0, 0, 0));
         UUID otherClaim = open(lease, lease.epoch() + 1, PRICED);
 
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED))
-                        .isTrue());
+        transactions.executeWithoutResult(tx ->
+                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
 
         assertThat(row(open))
                 .containsEntry("call_state", "SETTLED")
@@ -279,9 +278,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldMeasureASettledCallAgainWhenItsAnswerArrivesAfterItsClaimEnded() {
         LeasedRun lease = leasedRun("calls-late");
         UUID call = open(lease, lease.epoch(), PRICED);
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED))
-                        .isTrue());
+        transactions.executeWithoutResult(tx ->
+                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
         Instant dated = occurredAt(call);
         assertThat(row(call)).containsEntry("measurement_verification", "UNVERIFIABLE");
 
@@ -308,8 +306,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             value = UsagePricingState.class,
             names = {"PRICED", "NO_CHARGE"})
     void shouldPriceLateUsageAtTheFrozenModeWhenItsClaimEndedFirst(UsagePricingState state) {
-        LeasedRun lease =
-                leasedRun(state == UsagePricingState.PRICED ? "calls-frozen-priced" : "calls-frozen-free");
+        LeasedRun lease = leasedRun(state == UsagePricingState.PRICED ? "calls-frozen-priced" : "calls-frozen-free");
         var price = new LlmPriceSnapshot(
                 UsageFundingSource.WORKSPACE,
                 state,
@@ -409,9 +406,8 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         UUID crashed = open(lease, lease.epoch(), PRICED, new BigDecimal("0.340000"));
 
         complete(lease, cut, null);
-        transactions.executeWithoutResult(
-                tx -> assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED))
-                        .isTrue());
+        transactions.executeWithoutResult(tx ->
+                assertThat(runs.end(fence(lease), AgentRunStopReason.COMPLETED)).isTrue());
 
         assertThat(row(cut)).containsEntry("call_state", "ENDED");
         assertThat(row(crashed)).containsEntry("call_state", "SETTLED");

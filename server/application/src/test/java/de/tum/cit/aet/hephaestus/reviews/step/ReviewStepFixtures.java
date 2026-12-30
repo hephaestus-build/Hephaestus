@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.step;
 
-
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;

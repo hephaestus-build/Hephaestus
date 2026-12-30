@@ -120,8 +120,7 @@ class PersonalGoalReadersArchitectureTest extends HephaestusArchitectureTest {
                 .that()
                 .haveNameNotMatching(Pattern.quote(MEMORY) + "(?:GoalForAnswer|PersonalGoals)")
                 .and()
-                .haveNameNotMatching(
-                        Pattern.quote(HOST) + "TurnGoal")
+                .haveNameNotMatching(Pattern.quote(HOST) + "TurnGoal")
                 .should()
                 .dependOnClassesThat()
                 .haveFullyQualifiedName(MEMORY + "GoalForAnswer")

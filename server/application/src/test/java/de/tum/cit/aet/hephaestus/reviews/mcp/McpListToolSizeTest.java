@@ -137,8 +137,8 @@ class McpListToolSizeTest {
                 .mapToObj(index -> new ReviewQueueItemDTO(
                         UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, item, AT, null))
                 .toList();
-        var queue = new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
+        var queue =
+                new ReviewQueueDTO(AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
 
         assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
     }

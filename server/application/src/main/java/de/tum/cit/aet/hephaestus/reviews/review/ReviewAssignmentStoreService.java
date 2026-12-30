@@ -35,8 +35,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewAssignmentStoreService
-        implements ReviewAssignmentStore, EndedVersionAssignments {
+public class ReviewAssignmentStoreService implements ReviewAssignmentStore, EndedVersionAssignments {
     private final ReviewRepository reviews;
     private final ReviewItemRepository items;
     private final ReviewPracticeRepository practices;

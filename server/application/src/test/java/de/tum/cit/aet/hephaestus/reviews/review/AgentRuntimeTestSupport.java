@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -139,6 +138,9 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 null))
                 .getId();
         bindings.upsertBinding(
-                context, ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED, new ModelAssignmentRequestDTO(null, model, null, true));
+                context,
+                ModelPurpose.PRACTICE_REVIEW,
+                DataHandlingTier.UNDECLARED,
+                new ModelAssignmentRequestDTO(null, model, null, true));
     }
 }

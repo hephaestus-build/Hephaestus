@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -292,7 +292,8 @@ class EvaluationIntegrationTest {
                     .isEqualTo("LEASED");
             assertThat(awaiting).isNotDone();
 
-            transactions.executeWithoutResult(tx -> runs.end(new AgentRunFence(run, workspace, 1), AgentRunStopReason.COMPLETED));
+            transactions.executeWithoutResult(
+                    tx -> runs.end(new AgentRunFence(run, workspace, 1), AgentRunStopReason.COMPLETED));
 
             awaiting.get(12, TimeUnit.SECONDS)
                     .expectStatus()

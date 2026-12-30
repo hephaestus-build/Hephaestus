@@ -37,7 +37,8 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
     @Test
     void shouldShipNothingAndAnswerAtOnceWhenNoBucketIsConfigured() {
         assertThat(bucket.getIfAvailable()).isNull();
-        long account = Objects.requireNonNull(persistAccount("Journal without a bucket").getId());
+        long account = Objects.requireNonNull(
+                persistAccount("Journal without a bucket").getId());
         String token = "mock-jwt-member-" + account;
         client.put()
                 .uri("/user/personal-goal")
@@ -50,8 +51,8 @@ class PrivacyJournalWithoutBucketIntegrationTest extends AbstractWorkspaceIntegr
                 .expectStatus()
                 .isOk()
                 .expectBody(Void.class);
-        var goal = Objects.requireNonNull(owner.queryForObject(
-                "SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
+        var goal = Objects.requireNonNull(
+                owner.queryForObject("SELECT goal_id FROM personal_goal WHERE account_id = ?", UUID.class, account));
 
         var request = requests.measure(
                 client,

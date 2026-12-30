@@ -45,6 +45,7 @@ public class JobEvidenceFiles {
 
     /** How long after its capture a later attempt may start from a copy, when no occasion record ends it earlier. */
     static final Duration COPY_RETENTION = Duration.ofHours(24);
+
     private final AttemptFolderSweep sweep;
 
     public JobEvidenceFiles(

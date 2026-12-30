@@ -137,15 +137,15 @@ class CascadeTableTest extends BaseUnitTest {
             OUTLINE_SOURCE + "shouldStoreNoWordsOfAnAttemptWhoseDocumentIsTombstonedBeforeItEnds");
 
     /** Every server drops the partial answers of a workspace whose context changed. */
-    private static final List<String> PARTIAL_DROPPED = List.of(
-            "mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
+    private static final List<String> PARTIAL_DROPPED =
+            List.of("mentor.conversation.ConversationTurnProgressTest#shouldDropThePartialAnswersOfAChangedWorkspace");
 
     /** The agent runtime of the conversations is not in this version, and the earlier one is gone. */
     private static final String NO_RUNNING_TURN = "No turn runs in this version. The change that runs turns again"
             + " decides this cell with its own fence and test.";
 
-    private static final String NO_SANDBOX = "No server runs a sandbox. A row that an earlier version left goes with the"
-            + " person's erasure.";
+    private static final String NO_SANDBOX =
+            "No server runs a sandbox. A row that an earlier version left goes with the" + " person's erasure.";
 
     /** The gap of every stored dependent under a narrowing: #4907 owns the authorization generations of ADR 0134. */
     private static final String NARROWING_GAP =
@@ -221,9 +221,8 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.REMOVAL,
                     CascadeDependent.ANSWERING_TURN,
                     Action.STOP,
-                    List.of(
-                            TURNS
-                                    + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
+                    List.of(TURNS
+                            + "shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered"),
                     "A running reply that could read the removed message stops even when its own question is recent."),
             new Cell(
                     CascadeCause.SOURCE_ERASURE,
@@ -241,12 +240,7 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE
                                     + "shouldStoreNoConversationOrQuestionOfADeveloperWhoseErasureCameAfterTheAdmission"),
                     ""),
-            new Cell(
-                    CascadeCause.NARROWING,
-                    CascadeDependent.ANSWERING_TURN,
-                    Action.KEEP,
-                    List.of(),
-                    NO_RUNNING_TURN),
+            new Cell(CascadeCause.NARROWING, CascadeDependent.ANSWERING_TURN, Action.KEEP, List.of(), NO_RUNNING_TURN),
             // PARTIAL_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,
@@ -255,12 +249,7 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of("mentor.conversation.ConversationTurnProgressTest#"
                             + "shouldForgetTheAnswerOnceTheTurnNoLongerRuns"),
                     "An epoch check also rejects old partials while a replica has yet to hear the removal."),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.PARTIAL_ANSWER,
-                    Action.EVICT,
-                    PARTIAL_DROPPED,
-                    ""),
+            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.PARTIAL_ANSWER, Action.EVICT, PARTIAL_DROPPED, ""),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.PARTIAL_ANSWER,
@@ -268,12 +257,7 @@ class CascadeTableTest extends BaseUnitTest {
                     PARTIAL_DROPPED,
                     "The erasure step holds the context fence of each workspace it selects, so a frame there is"
                             + " refused while it runs."),
-            new Cell(
-                    CascadeCause.NARROWING,
-                    CascadeDependent.PARTIAL_ANSWER,
-                    Action.EVICT,
-                    PARTIAL_DROPPED,
-                    ""),
+            new Cell(CascadeCause.NARROWING, CascadeDependent.PARTIAL_ANSWER, Action.EVICT, PARTIAL_DROPPED, ""),
             // DERIVED_ANSWER
             new Cell(
                     CascadeCause.REMOVAL,
@@ -387,18 +371,8 @@ class CascadeTableTest extends BaseUnitTest {
                             + " the person's own DM stay in Slack (#5842)."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.POSTED_SLACK_MESSAGE, Action.KEEP, List.of(), POSTED),
             // SANDBOX
-            new Cell(
-                    CascadeCause.REMOVAL,
-                    CascadeDependent.SANDBOX,
-                    Action.KEEP,
-                    List.of(),
-                    NO_SANDBOX),
-            new Cell(
-                    CascadeCause.SOURCE_ERASURE,
-                    CascadeDependent.SANDBOX,
-                    Action.KEEP,
-                    List.of(),
-                    NO_SANDBOX),
+            new Cell(CascadeCause.REMOVAL, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
+            new Cell(CascadeCause.SOURCE_ERASURE, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.SANDBOX,
@@ -406,12 +380,7 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(SANDBOX_ERASURE
                             + "shouldAcknowledgeOnlyAfterPhysicalCopiesAreGoneAndKeepOtherWorkspacesAndReviews"),
                     ""),
-            new Cell(
-                    CascadeCause.NARROWING,
-                    CascadeDependent.SANDBOX,
-                    Action.KEEP,
-                    List.of(),
-                    NO_SANDBOX),
+            new Cell(CascadeCause.NARROWING, CascadeDependent.SANDBOX, Action.KEEP, List.of(), NO_SANDBOX),
             // MODEL_PROVIDER_COPY
             new Cell(CascadeCause.REMOVAL, CascadeDependent.MODEL_PROVIDER_COPY, Action.KEEP, List.of(), PROVIDER),
             new Cell(

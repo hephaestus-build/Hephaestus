@@ -224,11 +224,7 @@ public final class RuntimeJobTestData {
                 .param("ws", workspaceId)
                 .param("subject", "review:" + reviewId + ":" + runId)
                 .param("state", state)
-                .param(
-                        "reason",
-                        state.equals("ENDED")
-                                ? endReason(ReviewJobStatus.valueOf(jobStatus))
-                                : null)
+                .param("reason", state.equals("ENDED") ? endReason(ReviewJobStatus.valueOf(jobStatus)) : null)
                 .param("epoch", state.equals("QUEUED") ? attempt : attempt + 1)
                 .param("available", availableAt == null ? null : Timestamp.from(availableAt), Types.TIMESTAMP)
                 .update();
@@ -275,9 +271,7 @@ public final class RuntimeJobTestData {
                 job.getAttempt() + 1,
                 state,
                 LEASE.toSeconds(),
-                state.equals("ENDED")
-                        ? endReason(job.getStatus())
-                        : null,
+                state.equals("ENDED") ? endReason(job.getStatus()) : null,
                 state,
                 state);
         return job;
@@ -368,8 +362,7 @@ public final class RuntimeJobTestData {
         if (current.equals("ENDED")) {
             String reason =
                     jdbc.queryForObject("SELECT stop_reason FROM agent_run WHERE id=?", String.class, job.getRunId());
-            if (!state.equals("ENDED")
-                    || !endReason(job.getStatus()).equals(reason)) {
+            if (!state.equals("ENDED") || !endReason(job.getStatus()).equals(reason)) {
                 // A fixture that changes an ended job uses a new run: the original run remains final.
                 int nextAttempt = state.equals("ENDED") ? Math.max(job.getAttempt(), 0) : 0;
                 UUID next = insertRun(

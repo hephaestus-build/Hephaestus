@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -15,8 +14,8 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver.ConnectionRef;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver.ConnectionRef;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
@@ -442,8 +441,8 @@ class LlmModelProbeGatewayIntegrationTest extends AbstractWorkspaceIntegrationTe
                 @Override
                 public MockResponse dispatch(RecordedRequest request) {
                     if (second.get() == null)
-                        second.set(gateway.call(
-                                UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody()));
+                        second.set(
+                                gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody()));
                     return new MockResponse.Builder().code(200).body("{}").build();
                 }
             });

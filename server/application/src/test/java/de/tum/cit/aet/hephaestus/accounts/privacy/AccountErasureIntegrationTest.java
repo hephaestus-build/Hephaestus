@@ -3946,9 +3946,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         var file = folder.resolve(job.getAttempt() + "-" + job.getRunId()).resolve("context/person.json");
         Files.createDirectories(file.getParent());
         Files.writeString(file, "MOUNTED-PROFILE-CANARY");
-        var receipt = mapper.createObjectNode()
-                .put("attempt", job.getAttempt())
-                .put("dependencies", "COMPLETE");
+        var receipt = mapper.createObjectNode().put("attempt", job.getAttempt()).put("dependencies", "COMPLETE");
         receipt.putArray("repositories");
         receipt.putArray("identities")
                 .add(mapper.valueToTree(new PersonCopyIdentity(

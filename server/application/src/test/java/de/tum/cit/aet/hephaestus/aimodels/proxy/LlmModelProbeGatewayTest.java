@@ -126,10 +126,7 @@ class LlmModelProbeGatewayTest extends BaseUnitTest {
                 throw new IllegalStateException("synthetic failure");
             });
             assertThatThrownBy(() -> gateway.call(
-                            UUID.randomUUID(),
-                            MODEL,
-                            LlmApiProtocol.OPENAI_COMPLETIONS,
-                            mapper.createObjectNode()))
+                            UUID.randomUUID(), MODEL, LlmApiProtocol.OPENAI_COMPLETIONS, mapper.createObjectNode()))
                     .isInstanceOf(IllegalStateException.class);
             assertThat(MDC.getCopyOfContextMap()).containsExactlyInAnyOrderEntriesOf(caller);
         } finally {

@@ -50,14 +50,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final StoppedPractices stopped = mock(StoppedPractices.class);
     private final FeedbackSending sending = mock(FeedbackSending.class);
     private final ReviewHealthService health = new ReviewHealthService(
-            mock(RunStatistics.class),
-            queue,
-            timing,
-            settings,
-            practices,
-            modes,
-            stopped,
-            sending);
+            mock(RunStatistics.class), queue, timing, settings, practices, modes, stopped, sending);
 
     @BeforeEach
     void startWithoutProblems() {
@@ -221,8 +214,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     }
 
     /** {@code oldest} is the oldest wait among all reviews, {@code readableOldest} among those the reader may read. */
-    private void queue(
-            long waiting, @Nullable Instant oldest, @Nullable Instant readableOldest, long finished) {
+    private void queue(long waiting, @Nullable Instant oldest, @Nullable Instant readableOldest, long finished) {
         var all = new ReviewQueueSnapshot(NOW, 0, waiting, oldest, List.of(), finished, finished);
         when(queue.totals(WORKSPACE, READER)).thenReturn(new ReviewQueueTotals(all, readableOldest));
     }
