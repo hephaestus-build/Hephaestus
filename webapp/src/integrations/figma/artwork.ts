@@ -8,6 +8,7 @@ import {
 } from "@/integrations/define-integration";
 import { nativeState } from "@/integrations/figma/components/states";
 import { glyph, type SymbolName } from "@/integrations/figma/foundations/glyphs";
+import { boardPart } from "@/integrations/items/item-part";
 import { adapter as integration, activityNouns } from "./integration";
 
 const activities = new Map<string, NativeActivity>([
@@ -51,8 +52,6 @@ export function symbolFor(kind: string) {
 }
 const glyphs = new Map<string, Glyph>(Array.from(kinds, ([kind, name]) => [kind, glyph(name)]));
 
-const noted = (text: string) => text.trim() !== "";
-
 const BoardPart = lazy(async () => {
 	const content = await import("./components/WorkContent");
 	return { default: content.BoardPart };
@@ -73,22 +72,9 @@ export const adapter = {
 			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: figma }),
 			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
 			renderPart(anchor: string) {
-				const [kind, ...rest] = anchor.split(":");
-				const id = rest.join(":");
-				if (kind !== "section" && kind !== "sticky") {
-					return;
-				}
-				const section = figma.sections.find((entry) =>
-					kind === "section"
-						? entry.id === id &&
-							(entry.notes.some(noted) || entry.elements.some(({ text }) => noted(text)))
-						: entry.elements.some(
-								(element) => element.id === id && element.kind === "sticky" && noted(element.text),
-							),
-				);
+				const part = boardPart(anchor, figma);
 				return (
-					section &&
-					createElement(BoardPart, { section, elementId: kind === "sticky" ? id : undefined })
+					part && createElement(BoardPart, { section: part.section, elementId: part.sticky?.id })
 				);
 			},
 		};

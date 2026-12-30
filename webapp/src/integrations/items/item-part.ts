@@ -1,4 +1,11 @@
-import type { GetWorkItemResponse, WorkChanges, WorkFile, EvidenceLine } from "@/api/types.gen";
+import type {
+	FigJamDetail,
+	GetWorkItemResponse,
+	WorkChanges,
+	WorkFile,
+	EvidenceLine,
+} from "@/api/types.gen";
+import { contents } from "@/integrations/outline/components/passages";
 import { formatTime } from "@/lib/dates";
 
 /** A path can include colons. Resolve it against the returned files, never the address alone. */
@@ -36,6 +43,33 @@ export function filePart(anchor: string, changes?: WorkChanges) {
 	return matches.length === 1 ? matches[0] : undefined;
 }
 
+export function boardPart(anchor: string, figma: FigJamDetail) {
+	const [kind, ...rest] = anchor.split(":");
+	const id = rest.join(":");
+	if ((kind !== "section" && kind !== "sticky") || id.trim() === "") {
+		return;
+	}
+	for (const section of figma.sections) {
+		if (
+			kind === "section" &&
+			section.id === id &&
+			(section.notes.some((text) => text.trim() !== "") ||
+				section.elements.some((entry) => entry.text.trim() !== ""))
+		) {
+			return { section };
+		}
+		if (kind === "sticky") {
+			const sticky = section.elements.find(
+				(entry) => entry.id === id && entry.kind === "sticky" && entry.text.trim() !== "",
+			);
+			if (sticky) {
+				return { section, sticky };
+			}
+		}
+	}
+	return;
+}
+
 export function partLabel(anchor: string, response: GetWorkItemResponse): string | null {
 	const { item, github, gitlab, discussion, outline, figma } = response;
 	switch (item.reference.origin.provider) {
@@ -60,23 +94,13 @@ export function partLabel(anchor: string, response: GetWorkItemResponse): string
 		}
 		case "OUTLINE": {
 			return (
-				outline?.text
-					?.split("\n")
-					.map((line) => /^#{1,6}\s+(?<heading>.+)$/u.exec(line)?.groups?.heading?.trim())
-					.find((heading) => heading !== undefined && anchor === `passage:${heading}`) ?? null
+				contents(outline?.text ?? "").find(({ words }) => anchor === `passage:${words}`)?.words ??
+				null
 			);
 		}
 		case "FIGMA": {
-			for (const section of figma?.sections ?? []) {
-				if (section.id !== undefined && anchor === `section:${section.id}`) {
-					return section.title ?? "Section";
-				}
-				const sticky = section.elements.find(({ id }) => anchor === `sticky:${id}`);
-				if (sticky) {
-					return sticky.text.slice(0, 48);
-				}
-			}
-			return null;
+			const part = figma && boardPart(anchor, figma);
+			return part ? (part.sticky?.text.slice(0, 48) ?? part.section.title ?? "Section") : null;
 		}
 		default: {
 			return null;
