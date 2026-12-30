@@ -1,22 +1,14 @@
-import { type SubmitEvent, useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { ConfirmDialogContent } from "@/components/patterns/forms/ConfirmDialog";
 import { AlertDialog, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import {
-	Dialog,
-	DialogBody,
-	DialogClose,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogForm,
-	DialogHeader,
-	DialogTitle,
-	DialogTrigger,
-} from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Textarea } from "@/components/ui/textarea";
 import { hasEnded, type LiveReviewData } from "./live-review";
+
+/** A review opens without the form for a question: the reader loads it with the press that opens it. */
+const RepeatQuestionDialog = lazy(async () => {
+	const { RepeatQuestionDialog: Dialog } = await import("./RepeatQuestionDialog");
+	return { default: Dialog };
+});
 
 /** One write of the page. Absent where the reader may not do it. */
 export interface ReviewAction {
@@ -30,9 +22,6 @@ export interface ReviewAction {
 export interface RepeatAction extends Omit<ReviewAction, "run"> {
 	run: (question?: string) => void;
 }
-
-/** The longest question that the server takes. */
-const QUESTION_LIMIT = 4000;
 
 export interface ReviewControlsProps {
 	state: LiveReviewData["state"];
@@ -92,50 +81,27 @@ export function ReviewControls({ state, cancel, repeat }: ReviewControlsProps) {
 
 function RepeatWithQuestion({ repeat }: { repeat: RepeatAction }) {
 	const [open, setOpen] = useState(false);
-	const [question, setQuestion] = useState("");
-	const submit = (event: SubmitEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		setOpen(false);
-		repeat.run(question.trim() === "" ? undefined : question.trim());
-		setQuestion("");
-	};
+	// The form stays mounted after its first use, so it also closes with its motion.
+	const [used, setUsed] = useState(false);
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogTrigger
-				render={
-					<Button variant="ghost" size="sm" disabled={repeat.pending}>
-						Run again with a question
-					</Button>
-				}
-			/>
-			<DialogContent>
-				<DialogForm onSubmit={submit}>
-					<DialogHeader>
-						<DialogTitle>Run again with a question</DialogTitle>
-						<DialogDescription>
-							The new review continues this one and answers your question.
-						</DialogDescription>
-					</DialogHeader>
-					<DialogBody className="py-1">
-						<Field>
-							<FieldLabel>Question for the new review</FieldLabel>
-							<Textarea
-								value={question}
-								rows={3}
-								required
-								maxLength={QUESTION_LIMIT}
-								onChange={(event) => setQuestion(event.target.value)}
-							/>
-						</Field>
-					</DialogBody>
-					<DialogFooter>
-						<DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
-						<Button type="submit" data-agent-confirm="Starts a new review of this work.">
-							Run again
-						</Button>
-					</DialogFooter>
-				</DialogForm>
-			</DialogContent>
-		</Dialog>
+		<>
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={repeat.pending}
+				aria-haspopup="dialog"
+				onClick={() => {
+					setUsed(true);
+					setOpen(true);
+				}}
+			>
+				Run again with a question
+			</Button>
+			{used && (
+				<Suspense fallback={null}>
+					<RepeatQuestionDialog open={open} onOpenChange={setOpen} onAsk={repeat.run} />
+				</Suspense>
+			)}
+		</>
 	);
 }

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
+import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
@@ -40,7 +41,7 @@ public class RunResultCustody {
             var items = rows.stream()
                     .map(ReviewTargetRepository.Receipt::getReview)
                     .filter(r -> r.getAudience() == ReviewAudience.OPERATIONAL)
-                    .map(Review::getItemId)
+                    .map(Reviewed::of)
                     .collect(Collectors.toSet());
             var readable = reader.map(account -> work.readable(workspaceId, items, account))
                     .orElse(Set.of());
@@ -48,7 +49,7 @@ public class RunResultCustody {
                 var review = row.getReview();
                 if (reader.isPresent()
                         && review.getAudience() == ReviewAudience.OPERATIONAL
-                        && !readable.contains(review.getItemId())) continue;
+                        && !readable.contains(Reviewed.of(review))) continue;
                 grants.computeIfAbsent(row.getRun(), run -> accounts(review, run, reader))
                         .ifPresent(copy -> permitted.put(row.getResult(), copy));
             }

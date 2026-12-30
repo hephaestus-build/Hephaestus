@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventDefinition;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEvidence;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewCapabilities;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewLimitation;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewStateDimension;
@@ -57,6 +58,11 @@ public class IssueItemDescriptor implements ItemDescriptor, ItemDescriptor.Child
     @Override
     public boolean reviewable() {
         return true;
+    }
+
+    @Override
+    public Set<Feature> repositoryFeatures() {
+        return Set.of(Feature.ISSUES);
     }
 
     @Override

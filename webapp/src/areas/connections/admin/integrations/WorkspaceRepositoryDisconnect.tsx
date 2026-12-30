@@ -8,9 +8,9 @@ import { useFocusOnLeave } from "@/hooks/use-focus-on-leave";
 
 import { disconnectSettings, type ScmDisconnectTool } from "@/areas/connections/lib/settings";
 import { DisconnectDialog } from "./DisconnectDialog";
-import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceScmTokenSettings";
+import { SCM_CONNECTION_HEADING_ID } from "./WorkspaceRepositoryTokenSettings";
 
-interface WorkspaceScmDisconnectProps {
+interface WorkspaceRepositoryDisconnectProps {
 	/** What the workspace is connected with, which decides what a disconnect leaves to do. */
 	tool: ScmDisconnectTool;
 	target: DisconnectTarget;
@@ -20,13 +20,13 @@ interface WorkspaceScmDisconnectProps {
 	pending: boolean;
 }
 
-export function WorkspaceScmDisconnect({
+export function WorkspaceRepositoryDisconnect({
 	tool,
 	target,
 	disconnectEffects,
 	onDisconnect,
 	pending,
-}: WorkspaceScmDisconnectProps) {
+}: WorkspaceRepositoryDisconnectProps) {
 	const [confirming, setConfirming] = useState<DisconnectTarget | null>(null);
 	const { name, alternative } = disconnectSettings(tool);
 	// Once the tool is disconnected, this card leaves with its button.

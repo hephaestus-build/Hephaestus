@@ -126,6 +126,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
     private ScmDiscussionRead readPullRequest(
             Requests ask, SourceGrant grant, long connectionId, Target target, RepositoryOwnerAndName repository) {
         long workspaceId = ask.workspaceId;
+        var seen = pulls.discussionVersion(target.id());
         String path = target.repositoryPath();
         String root = "repository.pullRequest";
         var messages = new Pages<GitHubCommentDTO>("comments");
@@ -178,6 +179,7 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
         return store(grant, () -> {
             // Locked before its comments below, in the order the pull request sync takes the locks.
             pulls.lockById(target.id());
+            if (seen.isEmpty() || !seen.equals(pulls.discussionVersion(target.id()))) return Outcome.NOT_ADMITTED;
             var work = issues.findDiscussionTarget(workspaceId, target.id()).orElse(null);
             if (!(work instanceof PullRequest current) || !target.equals(Target.of(current)))
                 return Outcome.NOT_ADMITTED;
