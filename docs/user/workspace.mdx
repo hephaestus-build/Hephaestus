@@ -57,8 +57,8 @@ To connect one more organization or group, use the same button again.
 
 Hephaestus uses the token to read the group and to register its webhook, which needs the **Owner** role.
 Before the token expires, Hephaestus rotates it, which needs the **api** or **self_rotate** scope.
-A rotation revokes the old token at once, so use the token only for this workspace.
-If another workspace already uses the token, Hephaestus refuses it.
+A rotation revokes the old token at once, so use the token only for this connection.
+If another connection already uses the token, also one of the same workspace, Hephaestus refuses it.
 
 The connection belongs to that GitLab group.
 With **All projects**, the workspace monitors every project of the group and its subgroups, including projects added later.
@@ -287,7 +287,7 @@ Hephaestus checks the new token with GitHub or GitLab first.
 If the token is refused, or cannot reach your group or repositories, the page says why and the stored token stays.
 A GitLab token must read at least one private project that your workspace monitors, or all of them if none is private.
 If a project was deleted in GitLab and stands in the way, [stop monitoring it](#stop-monitoring-a-repository) first.
-The same happens if another workspace already uses the GitLab token.
+The same happens if another connection already uses the GitLab token.
 
 Your repositories and synced work stay.
 If the old token no longer worked, Hephaestus starts a sync by itself.
