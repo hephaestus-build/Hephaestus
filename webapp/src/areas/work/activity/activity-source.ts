@@ -20,7 +20,7 @@ export function activitySelection(
 	const selected =
 		requested === undefined ? choices[0] : choices.find((source) => source.sourceKey === requested);
 	// A saved link must never reinterpret a project path on a replacement connection.
-	const sourceKey = requested ?? (choices.length > 1 ? selected?.sourceKey : undefined);
+	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
 	function narrow(facets?: ActivityFacets) {

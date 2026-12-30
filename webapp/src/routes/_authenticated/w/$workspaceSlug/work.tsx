@@ -59,10 +59,19 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		const listed = await context.queryClient.query(workspaceListGateOptions());
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		const selection = activitySelection(workspaceItem?.activitySources ?? [], search.source);
-		if (search.source !== undefined && !selection.selected) {
+		// A shared path, team or login cannot identify which installation the sender meant.
+		const scoped =
+			search.team !== undefined ||
+			(search.repo?.length ?? 0) > 0 ||
+			(search.detail?.length ?? 0) > 0;
+		if (
+			(search.source !== undefined && !selection.selected) ||
+			(search.source === undefined && selection.choices.length > 1 && scoped) ||
+			search.repo?.some((key) => key.startsWith("source:")) === true
+		) {
 			throw notFound();
 		}
-		// Pin the default on shared links before a new connection can change which source comes first.
+		// Pin even a sole source so a replacement account cannot take over a saved link.
 		if (search.view !== undefined && search.source === selection.sourceKey) {
 			return;
 		}

@@ -16,8 +16,15 @@ Select **Work** in the sidebar.
 - The **Yours** tab shows your own work.
 - The **Workspace** tab shows everyone with work in the workspace or in one team.
 
-Every workspace has both tabs.
-They show the repositories that Hephaestus can confirm you may read, so two members can see different counts.
+If the workspace has more than one code connection, choose a source on **Work**.
+Both tabs show counts for that connection.
+When you switch sources, the time range stays the same.
+The team and repository filters clear, and any open details close.
+
+Copy the address after you choose a source to share the same view.
+If an older link names a person, team or repository but the source is unclear, open **Work** and choose the source again.
+
+Both tabs show the repositories that Hephaestus can confirm you may read, so two members can see different counts.
 A repository that GitHub or GitLab recently reported as public counts.
 
 For a private repository, Hephaestus reads the list of its members from GitHub or GitLab.
@@ -31,10 +38,10 @@ You must also have linked your GitHub or GitLab account.
 If Hephaestus cannot confirm your access, the repository does not appear in your counts, filters or timelines.
 It appears again when a recent, complete list confirms you.
 
-On GitLab, the pages say *merge request* where this page says *pull request*.
+## Open work at its source
 
-Activity only reads work.
-Pull requests and issues open on GitHub or GitLab, where you act on them.
+Select a GitHub pull request or a GitLab merge request to open it on the site where you can review it.
+Issues also open on their own site.
 The only thing that you can start here is a practice review of your own work, with [Request review](#request-a-review).
 
 ## Find work that needs you
@@ -51,11 +58,11 @@ Each list shows the most recently updated work, and a line under it says how man
 
 | Group | What is in it |
 | --- | --- |
-| **Review requested** | Pull requests that ask for your review and that nobody has settled |
-| **Returned to you** | Your pull requests with requested changes or failed checks |
-| **Approved** | Your pull requests that reviewers approved |
+| **Review requested** | Requests that still need your review |
+| **Returned to you** | Your requests with requested changes or failed checks |
+| **Approved** | Your requests that reviewers approved |
 
-Each pull request shows its reviewers, with a mark for each review state: approved, changes requested, commented, or requested.
+Each pull request or merge request shows its reviewers, with a mark for each review state: approved, changes requested, commented, or requested.
 When no listed work waits for you, the section says **Nothing needs you**.
 
 ### Whose access counts for your open work
@@ -73,13 +80,13 @@ GitHub or GitLab still shows all your work.
 
 ### Waiting on others
 
-- **Waiting for review**: your pull requests that no reviewer has reviewed.
-- **Drafts**: your draft pull requests.
+- **Waiting for review**: your requests that no reviewer has reviewed.
+- **Drafts**: your draft requests.
 - **Covered by other reviewers**: requests for your review that the decision of another reviewer settles for now.
 - **Requested from your team**: requests for review from one of your teams, but not from you.
 - **Reviewed by you**: merge requests that list you after you approved them or requested changes.
 
-A request is covered when another reviewer requested changes, or when another reviewer approved and GitHub or GitLab counts the pull request as approved.
+A request is covered when another reviewer requested changes, or when another reviewer approved and GitHub or GitLab counts the request as approved.
 Your own review never covers your request.
 The request returns to **Review requested** when the covering approval or request for changes is gone.
 
@@ -90,10 +97,10 @@ Only GitHub has team reviewers, so GitLab workspaces never show this group.
 
 ## Request a review
 
-In a workspace with practice reviews, your own open pull requests and your assigned issues have **Request review**.
-A pull request that only asks for your review has no button, because it is the work of someone else.
+In a workspace with practice reviews, your open pull requests, open merge requests and assigned issues have **Request review**.
+When someone asks you to review their work, you cannot request a practice review of it.
 
-1. Find your pull request or issue on the **Yours** tab of **Work**.
+1. Find your pull request, merge request or issue on the **Yours** tab of **Work**.
 2. Select **Request review**.
 
 A message says that the review started, or explains why it did not.
@@ -111,9 +118,9 @@ The page shows one tile for each kind of work:
 
 | Tile | Its number | Also shown |
 | --- | --- | --- |
-| **Pull requests** | Your merged pull requests | Pull requests you opened, and yours closed without a merge |
-| **Reviews** | Other people’s pull requests you reviewed, each one once | Approvals, requests for changes, and reviews with comments only |
-| **Comments** | Your comments | Comments in pull request or issue conversations, and comments on code |
+| **Pull requests** or **Merge requests** | Your merged requests | Requests you opened, and yours closed without a merge |
+| **Reviews** | Other people’s requests you reviewed, each one once | Approvals, requests for changes, and reviews with comments only |
+| **Comments** | Your comments | Comments in pull request, merge request or issue conversations, and comments on code |
 | **Issues** | Issues you opened | Your closed issues |
 
 Each tile compares its number with the previous period of the same length, such as *4 more than the previous 30 days*.
@@ -124,9 +131,9 @@ When your work is in more than one repository, **Repositories** shows your count
 
 ### Who receives a count
 
-- A merge, or a close without a merge, counts for the author of the pull request, whoever selected the button.
+- A merge, or a close without a merge, counts for the author of the request, whoever selected the button.
 - A closed issue counts for the author of the issue, whoever closed it.
-- A review of your own pull request does not count. Your comments on it count as comments.
+- A review of your own pull request or merge request does not count. Your comments on it count as comments.
 - Bots do not count.
 
 Planning, pairing, and help in chat do not appear here.
@@ -134,7 +141,7 @@ Planning, pairing, and help in chat do not appear here.
 ## Copy your timeline as text
 
 **Timeline** lists your work in the range, newest first and grouped by day.
-Each pull request or issue has one row with its events, such as *Merged*, *Approved*, or your number of comments.
+Each pull request, merge request or issue has one row with its events, such as *Merged*, *Approved*, or your number of comments.
 Its rows for a range add up to the tiles.
 
 1. Choose the range.
@@ -143,7 +150,7 @@ Its rows for a range add up to the tiles.
 
 The text holds the whole timeline for the range, not only the visible rows.
 It starts with the range, the number of items, the time zone, and what is missing.
-Then it has one line for each pull request or issue, with its link and events.
+Then it has one line for each pull request, merge request or issue, with its link and events.
 If the range has more than 1,000 items, nothing is copied. Choose a shorter range.
 
 ## See what the workspace works on
@@ -158,13 +165,13 @@ If the range has more than 1,000 items, nothing is copied. Choose a shorter rang
 
 The list includes people without a workspace role who worked in the repositories of the workspace.
 A team includes its sub-teams and counts the repositories that its settings include.
-If a team filters reviews by label, it counts only reviews of pull requests with one of those labels.
+If a team filters reviews by label, it counts only reviews of requests with one of those labels.
 
 Below the title, the page says how far back the counts are complete, such as *History since 3 March 2024 for 12 of 14 repositories*.
 
 ### The newest work
 
-**Latest activity** shows up to five pull requests or issues with the most recent updates in the selected period.
+**Latest activity** shows up to five pull requests, merge requests or issues with the most recent updates in the selected period.
 Each has one row, however much happened on it, with its events, the people who took part, and a link to the work.
 Work that is gone from GitHub or GitLab [has no link](#a-row-has-no-link).
 Work moves up when a person acts on it. A bot alone does not move it up.
@@ -176,15 +183,15 @@ The table starts with the person who worked last.
 Select another column heading to sort by it.
 People with the same number stay in name order, and nobody has a position number.
 
-Contributions are the pull requests a person opened, the pull requests they reviewed, and the issues they opened.
-Each reviewed pull request counts once in the range.
+Contributions are the requests a person opened, the requests they reviewed, and the issues they opened.
+Each reviewed request counts once in the range.
 Merges and comments are not in the total, and no kind of work counts more than another.
 
 | Column | What it shows |
 | --- | --- |
-| **Last work** | The pull request or issue that the person worked on last in the range, and when |
-| **Pull requests** | Pull requests opened, then pull requests merged in the range |
-| **Reviews** | Pull requests reviewed, then how many people’s work these reviews were on |
+| **Last work** | The pull request, merge request or issue that the person worked on last in the range, and when |
+| **Pull requests** or **Merge requests** | Requests opened, then requests merged in the range |
+| **Reviews** | Requests reviewed, then how many people’s work these reviews were on |
 | **Issues** | Issues opened |
 | **Contributions** | The sum above |
 
@@ -242,7 +249,7 @@ Before any history is complete, the page says how many repositories are incomple
 
 ### A request is in the wrong group
 
-GitHub and GitLab decide when a pull request counts as approved, and these rules move a request between groups:
+GitHub and GitLab decide when a request counts as approved. These rules move a request between groups:
 
 - On GitHub, and on GitLab before 16.11, your earlier approval counts toward the decision. On GitLab 16.11 and later, a new request for your review removes it.
 - Without a decision, only a request for changes covers a request. GitHub gives no decision where a branch needs no review. GitLab gives none until Hephaestus reads the approvals of the merge request.
@@ -252,7 +259,7 @@ GitHub and GitLab decide when a pull request counts as approved, and these rules
 
 ### A row has no link
 
-GitHub or GitLab removed the pull request or issue.
+GitHub or GitLab removed the pull request, merge request or issue.
 Its row stays without a link, so the counts stay accurate.
 
 ### Older timeline work does not appear

@@ -1491,6 +1491,23 @@ async function teamOptions(user: ReturnType<typeof userEvent.setup>) {
 	return names;
 }
 
+function listSources(keys: string[]) {
+	const activitySources = keys.map((sourceKey) =>
+		exampleReference({
+			provider: "GITLAB",
+			kind: "site",
+			id: sourceKey,
+			host: "gitlab.test",
+			sourceKey,
+		}),
+	);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { activitySources })]),
+		),
+	);
+}
+
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
 	let automation: URL[] = [];
@@ -1549,6 +1566,30 @@ describe("Workspace activity", () => {
 				},
 			),
 		);
+	});
+
+	it.each([
+		"repo=acme/api",
+		"detail=person:bob",
+		"team=core",
+		"source=17&repo=source:18",
+		"repo=source:*",
+	])("refuses an ambiguous or reserved activity filter before any read (%s)", async (filter) => {
+		listSources(["17", "18"]);
+		renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toHaveLength(0);
+	});
+
+	it("pins the only connection before sharing a filtered work address", async () => {
+		listSources(["17"]);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&repo=acme/api");
+		await waitFor(() => expect(readsOf("/activity/people").length).toBeGreaterThan(0));
+		expect(router.state.location.search.source).toBe("17");
+		expect(readsOf("/activity/people")[0]?.searchParams.getAll("repo")).toStrictEqual([
+			"source:17",
+			"acme/api",
+		]);
 	});
 
 	it.each([
