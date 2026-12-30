@@ -54,12 +54,12 @@ import org.springframework.modulith.NamedInterface;
  * What each folder of Connections is for: one folder for each component. Other modules use only the types with a
  * {@link NamedInterface} mark, and the types of {@code contract}, whose package has the mark. The mark {@code spi} says
  * that another module implements the type.
- * {@code provider.<name>} is for the code of one provider, and {@code provider.calls} for what the calls of all of them
+ * {@code integrations.<name>} is for the code of one provider, and {@code integrations.calls} for what the calls of all of them
  * share.
  */
 class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     private static final String CONNECTIONS = BASE_PACKAGE + ".connections";
-    private static final String PROVIDER = CONNECTIONS + ".provider";
+    private static final String PROVIDER = CONNECTIONS + ".integrations";
     private static final String CALLS = PROVIDER + ".calls";
     private static final String SPI = "spi";
     private static final String CONTRACT = "contract";
@@ -71,9 +71,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             "connection.oauth",
             CONTRACT,
             "inbox",
-            "provider",
+            "integrations",
             "cleanup",
-            "provider.calls",
+            "integrations.calls",
             "rules",
             "webhook");
 
@@ -126,7 +126,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .isEmpty();
     }
 
-    /** Leaves out {@code provider.<name>}: the mark on that package publishes each public type in it. */
+    /** Leaves out {@code integrations.<name>}: the mark on that package publishes each public type in it. */
     @Test
     void shouldPublishATypeOnlyWhileAnotherModuleUsesIt() {
         var usedOutside = classes.stream()
@@ -148,9 +148,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         for (JavaClass type : connections()) {
             if (!isPublished(type)) continue;
             for (JavaClass used : used(type)) {
-                boolean lower = List.of(folder(type), "provider", CONTRACT).contains(folder(used));
+                boolean lower = List.of(folder(type), "integrations", CONTRACT).contains(folder(used));
                 boolean credential = outermost(used).isEquivalentTo(CredentialBundle.class)
-                        && !folder(type).equals("provider");
+                        && !folder(type).equals("integrations");
                 boolean hidden = !isPublished(used) && !outermost(used).equals(outermost(type));
                 if (!lower || credential || hidden) {
                     found.add(type.getName() + " -> " + used.getName());
@@ -375,7 +375,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .check(classes);
     }
 
-    /** The exact package: {@code provider.slack.connection} is not {@code connection}. */
+    /** The exact package: {@code integrations.slack.connection} is not {@code connection}. */
     @Test
     void shouldWriteAConnectionOnlyInItsOwnFolder() {
         var writers = classes.get(Connection.class).getMethods().stream()
@@ -475,7 +475,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 && !marks(type).isEmpty();
     }
 
-    /** What {@code provider.<name>} itself holds is for the code of that provider in other modules. */
+    /** What {@code integrations.<name>} itself holds is for the code of that provider in other modules. */
     private static boolean isPublishedByAProvider(JavaClass type) {
         String name = providerFolder(type);
         return !name.isEmpty()
@@ -568,15 +568,15 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * The first package below Connections. A folder of {@code connection} or {@code provider} counts as its own, so that
+     * The first package below Connections. A folder of {@code connection} or {@code integrations} counts as its own, so that
      * nesting hides no dependency.
      */
     static String folder(JavaClass type) {
         String name = type.getPackageName();
         if (name.equals(CONNECTIONS)) return "";
         String provider = providerFolder(type);
-        if (!provider.isEmpty()) return "provider." + provider;
-        if ((name + ".").startsWith(CALLS + ".")) return "provider.calls";
+        if (!provider.isEmpty()) return "integrations." + provider;
+        if ((name + ".").startsWith(CALLS + ".")) return "integrations.calls";
         String path = name.substring(CONNECTIONS.length() + 1);
         return path.startsWith("connection.")
                 ? "connection." + firstOf(path.substring("connection.".length()))

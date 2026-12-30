@@ -107,11 +107,12 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
      * Package prefixes that are inherently workspace-agnostic.
      *
      * <p>The source-control packages hold the mirror of a provider: its entities, its ports, the sync and the handlers of
-     * GitHub and GitLab. They work on the identifiers of the provider and reach a workspace through the relationships of
-     * the entities, so the domain above them filters by workspace.
+     * GitHub and GitLab in the folders below {@code integrations.<tool>}. They work on the identifiers of the provider and
+     * reach a workspace through the relationships of the entities, so the domain above them filters by workspace. The
+     * public list of contributors is no such code, so it is not exempt.
      */
-    static final Pattern SOURCE_CONTROL = Pattern.compile(
-            Pattern.quote(BASE_PACKAGE) + "\\.(?:[a-z]+\\.scm|connections\\.integrations\\.git(?:hub|lab))(?:\\..*)?");
+    static final Pattern SOURCE_CONTROL = Pattern.compile(Pattern.quote(BASE_PACKAGE)
+            + "\\.[a-z]+\\.(?:scm(?:\\..*)?|integrations\\.git(?:hub|lab)\\.(?!contributors\\.).+)");
 
     /**
      * The SQL of a {@code @Query} or {@code @NativeQuery} method. ArchUnit exposes only directly declared

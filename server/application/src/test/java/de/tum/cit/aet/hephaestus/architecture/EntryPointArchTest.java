@@ -41,8 +41,8 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     private static final Pattern ENTRY_POINT = Pattern.compile(".*(?:Intake|Ingress|Scheduler|Driver)");
 
     /** The code of the providers and their families translates a provider's own doors. The neutral ports do not. */
-    private static final Pattern ADAPTER = Pattern.compile(Pattern.quote(BASE_PACKAGE)
-            + "\\.[a-z]+\\.(?:provider\\.[a-z]+|scm|slack|outline|figma|chat|docs|submission)(?:\\..*)?");
+    private static final Pattern ADAPTER = Pattern.compile(
+            Pattern.quote(BASE_PACKAGE) + "\\.[a-z]+\\.(?:integrations\\.[a-z]+|scm|chat|docs|submission)(?:\\..*)?");
 
     private static final List<String> DOMAIN_MODULES = List.of(
             "practices",
@@ -54,7 +54,8 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
             "operations.usage");
 
     /** The conversation runtime and the Slack adapter live with the Mentor. Their jobs serve a run or a provider. */
-    private static final Pattern NOT_DOMAIN = Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|slack)\\..*");
+    private static final Pattern NOT_DOMAIN =
+            Pattern.compile("mentor\\.(?:conversation\\.(?:turn|web)|integrations\\.slack)\\..*");
 
     @Test
     void shouldAddNoNewEntryPointOrScheduler() {

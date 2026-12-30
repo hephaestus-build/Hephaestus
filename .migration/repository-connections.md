@@ -207,6 +207,10 @@ WHERE (i.kind LIKE 'scm.%' OR i.kind='docs.document')
 The migration clears all repository reader lists and resets sync progress.
 Work stays hidden until the provider confirms access again.
 
+Some server classes move to new packages, so their logger names change.
+A log level setting or a log search with an old package name no longer matches.
+The class name at the end of a logger name stays the same.
+
 The upgrade does not import historical pipeline jobs or test reports.
 Hephaestus reads the jobs and test summary of the current GitLab pipeline when it syncs a merge request or processes a pipeline event.
 A GitLab token without access to the jobs can still receive the pipeline status.

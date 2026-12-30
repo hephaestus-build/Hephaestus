@@ -48,7 +48,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
     private static final Path MENTOR = Path.of("src/main/java", (BASE_PACKAGE + ".mentor").replace('.', '/'));
 
     /** The owner of the tables. It lies inside the Mentor, whose other folders must use its ports. */
-    private static final Path SLACK = MENTOR.resolve("slack");
+    private static final Path SLACK = MENTOR.resolve("integrations/slack");
 
     /** Finds the copies of a person's messages for export and erasure. PersonalDataMapArchTest holds its SQL. */
     private static final Path COPY_ERASURE = Path.of("ConversationToolResultCopyPersonDataStore.java");

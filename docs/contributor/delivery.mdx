@@ -41,7 +41,7 @@ The table names the other end of each interface on the frame.
 | Sending Guard | `actions.egress`, `actions.silentmode` | Check whether a write can start. An instance admin can turn silent mode on and off. |
 | Outbox | `actions.action`, `actions.contract`, `actions.restore` | Keep each request and its result. The executor selects an adapter for each attempt. A database restore holds the messages of the backup, and an instance admin can hold them again. |
 | Notices | `actions.notices`, `actions.notification` | List connection problems for workspace admins. Choose the recipients and prepare email. People can change their email preferences. |
-| Tool Writer | `actions.scm`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
+| Tool Writer | `actions.scm`, `actions.integrations`, `SlackMessageAdapter`, `EmailAdapter` | Make the provider call or send the email. Check what the provider recorded when the answer is uncertain. |
 
 The Tool Writer uses the interfaces and receipts in `actions.spi`.
 The adapters in `actions.adapter` send replies to review commands and handle data export and erasure.

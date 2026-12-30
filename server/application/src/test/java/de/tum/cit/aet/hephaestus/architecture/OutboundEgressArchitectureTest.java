@@ -261,8 +261,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
         noClasses()
                 .that()
-                .resideInAnyPackage(
-                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
+                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -275,8 +274,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage(
-                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
+                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -289,8 +287,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage(
-                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
+                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -442,8 +439,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage(
-                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
+                .resideInAnyPackage("..scm..", "..integrations.github..", "..integrations.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)

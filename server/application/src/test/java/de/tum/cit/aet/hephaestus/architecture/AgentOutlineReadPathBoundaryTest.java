@@ -38,7 +38,8 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
             Pattern.compile("(?is)\\b(from|join|into|update)\\s+outline_document\\b");
 
     /** The owner of the table. It lies inside Work, whose other folders must use its port. */
-    private static final Path OUTLINE = Path.of("src/main/java", (BASE_PACKAGE + ".work").replace('.', '/'), "outline");
+    private static final Path OUTLINE =
+            Path.of("src/main/java", (BASE_PACKAGE + ".work.integrations").replace('.', '/'), "outline");
 
     @Test
     @DisplayName("the outline_document SQL detector matches real tunnels and ignores JSON-key / javadoc lookalikes")

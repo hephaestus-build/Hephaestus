@@ -35,7 +35,7 @@ flowchart LR
     S[Report service] -. implements .-> R
     S -. implements .-> C
     S --> DB[(Product feedback state)]
-    S --> P[delivery.spi.ProductFeedbackIssues]
+    S --> P[actions.spi.ProductFeedbackIssues]
     G[GitHub adapter on server] -. implements .-> P
     G --> GH[GitHub]
 ```

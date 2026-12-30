@@ -81,12 +81,12 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         /**
          * Vendor-neutral SCM domain should not depend on feature modules.
          *
-         * <p>The vendor-neutral SCM layer (the scm packages minus the per-vendor
-         * adapters scm.github/scm.gitlab) is the core ETL engine for git data sync.
+         * <p>The vendor-neutral SCM layer (the scm packages, without the per-vendor
+         * adapters in integrations.github/integrations.gitlab) is the core ETL engine for git data sync.
          * It should not have direct dependencies on workspace, activity, or other
          * feature modules - only on the two ports of Workspaces that the rule names.
          *
-         * <p>Vendor adapters under scm.github/scm.gitlab are exempt because their job
+         * <p>Vendor adapters in integrations.github/integrations.gitlab are exempt because their job
          * is to bridge workspace-aware concerns into the neutral domain.
          */
         @Test
@@ -99,8 +99,9 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             resideInAnyPackage(BASE_PACKAGE + ".work.workspace..", BASE_PACKAGE + ".workspaces..")
                                     .and(not(resideInAPackage(BASE_PACKAGE + ".workspaces.event")))
                                     .and(not(belongToAnyOf(AboutRole.class, RoleHolder.class))))
-                    .because("Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
-                            + "Vendor adapters (scm.github/scm.gitlab) are exempt — they bridge workspace concerns.");
+                    .because(
+                            "Vendor-neutral SCM domain must depend on SPIs and events, not workspace implementation. "
+                                    + "Vendor adapters (integrations.github/integrations.gitlab) are exempt — they bridge workspace concerns.");
             rule.check(classes);
         }
 
@@ -110,10 +111,11 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
          * <p>This is the SINGLE SOURCE OF TRUTH for vendor-neutral SCM isolation.
          * Cross-cutting concerns should be handled via domain events, not direct dependencies.
          *
-         * <p>Vendor adapters (scm.github/scm.gitlab) are exempt for the same reason as
+         * <p>Vendor adapters (integrations.github/integrations.gitlab) are exempt for the same reason as
          * {@link #scmDoesNotDependOnWorkspace} — but note this is intentionally lax;
          * vendor adapters shouldn't import feature modules either, but Phase 2 of the
-         * unified-integration migration carries forward pre-existing coupling.
+         * unified-integration migration carries forward pre-existing coupling. The one package that answers
+         * workspace requests for GitLab, integrations.gitlab.monitoring, is not exempt.
          *
          * <p>CRITICAL: Keep this list in sync with the actual feature modules.
          */
@@ -121,9 +123,7 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
         void scmDoesNotDependOnFeatureModules() {
             ArchRule rule = noClasses()
                     .that()
-                    .resideInAPackage("..scm..")
-                    .and()
-                    .resideOutsideOfPackages("..scm.github..", "..scm.gitlab..")
+                    .resideInAnyPackage("..scm..", "..work.integrations.gitlab.monitoring..")
                     .should()
                     .dependOnClassesThat()
                     .resideInAnyPackage(
@@ -132,7 +132,8 @@ class ModuleBoundaryTest extends HephaestusArchitectureTest {
                             "..actions.notification..",
                             "de.tum.cit.aet.hephaestus.accounts",
                             "..mentor.memory..",
-                            "..operations.contributors..")
+                            "..operations.contributors..",
+                            "..operations.integrations.github.contributors..")
                     .because("Vendor-neutral SCM domain must be isolated - use domain events for cross-cutting"
                             + " concerns");
             rule.check(classes);

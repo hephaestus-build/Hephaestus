@@ -23,11 +23,11 @@ import java.lang.reflect.Parameter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -53,8 +53,13 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static final Path LIST = Path.of("src/test/resources/architecture/mirror-row-lookups.txt");
     private static final Set<String> KEY_ORIGINS = Set.of("HELD", "CHECKED", "NO_REQUEST");
     private static final String BASE = ArchitectureTestConstants.BASE_PACKAGE + ".";
-    private static final List<String> ADAPTERS =
-            List.of(BASE + "work.integrations.github.", BASE + "work.integrations.gitlab.");
+    /**
+     * The folders below {@code integrations.<tool>}. The classes of that package itself answer readers of other code, and
+     * {@code gitlab.monitoring} answers requests of a workspace, so the rule covers both.
+     */
+    private static final Pattern ADAPTERS = Pattern.compile(
+            Pattern.quote(BASE) + "work\\.integrations\\.git(?:hub|lab)\\.(?!monitoring\\.)[a-z]+\\..+");
+
     private static final Set<String> ENTITY_WRITES = Set.of(
             "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");
     private static final Set<String> WORKSPACE_PARAMETERS = Set.of("workspace", "workspaceId");
@@ -185,7 +190,7 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     }
 
     private static boolean inAdapter(JavaClass type) {
-        return ADAPTERS.stream().anyMatch(type.getName()::startsWith);
+        return ADAPTERS.matcher(type.getName()).matches();
     }
 
     private static Set<String> listed() {
