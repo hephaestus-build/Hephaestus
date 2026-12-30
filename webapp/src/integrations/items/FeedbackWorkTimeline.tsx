@@ -26,15 +26,19 @@ import type { WorkObservation } from "@/integrations/items/PracticeFeedbackCard"
  */
 function keepNewestInView(scroller: HTMLDivElement) {
 	let atEnd = true;
+	const readPosition = () => {
+		const offset = Math.abs(scroller.scrollLeft);
+		atEnd = offset + scroller.clientWidth >= scroller.scrollWidth - 1;
+		scroller.toggleAttribute("data-earlier", offset > 1);
+		scroller.toggleAttribute("data-later", !atEnd);
+	};
 	const showEnd = () => {
 		if (atEnd && !scroller.contains(document.activeElement)) {
 			// A right-to-left box ends at the left, where scrollLeft counts down from zero.
 			const toEnd = getComputedStyle(scroller).direction === "rtl" ? -1 : 1;
 			scroller.scrollLeft = toEnd * scroller.scrollWidth;
 		}
-	};
-	const readPosition = () => {
-		atEnd = Math.abs(scroller.scrollLeft) + scroller.clientWidth >= scroller.scrollWidth - 1;
+		readPosition();
 	};
 	showEnd();
 	const resize = new ResizeObserver(showEnd);
@@ -220,7 +224,10 @@ export function FeedbackWorkTimeline({
 	}
 	return (
 		<ItemScope items={references}>
-			<div ref={keepNewestInView} className="relative z-10 -mx-1 overflow-x-auto px-1 py-1">
+			<div
+				ref={keepNewestInView}
+				className="relative z-10 -mx-1 overflow-x-auto px-1 py-1 focus-within:mask-none ltr:data-earlier:mask-l-from-8 ltr:data-later:mask-r-from-8 rtl:data-earlier:mask-r-from-8 rtl:data-later:mask-l-from-8"
+			>
 				<Timeline
 					orientation="horizontal"
 					loop={false}
@@ -287,7 +294,7 @@ export function FeedbackWorkTimeline({
 									/>
 									<span className="flex flex-col">
 										<TimelineTitle render={<span className="sr-only" />}>{name}</TimelineTitle>
-										<span className="max-w-48 text-xs">
+										<span className="max-w-48 text-xs [&_a]:inline-flex [&_a]:min-h-6 [&_a]:items-center [&_button]:min-h-6">
 											{isNumbered(to) ? (
 												<ItemReference to={to} level="number" />
 											) : (

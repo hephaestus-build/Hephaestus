@@ -161,6 +161,7 @@ export const Reflow = meta.story({
 		const scroller = horizontalScrollParentOf(timeline);
 		await expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
 		await expect(scroller.scrollLeft).toBeGreaterThan(0);
+		await expect(getComputedStyle(scroller).maskImage).not.toBe("none");
 
 		const work = within(timeline);
 		await expectReachableControls([

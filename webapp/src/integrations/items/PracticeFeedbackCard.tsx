@@ -521,10 +521,12 @@ function CopyOnlyCard({
 }
 
 function RecurringCount({
+	compact,
 	seenIn,
 	headline,
 	reviewedWork,
 }: {
+	compact: boolean;
 	seenIn: WorkSeenIn;
 	headline: string;
 	reviewedWork: ReviewedWorkOutcome[];
@@ -557,7 +559,7 @@ function RecurringCount({
 			}
 		>
 			<SeenIcon className="size-3.5 shrink-0" aria-hidden />
-			{seenIn.label}
+			{compact ? seenIn.amount : seenIn.label}
 		</TipPopover>
 	);
 }
@@ -642,8 +644,10 @@ function WordedCard({
 				onOpenGroup={group && onOpenGroup && (() => onOpenGroup(group.slug))}
 			/>
 			<span className="ml-auto inline-flex flex-wrap items-center gap-2">
+				{seenIn.length > 1 && <span className="text-xs text-muted-foreground">Recurring in</span>}
 				{seenIn.map((group) => (
 					<RecurringCount
+						compact={seenIn.length > 1}
 						key={group.key}
 						seenIn={group}
 						headline={headline}

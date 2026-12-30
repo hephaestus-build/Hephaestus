@@ -12,18 +12,23 @@ export function workSeenIn(refs: readonly ItemRef[]) {
 	const unique = [...new Map(refs.map((ref) => [workKey(ref), ref])).values()];
 	const { visible, hidden } = referenceGroups(unique, (item) => item.reference);
 	const digits = visible.some(({ pieces }) => pieces.length >= 10);
-	const groups = visible.map(({ noun, pieces, source, ...group }) => ({
-		...group,
-		pieces,
-		label: `Recurring in ${count(pieces.length, noun.one, noun.many, digits)}${source ? ` on ${source}` : ""}`,
-		these: pieces.length === 1 ? `this ${noun.one}` : `these ${noun.many}`,
-	}));
+	const groups = visible.map(({ noun, pieces, source, ...group }) => {
+		const amount = `${count(pieces.length, noun.one, noun.many, digits)}${source ? ` on ${source}` : ""}`;
+		return {
+			...group,
+			pieces,
+			amount,
+			label: `Recurring in ${amount}`,
+			these: pieces.length === 1 ? `this ${noun.one}` : `these ${noun.many}`,
+		};
+	});
 	return hidden.length > 0
 		? [
 				...groups,
 				{
 					key: "unavailable",
 					label: unavailableText,
+					amount: unavailableText,
 					pieces: hidden,
 					kind: undefined,
 					provider: undefined,
