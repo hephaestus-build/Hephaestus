@@ -149,7 +149,9 @@ public class ResultAdmission {
             var before = byId.get(id);
             boolean again = before != null && before.sightings().stream().anyMatch(ProblemStates.Placed::seen);
             news.add(new ResultsAdmitted.ProblemNews(
-                    id, again ? ResultsAdmitted.News.AGAIN : ResultsAdmitted.News.FIRST));
+                    id,
+                    again ? ResultsAdmitted.News.AGAIN : ResultsAdmitted.News.FIRST,
+                    problem.severity().name()));
             written.add(Sighting.builder()
                     .resultId(resultId)
                     .problemId(id)
@@ -185,7 +187,7 @@ public class ResultAdmission {
                     .seen(false)
                     .build());
             news.add(new ResultsAdmitted.ProblemNews(
-                    id, sameRevision ? ResultsAdmitted.News.WITHDRAWN : ResultsAdmitted.News.REPAIRED));
+                    id, sameRevision ? ResultsAdmitted.News.WITHDRAWN : ResultsAdmitted.News.REPAIRED, null));
         }
         var rows = proof.rows(workspaceId, resultId, answer, seen);
         var result = results.saveAndFlush(Result.builder()

@@ -39,7 +39,12 @@ public record ResultsAdmitted(
         }
     }
 
-    public record ProblemNews(UUID problemId, News news) {}
+    /**
+     * @param severity what this result says about the seriousness: CRITICAL, MAJOR, MINOR or TRIVIAL; null when it does
+     *     not see the problem
+     */
+    public record ProblemNews(
+            UUID problemId, News news, @Nullable String severity) {}
 
     public enum News {
         /** No earlier result saw this problem. */

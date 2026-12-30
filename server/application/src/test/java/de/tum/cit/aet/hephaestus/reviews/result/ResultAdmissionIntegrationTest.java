@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.practices.practice.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
@@ -861,6 +862,16 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                     assertThat(sighting.getStatement()).isNull();
                 });
         assertThat(stateOf(problem)).isEqualTo(state);
+        assertThat(applicationEvents.stream(
+                                ResultsAdmitted.class,
+                                ResultsAdmitted::itemId,
+                                scenario.item().getId())
+                        .flatMap(admission -> admission.results().stream())
+                        .flatMap(admitted -> admitted.problems().stream()))
+                .as("what a listener learns without a read of its own")
+                .containsExactly(
+                        new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.FIRST, "MAJOR"),
+                        new ResultsAdmitted.ProblemNews(problem, ResultsAdmitted.News.valueOf(state.name()), null));
     }
 
     @Test
