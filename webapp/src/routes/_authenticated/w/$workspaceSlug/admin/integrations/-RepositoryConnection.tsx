@@ -5,6 +5,7 @@ import { retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 
 import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
+import { connectionName } from "@/areas/connections/admin/integrations/connection-name";
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
 import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
@@ -29,7 +30,6 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DrawerBody } from "@/components/ui/drawer";
 import { OutboundMark } from "@/components/ui/inline-link";
-import { ItemReference } from "@/integrations/items/ItemReference";
 import { problemIsRetryable } from "@/lib/problem-detail";
 import { useSearchState } from "@/lib/search-params";
 
@@ -154,11 +154,9 @@ export function RepositoryConnection({
 			<LevelHeader
 				{...level}
 				current={label}
-				title={
-					scm.entry && <ItemReference to={scm.entry.reference} level="placed" interactive={false} />
-				}
+				title={scm.entry && connectionName(scm.entry.reference)}
 			/>
-			<DrawerBody className="flex flex-col gap-6">
+			<DrawerBody className="space-y-6">
 				{hasConnection && scm.entry && (
 					<WorkspaceConnectionStateNotice problem={scm.problem} entry={scm.entry} />
 				)}

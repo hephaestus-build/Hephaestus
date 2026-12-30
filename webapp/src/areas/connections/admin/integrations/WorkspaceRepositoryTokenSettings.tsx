@@ -137,7 +137,7 @@ export function WorkspaceRepositoryTokenSettings({
 							<PasswordInputToggle aria-label="Show token" />
 						</PasswordInput>
 						<FieldDescription>
-							Use a token of the same {providerLabel} account that can reach the same {scope.many}
+							Use a token of the same {providerLabel} account that can reach the same {scope.many}{" "}
 							and has the permissions that your integration needs. With another account, Hephaestus
 							may not be able to change or remove comments that it already posted. Hephaestus never
 							shows the current token.
