@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCancellationRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -50,6 +51,12 @@ class RunOutcomes {
     private final RuntimeControls controls;
     private final RuntimePayments payments;
     private final RunAdmission results;
+    private final RunSections sections;
+
+    /** The sections that a run has to read whole before {@link #close} accepts what it says about the practice. */
+    List<String> required(PinnedPractice practice) {
+        return sections.required(practice);
+    }
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -93,7 +100,7 @@ class RunOutcomes {
             var stored = (ObjectNode) body.deepCopy();
             if (kind.equals("result") || kind.equals("checked")) {
                 var assignment = locked.assignment(target);
-                require(RunJudgment.covered(assignment, body), "invalid");
+                require(evidence.covered(assignment, body), "invalid");
                 if (kind.equals("result")) {
                     result = results.admit(locked, target, evidence, body.path("judgment"));
                     if (result != null) stored.remove("judgment");
