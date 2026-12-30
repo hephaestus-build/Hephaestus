@@ -57,8 +57,6 @@ export interface WorkCount {
 export interface WorkItemPage {
 	content: WorkListItem[];
 	nextCursor?: string;
-	total?: WorkCount;
-	asOf: Date;
 }
 export interface WorkCountGroup {
 	by: Partial<Record<WorkGroupKey, string>>;

@@ -1,23 +1,96 @@
+import { isSameDay, isSameYear } from "date-fns";
+import type { ReactElement } from "react";
+import { Section } from "@/components/patterns/page/Section";
 import { LoadMore } from "@/components/patterns/results/LoadMore";
 import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
+import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+	Table,
+	TableHeader,
+	TableHead,
+	TableRow,
+	TableBody,
+	TableCell,
+} from "@/components/ui/table";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { useNow } from "@/hooks/use-now";
 import type { ItemLinks } from "@/integrations/define-integration";
+import { ItemScope } from "@/integrations/items/ItemReference";
+import { workColumns, WorkCell } from "@/integrations/items/WorkCell";
 import { WorkRow } from "@/integrations/items/WorkRow";
+import { byProvider } from "@/integrations/registry";
+import { formatTime, formatShortDay, formatDateTime } from "@/lib/dates";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
-import type { WorkItemPage } from "./work-reads";
+import type { WorkItem, WorkCount, WorkItemPage } from "./work-reads";
 
 export interface WorkListProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
-	state: PanelState<{ page: WorkItemPage }>;
+	state: PanelState<{ page: WorkItemPage; total?: WorkCount }>;
 	hidePlace?: boolean;
+	typeFilter?: { tool: string; kind: string };
+	section?: { showAllLink: ReactElement; limit?: number };
 	onMore?: (cursor: string) => void;
 	loadingMore?: boolean;
 }
 
-/** Browse work in a tab or under a person or place. Open a row to read the work in its original tool’s format. */
-export function WorkList({ state, onMore, loadingMore = false, ...links }: WorkListProps) {
+function rowKey(item: WorkItem) {
+	return JSON.stringify([item.reference.origin.sourceKey, item.kind, item.id || item.reference.id]);
+}
+
+function changeLabel(at: Date, now: number) {
+	if (isSameDay(at, now)) {
+		return formatTime(at);
+	}
+	return isSameYear(at, now) ? formatShortDay(at) : `${formatShortDay(at)} ${at.getFullYear()}`;
+}
+
+/** Follow changes across tools in the order the server returns them. Select one type to read its own columns on a wide screen. */
+export function WorkList({ section, ...props }: WorkListProps) {
+	if (!section) {
+		return <ListRows {...props} />;
+	}
+	const { typeFilter, state } = props;
+	const label = typeFilter
+		? byProvider
+				.get(typeFilter.tool)
+				?.activityMeasures?.find((measure) => measure.kind === typeFilter.kind)?.label
+		: undefined;
+	const title = label ?? "Work";
+	return (
+		<Section
+			title={title}
+			actions={
+				<InlineLink render={section.showAllLink}>
+					Show all<span className="sr-only"> {title.toLowerCase()}</span>
+				</InlineLink>
+			}
+		>
+			<ListRows
+				{...props}
+				onMore={undefined}
+				loadingMore={false}
+				state={
+					state.status === "ready"
+						? { ...state, page: { content: state.page.content.slice(0, section.limit ?? 5) } }
+						: state
+				}
+			/>
+		</Section>
+	);
+}
+
+function ListRows({
+	state,
+	typeFilter,
+	onMore,
+	loadingMore = false,
+	...links
+}: Omit<WorkListProps, "section">) {
+	const mobile = useIsMobile();
+	const now = useNow();
 	if (state.status === "loading") {
 		return (
 			<LoadingRegion label="Loading work…">
@@ -31,7 +104,11 @@ export function WorkList({ state, onMore, loadingMore = false, ...links }: WorkL
 	if (state.status === "error") {
 		return <QueryErrorAlert title="We could not load work" {...state} />;
 	}
-	const { content, total, nextCursor } = state.page;
+	const {
+		page: { content, nextCursor },
+		total,
+	} = state;
+	const columns = typeFilter && !mobile ? workColumns(typeFilter.tool, typeFilter.kind) : undefined;
 	const more = nextCursor !== undefined && onMore !== undefined;
 	if (content.length === 0 && !more) {
 		return <EmptyState variant="plain" title="No work in this period" />;
@@ -43,13 +120,60 @@ export function WorkList({ state, onMore, loadingMore = false, ...links }: WorkL
 					{formatNumber(total.count)} {total.count === 1 ? "result" : "results"}
 				</p>
 			)}
-			<ul className="divide-y divide-border" aria-busy={loadingMore}>
-				{content.map((item) => (
-					<li key={item.id || item.reference.id} className="min-w-0 py-2 first:pt-0">
-						<WorkRow item={item} {...links} />
-					</li>
-				))}
-			</ul>
+			<ItemScope items={content.map((item) => item.reference)}>
+				{columns && columns.length > 0 ? (
+					<Table aria-label="Work" aria-busy={loadingMore}>
+						<TableHeader>
+							<TableRow variant="static">
+								{columns.map((column) => (
+									<TableHead key={column.key} scope="col" numeric={column.key === "comments"}>
+										{column.label}
+									</TableHead>
+								))}
+							</TableRow>
+						</TableHeader>
+						<TableBody>
+							{content.map((item) => (
+								<TableRow key={rowKey(item)}>
+									{columns.map((column, index) => (
+										<TableCell
+											key={column.key}
+											numeric={column.key === "comments"}
+											className={index === 0 ? "w-full min-w-56 whitespace-normal" : undefined}
+										>
+											<WorkCell column={column} item={item} {...links} />
+										</TableCell>
+									))}
+								</TableRow>
+							))}
+						</TableBody>
+					</Table>
+				) : (
+					<ul
+						className="grid grid-cols-[minmax(0,1fr)_auto] divide-y divide-border"
+						aria-busy={loadingMore}
+					>
+						{content.map((item) => (
+							<li
+								key={rowKey(item)}
+								className="col-span-full grid grid-cols-subgrid items-start gap-x-2"
+							>
+								<WorkRow item={item} hideTime {...links} />
+								{item.lastEventAt && (
+									<time
+										className="pe-2 pt-3 text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+										dateTime={item.lastEventAt.toISOString()}
+										title={formatDateTime(item.lastEventAt)}
+									>
+										<span className="sr-only">Last change </span>
+										{changeLabel(item.lastEventAt, now)}
+									</time>
+								)}
+							</li>
+						))}
+					</ul>
+				)}
+			</ItemScope>
 			{loadingMore && <Skeleton className="h-14 w-full" />}
 			{onMore && (
 				<LoadMore

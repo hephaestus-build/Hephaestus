@@ -1,31 +1,69 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
-import { apiPull, openPull, related } from "@/integrations/items/token-examples";
+import { apiPull, openPull, sam } from "@/integrations/items/token-examples";
 import { board, issue, merge, notes, thread } from "@/stories/integrations/examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
-import { minutesBefore } from "@/stories/story-clock";
+import { minutesBefore, daysBefore } from "@/stories/story-clock";
 import type { WorkItemPage } from "./work-reads";
 import { WorkList } from "./WorkList";
 
 function ready(rows: VisibleReference[], total?: number, nextCursor?: string) {
 	const page: WorkItemPage = {
-		asOf: minutesBefore(1),
-		content: rows.map((reference) => ({
-			id: reference.id,
-			reference: { ...reference, itemId: reference.id },
+		content: rows.map((reference, index) => ({
+			id: reference.itemId ?? reference.id,
+			reference: { ...reference, itemId: reference.itemId ?? reference.id },
 			kind: reference.kind,
 			tool: reference.origin.provider,
+			lastEventAt: index < 2 ? minutesBefore(8 + index * 12) : daysBefore(index - 1),
 			people: [],
 			labels: [],
 		})),
+		nextCursor,
+	};
+	return {
+		status: "ready",
+		page,
 		total:
 			total === undefined
 				? undefined
 				: { count: total, query: `kind=${rows[0]?.kind ?? "scm.pull_request"}` },
-		nextCursor,
-	};
-	return { status: "ready", page } as const;
+	} as const;
+}
+const mixed = ready([openPull, thread, { ...merge, itemId: "merge-18" }, notes, issue, board]);
+const pullFilter = { tool: openPull.origin.provider, kind: openPull.kind };
+const requests = ready([openPull, apiPull], 2);
+const author = { key: "member.17", name: "Sam", account: { ...sam, origin: openPull.origin } };
+const reviewer = {
+	key: "member.18",
+	name: "Lee Park",
+	account: { ...author.account, id: "lee", title: "Lee Park" },
+};
+const sectionRequests = ready(
+	[
+		"Restore the last stop after sign-in",
+		"Announce platform changes to screen readers",
+		"Keep route colours visible in dark mode",
+		"Show the next departure at midnight",
+		"Cache the timetable for offline use",
+		"Mark closed stations on the route",
+	].map((title, index) => ({
+		...openPull,
+		id: `pull-${index}`,
+		nativeLabel: `#${80 + index}`,
+		title,
+	})),
+	12,
+	"next",
+);
+for (const { page } of [requests, sectionRequests]) {
+	for (const [index, item] of page.content.entries()) {
+		item.people = [
+			{ role: "author", person: index === 0 ? author : reviewer },
+			{ role: "reviewer", person: index === 0 ? reviewer : author },
+		];
+		item.commentCount = index * 4;
+	}
 }
 const onMore = fn();
 const onRetry = fn();
@@ -45,6 +83,48 @@ export const Normal = meta.story({
 			"href",
 			"#work-change-18",
 		);
+	},
+});
+export const Mixed = meta.story({
+	args: { state: mixed },
+	play: async ({ canvas }) => {
+		await expect(
+			await canvas.findByRole("link", { name: /Where did the stops go/u }),
+		).toBeVisible();
+		await expect(canvas.queryByRole("status")).toBeNull();
+		await expect(canvas.getAllByRole("time").map((time) => time.getAttribute("datetime"))).toEqual(
+			mixed.page.content.map((item) => item.lastEventAt?.toISOString()),
+		);
+		await expectNoPageOverflow();
+	},
+});
+export const PullRequests = meta.story({
+	args: { state: requests, typeFilter: pullFilter },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("columnheader", { name: "Pull request" })).toBeVisible();
+		await expect(canvas.getByRole("columnheader", { name: "Reviewers" })).toBeVisible();
+		await expect(canvas.getByText("0")).toBeVisible();
+		await expect(await canvas.findByRole("link", { name: /Save the last stop/u })).toHaveAttribute(
+			"href",
+			"#work-change-18",
+		);
+	},
+});
+export const Section = meta.story({
+	args: {
+		typeFilter: pullFilter,
+		section: { showAllLink: <a href="#pull-requests" /> },
+		state: sectionRequests,
+		onMore,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("heading", { name: "Pull requests" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Show all pull requests" })).toHaveAttribute(
+			"href",
+			"#pull-requests",
+		);
+		await expect(canvas.getAllByRole("row")).toHaveLength(6);
+		await expect(canvas.queryByRole("button", { name: "Show more work" })).toBeNull();
 	},
 });
 export const Empty = meta.story({ args: { state: ready([], 0) } });
@@ -91,15 +171,27 @@ export const LongNames = meta.story({
 });
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
-	args: { state: ready(related, related.length) },
+	args: { state: mixed },
 	play: async () => {
+		await expectNoPageOverflow();
+	},
+});
+export const PullRequestsPhone = meta.story({
+	globals: { viewport: { value: "phone390" } },
+	args: { state: requests, typeFilter: pullFilter },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByRole("listitem")).toHaveLength(2);
 		await expectNoPageOverflow();
 	},
 });
 export const MergeRequests = meta.story({ args: { state: ready([merge], 1) } });
 export const Issues = meta.story({ args: { state: ready([issue], 1) } });
 export const Threads = meta.story({
-	args: { state: ready([thread], undefined, "older"), onMore },
+	args: {
+		state: ready([thread], undefined, "older"),
+		typeFilter: { tool: thread.origin.provider, kind: thread.kind },
+		onMore,
+	},
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByRole("status")).toBeNull();
 		await userEvent.click(canvas.getByRole("button", { name: "Show more work" }));
