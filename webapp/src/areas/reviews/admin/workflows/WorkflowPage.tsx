@@ -1,7 +1,18 @@
 import { Suspense, useState, type ReactNode } from "react";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
+import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
+import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
+import {
+	Table,
+	TableBody,
+	TableCell,
+	TableHead,
+	TableHeader,
+	TableRow,
+} from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Toggle } from "@/components/ui/toggle";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
@@ -14,6 +25,21 @@ const editor = lazyComponent<WorkflowEditorProps>(async () => {
 	return module.WorkflowEditor;
 });
 
+interface Answer {
+	outcome?: Outcome;
+	summary?: string;
+	activity?: ReactNode;
+	status?: string;
+}
+export interface WorkflowTest {
+	id: string;
+	title: string;
+	expected?: Outcome;
+	before?: Answer;
+	after?: Answer;
+	unavailable?: string;
+	controls?: ReactNode;
+}
 export interface WorkflowPageProps {
 	initialLine?: number;
 	guidanceOpen?: boolean;
@@ -26,20 +52,118 @@ export interface WorkflowPageProps {
 	source: string;
 	graph?: WorkflowGraph;
 	original?: string;
-	/** The content of the tab "Tests". */
-	tests: ReactNode;
-	/** Opens the page on the tab "Tests", such as for a link to one test case. */
-	testsOpen?: boolean;
+	tests: readonly WorkflowTest[];
+	testControls?: ReactNode;
 	onTests?: (visible: boolean) => void;
 	history?: ReactNode;
 	labels?: ReadonlyMap<string, number>;
+	testMessage?: string;
 	guidance: ReactNode;
 	pending: boolean;
 	error?: string;
 	onSave: (source: string) => Promise<void> | void;
 	onSelect: (version: string) => void;
 	onUse?: () => void;
+	onTest: (id: string) => void;
 }
+export function comparison({ expected, before, after }: WorkflowTest) {
+	if (expected === undefined) {
+		return "No expected answer";
+	}
+	if (!before?.outcome || !after?.outcome) {
+		return "Comparison unavailable";
+	}
+	if (before.outcome === expected) {
+		return after.outcome === expected ? "Still right" : "Now wrong";
+	}
+	return after.outcome === expected ? "Now right" : "Still wrong";
+}
+function Result({ answer }: { answer?: Answer }) {
+	if (!answer) {
+		return <>Not run</>;
+	}
+	if (!answer.outcome) {
+		return answer.status ?? "Without a result";
+	}
+	return <StatusBadge def={definitionFor(OUTCOME_DEFS, answer.outcome)} />;
+}
+function Tests({
+	tests,
+	onTest,
+	pending,
+}: Pick<WorkflowPageProps, "tests" | "onTest" | "pending">) {
+	const [id, select] = useState<string>();
+	const selected = tests.find((test) => test.id === id);
+	if (tests.length === 0) {
+		return <p>No saved cases.</p>;
+	}
+	return (
+		<div className="space-y-5 text-sm" data-agent-hidden="">
+			<p>A test uses the workspace’s AI budget and sends no feedback.</p>
+			<Table aria-label="Saved cases" bordered stacked>
+				<TableHeader>
+					<TableRow>
+						{["Saved case", "In use", "Draft", "Comparison"].map((header) => (
+							<TableHead scope="col" key={header}>
+								{header}
+							</TableHead>
+						))}
+					</TableRow>
+				</TableHeader>
+				<TableBody>
+					{tests.map((test) => (
+						<TableRow key={test.id}>
+							<TableHead scope="row">
+								<Toggle
+									pressed={test === selected}
+									onPressedChange={(pressed) => select(pressed ? test.id : undefined)}
+								>
+									{test.title}
+								</Toggle>
+							</TableHead>
+							<TableCell label="In use">
+								<Result answer={test.before} />
+							</TableCell>
+							<TableCell label="Draft">
+								<Result answer={test.after} />
+							</TableCell>
+							<TableCell label="Comparison">{comparison(test)}</TableCell>
+						</TableRow>
+					))}
+				</TableBody>
+			</Table>
+			{selected && (
+				<section className="space-y-3 rounded-lg border p-4">
+					<h2 className="font-semibold">{selected.title}</h2>
+					{selected.expected && (
+						<p>
+							Expected · <Result answer={{ outcome: selected.expected }} />
+						</p>
+					)}
+					{selected.controls}
+					<div className="grid gap-4 sm:grid-cols-2">
+						{(["before", "after"] as const).map((key) => (
+							<div key={key} className="min-w-0 space-y-2 wrap-anywhere">
+								<h3>{key === "before" ? "In use" : "Draft"}</h3>
+								<Result answer={selected[key]} />
+								<p>{selected[key]?.summary}</p>
+								{selected[key]?.activity}
+							</div>
+						))}
+					</div>
+					{selected.unavailable === undefined ? (
+						<Button pending={pending} onClick={() => onTest(selected.id)}>
+							Run test
+						</Button>
+					) : (
+						<p>{selected.unavailable}</p>
+					)}
+				</section>
+			)}
+		</div>
+	);
+}
+
 function Steps({
 	nodes,
 	current,
@@ -108,7 +232,7 @@ export function WorkflowPage(props: WorkflowPageProps) {
 					{guidance}
 				</aside>
 				<Tabs<"source" | "versions" | "tests">
-					defaultValue={props.testsOpen === true ? "tests" : "source"}
+					defaultValue="source"
 					onValueChange={(tab) => props.onTests?.(tab === "tests")}
 				>
 					<VersionContent
@@ -236,7 +360,14 @@ function VersionContent(props: WorkflowPageProps & { label: (id: string) => stri
 					)}
 				</div>
 			</TabsContent>
-			<TabsContent value="tests">{props.tests}</TabsContent>
+			<TabsContent value="tests">
+				{props.testControls}
+				{props.testMessage === undefined ? (
+					<Tests tests={props.tests} pending={pending} onTest={props.onTest} />
+				) : (
+					<p role="status">{props.testMessage}</p>
+				)}
+			</TabsContent>
 		</>
 	);
 }
