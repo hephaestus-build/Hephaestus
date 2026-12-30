@@ -193,32 +193,37 @@ function Identity({
 		accounts.length === 1
 			? tools.find((tool) => tool.provider === accounts[0]?.origin.provider)?.mark
 			: undefined;
-	const handles = accounts.map((account) => account.nativeLabel).join(" · ");
+	const handles = [
+		...new Set(
+			accounts
+				.map((account) => account.nativeLabel)
+				.filter((handle) => handle !== name || repeated),
+		),
+	].join(" · ");
 	return (
-		<div className="flex items-center gap-2">
-			<InlineLink
-				render={personLink(row.key)}
-				className="relative shrink-0"
-				aria-label={`Open ${name}’s work`}
-				tabIndex={-1}
-			>
+		<div className="relative flex items-center gap-2">
+			<span className="relative shrink-0">
 				<PersonAvatar person={{ name, avatarUrl: accounts[0]?.avatarUrl }} />
 				{Mark && (
 					<span className="absolute -end-1 -bottom-1 rounded-full bg-card p-px">
 						<Mark size={12} aria-label={accounts[0]?.origin.name} />
 					</span>
 				)}
-			</InlineLink>
+			</span>
 			<div className="min-w-0">
 				<div className="flex items-center gap-1">
-					<InlineLink render={personLink(row.key)} lines={1} title={name}>
-						{name}
+					<InlineLink
+						render={personLink(row.key)}
+						className="min-w-0 after:absolute after:inset-0"
+						title={name}
+					>
+						<span className="block truncate">{name}</span>
 					</InlineLink>
 					{selected && <span className="sr-only">Selected person</span>}
 					{row.own && <span className="shrink-0 text-xs text-muted-foreground">You</span>}
 				</div>
 				<div className="flex items-center gap-1 text-xs text-muted-foreground">
-					{(repeated || accounts.length > 1) && (
+					{handles !== "" && (repeated || accounts.length > 1) && (
 						<span className="truncate" title={handles}>
 							{handles}
 						</span>
@@ -228,6 +233,7 @@ function Identity({
 							size="xs"
 							tone="muted"
 							lines={1}
+							className="relative"
 							title={`Link your ${row.linkAccount} account`}
 							render={<Link {...settingsLink("account", "connected-accounts")} />}
 						>
@@ -376,12 +382,17 @@ function WorkCount({
 					{reviews.length > 0 ? (
 						<span className="flex items-center gap-1">
 							{reviews.slice(0, 3).map(({ event, author }) => (
-								<span className="relative me-1" key={refKey(event.reference)} title={author?.name}>
-									{author && <PersonAvatar size="sm" person={author} />}
+								<span
+									className="relative me-1 @2xl/people:@max-4xl/people:not-first:hidden"
+									key={refKey(event.reference)}
+									title={author?.name}
+								>
+									{author?.avatarUrl !== undefined && <PersonAvatar size="sm" person={author} />}
 									<span
 										className={cn(
 											"flex",
-											author && "absolute -end-1.5 -bottom-1 rounded-full bg-card p-px",
+											author?.avatarUrl !== undefined &&
+												"absolute -end-1.5 -bottom-1 rounded-full bg-card p-px",
 										)}
 									>
 										<EventMark event={event} />
@@ -595,13 +606,15 @@ function PeopleGrid({
 		>
 			<TableHeader className="@max-2xl/people:sr-only">
 				<TableRow variant="static">
-					<TableHead className="w-40 @5xl/people:w-52">
+					<TableHead className="w-40 @5xl/people:w-60">
 						{label === "Automation" ? "Account" : "Person"}
 					</TableHead>
 					<TableHead>Now</TableHead>
 					<TableHead className="@2xl/people:w-[30%]">Last</TableHead>
 
-					<TableHead className="@2xl/people:w-56 @5xl/people:w-72">Activity</TableHead>
+					<TableHead className="@2xl/people:w-44 @4xl/people:w-60 @5xl/people:w-72">
+						Activity
+					</TableHead>
 				</TableRow>
 			</TableHeader>
 			<TableBody className="@max-2xl/people:block">
