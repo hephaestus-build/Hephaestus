@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageCallState;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Tag;
@@ -137,7 +138,7 @@ class RuntimePaymentsTest {
         verify(pools).throttled(8L, 7);
         verify(pools).coolDown(8L, 300000L);
         verify(usage).complete(row.getId(), 4L, LlmUsageRecorder.CallUsage.NONE);
-        assertThat(row.getRuntimeAttempt().path("end").asString()).isEqualTo("failed");
+        assertThat(Objects.requireNonNull(row.getRuntimeAttempt()).path("end").asString()).isEqualTo("failed");
         var sibling = grant();
         sibling.setRuntimePoolId(8L);
         sibling.setDispatchedAt(Instant.EPOCH);
