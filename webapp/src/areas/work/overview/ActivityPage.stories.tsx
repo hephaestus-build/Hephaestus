@@ -4,7 +4,9 @@ import preview from "#.storybook/preview";
 import { board, notes, thread } from "@/stories/integrations/examples";
 
 import { openWorkTableState } from "@/areas/work/open-work-table";
+import { WorkScopeControl } from "@/areas/work/WorkScopeControl";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
+import { PageSectionContext } from "@/components/patterns/page/page-section";
 import { buttonVariants } from "@/components/ui/button";
 import {
 	GITLAB_OPEN_WORK,
@@ -83,7 +85,20 @@ function pageMaxWidth(heading: HTMLElement): string | undefined {
 const meta = preview.meta({
 	component: ActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [320, 1440] } },
-	decorators: [withStandardPage],
+	decorators: [
+		// The route gives the title and the control that switches between the two views.
+		(Story) => (
+			<PageSectionContext
+				value={{
+					title: "Work",
+					tabs: <WorkScopeControl scope="yours" onScopeChange={fn()} />,
+				}}
+			>
+				<Story />
+			</PageSectionContext>
+		),
+		withStandardPage,
+	],
 	render: (args) => {
 		const { timeline, overview } = args;
 		const dialog = timeline.status === "ready" ? timeline.copy : undefined;
@@ -157,7 +172,7 @@ const meta = preview.meta({
 export const Default = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		// The standard workspace width, as on the Workspace tab; loading and error states use it too.
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
@@ -280,9 +295,9 @@ export const Loading = meta.story({
 		timeline: { status: "loading" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 1, name: "Work: Yours" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
 		await expect(canvas.queryAllByRole("link")).toHaveLength(0);
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 	},
@@ -316,7 +331,7 @@ export const MembershipFailed = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 		// The same width as the loaded page, so a retry does not make the page jump.
-		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
+		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
 	},
@@ -509,6 +524,9 @@ export const Overview = meta.story({
 		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
 	},
 	play: async ({ canvas, canvasElement }) => {
+		// The head of the page is the one of the route: "Work" with the switch on "Yours".
+		await expect(canvas.getByRole("heading", { level: 1, name: "Work" })).toBeVisible();
+		await expect(canvas.getByRole("radio", { name: "Yours" })).toBeChecked();
 		const waiting = canvas.getByRole("region", { name: "Needs your attention" });
 		await expect(waiting).toAppearBefore(canvas.getByRole("region", { name: "Overview" }));
 		await expect(canvas.getByRole("region", { name: "Overview" })).toAppearBefore(
