@@ -1,6 +1,8 @@
 import { type ComponentProps, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { exampleReference } from "@/stories/integrations/test-data";
+import { GitHubIcon, GitLabIcon } from "@/stories/tool-marks";
 
 import { KeyboardShortcutsSheet } from "@/components/patterns/navigation/keyboard-shortcuts/KeyboardShortcutsSheet";
 import { Button } from "@/components/ui/button";
@@ -41,6 +43,21 @@ const adminCommands = commandList({
 	showConversation: true,
 });
 
+const hub = exampleReference({
+	provider: "GITHUB",
+	host: "github.com",
+	kind: "scm.repository",
+	id: "24",
+	path: "acme/api",
+});
+const lab = exampleReference({
+	provider: "GITLAB",
+	host: "git.acme.test",
+	kind: "scm.repository",
+	id: "25",
+	path: "acme/api",
+});
+
 /** An admin's practices, each with its settings, and the workspace's repositories. */
 const adminDataPages = dataPages({
 	workspaceSlug: "acme",
@@ -66,7 +83,14 @@ const adminDataPages = dataPages({
 			level: { kind: "practice", id: "small-changes" },
 		},
 	],
-	repositories: ["acme/api", "acme/webapp"],
+	repositories: [
+		{ id: 24, key: "acme/api", reference: hub },
+		{ id: 25, key: "acme/api", reference: lab },
+	],
+	sources: [
+		{ ...hub.origin, mark: GitHubIcon, connectionId: 91 },
+		{ ...lab.origin, mark: GitLabIcon, connectionId: 92 },
+	],
 });
 
 /**
@@ -347,6 +371,30 @@ export const OverAnOpenDialog = meta.story({
 	},
 });
 
+/** The same path on two tools opens a different connection in each group. */
+export const SamePath = meta.story({
+	args: { commands: adminCommands, dataPages: adminDataPages },
+	play: async () => {
+		await userEvent.type(await search(), "acme/api");
+		for (const name of ["GitHub repositories · github.com", "GitLab projects · git.acme.test"]) {
+			const group = await screen.findByRole("group", { name });
+			await expect(within(group).getByRole("option", { name: "acme/api" })).toBeVisible();
+		}
+	},
+});
+export const RecentSources = meta.story({
+	args: {
+		commands: adminCommands,
+		recent: adminDataPages.filter((page) => page.group === "Source control"),
+	},
+	play: async () => {
+		const recent = within(await screen.findByRole("group", { name: "Recent" }));
+		await expect(
+			recent.getByRole("option", { name: /acme\/api GitLab projects · git.acme.test/u }),
+		).toBeVisible();
+	},
+});
+
 /** Typing a practice's name finds its practice page, and for an admin its settings, under their headings. */
 export const PracticesByName = meta.story({
 	args: {
@@ -538,11 +586,11 @@ export const NamesLoading = meta.story({
 
 /** A failed search identifies the sources that did not load. */
 export const NamesDidNotLoad = meta.story({
-	args: { dataPagesFailed: ["Practices", "Repositories"] },
+	args: { dataPagesFailed: ["Practices", "Source control"] },
 	play: async () => {
 		await userEvent.type(await search(), "quarterly bonus");
 		await expect(
-			await screen.findByText("Hephaestus could not load practices and repositories. Try again."),
+			await screen.findByText("Hephaestus could not load practices and source control. Try again."),
 		).toBeVisible();
 	},
 });

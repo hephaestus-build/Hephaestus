@@ -1,10 +1,14 @@
 import { type LinkOptions, linkOptions } from "@tanstack/react-router";
+import { hasText } from "@/lib/text";
 
+import type { ActivityRepository, ProviderOrigin } from "@/api/types.gen";
 import {
 	type DetailStackEntry,
 	detailSearch,
 } from "@/components/patterns/details/drawer/detail-stack";
+import type { Glyph } from "@/components/patterns/status/status-def";
 import type { Command } from "@/lib/commands/command-list";
+import { isAvailableReference } from "@/lib/item-reference";
 
 /**
  * The headings of the pages that workspace data names, in this order, after the command list's own.
@@ -12,7 +16,7 @@ import type { Command } from "@/lib/commands/command-list";
 export const DATA_PAGE_GROUPS = [
 	"Practices",
 	"Practice settings",
-	"Repositories",
+	"Source control",
 	"Members",
 ] as const;
 
@@ -29,6 +33,8 @@ export interface DataPage {
 	id: string;
 	label: string;
 	group: DataPageGroup;
+	heading?: string;
+	mark?: Glyph;
 	keywords: readonly string[];
 	link: LinkOptions;
 }
@@ -50,8 +56,9 @@ export interface DataPageInputs {
 	practices?: readonly PracticeDestination[];
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
 	practiceSettings?: readonly PracticeDestination[];
-	/** The repositories that the workspace monitors, as the GitHub or GitLab settings page reads them. */
-	repositories?: readonly string[];
+	/** Activity supplies the paths this reader can see. The workspace supplies their destinations. */
+	repositories?: readonly ActivityRepository[];
+	sources?: readonly (ProviderOrigin & { mark?: Glyph; connectionId?: number })[];
 }
 
 /**
@@ -66,6 +73,7 @@ export function dataPages({
 	practices = [],
 	practiceSettings = [],
 	repositories = [],
+	sources = [],
 }: DataPageInputs): DataPage[] {
 	const params = { workspaceSlug };
 	const pages: DataPage[] = [];
@@ -102,17 +110,31 @@ export function dataPages({
 			}),
 		});
 	}
-	for (const repository of repositories) {
+	for (const { reference } of repositories) {
+		if (!isAvailableReference(reference) || !hasText(reference.path)) {
+			continue;
+		}
+		const { origin, noun, path: repository } = reference;
+		const source = sources.find(
+			(site) => site.sourceKey === origin.sourceKey && site.provider === origin.provider,
+		);
+		if (!source) {
+			continue;
+		}
+		const { connectionId, mark } = source;
+		const heading = [`${origin.name} ${noun.many}`, origin.host].filter(Boolean).join(" · ");
 		pages.push({
 			kind: "data-page",
-			id: `repository:${workspaceSlug}:${repository}`,
+			id: `repository:${JSON.stringify([workspaceSlug, origin.sourceKey, reference.id])}`,
 			label: repository,
-			group: "Repositories",
-			keywords: ["repository"],
+			group: "Source control",
+			heading,
+			mark,
+			keywords: [noun.one, noun.many, origin.name, ...(hasText(origin.host) ? [origin.host] : [])],
 			link: linkOptions({
 				to: "/w/$workspaceSlug/admin/integrations/scm",
 				params,
-				search: { repository },
+				search: { repository, connectionId },
 			}),
 		});
 	}

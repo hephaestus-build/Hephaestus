@@ -3,9 +3,11 @@ import { useNavigate } from "@tanstack/react-router";
 
 import {
 	getOwnPracticeStandingsOptions,
-	getRepositoriesToMonitorOptions,
+	getActivityFacetsOptions,
+	getIntegrationCatalogOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
+import { activitySources } from "@/areas/work/activity/activity-source";
 import { CommandPalette } from "@/components/patterns/navigation/command-palette/CommandPalette";
 import {
 	type DataPage,
@@ -19,11 +21,14 @@ import { practiceFormLevel } from "@/components/practice-vocabulary/practice-set
 import { useCommands } from "@/hooks/use-commands";
 import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { byProvider } from "@/integrations/registry";
 import { useCharacterKeyShortcutsOn } from "@/lib/character-key-shortcuts";
 import type { Command } from "@/lib/commands/command-list";
 import { recordRecentPage, useRecentPageIds } from "@/lib/commands/recent-pages";
+import { isAvailableReference } from "@/lib/item-reference";
 import { isPlainKeyShortcut } from "@/lib/keyboard-shortcuts";
 import { useAuth } from "@/runtime/auth/AuthContext";
+import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 interface CommandPaletteContainerProps {
 	open: boolean;
@@ -69,7 +74,9 @@ export default function CommandPaletteContainer({
 	const workspaceSlug = chromeWorkspace?.workspaceSlug ?? "";
 	const practicesEnabled = chromeWorkspace?.practicesEnabled === true;
 	const workspaceAdmin = chromeWorkspace !== undefined && isAdmin;
-	const hasCode = chromeWorkspace?.sites.some((site) => site.availability === "AVAILABLE") === true;
+	const sites = activitySources(chromeWorkspace?.sites ?? []);
+	const searchCode = open && workspaceAdmin && sites.length > 0;
+	const needsCatalog = sites.length > 1;
 
 	// Read once the palette opens, through the same queries as the pages that list them, so a page
 	// already visited answers from its cache.
@@ -82,11 +89,28 @@ export default function CommandPaletteContainer({
 		...listPracticesOptions(path),
 		enabled: open && workspaceAdmin,
 	});
-	const repositories = useQuery({
-		...getRepositoriesToMonitorOptions(path),
-		enabled: open && workspaceAdmin && hasCode,
+	const facetsOptions = getActivityFacetsOptions(path);
+	const facets = useQuery({ ...facetsOptions, enabled: searchCode });
+	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
+	const catalogOptions = getIntegrationCatalogOptions(path);
+	const catalog = useQuery({ ...catalogOptions, enabled: searchCode && needsCatalog });
+	useQueryReadRefusal(catalogOptions.queryKey, catalog.isError, catalog.error);
+	// A path alone can open the wrong connection. Match the opaque source key before building the link.
+	const sources = sites.flatMap((site) => {
+		const mark = byProvider.get(site.provider)?.mark;
+		const matches = needsCatalog
+			? catalog.data?.filter(
+					(entry) =>
+						entry.connectionState === "ACTIVE" &&
+						isAvailableReference(entry.reference) &&
+						entry.reference.origin.sourceKey === site.sourceKey &&
+						entry.reference.origin.provider === site.provider,
+				)
+			: undefined;
+		const connectionId = matches?.length === 1 ? matches[0]?.connectionId : undefined;
+		return needsCatalog && connectionId === undefined ? [] : [{ ...site, mark, connectionId }];
 	});
-
+	const codeFailed = searchCode && (facets.isError || (needsCatalog && catalog.isError));
 	const named =
 		chromeWorkspace === undefined
 			? []
@@ -102,12 +126,13 @@ export default function CommandPaletteContainer({
 						name: currentVersion.name ?? slug,
 						level: practiceFormLevel(slug),
 					})),
-					repositories: hasCode ? repositories.data : undefined,
+					sources,
+					repositories: searchCode && !codeFailed ? facets.data?.repositories : undefined,
 				});
 	const failed: DataPageGroup[] = [
 		...(practices.isError ? (["Practices"] as const) : []),
 		...(practiceSettings.isError ? (["Practice settings"] as const) : []),
-		...(hasCode && repositories.isError ? (["Repositories"] as const) : []),
+		...(codeFailed ? (["Source control"] as const) : []),
 	];
 
 	// A page that the person can no longer open is in neither list, so its recent entry drops out.
@@ -139,7 +164,7 @@ export default function CommandPaletteContainer({
 			onOpenChange={onOpenChange}
 			commands={commands}
 			dataPages={named}
-			dataPagesLoading={[practices, practiceSettings, repositories].some(
+			dataPagesLoading={[practices, practiceSettings, facets, catalog].some(
 				(query) => query.isLoading,
 			)}
 			dataPagesFailed={failed}

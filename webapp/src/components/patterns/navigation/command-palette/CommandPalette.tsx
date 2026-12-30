@@ -3,7 +3,6 @@ import {
 	BookOpen,
 	BookUser,
 	CircleDollarSign,
-	FolderGit2,
 	Handshake,
 	Inbox,
 	Info,
@@ -102,17 +101,16 @@ const ICONS: Record<string, LucideIcon | Glyph> = {
 };
 
 /** The icon of the page that lists the records of each heading. */
-const DATA_PAGE_ICONS: Record<DataPageGroup, LucideIcon> = {
+const DATA_PAGE_ICONS: Partial<Record<DataPageGroup, LucideIcon>> = {
 	Practices: PracticeIcon,
 	"Practice settings": ListChecks,
-	Repositories: FolderGit2,
 	Members: BookUser,
 };
 
 function CommandIcon({ command }: { command: Command | DataPage }) {
 	if (command.kind === "data-page") {
-		const Icon = DATA_PAGE_ICONS[command.group];
-		return <Icon aria-hidden />;
+		const Icon = command.mark ?? DATA_PAGE_ICONS[command.group];
+		return Icon ? <Icon aria-hidden /> : null;
 	}
 	const Icon =
 		ICONS[command.id] ??
@@ -221,7 +219,7 @@ type Runs = Map<string, () => void>;
 /** Recent results appear without their original group headings. */
 function recentScope(entry: Command | DataPage) {
 	if (entry.kind === "data-page") {
-		return entry.group;
+		return entry.heading ?? entry.group;
 	}
 	if (entry.group === "Admin") {
 		return "Workspace";
@@ -259,13 +257,13 @@ function PageItem({
 			<CommandItemIcon>
 				<CommandIcon command={entry} />
 			</CommandItemIcon>
-			{scope ? (
+			{scope == null ? (
+				(children ?? <CommandItemText>{entry.label}</CommandItemText>)
+			) : (
 				<span className="flex min-w-0 flex-1 flex-col @sm/result:flex-row @sm/result:items-center @sm/result:gap-2">
 					<CommandItemText>{entry.label}</CommandItemText>
-					<span className="shrink-0 text-xs text-muted-foreground">{scope}</span>
+					<span className="truncate text-xs text-muted-foreground">{scope}</span>
 				</span>
-			) : (
-				(children ?? <CommandItemText>{entry.label}</CommandItemText>)
 			)}
 			{shortcut && <CommandShortcut aria-hidden>{shortcutLabel(shortcut)}</CommandShortcut>}
 		</CommandItem>
@@ -347,25 +345,35 @@ function PaletteSearch({
 	if (typed !== "") {
 		const typedPages = searchPages?.(query) ?? [];
 		for (const group of DATA_PAGE_GROUPS) {
-			const items = [
-				...dataPages
-					.filter((page) => page.group === group)
-					.map((page) => <PageItem key={page.id} value={runsAs(page.id, page)} entry={page} />),
-				...typedPages
-					.filter((page) => page.group === group)
-					.map((page) => (
-						<PageItem
-							key={`${page.id}:${query}`}
-							value={runsAs(`search:${page.id}`, page)}
-							entry={page}
-							label={query}
-						>
-							<span className="min-w-0 flex-1 truncate">{page.label}</span>
-						</PageItem>
-					)),
-			];
-			if (items.length > 0) {
-				sections.push({ heading: group, items });
+			const groups = new Map<string, ReactNode[]>();
+			for (const page of dataPages) {
+				if (page.group !== group) {
+					continue;
+				}
+				const heading = page.heading ?? group;
+				const entries = groups.get(heading) ?? [];
+				entries.push(<PageItem key={page.id} value={runsAs(page.id, page)} entry={page} />);
+				groups.set(heading, entries);
+			}
+			for (const page of typedPages) {
+				if (page.group !== group) {
+					continue;
+				}
+				const items = groups.get(group) ?? [];
+				items.push(
+					<PageItem
+						key={`${page.id}:${query}`}
+						value={runsAs(`search:${page.id}`, page)}
+						entry={page}
+						label={query}
+					>
+						<span className="min-w-0 flex-1 truncate">{page.label}</span>
+					</PageItem>,
+				);
+				groups.set(group, items);
+			}
+			for (const [heading, items] of groups) {
+				sections.push({ heading, items });
 			}
 		}
 		if (onAsk) {
