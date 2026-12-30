@@ -87,6 +87,6 @@ export function activitySelection(
 		readOther,
 		repo,
 		// Only the two item histories and their copies accept the combined selector.
-		timelineRepo: all && code.length > 1 ? ["source:*"] : repo,
+		timelineRepo: all && readCode ? ["source:*"] : repo,
 	};
 }

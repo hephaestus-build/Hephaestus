@@ -77,6 +77,7 @@ it("keeps activity from other tools out of a code source, repository or team fil
 	expect(all.canSelectAll).toBe(true);
 	expect(all.readCode).toBe(true);
 	expect(all.readOther).toBe(true);
+	expect(all.timelineRepo).toStrictEqual(["source:*"]);
 	const project = activitySelection([merge], merge.origin.sourceKey, undefined, true, others);
 	expect(project.readCode).toBe(true);
 	expect(project.readOther).toBe(false);
