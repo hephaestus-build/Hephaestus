@@ -113,7 +113,7 @@ public class ConversationController {
     public ConversationReadDTO markConversationRead(
             WorkspaceContext workspace, @Valid @RequestBody ConversationReadRequestDTO request) {
         return scope.write(
-                account -> new ConversationReadDTO(conversations.markRead(workspace.id(), account, request.at())));
+                account -> new ConversationReadDTO(conversations.markRead(workspace.id(), account, request.at()), 0));
     }
 
     @GetMapping("/entries")

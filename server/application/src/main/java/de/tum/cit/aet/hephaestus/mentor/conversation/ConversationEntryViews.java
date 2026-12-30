@@ -227,7 +227,8 @@ class ConversationEntryViews {
                 entry.getVote(),
                 links,
                 thread,
-                used);
+                used,
+                0);
     }
 
     /**

@@ -675,11 +675,13 @@ const sideTurn = z
 	.object({ turn: z.object({ id: z.uuid() }), question: z.object({ id: z.uuid() }) })
 	.parse(await timeline("submission", { id: request }));
 const answers = z.object({
+	position: z.int().nonnegative(),
 	scopeEpoch: z.number(),
 	content: z.array(
 		z.object({
 			id: z.uuid(),
 			nativeId: z.string(),
+			position: z.int().positive(),
 			kind: z.string(),
 			used: z.object({ askedFromPage: z.boolean() }).optional(),
 		}),
@@ -697,10 +699,16 @@ const page = await list();
 assert.equal(page.content.length, 2);
 assert.equal(page.content[0]?.id, sideTurn.question.id);
 assert.equal(page.content[1]?.used?.askedFromPage, true);
+const done = z
+	.object({ position: z.int().positive(), status: z.literal("DONE") })
+	.parse(await timeline("turn", { id: sideTurn.turn.id }));
+assert.equal(page.content[0].position, done.position);
+assert.ok(done.position <= page.position);
 assert.equal(answers.parse(await timeline("page")).content.length, 0);
 const answer = page.content[1];
 
 const view = z.object({
+	position: z.int().positive(),
 	lastAnswerAt: z.string(),
 	lastReadAt: z.string().optional(),
 	scopeEpoch: z.number(),
@@ -727,6 +735,10 @@ assert.ok(
 		.object({ vote: z.literal("HELPFUL"), room: z.literal(side.id) })
 		.safeParse(await timeline("entry", { id: answer.id })).success,
 );
+const voted = z
+	.object({ position: z.int().positive() })
+	.parse(await timeline("entry", { id: answer.id }));
+assert.ok(voted.position > initial.position);
 const reply = randomUUID();
 await submit(reply, {
 	kind: "message",
@@ -740,7 +752,8 @@ await submit(reply, {
 assert.ok(
 	z
 		.object({
-			parent: z.object({ id: z.literal(answer.id) }),
+			position: z.int().gt(voted.position),
+			parent: z.object({ id: z.literal(answer.id), position: z.int().gt(voted.position) }),
 			replies: z.object({
 				content: z.array(z.object({ parentEntryId: z.literal(answer.id) })).min(1),
 			}),
@@ -752,6 +765,17 @@ assert.ok(
 		.object({ room: z.literal(side.id), status: z.literal("DONE") })
 		.safeParse(await timeline("turn", { id: sideTurn.turn.id })).success,
 );
+const threadUpdate = z
+	.object({
+		position: z.int(),
+		snapshot: z.object({ position: z.int(), threads: z.array(z.object({ position: z.int() })) }),
+		entries: z.array(z.object({ id: z.uuid(), position: z.int() })),
+	})
+	.parse(await timeline("changes", { conversation: side.id, after: voted.position }));
+assert.equal(threadUpdate.snapshot.position, threadUpdate.position);
+const parentChange = threadUpdate.entries.find((row) => row.id === answer.id);
+assert.ok(parentChange && parentChange.position > voted.position);
+assert.equal(parentChange.position, threadUpdate.snapshot.threads[0]?.position);
 const searchPage = await post(
 	"inspect",
 	"search",
@@ -776,6 +800,7 @@ assert.ok(searchMatches.some((m) => m.entryId === sideTurn.question.id && m.room
 await submit(randomUUID(), { kind: "mark", conversation: side.id, message: request, op: "erase" });
 const erased = await list();
 assert.equal(erased.scopeEpoch, page.scopeEpoch + 1);
+assert.ok((erased.content[0]?.position ?? 0) > threadUpdate.position);
 assert.equal(answers.parse(await timeline("page")).scopeEpoch, erased.scopeEpoch);
 assert.doesNotMatch(JSON.stringify(erased), /retry|score/u);
 
@@ -800,7 +825,11 @@ await submit(
 	},
 	"delivery",
 );
-assert.match(JSON.stringify(await timeline("page")), /"slackDelivery":"DELIVERED"/u);
+const settled = await timeline("page");
+assert.match(JSON.stringify(settled), /"slackDelivery":"DELIVERED"/u);
+const latestQuestion = z.object({ content: z.array(z.object({ position: z.int() })).min(1) });
+const questionPosition = (data: unknown) => latestQuestion.parse(data).content[0]?.position ?? 0;
+assert.ok(questionPosition(settled) > questionPosition(dmPage));
 await submit(
 	"edited",
 	{
@@ -817,7 +846,9 @@ await submit(
 	},
 	"slack-edit",
 );
-const updated = JSON.stringify(await timeline("page"));
+const editedPage = await timeline("page");
+assert.ok(questionPosition(editedPage) > questionPosition(settled));
+const updated = JSON.stringify(editedPage);
 assert.match(updated, /A correction/u);
 assert.doesNotMatch(updated, /Stale edit|retry|saved score/u);
 await submit(
@@ -825,7 +856,9 @@ await submit(
 	{ kind: "mark", conversation: dm.id, message: ts, op: "erase" },
 	"slack-edit",
 );
-assert.doesNotMatch(JSON.stringify(await timeline("page")), /correction/u);
+const deletedPage = await timeline("page");
+assert.ok(questionPosition(deletedPage) > questionPosition(editedPage));
+assert.doesNotMatch(JSON.stringify(deletedPage), /correction/u);
 
 pendingSlack = false;
 const privateRequest = randomUUID();

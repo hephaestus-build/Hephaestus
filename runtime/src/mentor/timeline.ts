@@ -54,6 +54,7 @@ function deliveryState(status: string) {
 	}
 	return status === "uncertain" ? "UNCERTAIN" : "FAILED";
 }
+const changed = (m: Posted, state?: State) => Math.max(m.change ?? m.position, state?.change ?? 0);
 const main = "main";
 const parent = (room: string) => (room.startsWith("thread:") ? room.slice(7) : undefined);
 const publicRoom = (room: string) => !room.startsWith("board:") && !room.startsWith("shared:");
@@ -192,6 +193,7 @@ export class Timeline {
 		const activity = state.activity ?? "THINKING";
 		return {
 			id: state.id,
+			position: state.change,
 			conversationId: this.conversation(state.conversation),
 			parentEntryId: parent(state.conversation),
 			requestId: state.requestId,
@@ -217,12 +219,13 @@ export class Timeline {
 			finishedAt: state.finishedAt,
 		};
 	}
-	private summarize(rows: Posted[], states: State[], focus: string) {
+	private summarize(rows: Posted[], states: Map<string, State>, focus: string, position: number) {
 		const summaries = new Map<
 			string,
 			{
 				conversationId?: string;
 				parentEntryId: string;
+				position: number;
 				replyCount: number;
 				lastReplyAt: string;
 				latestSeq: number;
@@ -243,20 +246,26 @@ export class Timeline {
 			if (id === undefined) {
 				latestSeq = m.position;
 			} else {
+				const prior = summaries.get(id);
 				summaries.set(id, {
+					position: Math.max(
+						prior?.position ?? 0,
+						changed(m, m.turnId === undefined ? undefined : states.get(m.turnId)),
+					),
 					conversationId: this.conversation(room),
 					parentEntryId: id,
-					replyCount: (summaries.get(id)?.replyCount ?? 0) + 1,
+					replyCount: (prior?.replyCount ?? 0) + 1,
 					lastReplyAt: m.at,
 					latestSeq: m.position,
 				});
 			}
 		}
 		const snapshot = {
+			position,
 			id: this.conversation(focus),
 			latestSeq,
 			scopeEpoch: this.epoch,
-			activeTurns: states
+			activeTurns: [...states.values()]
 				.filter((s) => s.finishedAt === undefined)
 				.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
 				.map((s) => this.turn(s)),
@@ -277,6 +286,15 @@ export class Timeline {
 					askedFromPage: t?.page ?? false,
 					refs: [],
 				};
+	}
+	private states(inScope: (room: string) => boolean) {
+		const states = new Map<string, State>();
+		for (const [, state] of this.kv.list<State>({ prefix: "status:" })) {
+			if (inScope(state.conversation)) {
+				states.set(state.id, state);
+			}
+		}
+		return states;
 	}
 	inspect(q: Extract<Inspection, { op: "timeline" }>, position: number) {
 		if (q.section === "changes" && q.after === position) {
@@ -299,19 +317,21 @@ export class Timeline {
 				publicRoom(m.conversation.id) &&
 				inScope(m.conversation.id),
 		);
-		const states = Array.from(
-			this.kv.list<State>({ prefix: "status:" }),
-			([, value]) => value,
-		).filter((s) => inScope(s.conversation));
-		const { summaries, snapshot } = this.summarize(rows, states, focus);
+		const states = this.states(inScope);
+		const { summaries, snapshot } = this.summarize(rows, states, focus, position);
+		const turnOf = (m: Posted) => (m.turnId === undefined ? undefined : states.get(m.turnId));
+		// A reply also changes the summary embedded in the parent entry.
+		const entryPosition = (m: Posted) =>
+			Math.max(changed(m, turnOf(m)), summaries.get(m.id)?.position ?? 0);
 		const entry = (m: Posted) => {
 			const user = m.sender !== "mentor";
-			const t = m.turnId === undefined ? undefined : this.state(m.turnId);
+			const t = turnOf(m);
 			return {
 				id: m.id,
 				conversationId: this.conversation(m.conversation.id),
 				parentEntryId: parent(m.conversation.id),
 				seq: m.position,
+				position: entryPosition(m),
 				kind: user ? "USER" : "ANSWER",
 				surface: m.surface ?? t?.surface ?? "APP",
 				text: m.text,
@@ -345,7 +365,7 @@ export class Timeline {
 			};
 		};
 		const selected = rows.find((m) => m.id === q.id);
-		const state = states.find((s) => s.id === q.id);
+		const state = q.id === undefined ? undefined : states.get(q.id);
 		switch (q.section) {
 			case "snapshot": {
 				return snapshot;
@@ -354,20 +374,14 @@ export class Timeline {
 				return {
 					snapshot,
 					position,
-					turns: states.filter((s) => s.change > (q.after ?? position)).map((s) => this.turn(s)),
-					entries: rows
-						.filter(
-							(m) =>
-								Math.max(
-									m.change ?? m.position,
-									m.turnId === undefined ? 0 : (this.state(m.turnId)?.change ?? 0),
-								) > (q.after ?? position),
-						)
-						.map(entry),
+					turns: [...states.values()]
+						.filter((s) => s.change > (q.after ?? position))
+						.map((s) => this.turn(s)),
+					entries: rows.filter((m) => entryPosition(m) > (q.after ?? position)).map(entry),
 				};
 			}
 			case "page": {
-				return { scopeEpoch: this.epoch, ...page(focus) };
+				return { position, scopeEpoch: this.epoch, ...page(focus) };
 			}
 			case "entry": {
 				return selected ? entry(selected) : null;
@@ -376,6 +390,7 @@ export class Timeline {
 				return selected && parent(selected.conversation.id) === undefined
 					? {
 							scopeEpoch: this.epoch,
+							position,
 							parent: entry(selected),
 							conversationId: this.conversation(`thread:${selected.id}`),
 							replies: page(`thread:${selected.id}`),
@@ -386,7 +401,7 @@ export class Timeline {
 				return state ? { ...this.turn(state), room: state.conversation } : null;
 			}
 			case "submission": {
-				const turn = states.find((s) => s.requestId === q.id && s.surface === "APP");
+				const turn = [...states.values()].find((s) => s.requestId === q.id && s.surface === "APP");
 				const question = turn
 					? rows.find((m) => m.turnId === turn.id && m.sender !== "mentor")
 					: undefined;

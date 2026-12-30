@@ -79,7 +79,13 @@ public record ConversationEntryDTO(
                 description = "What Hephaestus opened for this answer and what it could not open; only on the last"
                         + " message of an answer. Its links are what it cited.")
         @Nullable
-        ConversationAnswerUseDTO used) {
+        ConversationAnswerUseDTO used,
+
+        @Schema(
+                description =
+                        "Mentor session position of the last change to this message, its turn or its thread. Zero before the first event or outside the session.",
+                requiredMode = RequiredMode.REQUIRED)
+        long position) {
 
     /** Who wrote a message the app shows. */
     public enum Kind {

@@ -331,7 +331,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                     () -> readFor(
                             new Developer(change.workspaceId(), change.accountId()),
                             null,
-                            () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
+                            () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt(), 0), null))));
         }
     }
 

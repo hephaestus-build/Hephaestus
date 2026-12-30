@@ -129,7 +129,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
                         ? MentorAuthorization.Recheck.BUSY
                         : current.get() ? MentorAuthorization.Recheck.CURRENT : MentorAuthorization.Recheck.STALE);
         when(timeline.conversation(anyLong(), anyLong()))
-                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null));
+                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null, 0));
         when(timeline.liveEntry(anyLong(), anyLong(), any()))
                 .thenAnswer(call -> Optional.of(entry(call.getArgument(2))));
     }
@@ -168,7 +168,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 List.of(),
                 null,
-                null);
+                null,
+                0);
     }
 
     @Test
@@ -192,7 +193,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     void shouldDropAQueuedEventWhenRemovalCommitsBeforeTheWriterDrains() throws InterruptedException {
         when(timeline.scopeEpoch(WORKSPACE, ACCOUNT)).thenAnswer(call -> epoch.get());
         when(timeline.conversation(WORKSPACE, ACCOUNT))
-                .thenAnswer(call -> new ConversationDTO(null, 0, epoch.get(), List.of(), List.of(), null, null));
+                .thenAnswer(call -> new ConversationDTO(null, 0, epoch.get(), List.of(), List.of(), null, null, 0));
         emitter.holdSends();
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         assertThat(emitter.awaitHeld()).isTrue();
@@ -235,7 +236,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 null,
                 Instant.parse("2026-11-30T07:00:00Z"),
-                null);
+                null,
+                0);
         when(timeline.liveTurn(WORKSPACE, ACCOUNT, turnId)).thenReturn(Optional.of(turn));
         when(timeline.keepsPartial(turn, WORKSPACE, ACCOUNT)).thenAnswer(call -> kept.get());
         emitter.holdSends();
@@ -283,7 +285,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         when(timeline.conversation(anyLong(), anyLong())).thenAnswer(call -> {
             hub.entryChanged(new ConversationLedgerEvents.EntryChanged(
                     WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(committed)));
-            return new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null);
+            return new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null, 0);
         });
 
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
@@ -301,9 +303,9 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 .thenAnswer(call -> {
                     started.countDown();
                     release.await();
-                    return new ConversationDTO(turn.conversationId(), 0, 0, List.of(), List.of(), null, null);
+                    return new ConversationDTO(turn.conversationId(), 0, 0, List.of(), List.of(), null, null, 0);
                 })
-                .thenReturn(new ConversationDTO(turn.conversationId(), 1, 0, List.of(turn), List.of(), null, null));
+                .thenReturn(new ConversationDTO(turn.conversationId(), 1, 0, List.of(turn), List.of(), null, null, 0));
         when(timeline.liveTurn(WORKSPACE, ACCOUNT, turn.id())).thenReturn(Optional.of(turn));
 
         var reconnected = new RecordingEmitter();
@@ -538,7 +540,8 @@ class ConversationLiveHubTest extends BaseUnitTest {
                 null,
                 null,
                 Instant.parse("2026-11-30T07:00:00Z"),
-                null);
+                null,
+                0);
     }
 
     @Test
@@ -549,7 +552,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         Instant lastAnswerAt = Instant.parse("2026-11-30T07:01:00Z");
         var runningTurn = runningTurn(conversationId, turnId);
         var authoritative = new AtomicReference<>(
-                new ConversationDTO(conversationId, 1, 0, List.of(runningTurn), List.of(), previousAnswerAt, null));
+                new ConversationDTO(conversationId, 1, 0, List.of(runningTurn), List.of(), previousAnswerAt, null, 0));
         var failNextRead = new AtomicBoolean();
         String privateFailureText = "private-conversation-canary@example.test";
         var readFailure = new DataAccessResourceFailureException(privateFailureText);
@@ -577,7 +580,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         logger.addAppender(appender);
         try {
             logger.setLevel(Level.WARN);
-            authoritative.set(new ConversationDTO(conversationId, 2, 0, List.of(), List.of(), lastAnswerAt, null));
+            authoritative.set(new ConversationDTO(conversationId, 2, 0, List.of(), List.of(), lastAnswerAt, null, 0));
             failNextRead.set(true);
             hub.resync();
 
@@ -614,7 +617,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
         when(timeline.conversation(WORKSPACE, ACCOUNT))
                 .thenThrow(failure)
                 .thenThrow(failure)
-                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null))
+                .thenReturn(new ConversationDTO(null, 0, 0, List.of(), List.of(), null, null, 0))
                 .thenThrow(failure);
 
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);

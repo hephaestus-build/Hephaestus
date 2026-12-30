@@ -522,8 +522,11 @@ public class SecurityConfig {
                 "Idempotency-Key"));
         // Retry-After tells the SPA how long a refused editor or sign-in call must wait; a browser hides it from
         // a cross-origin script unless it is listed.
-        configuration.setExposedHeaders(
-                List.of(RequestReference.HEADER, ConversationScopeEpoch.HEADER, HttpHeaders.RETRY_AFTER));
+        configuration.setExposedHeaders(List.of(
+                RequestReference.HEADER,
+                ConversationScopeEpoch.HEADER,
+                ConversationScopeEpoch.POSITION_HEADER,
+                HttpHeaders.RETRY_AFTER));
         configuration.setAllowCredentials(true);
         configuration.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

@@ -25,6 +25,9 @@ import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Hidden;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -89,6 +92,9 @@ public class MentorMessagesController {
     private static <T> ResponseEntity<T> scoped(JsonNode value, T body) {
         return ResponseEntity.ok()
                 .header(
+                        ConversationScopeEpoch.POSITION_HEADER,
+                        value.required("position").asString())
+                .header(
                         ConversationScopeEpoch.HEADER,
                         value.required("scopeEpoch").asString())
                 .body(body);
@@ -97,6 +103,9 @@ public class MentorMessagesController {
     private ResponseEntity<Void> removed(WorkspaceContext workspace) {
         var snapshot = operations.inspect(workspace.id(), query("snapshot"));
         return ResponseEntity.noContent()
+                .header(
+                        ConversationScopeEpoch.POSITION_HEADER,
+                        snapshot.required("position").asString())
                 .header(
                         ConversationScopeEpoch.HEADER,
                         snapshot.required("scopeEpoch").asString())
@@ -173,6 +182,19 @@ public class MentorMessagesController {
     }
 
     @GetMapping("/entries")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The conversation page",
+            headers = {
+                @Header(
+                        name = ConversationScopeEpoch.HEADER,
+                        description = "The scope epoch of this page",
+                        schema = @Schema(type = "integer", format = "int64")),
+                @Header(
+                        name = ConversationScopeEpoch.POSITION_HEADER,
+                        description = "The Mentor session position at which the server read this page",
+                        schema = @Schema(type = "integer", format = "int64"))
+            })
     public ResponseEntity<CursorPageDTO<ConversationEntryDTO>> listConversationEntries(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "main") String conversation,
@@ -184,6 +206,19 @@ public class MentorMessagesController {
     }
 
     @GetMapping("/entries/{entryId}/thread")
+    @ApiResponse(
+            responseCode = "200",
+            description = "The conversation page",
+            headers = {
+                @Header(
+                        name = ConversationScopeEpoch.HEADER,
+                        description = "The scope epoch of this page",
+                        schema = @Schema(type = "integer", format = "int64")),
+                @Header(
+                        name = ConversationScopeEpoch.POSITION_HEADER,
+                        description = "The Mentor session position at which the server read this page",
+                        schema = @Schema(type = "integer", format = "int64"))
+            })
     public ResponseEntity<ConversationThreadDTO> getConversationThread(
             WorkspaceContext workspace,
             @PathVariable UUID entryId,
@@ -258,10 +293,11 @@ public class MentorMessagesController {
             @Valid @RequestBody ConversationReadRequestDTO read) {
         mark(workspace.id(), conversation, "at:" + read.at(), "read");
         var snapshot = operations.inspect(workspace.id(), query("snapshot").put("conversation", conversation));
-        return scoped(
-                snapshot,
-                new ConversationReadDTO(
-                        json.treeToValue(snapshot, ConversationDTO.class).lastReadAt()));
+        return scoped(snapshot, readMarker(json.treeToValue(snapshot, ConversationDTO.class)));
+    }
+
+    private static ConversationReadDTO readMarker(ConversationDTO snapshot) {
+        return new ConversationReadDTO(snapshot.lastReadAt(), snapshot.position());
     }
 
     private void mark(long workspace, String room, String message, String op) {
@@ -342,6 +378,9 @@ public class MentorMessagesController {
         var initial = operations.inspect(ws, query("snapshot").put("conversation", conversation));
         response.setHeader(
                 ConversationScopeEpoch.HEADER, initial.required("scopeEpoch").asString());
+        response.setHeader(
+                ConversationScopeEpoch.POSITION_HEADER,
+                initial.required("position").asString());
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("X-Accel-Buffering", "no");
         var emitter = new ConversationEventEmitter(response);
@@ -384,7 +423,7 @@ public class MentorMessagesController {
                                     .build());
                         emitter.send(SseEmitter.event()
                                 .name("read")
-                                .data(json.writeValueAsString(new ConversationReadDTO(snapshot.lastReadAt())))
+                                .data(json.writeValueAsString(readMarker(snapshot)))
                                 .build());
                         after = next;
                     }

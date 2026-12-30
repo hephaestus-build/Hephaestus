@@ -189,7 +189,8 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 null,
                 List.of(links),
                 null,
-                null);
+                null,
+                0);
     }
 
     @Test
