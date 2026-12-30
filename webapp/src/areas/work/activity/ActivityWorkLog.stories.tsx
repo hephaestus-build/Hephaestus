@@ -666,9 +666,10 @@ export const AtlasWeek = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const groups = canvas.getAllByRole("list");
 		await expect(groups).toHaveLength(5);
-		await expect(within(groups[0]).getByText("Maya Chen")).toBeVisible();
-		await expect(within(groups[0]).queryByText("maya")).toBeNull();
-		await expect(within(groups[0]).queryAllByText(/Merge request · Merged/u)).toHaveLength(0);
+		const project = within(canvas.getByRole("list", { name: /atlas\/routing/u }));
+		await expect(project.getByText("Maya Chen")).toBeVisible();
+		await expect(project.queryByText("maya")).toBeNull();
+		await expect(project.queryAllByText(/Merge request · Merged/u)).toHaveLength(0);
 		await expect(groups[0]).toHaveAccessibleName(/atlas\/routing/u);
 		await expect(groups[1]).toHaveAccessibleName(/atlas\/maps/u);
 		await expect(groups[2]).toHaveAccessibleName(/#field-tests/u);

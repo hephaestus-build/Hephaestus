@@ -184,7 +184,7 @@ function EventText({
 		return (
 			<InlineLink
 				tone="prose"
-				className="text-pretty"
+
 				render={
 					<Link
 						to="/w/$workspaceSlug/practices"
@@ -305,7 +305,7 @@ export function ActivityTimelineRow({
 			events={events}
 			omitted={omitted}
 			cutoff={cutoff}
-			totals={omitted > 0 || !events.length ? <PeriodTotals item={item} /> : undefined}
+			totals={omitted > 0 || events.length === 0 ? <PeriodTotals item={item} /> : undefined}
 			title={
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
@@ -348,7 +348,7 @@ export function ActivityTimelineFrame({
 				<div
 					className={cn(
 						grid,
-						"relative gap-y-1 py-1.5 text-sm hover:bg-muted/30 has-[[data-open]]:bg-muted/40",
+						"relative gap-y-1 py-1.5 text-sm hover:bg-muted/50 has-[[data-open]]:bg-muted/50",
 					)}
 				>
 					<div className="min-w-0 pe-2">

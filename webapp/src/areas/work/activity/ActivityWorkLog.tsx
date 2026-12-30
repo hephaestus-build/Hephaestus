@@ -67,6 +67,11 @@ export type ActivityWorkLogState = PanelState<
 	} & MorePages
 >;
 
+export type MemberWorkLogState = Exclude<
+	ActivityWorkLogState,
+	{ status: "ready"; period?: undefined }
+>;
+
 /**
  * Whose work the log lists: one person's, whose rows name the author only when it is someone else,
  * or several people's, whose rows show who received credit.
@@ -314,7 +319,7 @@ function PlaceGroup({
 						: [...workLogReferences([item]), ...item.people.map((person) => person.reference)],
 				)}
 			>
-				<ItemGroup render={<ol />} className="gap-0 divide-y" aria-labelledby={labelId}>
+				<ol className="divide-y" aria-labelledby={labelId}>
 					{shown.map((item) => {
 						if ("reference" in item) {
 							return <SourceActivityRow key={item.itemId} item={item} {...frame} />;
@@ -343,7 +348,7 @@ function PlaceGroup({
 							/>
 						);
 					})}
-				</ItemGroup>
+				</ol>
 			</ItemScope>
 		</div>
 	);

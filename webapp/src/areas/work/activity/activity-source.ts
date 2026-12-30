@@ -77,7 +77,8 @@ export function activitySelection(
 			teams: facets.teams.filter(belongs),
 		};
 	}
-	const repo = sourceKey === undefined ? paths?.slice() : [`source:${sourceKey}`, ...(paths ?? [])];
+	const repo =
+		sourceKey === undefined ? paths && [...paths] : [`source:${sourceKey}`, ...(paths ?? [])];
 	return {
 		selected,
 		choices,

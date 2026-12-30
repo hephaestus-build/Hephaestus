@@ -96,7 +96,6 @@ export const Route = createFileRoute("/w/$workspaceSlug/")({
 				if (source !== undefined) {
 					throw error;
 				}
-				return undefined;
 			});
 		const member = workspaces?.find(({ workspaceSlug }) => workspaceSlug === params.workspaceSlug);
 		// A workspace list that cannot be fetched is not proof of no access: the workspace gate under

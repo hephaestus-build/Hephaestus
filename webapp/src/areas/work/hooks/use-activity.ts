@@ -43,7 +43,7 @@ import {
 } from "@/areas/work/activity/activity-period";
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
 import type { ActivityPeopleState } from "@/areas/work/activity/ActivityPeopleTable";
-import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
+import type { MemberWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
 import { itemCount, workLogMarkdown } from "@/areas/work/activity/work-log-markdown";
@@ -243,7 +243,7 @@ export function useOpenWork({
 }): OpenWorkState {
 	const options = getOpenWorkOptions({
 		path: { workspaceSlug },
-		...(source !== undefined ? { query: { source } } : {}),
+		...(source === undefined ? {} : { query: { source } }),
 	});
 	const query = useQuery({
 		...options,
@@ -405,7 +405,7 @@ function useWorkCopy({
 }
 
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
-export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState {
+export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
 	const { workspaceSlug, team, repo } = work;
 	const copy = useWorkCopy(work);

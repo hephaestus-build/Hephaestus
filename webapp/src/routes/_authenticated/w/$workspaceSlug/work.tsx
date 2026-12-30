@@ -29,7 +29,7 @@ async function hasOpenWork(queryClient: QueryClient, workspaceSlug: string, sour
 	const openWork = await queryClient.query({
 		...getOpenWorkOptions({
 			path: { workspaceSlug },
-			...(source !== undefined ? { query: { source } } : {}),
+			...(source === undefined ? {} : { query: { source } }),
 		}),
 		retry: false,
 	});
