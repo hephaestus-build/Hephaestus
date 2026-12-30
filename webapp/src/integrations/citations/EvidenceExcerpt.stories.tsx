@@ -151,6 +151,7 @@ export const InTheDocument = meta.story({
 	play: async ({ canvas }) => {
 		const target = await canvas.findByText(passage.quote);
 		await expect(target.tagName).toBe("MARK");
+		await expect(canvas.getAllByText("Overnight service")).toHaveLength(1);
 		await expectNoPageOverflow();
 	},
 });

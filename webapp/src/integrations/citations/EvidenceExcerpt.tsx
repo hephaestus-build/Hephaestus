@@ -288,13 +288,8 @@ function Excerpt({
 		}
 		case "PASSAGE": {
 			if (views.Passage) {
-				const document =
-					source.place && !isAvailableReference(source.place)
-						? { ...source, path: undefined }
-						: source;
 				return (
 					<views.Passage
-						to={document}
 						headings={piece.headings}
 						text={piece.text}
 						quote={piece.quote}

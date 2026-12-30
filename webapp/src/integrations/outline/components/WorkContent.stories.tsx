@@ -224,6 +224,28 @@ const failed = withComparison({
 	pending: false,
 });
 
+export const CommentAttribution = meta.story({
+	args: {
+		detail: {
+			...empty,
+			author,
+			comments: [author, editor].map(({ id, origin, kind, noun, availability }) => ({
+				id,
+				author: { id, origin, kind, noun, availability },
+				createdAt: publishedAt,
+				updatedAt: publishedAt,
+				body: id === author.id ? "I changed the scale." : "Can I try the new filter?",
+			})),
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Lena Ortiz")).toHaveLength(2);
+		await expect(canvas.queryByText("Person")).toBeNull();
+		await expect(canvas.getByText("Can I try the new filter?")).toBeVisible();
+		await expect(canvas.getAllByRole("time")).toHaveLength(2);
+	},
+});
+
 export const Discussion = meta.story({
 	args: { detail: history },
 	render: (args) => (
