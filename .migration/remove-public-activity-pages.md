@@ -12,7 +12,6 @@ Hephaestus has no public activity pages. The chart refuses the removed value.
 
 **Before the upgrade,** delete the value from `site.yaml`. With the pull-based deployment, delete it from `/etc/hephaestus/chart.yaml`.
 The running release also accepts a file without it.
-Keep `config.publicActivity.repositoryVisibilityMaxAge` if you set it. It limits how long the last confirmation of the readers or the visibility of a repository counts.
 
 **After the upgrade,** the address of a published page shows the sign-in page.
 If your privacy notice, your record of processing or an agreement with a staff representation describes the page, remove that text.

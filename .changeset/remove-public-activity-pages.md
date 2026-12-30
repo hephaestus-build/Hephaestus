@@ -8,4 +8,4 @@ Hephaestus deletes no stored choice. The choices stay in the database unused, an
 
 API clients must stop reading `items[].publishesPublicActivity` from `GET /workspaces` and `publicActivityEnabled` from `GET /workspaces/{workspaceSlug}`.
 
-**Operators:** remove `config.publicActivity.enabled` from your site values before the upgrade, also when it is `false`. The chart now refuses it. Keep `config.publicActivity.repositoryVisibilityMaxAge` if you set it: it still limits how long a confirmed repository counts. If your privacy notice describes the public activity page, remove that text after the upgrade.
+**Operators:** remove `config.publicActivity.enabled` from your site values before the upgrade, also when it is `false`. The chart now refuses it. If your privacy notice describes the public activity page, remove that text after the upgrade.
