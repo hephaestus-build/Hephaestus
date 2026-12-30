@@ -57,7 +57,8 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         String origin = gitLab.defaultServerUrl();
         var connection = connection(workspace, new GitLabConfig(origin, GROUP, null));
         ConnectionFixtures.confirmRoot(
-                connection, new Connection.Root(GROUP, AccountType.ORG, workspace.getAccountLogin(), null));
+                connection,
+                new Connection.Root(GROUP, AccountType.ORG, Objects.requireNonNull(workspace.getAccountLogin()), null));
         return connection;
     }
 

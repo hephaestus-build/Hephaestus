@@ -62,7 +62,7 @@ final class ResultPieces {
     private EvidenceCitationDTO open(EvidenceCitationDTO row, Piece piece, int index, @Nullable UUID problemId) {
         if (row.verification() == null) return row;
         var answer = opened.computeIfAbsent(
-                row, ignored -> evidence.own(workspaceId, resultId, piece, index, problemId, false));
+                row, ignored -> evidence.inline(workspaceId, resultId, piece, index, problemId, row));
         return answer instanceof EvidencePiece.Unavailable ? row : row.withPiece(answer);
     }
 }

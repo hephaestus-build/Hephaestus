@@ -212,15 +212,14 @@ class OutlineApiClientAnswersTest extends BaseUnitTest {
                 42L, "team", SERVER_URL, new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 3L));
         var from = UUID.randomUUID();
         var to = UUID.randomUUID();
-        String auth =
-                "{\"data\":{\"team\":{\"id\":\"%s\"},\"user\":{\"id\":\"%s\",\"isSuspended\":%s,\"role\":\"member\"}}}";
         String revision = "{\"data\":{\"id\":\"%s\",\"documentId\":\"%s\",\"text\":\"version\"}}";
         var client = answering(
                 200,
-                auth.formatted(
-                        issue.equals("wrongTeam") ? "elsewhere" : "team",
-                        issue.equals("wrongReader") ? "peer" : "reader",
-                        issue.equals("suspended")),
+                "{\"data\":{\"team\":{\"id\":\"%s\"},\"user\":{\"id\":\"%s\",\"isSuspended\":%s,\"role\":\"member\"}}}"
+                        .formatted(
+                                issue.equals("wrongTeam") ? "elsewhere" : "team",
+                                issue.equals("wrongReader") ? "peer" : "reader",
+                                issue.equals("suspended")),
                 revision.formatted(from, "doc"),
                 revision.formatted(
                         issue.equals("wrongRevision") ? from : to, issue.equals("wrongDocument") ? "other" : "doc"));
