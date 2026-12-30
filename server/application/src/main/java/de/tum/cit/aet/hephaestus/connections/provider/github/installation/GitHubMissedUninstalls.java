@@ -130,7 +130,8 @@ class GitHubMissedUninstalls {
 
     private List<GitHubAppConfig> connectedInstallations() {
         return connections.findActiveWorkspaceIds(IntegrationKind.GITHUB).stream()
-                .flatMap(workspaceId -> connections.findActive(workspaceId, IntegrationKind.GITHUB).stream())
+                .distinct()
+                .flatMap(workspaceId -> connections.active(workspaceId, IntegrationKind.GITHUB).stream())
                 .map(StoredConnection::config)
                 .filter(GitHubAppConfig.class::isInstance)
                 .map(GitHubAppConfig.class::cast)

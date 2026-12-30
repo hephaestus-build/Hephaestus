@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.DataHolder;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -35,7 +36,18 @@ public class StoredConnectionQuery {
 
     /** The connection that is active now. */
     public Optional<StoredConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return ConnectionRepository.unique(connections.findStored(workspaceId, kind, ConnectionState.ACTIVE));
+        return ConnectionRepository.unique(active(workspaceId, kind));
+    }
+
+    /** All active connections of this tool, including independent accounts on the same server. */
+    public List<StoredConnection> active(long workspaceId, IntegrationKind kind) {
+        return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE);
+    }
+
+    /** Whether another source can keep the workspace running after an uninstall. */
+    public boolean hasActiveSource(long workspaceId) {
+        return connections.findViewsByWorkspaceId(workspaceId).stream()
+                .anyMatch(row -> row.active() && row.kind().family() == IntegrationFamily.SCM);
     }
 
     /** The connection that the reference names, if it is active. */

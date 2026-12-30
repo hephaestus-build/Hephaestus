@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,9 +68,6 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitHubInstallationBinding binding;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private RecordedConnections recordedConnections;
@@ -438,8 +434,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
                                 ? installations
                                 : "{\"id\":1,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        new GitHubInstallationReconciler(appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github))
-                .reconcile();
+        new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github)).reconcile();
     }
 
     private Connection connectedByAPerson(Installation installation) {

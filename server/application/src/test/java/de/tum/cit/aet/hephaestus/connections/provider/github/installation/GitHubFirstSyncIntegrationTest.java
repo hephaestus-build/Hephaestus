@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceStartupListener;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceResumedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
@@ -116,9 +115,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private GitLabInitializationService gitLabInitialization;
-
-    @Autowired
-    private AccountWorkspaces accountWorkspaces;
 
     @Autowired
     private StubInstallationRepositoryListing repositories;
@@ -559,8 +555,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 ? installation
                                 : "{\"id\":7,\"name\":\"Hephaestus\",\"slug\":\"hephaestus\"}")
                 .build());
-        return new GitHubInstallationReconciler(
-                appTokens, binding, accountWorkspaces, GitHubAppCallsFixture.over(github));
+        return new GitHubInstallationReconciler(appTokens, binding, GitHubAppCallsFixture.over(github));
     }
 
     /** The shared test executor runs the requested syncs inline. */

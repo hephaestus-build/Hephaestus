@@ -142,9 +142,11 @@ public class ConnectionCompletion {
             RedirectConnectionStrategy strategy, ConnectAttempt attempt, ConnectFinalization.Completed completed) {
         var sameKind = attempts.ofKind(attempt.workspaceId(), attempt.kind());
         String providerAccountId = completed.providerAccountId();
-        Optional<Connection> known = sameKind.stream()
+        var matches = sameKind.stream()
                 .filter(connection -> providerAccountId.equals(connection.getProviderAccountId()))
-                .findFirst();
+                .toList();
+        if (matches.size() > 1) throw new IllegalStateException("The provider account matches several connections");
+        Optional<Connection> known = ConnectionRepository.unique(matches);
         if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE)
             ConnectAttempts.requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {

@@ -24,11 +24,17 @@ public class ConnectAttempts {
     @Transactional(propagation = Propagation.MANDATORY)
     public ConnectAttempt start(long workspaceId, IntegrationKind kind, Instant issuedAt, long actorAccountId) {
         var sameKind = ofKind(workspaceId, kind);
-        return sameKind.stream()
+        // GitHub names the installation only after the person chooses it at the provider.
+        if (kind.equals(IntegrationKind.GITHUB)) {
+            return new ConnectAttempt(workspaceId, kind, issuedAt, actorAccountId, null, generations(sameKind));
+        }
+        var active = sameKind.stream()
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .findFirst()
-                .map(active -> new ConnectAttempt(
-                        workspaceId, kind, issuedAt, actorAccountId, active.getId(), active.getLifecycleGeneration()))
+                .toList();
+        if (active.size() > 1) throw superseded();
+        return ConnectionRepository.unique(active)
+                .map(row -> new ConnectAttempt(
+                        workspaceId, kind, issuedAt, actorAccountId, row.getId(), row.getLifecycleGeneration()))
                 .orElseGet(() ->
                         new ConnectAttempt(workspaceId, kind, issuedAt, actorAccountId, null, generations(sameKind)));
     }

@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCal
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.http.WebClientConnectors;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.AccountWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -45,17 +44,12 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
 
     private final GitHubAppTokenService gitHubAppTokenService;
     private final GitHubInstallationBinding binding;
-    private final AccountWorkspaces accountWorkspaces;
     private final GitHubAppCalls app;
 
     public GitHubInstallationReconciler(
-            GitHubAppTokenService gitHubAppTokenService,
-            GitHubInstallationBinding binding,
-            AccountWorkspaces accountWorkspaces,
-            GitHubAppCalls app) {
+            GitHubAppTokenService gitHubAppTokenService, GitHubInstallationBinding binding, GitHubAppCalls app) {
         this.gitHubAppTokenService = gitHubAppTokenService;
         this.binding = binding;
-        this.accountWorkspaces = accountWorkspaces;
         this.app = app;
     }
 
@@ -178,8 +172,6 @@ public class GitHubInstallationReconciler implements WorkspaceProvisioningHook {
         if (workspaceId == null) {
             log.info("Skipped installation sync: reason=noWorkspace, installationId={}", installationId);
         } else {
-            // The bind leaves a workspace that reads GitHub with a stored token as it is, so only this renames it.
-            accountWorkspaces.renameAccount(workspaceId, account.login());
             log.info("Configured organization sync via webhooks: workspaceId={}", workspaceId);
         }
 

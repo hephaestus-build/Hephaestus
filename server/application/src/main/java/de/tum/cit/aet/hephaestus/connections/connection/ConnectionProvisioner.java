@@ -93,22 +93,9 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         IntegrationKind kind = config.kind();
         String installationId = Objects.requireNonNull(config.providerAccountId());
         String actor = kind.name().toLowerCase(Locale.ROOT) + "-install-" + installationId;
-        // It may retire one connection and then activate this one, which registers its namespace.
+        // The activation registers its namespace before the account is confirmed.
         sourceNamespaces.holdBeforeConnection();
         adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, null);
-
-        for (Connection other : connectionRepository.findByWorkspaceIdAndStateAndKindIn(
-                workspaceId, ConnectionState.ACTIVE, List.of(kind))) {
-            if (installationId.equals(other.getProviderAccountId())) continue;
-            connectionLifecycle.replace(
-                    other,
-                    new Cause(
-                            "REPLACED_BY_INSTALL",
-                            "SYSTEM",
-                            actor,
-                            correlationId + "-retire-" + other.getId(),
-                            "Replaced by app installation " + installationId));
-        }
 
         Connection connection = connectionRepository
                 .findByProviderAccount(workspaceId, kind, installationId)
@@ -150,6 +137,28 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
         AccountType type = account.type() == InstalledAccount.Type.ORGANIZATION ? AccountType.ORG : AccountType.USER;
         connection.confirmRoot(new Connection.Root(account.id(), type, account.login(), account.managementUrl()));
         if (created && type == AccountType.ORG) roots.designateRoster(workspaceId, connectionId);
+        roots.renameAccount(workspaceId, connectionId, account.login());
+        // A report for one installation must leave other accounts and token connections alone.
+        var replaced = connectionRepository
+                .findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(config.kind()))
+                .stream()
+                .filter(other -> other.getId() != connectionId)
+                .filter(other -> other.getConfig().credentialUse() == ConnectionConfig.CredentialUse.IDENTITY)
+                .filter(other -> Objects.equals(other.getOrigin(), connection.getOrigin()))
+                .filter(other -> other.getRoot() != null
+                        && other.getRoot().type() == type
+                        && account.id().equals(other.getRoot().nativeId()))
+                .toList();
+        if (replaced.size() > 1) throw new IllegalStateException("Several installations have the same account");
+        ConnectionRepository.unique(replaced)
+                .ifPresent(other -> connectionLifecycle.replace(
+                        other,
+                        new Cause(
+                                "REPLACED_BY_INSTALL",
+                                "SYSTEM",
+                                "connection-provisioner",
+                                "install-bind-" + connectionId + "-retire-" + other.getId(),
+                                "Replaced by app installation " + config.providerAccountId())));
     }
 
     /** Makes the record of {@link ErasedNamespaces}, which only a server has, so it is written here again. */

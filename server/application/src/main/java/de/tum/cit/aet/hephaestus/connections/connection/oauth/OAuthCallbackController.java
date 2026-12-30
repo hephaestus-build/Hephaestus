@@ -370,9 +370,11 @@ public class OAuthCallbackController {
             ConnectAttempt binding,
             IntegrationKind kind,
             boolean wantsJson) {
+        Connection stored;
         try {
-            if (connection == null) callbackService.completeFirstConnection(binding, completed);
-            else callbackService.completeConnection(connection, completed, binding.actorAccountId());
+            stored = connection == null
+                    ? callbackService.completeFirstConnection(binding, completed)
+                    : callbackService.completeConnection(connection, completed, binding.actorAccountId());
         } catch (ConnectRefusedException e) {
             return handleFailed(kind, binding, e.refusal(), wantsJson);
         } catch (ConnectionCompletion.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
@@ -393,10 +395,10 @@ public class OAuthCallbackController {
                     e.getClass().getSimpleName());
             return refusedTarget(kind, e, wantsJson);
         }
-        return redirect(UriComponentsBuilder.fromUriString(properties.successRedirect())
-                .queryParam("kind", kind.name())
-                .build(true)
-                .toUriString());
+        var landing =
+                UriComponentsBuilder.fromUriString(properties.successRedirect()).queryParam("kind", kind.name());
+        if (kind.equals(IntegrationKind.GITHUB)) landing.queryParam("connectionId", stored.getId());
+        return redirect(landing.build(true).toUriString());
     }
 
     private ResponseEntity<?> workspaceGone(IntegrationKind kind, boolean wantsJson) {
