@@ -11,6 +11,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * A cited place. Only the server sets {@code verification} and {@code anchor}, when it admits the citation.
  *
+ * @param startLine 0 when the quote has no line in the file, such as a removed line, and then {@code endLine} is 0 too
  * @param itemId the quoted item when it is not the item of the result; only the server sets it
  * @param writers whose words the quote has, when the read names them; only the server sets it
  */

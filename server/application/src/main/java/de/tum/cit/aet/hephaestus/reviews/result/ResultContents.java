@@ -81,6 +81,6 @@ class ResultContents {
                 Objects.requireNonNull(seen.getSeverity()),
                 ResultPresentation.statement(seen),
                 citation == null ? null : citation.path(),
-                citation == null ? null : citation.startLine());
+                citation == null || citation.startLine() == 0 ? null : citation.startLine());
     }
 }
