@@ -206,9 +206,7 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
             Object throttled = sync.get();
             pages.verifyRequests("<start>", "<start>");
             assertThat(stored()).containsExactly(new Item(1, "Renamed", "OPEN"));
-            assertThat(throttled)
-                    .as("Expected failure #6397 on GitHub: HTTP 429 loses the throttle result")
-                    .isEqualTo(github ? 0 : SyncResult.abortedRateLimit(0));
+            assertThat(throttled).isEqualTo(SyncResult.abortedRateLimit(0));
             observe("throttled", throttled);
 
             pages.serve("truncated");

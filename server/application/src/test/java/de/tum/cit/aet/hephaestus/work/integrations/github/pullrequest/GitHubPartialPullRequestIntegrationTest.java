@@ -49,14 +49,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.model.GHStatus
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentEventHandler;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.GitHubPullRequestReviewThreadEventHandler;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewthread.dto.GitHubPullRequestReviewThreadEventDTO;
@@ -327,16 +324,37 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         openings().assertOpenings(pull, 0);
     }
 
-    @Test
-    void shouldKeepTheHeadOfAReviewBetweenACommentAndTheOpening() throws Exception {
+    @ParameterizedTest
+    @EnumSource(
+            value = Partial.class,
+            names = {"REVIEW", "REVIEW_COMMENT"})
+    void shouldKeepTheHeadOfAReviewBetweenACommentAndTheOpening(Partial event) throws Exception {
         ObjectNode work = openWork(Instant.now().minusSeconds(60));
         comment(work, true, "open");
         ObjectNode newer = work.deepCopy().put("updated_at", Instant.now().toString());
         ((ObjectNode) newer.get("head")).put("sha", "a".repeat(40));
-        receive(Partial.REVIEW, newer);
+        receive(event, newer);
         readWork(work, true, false);
         assertThat(stored().getHeadRefOid()).isEqualTo("a".repeat(40));
         openings().assertOpenings(true, 1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"COMMENT", "REVIEW", "REVIEW_COMMENT"})
+    void shouldStoreTheLabelsOfThePullRequestThatADeliveryNames(String delivery) throws Exception {
+        ObjectNode work = openWork(Instant.now().minusSeconds(60));
+        work.putArray("labels")
+                .addObject()
+                .put("id", 7001L)
+                .put("name", "delivered")
+                .put("color", "ededed");
+
+        if (delivery.equals("COMMENT")) comment(work, true, "open");
+        else receive(Partial.valueOf(delivery), work);
+
+        assertThat(jdbc.queryForList("""
+                        SELECT l.name FROM issue_label il JOIN label l ON l.id = il.label_id WHERE il.issue_id = ?
+                        """, String.class, stored().getId())).containsExactly("delivered");
     }
 
     @Test
@@ -936,10 +954,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 writer,
                 timelineRecorder,
                 new GitHubClosingIssueClient(reads),
-                mock(GitHubPullRequestReviewSyncService.class),
-                mock(GitHubPullRequestReviewCommentSyncService.class),
-                mock(GitHubIssueCommentProcessor.class),
-                mock(GitHubIssueCommentSyncService.class),
+                mock(GitHubPullRequestPages.class),
                 sourceWrites,
                 syncProperties,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),

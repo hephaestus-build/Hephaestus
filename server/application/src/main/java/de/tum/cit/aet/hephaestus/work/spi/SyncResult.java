@@ -112,6 +112,16 @@ public record SyncResult(Status status, int count) {
     }
 
     /**
+     * The result of a listing that a repository or project has only one of, such as its labels. Nothing else records
+     * that it is not whole, so any stop aborts it, and its time does not move.
+     *
+     * @param stop why the list is not whole
+     */
+    public static SyncResult ofIncompleteListing(ListRead.Stop stop) {
+        return stop == ListRead.Stop.RATE_LIMITED ? abortedRateLimit(0) : abortedError(0);
+    }
+
+    /**
      * Checks if the sync completed successfully (fully or with warnings).
      *
      * @return true if status is COMPLETED or COMPLETED_WITH_WARNINGS

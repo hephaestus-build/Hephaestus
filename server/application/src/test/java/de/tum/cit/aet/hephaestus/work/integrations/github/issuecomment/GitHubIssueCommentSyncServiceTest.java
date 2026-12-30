@@ -149,7 +149,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                     .thenReturn(commentPage("pullRequest", "c".repeat(40), false));
             when(commentProcessor.process(any(), eq(NUMBER), any(), any())).thenReturn(new IssueComment());
 
-            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1")
+            assertThat(service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true)
                             .count())
                     .isEqualTo(2);
             var reads = ArgumentCaptor.forClass(CommentRead.class);
@@ -180,8 +180,8 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
                         """, List.of());
                     });
 
-            int synced =
-                    service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1").count();
+            int synced = service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true)
+                    .count();
 
             assertThat(synced).isEqualTo(1);
             verify(content).read(eq(grant), eq("GetPullRequestComments"), any(), eq(GitHubContent.Waiter.SYNC));
@@ -205,7 +205,7 @@ class GitHubIssueCommentSyncServiceTest extends BaseUnitTest {
 
             assertThatThrownBy(() -> {
                         if (issue instanceof PullRequest pr)
-                            service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1");
+                            service.syncRemainingComments(SCOPE_ID, pr, "cursor-page-1", true);
                         else
                             service.syncIssueComments(
                                     GitHubRepositoryPagesFixture.grant(SCOPE_ID), issue, "cursor-page-1");

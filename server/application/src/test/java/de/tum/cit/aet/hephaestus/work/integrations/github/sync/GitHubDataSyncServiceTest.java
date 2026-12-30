@@ -93,6 +93,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -268,6 +269,10 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                         eq(SCOPE_ID), eq(REPO_NAME), eq(PROVIDER_ID), eq(NATIVE_ID), any()))
                 .thenReturn(Optional.of(repository));
 
+        lenient().when(labelSyncService.syncLabelsForRepository(any(), any())).thenReturn(SyncResult.completed(0));
+        lenient()
+                .when(milestoneSyncService.syncMilestonesForRepository(any(), any()))
+                .thenReturn(SyncResult.completed(0));
         lenient()
                 .when(commitBackfillService.backfillCommits(any(), any(), any()))
                 .thenReturn(0);
@@ -335,6 +340,26 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(syncTargetProvider, times(labels ? 0 : 1))
                 .updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.LABELS), any());
         verifyNoInteractions(issueSyncService, pullRequestSyncService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(SyncResult.Status.class)
+    void shouldMoveTheTimeOfLabelsAndMilestonesOnlyAfterAWholeList(SyncResult.Status status) {
+        var target = recentlySynced()
+                .lastLabelsSyncedAt(Instant.EPOCH)
+                .lastMilestonesSyncedAt(Instant.EPOCH)
+                .build();
+        var result = new SyncResult(status, 0);
+        when(labelSyncService.syncLabelsForRepository(SCOPE_ID, REPOSITORY_ID)).thenReturn(result);
+        when(milestoneSyncService.syncMilestonesForRepository(SCOPE_ID, REPOSITORY_ID))
+                .thenReturn(result);
+
+        service.syncSyncTarget(target);
+
+        int moved = result.isAborted() ? 0 : 1;
+        verify(syncTargetProvider, times(moved)).updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.LABELS), any());
+        verify(syncTargetProvider, times(moved))
+                .updateSyncTimestamp(eq(SYNC_TARGET_ID), eq(SyncType.MILESTONES), any());
     }
 
     @Test

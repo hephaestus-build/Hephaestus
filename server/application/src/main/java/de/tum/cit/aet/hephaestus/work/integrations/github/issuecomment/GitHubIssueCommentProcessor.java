@@ -3,12 +3,11 @@ package de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.BaseGitHubProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
-import de.tum.cit.aet.hephaestus.work.integrations.github.label.dto.GitHubLabelDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.CommentRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
@@ -19,11 +18,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -34,10 +28,8 @@ import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.spi.SyncedReviewCommand;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -45,7 +37,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +64,8 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     private final IssueRepository issueRepository;
     private final PullRequestRepository pullRequestRepository;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
+    private final GitHubIssueProcessor issueProcessor;
+    private final GitHubPullRequestParents pullRequestParents;
     private final DeletedItems deletedItems;
     private final SyncRunWriteCheck writeCheck;
 
@@ -82,19 +74,19 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
             IssueRepository issueRepository,
             PullRequestRepository pullRequestRepository,
             UserRepository userRepository,
-            LabelRepository labelRepository,
-            MilestoneRepository milestoneRepository,
             GitHubUserProcessor gitHubUserProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork,
+            GitHubIssueProcessor issueProcessor,
+            GitHubPullRequestParents pullRequestParents,
             DeletedItems deletedItems,
             SyncRunWriteCheck writeCheck) {
-        super(userRepository, labelRepository, milestoneRepository, gitHubUserProcessor);
+        super(userRepository, null, null, gitHubUserProcessor);
         this.commentRepository = commentRepository;
         this.issueRepository = issueRepository;
         this.pullRequestRepository = pullRequestRepository;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
+        this.issueProcessor = issueProcessor;
+        this.pullRequestParents = pullRequestParents;
         this.deletedItems = deletedItems;
         this.writeCheck = writeCheck;
     }
@@ -187,35 +179,13 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
 
         Issue issue = findParent(context.repository(), issueDto.number(), context);
 
-        // An issue row filed under another repository holds the issue's id; a stub here would collide with it. A pull
-        // request's comment names the issue resource id, which its row does not hold.
-        Long issueId = issueDto.getDatabaseId();
-        if (issue == null && !issueDto.isPullRequest() && issueId != null) {
-            var relocation = misfiledWork.relocate(
-                    Objects.requireNonNull(context.repository()),
-                    Objects.requireNonNull(context.providerId(), "Comment processing requires a provider"),
-                    issueId,
-                    issueDto.number(),
-                    "ISSUE",
-                    ScmItemEvents.ISSUE);
-            if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-            if (relocation == GitHubMisfiledWork.Outcome.MOVED)
-                issue = findParent(context.repository(), issueDto.number(), context);
-        }
-
-        // If parent doesn't exist, create a minimal entity from webhook data
         if (issue == null) {
-            if (!issueDto.isPullRequest()
-                    && issueId != null
-                    && deletedItems.contains(context.repository().getId(), DeletedItemKind.ISSUE, issueId)) {
-                log.debug("Skipped comment: reason=issueDeletedOnGitHub, commentId={}", dto.id());
-                return null;
-            }
-            issue = createMinimalParentEntityWithRetry(issueDto, context);
+            issue = issueDto.isPullRequest()
+                    ? pullRequestParents.store(issueDto, context)
+                    : issueProcessor.processStub(issueDto, context);
             if (issue == null) {
                 log.warn(
-                        "Skipped comment processing: reason=failedToCreateParent, repoId={}, issueNumber={},"
-                                + " commentId={}",
+                        "Skipped comment processing: reason=noParent, repoId={}, issueNumber={}, commentId={}",
                         context.repository().getId(),
                         issueDto.number(),
                         dto.id());
@@ -395,37 +365,6 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
                 });
     }
 
-    // Private Helper Methods
-
-    /**
-     * Creates a minimal Issue or PullRequest entity from webhook data, with retry on conflict.
-     * <p>
-     * This method handles the race condition where multiple threads might try to create
-     * the same parent entity concurrently. The database has a unique constraint on
-     * (repository_id, issue_type, number), so if another thread wins the race, our insert will fail
-     * with a constraint violation. In that case, we simply look up the entity that was
-     * created by the other thread.
-     *
-     * @param issueDto the issue DTO from the webhook payload
-     * @param context the processing context with repository information
-     * @return the created or found Issue/PullRequest entity, or null if creation failed
-     */
-    @Nullable
-    private Issue createMinimalParentEntityWithRetry(GitHubIssueDTO issueDto, ProcessingContext context) {
-        Repository repository = Objects.requireNonNull(context.repository());
-        try {
-            return createMinimalParentEntity(issueDto, context);
-        } catch (DataIntegrityViolationException e) {
-            // Another thread created the entity first (unique constraint violation)
-            // This is expected behavior in concurrent webhook processing
-            log.debug(
-                    "Concurrent parent creation detected, looking up existing entity: repoId={}, issueNumber={}",
-                    repository.getId(),
-                    issueDto.number());
-            return findParent(repository, issueDto.number(), context);
-        }
-    }
-
     /**
      * The stored parent of a comment on {@code number}. GitHub numbers issues and pull requests in one space
      * per repository, so a stored pull request of this provider is the parent even where an issue row with the
@@ -469,183 +408,5 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         long last = ids.getLast();
         writeCheck.checkWithConnection();
         return new ParentRepair(last, commentRepository.moveToCanonicalPullRequest(repositoryId, ids));
-    }
-
-    /**
-     * Creates a minimal Issue or PullRequest entity from webhook data.
-     * <p>
-     * This method is called when a comment webhook arrives before the parent entity exists.
-     * We create a "stub" entity with the data available in the webhook payload. The full
-     * entity will be populated later by the proper issue/PR webhook or GraphQL sync.
-     * <p>
-     * <b>Important:</b> We must determine whether to create an Issue or PullRequest based
-     * on the {@code issueDto.isPullRequest()} flag. GitHub numbers issues and pull requests in one
-     * space per repository, so if we create an Issue when it should be a PR, the later PR webhook
-     * will fail to update it (different entity type). The discriminator column prevents this.
-     * <p>
-     * <b>Note:</b> This method may throw {@link DataIntegrityViolationException} if another
-     * thread creates the entity concurrently. Use {@link #createMinimalParentEntityWithRetry}
-     * for proper handling.
-     *
-     * @param issueDto the issue DTO from the webhook payload
-     * @param context the processing context with repository information
-     * @return the created Issue/PullRequest entity, or null if creation failed
-     * @throws DataIntegrityViolationException if the entity was created concurrently
-     */
-    @Nullable
-    private Issue createMinimalParentEntity(GitHubIssueDTO issueDto, ProcessingContext context) {
-        Repository repository = context.repository();
-        if (repository == null) {
-            log.warn("Cannot create parent entity: reason=noRepository, issueId={}", issueDto.getDatabaseId());
-            return null;
-        }
-
-        Long entityId = issueDto.getDatabaseId();
-        if (entityId == null) {
-            return null;
-        }
-
-        // Determine if this is a PR or Issue based on the webhook payload
-        if (issueDto.isPullRequest()) {
-            return createMinimalPullRequest(issueDto, repository, context);
-        } else {
-            return createMinimalIssue(issueDto, repository, context);
-        }
-    }
-
-    /**
-     * Creates a minimal Issue entity from webhook data.
-     * <p>
-     * <b>Hydration Strategy:</b> Stubs rely on natural hydration through:
-     * <ol>
-     *   <li>The issues webhook (typically arrives within seconds)</li>
-     *   <li>The scheduled GraphQL sync (safety net for missed webhooks)</li>
-     * </ol>
-     */
-    private Issue createMinimalIssue(GitHubIssueDTO dto, Repository repository, ProcessingContext context) {
-        Issue issue = new Issue();
-        populateBaseIssueFields(issue, dto, repository, context);
-        Issue saved = issueRepository.save(issue);
-        log.info(
-                "Created stub Issue from comment webhook (will be hydrated by issue webhook or sync): issueId={},"
-                        + " issueNumber={}, repoName={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    /**
-     * Creates a minimal PullRequest entity from webhook data.
-     * <p>
-     * Note: The issue_comment webhook for PRs contains limited PR-specific data,
-     * but enough to create a valid entity. PR-specific fields like additions,
-     * deletions, mergedAt, etc. will be populated by the pull_request webhook
-     * or GraphQL sync.
-     * <p>
-     * The comment payload describes the pull request as an issue resource, so the stub's native id is
-     * that issue id, not the pull request's own id. It is provisional: the next full pull request
-     * payload replaces it with the pull request's id and keeps the stub's internal id and comments.
-     * <p>
-     * <b>Hydration Strategy:</b> Stubs are intentionally NOT eagerly fetched via API.
-     * Instead, they rely on natural hydration through:
-     * <ol>
-     *   <li>The pull_request webhook (typically arrives within seconds)</li>
-     *   <li>The scheduled GraphQL sync (safety net for missed webhooks)</li>
-     * </ol>
-     * This avoids complexity (async tasks, rate limit management, scope resolution)
-     * for marginal benefit since PR webhooks usually follow comment webhooks quickly.
-     */
-    private PullRequest createMinimalPullRequest(GitHubIssueDTO dto, Repository repository, ProcessingContext context) {
-        PullRequest pr = new PullRequest();
-        populateBaseIssueFields(pr, dto, repository, context);
-
-        // The payload is an issue with a reference to the pull request. It has no branch and no size of the change, and
-        // GitHub can put the merge time in the reference, but GitHubIssueDTO reads only its links.
-        // Until the pull request is read, PullRequest#countsKnown is false, and so is PullRequest#mergeKnown when it is
-        // closed.
-
-        PullRequest saved = pullRequestRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from comment webhook (will be hydrated by PR webhook or sync): prId={},"
-                        + " prNumber={}, repoName={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    /**
-     * Populates base Issue fields common to both Issue and PullRequest entities.
-     */
-    private void populateBaseIssueFields(
-            Issue issue, GitHubIssueDTO dto, Repository repository, ProcessingContext context) {
-        issue.setNativeId(Objects.requireNonNull(dto.getDatabaseId()));
-        issue.setProviderId(Objects.requireNonNull(context.providerId()));
-        issue.setNumber(dto.number());
-        issue.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), "Issue " + dto.number()));
-        issue.setBody(sanitize(dto.body()));
-        issue.setState(Objects.requireNonNull(convertState(dto.state())));
-        issue.observeNativeState(dto.state(), Instant.now());
-        issue.setHtmlUrl(dto.htmlUrl());
-        issue.setCommentsCount(dto.commentsCount());
-        issue.setLocked(dto.locked());
-        issue.setCreatedAt(dto.createdAt());
-        issue.setUpdatedAt(dto.updatedAt());
-        issue.setClosedAt(dto.closedAt());
-        issue.setRepository(repository);
-        issue.setLastSyncAt(Instant.now());
-
-        // Author
-        if (dto.author() != null) {
-            User author = findOrCreateAuthor(dto.author(), Objects.requireNonNull(context.providerId()));
-            issue.setAuthor(author);
-        }
-
-        // Assignees
-        if (dto.assignees() != null) {
-            for (GitHubUserDTO assigneeDto : dto.assignees()) {
-                if (assigneeDto == null || erased(assigneeDto, Objects.requireNonNull(context.providerId()))) continue;
-                User assignee = findOrCreateUser(assigneeDto, Objects.requireNonNull(context.providerId()));
-                if (assignee != null) {
-                    issue.getAssignees().add(assignee);
-                }
-            }
-        }
-
-        // Labels
-        if (dto.labels() != null) {
-            for (GitHubLabelDTO labelDto : dto.labels()) {
-                Label label = findOrCreateLabel(labelDto, repository);
-                if (label != null) {
-                    issue.getLabels().add(label);
-                }
-            }
-        }
-
-        // Milestone
-        if (dto.milestone() != null) {
-            Milestone milestone = findOrCreateMilestone(dto.milestone(), repository);
-            issue.setMilestone(milestone);
-        }
-    }
-
-    /**
-     * Converts a GitHub API state string to Issue.State enum.
-     */
-    private Issue.@Nullable State convertState(@Nullable String state) {
-        if (state == null) {
-            log.warn("Issue state is null when creating stub from comment webhook, defaulting to OPEN. This may"
-                    + " indicate missing data in webhook payload.");
-            return Issue.State.OPEN;
-        }
-        return switch (state.toUpperCase(Locale.ROOT)) {
-            case "OPEN" -> Issue.State.OPEN;
-            case "CLOSED" -> Issue.State.CLOSED;
-            default -> {
-                log.warn("Unknown issue state '{}' when creating stub from comment webhook, defaulting to OPEN", state);
-                yield Issue.State.OPEN;
-            }
-        };
     }
 }

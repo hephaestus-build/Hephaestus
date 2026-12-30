@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSy
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIss
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -171,10 +173,18 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 pullRequestProcessor,
                 mock(GitHubTimelineRecorder.class),
                 new GitHubClosingIssueClient(reads),
-                reviewSyncService,
-                reviewCommentSyncService,
-                issueCommentProcessor,
-                issueCommentSyncService,
+                new GitHubPullRequestPages(
+                        pullRequestProcessor,
+                        mock(GitHubTimelineRecorder.class),
+                        new GitHubClosingIssueClient(reads),
+                        issueCommentProcessor,
+                        issueCommentSyncService,
+                        mock(GitHubPullRequestReviewProcessor.class),
+                        reviewSyncService,
+                        reviewCommentSyncService,
+                        pullRequestRepository,
+                        SourceWritesFixture.over(transactionTemplate),
+                        exceptionClassifier),
                 SourceWritesFixture.over(transactionTemplate),
                 syncProperties,
                 new SyncSchedulerProperties(7, "0 0 3 * * *", 15, null, null),
@@ -506,13 +516,13 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             String head = "b".repeat(40);
             pr.setHeadRefOid(head);
             stubSinglePrPage(pr);
-            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "next"))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "next", true))
                     .thenReturn(SyncResult.completed(1));
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
             verify(issueCommentProcessor).process(any(), eq(PR_NUMBER), any(), eq(new CommentRead(head, true, 1L)));
-            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "next");
+            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "next", true);
         }
 
         @Test
@@ -529,7 +539,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                     true,
                     "cursor-page-1");
             stubSinglePrPage(createGHPullRequest(comments));
-            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1", true))
                     .thenReturn(SyncResult.completed(24));
             when(pullRequestRepository.startDiscussionPages(PR_ID)).thenReturn(Optional.of("before"));
 
@@ -541,7 +551,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             // The tail is drained from the embedded page's cursor, reusing the issue-comment sync service
             // rather than a parallel PR-only implementation.
-            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "cursor-page-1");
+            verify(issueCommentSyncService).syncRemainingComments(SCOPE_ID, entity, "cursor-page-1", true);
         }
 
         @Test
@@ -553,7 +563,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
-            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1", true))
                     .thenReturn(SyncResult.abortedRateLimit(3));
 
             SyncResult result =
@@ -573,7 +583,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             when(pullRequestRepository.findByIdWithRepository(PR_ID)).thenReturn(Optional.of(entity));
             stubSinglePrPage(createGHPullRequest(
                     createCommentConnection(List.of(createGHComment(1001L, "embedded")), 25, true, "cursor-page-1")));
-            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
+            when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1", true))
                     .thenReturn(SyncResult.completedWithWarnings(3));
 
             SyncResult result =
@@ -596,7 +606,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
-            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any());
+            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any(), anyBoolean());
         }
 
         @Test
@@ -609,7 +619,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             service.syncForRepository(SCOPE_ID, REPO_ID, null, null);
 
             verify(issueCommentProcessor, never()).process(any(), anyInt(), any(), any());
-            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any());
+            verify(issueCommentSyncService, never()).syncRemainingComments(any(), any(), any(), anyBoolean());
         }
     }
 }

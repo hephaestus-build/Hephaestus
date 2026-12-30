@@ -66,6 +66,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipR
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.UnclaimedTeamRetentionJob;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
@@ -1231,9 +1232,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(milestonePage());
 
-        int synced = milestones().syncMilestonesForRepository(workspaceId, repositoryId);
+        var synced = milestones().syncMilestonesForRepository(workspaceId, repositoryId);
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
                         "SELECT title FROM milestone WHERE repository_id = ? AND number = 7",
@@ -1248,9 +1249,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherTransactionWinsFirst) loseTheFirstAttemptOfEachWrite();
         serve(labelPage());
 
-        int synced = labels().syncLabelsForRepository(workspaceId, repositoryId);
+        var synced = labels().syncLabelsForRepository(workspaceId, repositoryId);
 
-        assertThat(synced).isEqualTo(1);
+        assertThat(synced).isEqualTo(SyncResult.completed(1));
         assertThat(requests).containsExactly(new Request(Thread.currentThread().getName(), false));
         assertThat(jdbc.queryForObject(
                         "SELECT color FROM label WHERE repository_id = ? AND name = 'bug'", String.class, repositoryId))
@@ -2050,10 +2051,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                 .replace("\"nodes\":[]", "\"nodes\":[null]");
                     default -> failure;
                 });
-        int stored = label
+        SyncResult stored = label
                 ? labels().syncLabelsForRepository(workspaceId, repositoryId)
                 : milestones().syncMilestonesForRepository(workspaceId, repositoryId);
-        assertThat(stored).isZero();
+        assertThat(stored).isEqualTo(SyncResult.abortedError(0));
         assertThat(requests).hasSize(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM label WHERE repository_id = ?", Long.class, repositoryId))
                 .isZero();

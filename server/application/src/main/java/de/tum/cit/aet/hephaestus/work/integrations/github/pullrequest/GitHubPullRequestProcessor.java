@@ -708,7 +708,7 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         });
     }
 
-    private Issue.State convertState(@Nullable String state) {
+    static Issue.State convertState(@Nullable String state) {
         if (state == null) {
             log.warn(
                     "PR state is null, defaulting to OPEN. This may indicate missing data in webhook or GraphQL response.");

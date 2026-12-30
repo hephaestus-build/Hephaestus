@@ -40,7 +40,9 @@ class GitHubLiveMilestoneSyncIntegrationTest extends AbstractGitHubLiveSyncInteg
         var localRepo =
                 repositoryRepository.findByNameWithOwner(repository.fullName()).orElseThrow();
 
-        assertThat(milestoneSyncService.syncMilestonesForRepository(workspace.getId(), localRepo.getId()))
+        assertThat(milestoneSyncService
+                        .syncMilestonesForRepository(workspace.getId(), localRepo.getId())
+                        .count())
                 .isPositive();
 
         var storedMilestone = milestoneRepository.findAll().stream()

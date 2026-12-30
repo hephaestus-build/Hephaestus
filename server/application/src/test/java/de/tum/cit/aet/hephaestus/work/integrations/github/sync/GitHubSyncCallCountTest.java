@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineR
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestMapper;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.dto.GitHubIssueDTO;
@@ -277,9 +278,8 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         var service = new GitHubIssueSyncService(
                 repositories,
                 reads(),
-                issues,
-                mock(GitHubTimelineRecorder.class),
-                mock(GitHubIssueCommentProcessor.class),
+                new GitHubIssuePages(
+                        issues, mock(GitHubTimelineRecorder.class), mock(GitHubIssueCommentProcessor.class)),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(new TransactionTemplate(manager), () -> connection),
                 new GitHubSyncProperties(timeout, timeout, timeout, Duration.ZERO, Duration.ofMinutes(5), 10),

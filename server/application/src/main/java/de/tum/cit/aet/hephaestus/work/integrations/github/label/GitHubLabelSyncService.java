@@ -13,7 +13,9 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -33,26 +35,32 @@ public class GitHubLabelSyncService {
     private final LabelRepository labelRepository;
     private final GitHubExceptionClassifier failures;
 
-    public int syncLabelsForRepository(Long scopeId, Long repositoryId) {
+    public SyncResult syncLabelsForRepository(Long scopeId, Long repositoryId) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
-        if (repository == null) return 0;
+        if (repository == null) return SyncResult.completed(0);
         var grant = reads.begin(scopeId);
         var listed = reads.repositoryList(
                 grant, repository, "GetRepositoryLabels", "labels", new Page(100, false), GHLabel.class);
-        if (!(listed instanceof Whole<GHLabel> labels)) return 0;
+        return switch (listed) {
+            case Whole<GHLabel> labels -> storeLabels(GitHubReads.writeGrant(grant), labels, repositoryId);
+            case Incomplete<GHLabel> incomplete -> SyncResult.ofIncompleteListing(incomplete.stop());
+        };
+    }
+
+    private SyncResult storeLabels(SourceGrant grant, Whole<GHLabel> labels, Long repositoryId) {
         try {
-            return writeLabels(GitHubReads.writeGrant(grant), labels, repositoryId);
+            return writeLabels(grant, labels, repositoryId);
         } catch (DataAccessException | TransactionException failure) {
             failures.recordFailure(failure);
             log.warn("Failed to store labels: repoId={}", repositoryId, failure);
-            return 0;
+            return SyncResult.abortedError(0);
         }
     }
 
     /** Each label commits separately. Only a list that was stored whole can remove stale labels. */
-    private int writeLabels(SourceGrant grant, Whole<GHLabel> labels, Long repositoryId) {
+    private SyncResult writeLabels(SourceGrant grant, Whole<GHLabel> labels, Long repositoryId) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
-        if (repository == null) return 0;
+        if (repository == null) return SyncResult.completed(0);
         var context = ProcessingContext.forSync(grant.workspaceId(), repository, IdentityProviderType.GITHUB);
         var syncedNames = new HashSet<String>();
         int synced = 0;
@@ -68,7 +76,7 @@ public class GitHubLabelSyncService {
         int removed = complete ? removeStaleLabels(grant, repositoryId, syncedNames, context) : 0;
         log.info(
                 "Synced labels: repoId={}, count={}, removed={}, complete={}", repositoryId, synced, removed, complete);
-        return synced;
+        return complete ? SyncResult.completed(synced) : SyncResult.completedWithWarnings(synced);
     }
 
     /** Delete through the processor so that it clears both sides of each issue association. */

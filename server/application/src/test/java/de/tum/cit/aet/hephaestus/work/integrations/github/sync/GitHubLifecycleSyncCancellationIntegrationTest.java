@@ -43,13 +43,11 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.integrations.github.graphql.GitHubGraphQlTestResponses;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuedependency.GitHubIssueDependencySyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuetype.GitHubIssueTypeSyncService;
@@ -136,9 +134,6 @@ import reactor.core.publisher.Mono;
 
 /** Stored jobs, full repository bodies and row writes; only provider responses are controlled. */
 class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    private GitHubTimelineRecorder timelineRecorder;
-
     @Autowired
     private ApplicationContext application;
 
@@ -312,9 +307,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         var reader = new GitHubIssueSyncService(
                 repositoryRepository,
                 readsOf(content),
-                application.getBean(GitHubIssueProcessor.class),
-                timelineRecorder,
-                application.getBean(GitHubIssueCommentProcessor.class),
+                application.getBean(GitHubIssuePages.class),
                 mock(GitHubIssueCommentSyncService.class),
                 sourceWrites,
                 application.getBean(GitHubSyncProperties.class),
@@ -1022,6 +1015,10 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 cooldownMinutes,
                 new SyncSchedulerProperties.BackfillProperties(false, 50, 100, 60),
                 new SyncSchedulerProperties.FilterProperties(Set.of(), Set.of()));
+        var labels = mock(GitHubLabelSyncService.class);
+        when(labels.syncLabelsForRepository(any(), any())).thenReturn(SyncResult.completed(0));
+        var milestones = mock(GitHubMilestoneSyncService.class);
+        when(milestones.syncMilestonesForRepository(any(), any())).thenReturn(SyncResult.completed(0));
         GitHubDataSyncService service = new GitHubDataSyncService(
                 properties,
                 identityProviders,
@@ -1029,8 +1026,8 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 recentReads,
                 mock(WorkspaceOrganizationMembershipAdapter.class),
                 repositoryRepository,
-                mock(GitHubLabelSyncService.class),
-                mock(GitHubMilestoneSyncService.class),
+                labels,
+                milestones,
                 issues,
                 mock(GitHubIssueDependencySyncService.class),
                 types,

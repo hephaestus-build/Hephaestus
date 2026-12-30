@@ -17,16 +17,11 @@ import de.tum.cit.aet.hephaestus.connections.integrations.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.InstallationRefusedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
-import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.GitHubPullRequestReviewCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService.BackfillCycleResult;
@@ -78,16 +73,10 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
     private GitHubGraphQlClientProvider graphQlClientProvider;
 
     @Mock
-    private GitHubIssueProcessor issueProcessor;
+    private GitHubIssuePages issuePages;
 
     @Mock
-    private GitHubIssueCommentProcessor issueCommentProcessor;
-
-    @Mock
-    private GitHubPullRequestProcessor prProcessor;
-
-    @Mock
-    private GitHubPullRequestReviewProcessor reviewProcessor;
+    private GitHubPullRequestPages pullRequestPages;
 
     @Mock
     private GitHubPullRequestReviewSyncService reviewSyncService;
@@ -189,12 +178,8 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 schedulerProps,
                 syncProperties,
                 graphQlClientProvider,
-                mock(GitHubExceptionClassifier.class),
-                issueProcessor,
-                issueCommentProcessor,
-                prProcessor,
-                mock(GitHubClosingIssueClient.class),
-                reviewProcessor,
+                issuePages,
+                pullRequestPages,
                 reviewSyncService,
                 reviewCommentSyncService,
                 mock(GitHubIssueCommentSyncService.class),
@@ -204,8 +189,7 @@ class GitHubHistoricalBackfillServiceTest extends BaseUnitTest {
                 Runnable::run // synchronous executor for tests
                 ,
                 mock(ActivityLedgerRepair.class),
-                backfillRepair,
-                mock(GitHubTimelineRecorder.class));
+                backfillRepair);
     }
 
     private SyncTarget createTargetWithIncrementalComplete(Long id, String repoName) {

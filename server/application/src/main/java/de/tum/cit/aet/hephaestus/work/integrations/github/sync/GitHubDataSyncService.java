@@ -1027,12 +1027,12 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
-
-        if (!Thread.currentThread().isInterrupted())
+        SyncResult result = labelSyncService.syncLabelsForRepository(scopeId, repositoryId);
+        // After an incomplete list the next sync asks again.
+        if (result.isCompleted() && !Thread.currentThread().isInterrupted())
             syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.LABELS, Instant.now());
 
-        return count;
+        return result.count();
     }
 
     /**
@@ -1056,12 +1056,12 @@ public class GitHubDataSyncService {
             return -1;
         }
 
-        int count = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
-
-        if (!Thread.currentThread().isInterrupted())
+        SyncResult result = milestoneSyncService.syncMilestonesForRepository(scopeId, repositoryId);
+        // After an incomplete list the next sync asks again.
+        if (result.isCompleted() && !Thread.currentThread().isInterrupted())
             syncTargetProvider.updateSyncTimestamp(syncTarget.id(), SyncType.MILESTONES, Instant.now());
 
-        return count;
+        return result.count();
     }
 
     private boolean shouldSync(SyncTarget target) {

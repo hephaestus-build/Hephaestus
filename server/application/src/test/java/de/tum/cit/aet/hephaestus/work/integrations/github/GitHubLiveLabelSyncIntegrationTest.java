@@ -43,7 +43,9 @@ class GitHubLiveLabelSyncIntegrationTest extends AbstractGitHubLiveSyncIntegrati
                 .isPresent();
         var localRepo =
                 repositoryRepository.findByNameWithOwner(repository.fullName()).orElseThrow();
-        assertThat(labelSyncService.syncLabelsForRepository(workspace.getId(), localRepo.getId()))
+        assertThat(labelSyncService
+                        .syncLabelsForRepository(workspace.getId(), localRepo.getId())
+                        .count())
                 .isPositive();
 
         var storedLabel = labelRepository

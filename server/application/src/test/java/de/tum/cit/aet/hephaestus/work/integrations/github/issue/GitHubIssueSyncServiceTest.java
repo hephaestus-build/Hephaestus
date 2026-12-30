@@ -98,9 +98,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
         var sync = new GitHubIssueSyncService(
                 repositories,
                 reads,
-                issues,
-                mock(GitHubTimelineRecorder.class),
-                comments,
+                new GitHubIssuePages(issues, mock(GitHubTimelineRecorder.class), comments),
                 tail,
                 writes,
                 properties,
@@ -137,9 +135,10 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
         var service = new GitHubIssueSyncService(
                 repositories,
                 reads,
-                mock(GitHubIssueProcessor.class),
-                mock(GitHubTimelineRecorder.class),
-                mock(GitHubIssueCommentProcessor.class),
+                new GitHubIssuePages(
+                        mock(GitHubIssueProcessor.class),
+                        mock(GitHubTimelineRecorder.class),
+                        mock(GitHubIssueCommentProcessor.class)),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),
                 properties,

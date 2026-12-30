@@ -1074,7 +1074,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                 GitHubRepositoryPagesFixture.over(context, client));
 
         var result = item instanceof PullRequest pull
-                ? service.syncRemainingComments(testWorkspace.getId(), pull, "embedded")
+                ? service.syncRemainingComments(testWorkspace.getId(), pull, "embedded", true)
                 : service.syncIssueComments(
                         GitHubRepositoryPagesFixture.grant(testWorkspace.getId()), item, "embedded");
 

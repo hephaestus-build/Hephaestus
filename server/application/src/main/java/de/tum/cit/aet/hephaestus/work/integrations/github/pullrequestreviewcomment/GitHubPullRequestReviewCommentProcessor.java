@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment;
 
-import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubMisfiledWork;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestParents;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreviewcomment.dto.GitHubPullRequestReviewCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.integrations.github.user.GitHubUserProcessor;
@@ -8,8 +8,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItemKind;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
-import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
-import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -17,12 +15,10 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
-import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -60,7 +56,7 @@ public class GitHubPullRequestReviewCommentProcessor {
     private final PullRequestReviewThreadRepository threadRepository;
     private final GitHubUserProcessor userProcessor;
     private final ApplicationEventPublisher eventPublisher;
-    private final GitHubMisfiledWork misfiledWork;
+    private final GitHubPullRequestParents pullRequestParents;
     private final DeletedItems deletedItems;
 
     public GitHubPullRequestReviewCommentProcessor(
@@ -70,7 +66,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThreadRepository threadRepository,
             GitHubUserProcessor userProcessor,
             ApplicationEventPublisher eventPublisher,
-            GitHubMisfiledWork misfiledWork,
+            GitHubPullRequestParents pullRequestParents,
             DeletedItems deletedItems) {
         this.commentRepository = commentRepository;
         this.prRepository = prRepository;
@@ -78,7 +74,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         this.threadRepository = threadRepository;
         this.userProcessor = userProcessor;
         this.eventPublisher = eventPublisher;
-        this.misfiledWork = misfiledWork;
+        this.pullRequestParents = pullRequestParents;
         this.deletedItems = deletedItems;
     }
 
@@ -122,40 +118,13 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        // Try to find existing parent entity using repository ID and PR number (not database ID)
-        // This avoids inconsistencies between GraphQL and webhook database IDs
-        Repository repository = Objects.requireNonNull(context.repository());
-        PullRequest pr = prRepository
-                .findByRepositoryIdAndNumber(repository.getId(), prDto.number())
-                .orElse(null);
-
-        // A row filed under another repository holds the pull request's id; a stub here would collide with it.
-        Long prId = prDto.getDatabaseId();
-        if (pr == null && prId != null) {
-            var relocation = misfiledWork.relocate(
-                    repository,
-                    Objects.requireNonNull(context.providerId()),
-                    prId,
-                    prDto.number(),
-                    "PULL_REQUEST",
-                    ScmItemEvents.PULL_REQUEST);
-            if (relocation == GitHubMisfiledWork.Outcome.SKIPPED) return null;
-            if (relocation == GitHubMisfiledWork.Outcome.MOVED)
-                pr = prRepository
-                        .findByRepositoryIdAndNumber(repository.getId(), prDto.number())
-                        .orElse(null);
-        }
-
-        // If parent doesn't exist, create a minimal entity from webhook data
+        PullRequest pr = pullRequestParents.store(prDto, context);
         if (pr == null) {
-            pr = createMinimalPullRequest(prDto, context);
-            if (pr == null) {
-                log.warn(
-                        "Skipped review comment processing: reason=failedToCreateParent, prNumber={}, commentId={}",
-                        prDto.number(),
-                        dto.id());
-                return null;
-            }
+            log.warn(
+                    "Skipped review comment processing: reason=noParent, prNumber={}, commentId={}",
+                    prDto.number(),
+                    dto.id());
+            return null;
         }
 
         return processCreatedInternal(dto, pr, null, context);
@@ -476,119 +445,6 @@ public class GitHubPullRequestReviewCommentProcessor {
             default -> {
                 log.debug("Unknown comment side '{}', using UNKNOWN", value);
                 yield PullRequestReviewComment.Side.UNKNOWN;
-            }
-        };
-    }
-
-    // Private Helper Methods
-
-    /**
-     * Creates a minimal PullRequest entity from webhook data.
-     * <p>
-     * This method is called when a review comment webhook arrives before the parent PR exists.
-     * We create a "stub" entity with the data available in the webhook payload. The full
-     * entity will be populated later by the proper PR webhook or GraphQL sync.
-     * <p>
-     * <b>Hydration Strategy:</b> Stubs rely on natural hydration through:
-     * <ol>
-     *   <li>The pull_request webhook (typically arrives within seconds)</li>
-     *   <li>The scheduled GraphQL sync (safety net for missed webhooks)</li>
-     * </ol>
-     *
-     * @param dto the PR DTO from the webhook payload
-     * @param context the processing context with repository information
-     * @return the created PullRequest entity, or null if creation failed
-     */
-    @Nullable
-    private PullRequest createMinimalPullRequest(GitHubPullRequestDTO dto, ProcessingContext context) {
-        Repository repository = context.repository();
-        if (repository == null) {
-            log.warn("Cannot create parent PR: reason=noRepository, prId={}", dto.getDatabaseId());
-            return null;
-        }
-
-        Long prId = dto.getDatabaseId();
-        if (prId == null) {
-            return null;
-        }
-
-        PullRequest pr = new PullRequest();
-        pr.setNativeId(prId);
-        pr.setProviderId(Objects.requireNonNull(context.providerId()));
-        pr.setNumber(dto.number());
-        pr.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
-        pr.setBody(sanitize(dto.body()));
-        pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
-        pr.observeNativeState(dto.state(), Instant.now());
-        pr.setHtmlUrl(dto.htmlUrl());
-        pr.setCreatedAt(dto.createdAt());
-        pr.setUpdatedAt(dto.updatedAt());
-        pr.setClosedAt(dto.closedAt());
-        pr.setMergedAt(dto.mergedAt());
-        pr.setDraft(dto.isDraft());
-        pr.setMerged(dto.isMerged());
-        pr.setLocked(dto.locked());
-        // The payload of a review comment has no counts: PullRequest#countsKnown stays false until a sync or an event
-        // of the pull request brings them.
-        pr.setCommentsCount(dto.commentsCount());
-        pr.setRepository(repository);
-        pr.setLastSyncAt(Instant.now());
-
-        // Head/base branch references
-        if (dto.head() != null) {
-            pr.setHeadRefName(dto.head().ref());
-            pr.setHeadRefOid(dto.head().sha());
-        }
-        if (dto.base() != null) {
-            pr.setBaseRefName(dto.base().ref());
-            pr.setBaseRefOid(dto.base().sha());
-        }
-
-        // Link author
-        if (dto.author() != null) {
-            User author = userProcessor.findOrCreateAuthor(dto.author(), repository.getProviderId());
-            pr.setAuthor(author);
-        }
-
-        PullRequest saved = prRepository.save(pr);
-        log.info(
-                "Created stub PullRequest from review comment webhook (will be hydrated by PR webhook or sync): prId={}, prNumber={}, repoName={}",
-                saved.getId(),
-                saved.getNumber(),
-                repository.getNameWithOwner());
-        return saved;
-    }
-
-    /**
-     * Sanitizes a string for safe storage.
-     */
-    @Nullable
-    private String sanitize(@Nullable String value) {
-        if (value == null) {
-            return null;
-        }
-        // Replace null bytes which can cause issues with PostgreSQL
-        return value.replace("\u0000", "");
-    }
-
-    /**
-     * Converts a GitHub API state string to Issue.State enum.
-     */
-    private Issue.State convertState(String state) {
-        if (state == null) {
-            log.warn(
-                    "PR state is null when creating stub from review comment webhook, defaulting to OPEN. This may indicate missing data in webhook payload.");
-            return Issue.State.OPEN;
-        }
-        return switch (state.toUpperCase(Locale.ROOT)) {
-            case "OPEN" -> Issue.State.OPEN;
-            case "CLOSED" -> Issue.State.CLOSED;
-            case "MERGED" -> Issue.State.MERGED;
-            default -> {
-                log.warn(
-                        "Unknown PR state '{}' when creating stub from review comment webhook, defaulting to OPEN",
-                        state);
-                yield Issue.State.OPEN;
             }
         };
     }

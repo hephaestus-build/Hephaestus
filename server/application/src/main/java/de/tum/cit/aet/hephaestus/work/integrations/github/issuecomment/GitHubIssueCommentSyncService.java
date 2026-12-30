@@ -75,17 +75,27 @@ public class GitHubIssueCommentSyncService {
         return moved;
     }
 
-    public SyncResult syncRemainingComments(Long scopeId, PullRequest pull, @Nullable String startCursor) {
-        return comments(scopeId, pull, startCursor, null);
+    /**
+     * @param startsReviews whether a review command in a comment that is new here starts a review. The history passes
+     *                      false: its comments are old.
+     */
+    public SyncResult syncRemainingComments(
+            Long scopeId, PullRequest pull, @Nullable String startCursor, boolean startsReviews) {
+        return comments(scopeId, pull, startCursor, null, startsReviews);
     }
 
     /** Keep the grant of the issue pass. No request may follow a reconnect. */
     public SyncResult syncIssueComments(Grant grant, Issue issue, String startCursor) {
-        return comments(grant.connection().workspaceId(), issue, startCursor, grant);
+        return comments(grant.connection().workspaceId(), issue, startCursor, grant, false);
     }
 
     /** Each page is read outside a transaction and stored in its own fenced write, so a stop keeps the pages before it. */
-    private SyncResult comments(long scopeId, Issue issue, @Nullable String startCursor, @Nullable Grant issueGrant) {
+    private SyncResult comments(
+            long scopeId,
+            Issue issue,
+            @Nullable String startCursor,
+            @Nullable Grant issueGrant,
+            boolean startsReviews) {
         if (issue == null || issue.getRepository() == null) {
             log.warn(
                     "Skipped remaining comment sync: reason=issueOrRepositoryNull, issueId={}",
@@ -119,13 +129,13 @@ public class GitHubIssueCommentSyncService {
         var stop = reads.pages(
                 grant, ListQuery.nodes(document, parent + ".comments", GHIssueComment.class), args, page -> {
                     var source = page.grant().connection();
-                    String head = issueGrant == null
-                            ? page.answer()
-                                    .at("/repository/pullRequest/headRefOid")
-                                    .stringValue(null)
-                            : null;
-                    var read = issueGrant == null
-                            ? new CommentRead(head, true, source.connectionId())
+                    var read = startsReviews
+                            ? new CommentRead(
+                                    page.answer()
+                                            .at("/repository/pullRequest/headRefOid")
+                                            .stringValue(null),
+                                    true,
+                                    source.connectionId())
                             : CommentRead.UNCONFIRMED;
                     if (!page.items().isEmpty())
                         stored.addAndGet(sourceWrites.write(

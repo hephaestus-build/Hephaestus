@@ -10,7 +10,9 @@ import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ListRead.Incomplete;
 import de.tum.cit.aet.hephaestus.work.spi.ListRead.Whole;
+import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Instant;
 import java.util.HashSet;
 import lombok.RequiredArgsConstructor;
@@ -27,22 +29,27 @@ public class GitHubMilestoneSyncService {
     private final SourceWrites sourceWrites;
     private final MilestoneRepository milestoneRepository;
 
-    public int syncMilestonesForRepository(Long scopeId, Long repositoryId) {
+    public SyncResult syncMilestonesForRepository(Long scopeId, Long repositoryId) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
-        if (repository == null) return 0;
+        if (repository == null) return SyncResult.completed(0);
         var grant = reads.begin(scopeId);
         Instant observedAt = Instant.now();
         var listed = reads.repositoryList(
                 grant, repository, "GetRepositoryMilestones", "milestones", new Page(100, true), GHMilestone.class);
-        if (!(listed instanceof Whole<GHMilestone> milestones)) return 0;
-        return sourceWrites.writeWithRetry(
-                GitHubReads.writeGrant(grant), () -> writeMilestones(scopeId, repositoryId, milestones, observedAt));
+        return switch (listed) {
+            case Whole<GHMilestone> milestones ->
+                sourceWrites.writeWithRetry(
+                        GitHubReads.writeGrant(grant),
+                        () -> writeMilestones(scopeId, repositoryId, milestones, observedAt));
+            case Incomplete<GHMilestone> incomplete -> SyncResult.ofIncompleteListing(incomplete.stop());
+        };
     }
 
     /** An equal version can settle only a write that preceded the read. */
-    private int writeMilestones(long scopeId, Long repositoryId, Whole<GHMilestone> milestones, Instant observedAt) {
+    private SyncResult writeMilestones(
+            long scopeId, Long repositoryId, Whole<GHMilestone> milestones, Instant observedAt) {
         var repository = repositoryRepository.findById(repositoryId).orElse(null);
-        if (repository == null) return 0;
+        if (repository == null) return SyncResult.completed(0);
         ProcessingContext context = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITHUB)
                 .withObservedAt(observedAt);
         var syncedNumbers = new HashSet<Integer>();
@@ -58,7 +65,7 @@ public class GitHubMilestoneSyncService {
                 synced++;
             }
         }
-        if (synced != milestones.items().size()) return synced;
+        if (synced != milestones.items().size()) return SyncResult.completedWithWarnings(synced);
 
         int removed = 0;
         for (var existing : milestoneRepository.findAllByRepository_Id(repositoryId)) {
@@ -69,6 +76,6 @@ public class GitHubMilestoneSyncService {
         if (removed > 0) {
             log.info("Removed stale milestones: removedCount={}, repoId={}", removed, repositoryId);
         }
-        return synced;
+        return SyncResult.completed(synced);
     }
 }

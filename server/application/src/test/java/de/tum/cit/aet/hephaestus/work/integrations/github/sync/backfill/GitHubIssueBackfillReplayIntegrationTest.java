@@ -20,10 +20,12 @@ import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubException
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.integrations.github.common.GitHubTimelineRecorder;
+import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssuePages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubClosingIssueClient;
+import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestPages;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequest.GitHubPullRequestProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewProcessor;
 import de.tum.cit.aet.hephaestus.work.integrations.github.pullrequestreview.GitHubPullRequestReviewSyncService;
@@ -104,12 +106,22 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 application.getBean(SyncSchedulerProperties.class),
                 application.getBean(GitHubSyncProperties.class),
                 clients,
-                application.getBean(GitHubExceptionClassifier.class),
-                application.getBean(GitHubIssueProcessor.class),
-                mock(GitHubIssueCommentProcessor.class),
-                pullRequests,
-                mock(GitHubClosingIssueClient.class),
-                mock(GitHubPullRequestReviewProcessor.class),
+                new GitHubIssuePages(
+                        application.getBean(GitHubIssueProcessor.class),
+                        timelineRecorder,
+                        mock(GitHubIssueCommentProcessor.class)),
+                new GitHubPullRequestPages(
+                        pullRequests,
+                        timelineRecorder,
+                        mock(GitHubClosingIssueClient.class),
+                        mock(GitHubIssueCommentProcessor.class),
+                        mock(GitHubIssueCommentSyncService.class),
+                        mock(GitHubPullRequestReviewProcessor.class),
+                        mock(GitHubPullRequestReviewSyncService.class),
+                        mock(GitHubPullRequestReviewCommentSyncService.class),
+                        mock(PullRequestRepository.class),
+                        SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
+                        application.getBean(GitHubExceptionClassifier.class)),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
                 mock(GitHubIssueCommentSyncService.class),
@@ -118,8 +130,7 @@ class GitHubIssueBackfillReplayIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(application.getBean(TransactionTemplate.class)),
                 Runnable::run,
                 mock(ActivityLedgerRepair.class),
-                repair,
-                timelineRecorder);
+                repair);
     }
 
     @ParameterizedTest
