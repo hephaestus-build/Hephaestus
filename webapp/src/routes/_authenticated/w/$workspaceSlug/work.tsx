@@ -87,6 +87,16 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 			...workspaceItem.workSources,
 			...grants,
 		]);
+		// The filter of one tool has no place under all tools, so an address of all tools loses it.
+		if (selection.ambiguous && (search.repo?.length ?? 0) > 0) {
+			throw redirect({
+				to: "/w/$workspaceSlug/work",
+				params,
+				search: { ...search, repo: undefined },
+				hash: location.hash,
+				replace: true,
+			});
+		}
 		if (selection.ambiguous || (search.source !== undefined && !selection.selected)) {
 			throw notFound();
 		}

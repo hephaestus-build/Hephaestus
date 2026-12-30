@@ -2135,17 +2135,87 @@ describe("Workspace activity", () => {
 		);
 	});
 
-	it.each([
-		"repo=acme/api",
-		"detail=person:bob",
-		"team=core",
-		"source=17&repo=source:18",
-		"repo=source:*",
-	])("refuses an ambiguous or reserved activity filter before any read (%s)", async (filter) => {
+	it.each(["detail=person:bob", "team=core", "source=17&repo=source:18", "repo=source:*"])(
+		"refuses an ambiguous or reserved activity filter before any read (%s)",
+		async (filter) => {
+			listSources(["17", "18"]);
+			renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(reads).toHaveLength(0);
+		},
+	);
+
+	it("drops the filter of one tool from an address of all tools, and reads nothing with it", async () => {
 		listSources(["17", "18"]);
-		renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
-		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
-		expect(reads).toHaveLength(0);
+		server.use(
+			http.get("*/workspaces/acme/activity/by-source", ({ request }) => {
+				record(request);
+				return HttpResponse.json([]);
+			}),
+		);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&repo=acme/api");
+		const tool = await screen.findByRole("combobox", { name: "Tool" }, ROUTE_RENDER_WAIT);
+		expect(tool.textContent).toContain("All tools");
+		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1));
+		expect(router.state.location.search.repo).toBeUndefined();
+		expect(router.state.location.search.source).toBeUndefined();
+		expect(reads.flatMap((url) => url.searchParams.getAll("repo"))).not.toContain("acme/api");
+		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+	});
+
+	it("has the filter of a tool under the word of that tool, and only while the tool is chosen", async () => {
+		const sites = [
+			{ provider: "GITHUB", host: "github.com", sourceKey: "17" },
+			{ provider: "GITLAB", host: "gitlab.test", sourceKey: "18" },
+		].map((site) => exampleReference({ ...site, kind: "site", id: site.sourceKey }));
+		const projects = ["acme/api", "acme/web"].map((key, index) => ({
+			id: index + 1,
+			key,
+			reference: exampleWireReference({
+				provider: "GITLAB",
+				kind: "scm.repository",
+				id: String(index + 1),
+				sourceKey: "18",
+				title: key,
+			}),
+		}));
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([workspaceListItem("acme", { activitySources: sites })]),
+			),
+			// The read of the people names what the filter offers.
+			http.get("*/workspaces/acme/activity/people", () =>
+				HttpResponse.json({ ...people, teams: [], repositories: projects }),
+			),
+			http.get("*/workspaces/acme/activity/by-source", () => HttpResponse.json([])),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&source=18&repo=acme/api",
+		);
+		// GitLab is chosen, so the filter has GitLab's word for what GitHub calls a repository.
+		await screen.findByRole("combobox", { name: "Project" }, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
+
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("option", { name: /GitHub/u }));
+		await waitFor(() => expect(router.state.location.search.source).toBe("17"));
+		expect(router.state.location.search.repo).toBeUndefined();
+		await waitFor(() => expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull());
+
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("option", { name: /GitLab/u }));
+		await screen.findByRole("combobox", { name: "Project" });
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("option", { name: "All tools" }));
+		await waitFor(() => expect(router.state.location.search.source).toBeUndefined());
+		expect(router.state.location.search.repo).toBeUndefined();
+		await waitFor(() => expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull());
+		expect(screen.queryByRole("combobox", { name: "Repository" })).toBeNull();
 	});
 
 	it("pins the only connection before sharing a filtered work address", async () => {
