@@ -26,7 +26,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
@@ -395,15 +398,22 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         return new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
     }
 
+    private ConnectionFencingToken grant(ItemRef item) {
+        return sourceConnections
+                .findActive(item.workspaceId(), Objects.requireNonNull(item.connectionId()))
+                .orElseThrow()
+                .fencingToken();
+    }
+
     private void answer(
-            long workspaceId,
-            String document,
-            Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
-        when(clients.forScope(eq(workspaceId), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
-            transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
-            assertThat(request.document()).isEqualTo(document);
-            return reply.apply(request);
-        }));
+            ItemRef item, String document, Function<ScriptedGraphQlClient.Request, Mono<ClientGraphQlResponse>> reply) {
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                .thenReturn(ScriptedGraphQlClient.of(request -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    assertThat(request.document()).isEqualTo(document);
+                    return reply.apply(request);
+                }));
     }
 
     @ParameterizedTest
@@ -430,7 +440,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         sources.retain(item, version, FoundBy.WEBHOOK)))));
         var empty = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", false));
         answer(
-                item.workspaceId(),
+                item,
                 "GetMergeRequestDiscussions",
                 call -> success
                         ? Mono.just(GraphQlResponses.of(
@@ -474,7 +484,9 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLogOnlyTheExceptionTypeWhenTheReadThrows() {
         var item = pullRequestItem(fixture());
-        when(clients.forScope(eq(item.workspaceId()), any())).thenThrow(new IllegalStateException("private detail"));
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                .thenThrow(new IllegalStateException("private detail"));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
         try (var read = new LogCapture(GitLabDiscussionSyncService.class);
@@ -498,7 +510,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     void shouldReportARateLimitOnce() {
         var item = pullRequestItem(fixture());
         var limited = new ProviderReply.ThrottleException(Instant.now().plus(Duration.ofHours(1)));
-        when(clients.forScope(eq(item.workspaceId()), any()))
+        var grant = grant(item);
+        when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(limited)));
         var request = new CaptureRequest(
                 UUID.randomUUID(), UUID.randomUUID(), 1, ScmDiscussionSource.PULL_REQUEST, "3.4.0", 3);
@@ -570,7 +583,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Map.of("nodes", notesOnPage, "pageInfo", Map.of("hasNextPage", replies.equals("more"))));
         var first = Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true, "endCursor", "next"));
         var last = Map.of("nodes", List.of(discussion), "pageInfo", Map.of("hasNextPage", false));
-        answer(item.workspaceId(), "GetMergeRequestDiscussions", call -> {
+        answer(item, "GetMergeRequestDiscussions", call -> {
             var page = "next".equals(call.text("after")) ? last : first;
             return Mono.just(GraphQlResponses.of(
                     Map.of("project", Map.of("mergeRequest", Map.of("id", gitLabParentId(item), "discussions", page))),
@@ -681,7 +694,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         boolean replaced = outcome.equals("not_admitted");
         String parent = replaced ? "gid://gitlab/Issue/90000001" : gitLabParentId(item);
         answer(
-                item.workspaceId(),
+                item,
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", parent, "notes", page))), List.of())));
@@ -757,12 +770,16 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                         """.formatted(
                             gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
                     .build());
-            var application = new GitLabGraphQlClientProvider(GitLabCallsFixture.over(
-                    GitLabCallsFixture.connected(
-                            item.workspaceId(), "http://127.0.0.1:" + gitLab.getPort(), "synthetic-token"),
-                    () -> context.getBean(WebClient.Builder.class)));
-            when(clients.forScope(eq(item.workspaceId()), any()))
-                    .thenAnswer(call -> application.forScope(item.workspaceId(), call.<Duration>getArgument(1)));
+            var grant = grant(item);
+            var stored = new ConnectedWorkspaces();
+            var source =
+                    ActiveConnectionFixtures.gitLab(grant.connectionId(), 42L, "http://127.0.0.1:" + gitLab.getPort());
+            stored.connect(item.workspaceId(), ActiveConnectionFixtures.withGrant(source, grant), "synthetic-token");
+            var application = new GitLabGraphQlClientProvider(
+                    GitLabCallsFixture.over(stored, () -> context.getBean(WebClient.Builder.class)));
+            when(clients.forConnection(eq(item.workspaceId()), eq(grant), any()))
+                    .thenAnswer(call ->
+                            application.forConnection(item.workspaceId(), grant, call.<Duration>getArgument(2)));
 
             assertThat(discussionReader()
                             .read(item.workspaceId(), Objects.requireNonNull(item.connectionId()), target)
@@ -800,7 +817,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 Map.of("id", "gid://gitlab/User/" + authorId, "username", login, "name", "Author"));
         var page = Map.of("count", 1, "nodes", List.of(note), "pageInfo", Map.of("hasNextPage", false));
         answer(
-                item.workspaceId(),
+                item,
                 "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(
                         Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
@@ -991,7 +1008,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                 Map.of("nodes", List.of(discussion), "pageInfo", end)))
                 : Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page));
         answer(
-                workspaceId,
+                item,
                 mergeRequest ? "GetMergeRequestDiscussions" : "GetIssueNotes",
                 call -> Mono.just(GraphQlResponses.of(Map.of("project", projectData), List.of())));
         var kind = mergeRequest ? GeneralReviewCommentContentSource.KIND : IssueContentSource.COMMENTS;
