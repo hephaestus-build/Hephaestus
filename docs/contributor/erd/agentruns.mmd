@@ -50,12 +50,6 @@ erDiagram
         VARCHAR(45) address
     }
 
-    AttemptPublicKey {
-        VARCHAR(36) kid PK
-        TIMESTAMPTZ not_after "NOT NULL"
-        BYTEA public_key "NOT NULL"
-    }
-
     Account["Account · Accounts"]
     Workspace["Workspace · Workspaces"]
 

@@ -144,6 +144,14 @@ export const zActivityWeek = z.object({
 	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 });
 
+export const zAddLearningGoal = z.object({
+	words: z.string().min(1),
+});
+
+export const zAddOwnNote = z.object({
+	text: z.string().min(1),
+});
+
 export const zAdminAccountView = z.object({
 	appRole: zAccountAppRole,
 	displayName: z.string().optional(),

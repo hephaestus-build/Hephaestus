@@ -20,8 +20,26 @@ erDiagram
         BOOLEAN stopped "NOT NULL"
     }
 
+    CaseExpectation {
+        UUID id PK
+        BIGINT workspace_id FK,UK "NOT NULL"
+        UUID case_id FK,UK "NOT NULL"
+        BIGINT practice_id FK,UK "NOT NULL"
+        BIGINT about_account_id FK,UK
+        VARCHAR(64) about_role UK
+        BIGINT decided_at_version_id FK "NOT NULL"
+        VARCHAR(32) expected
+        VARCHAR(4000) why "NOT NULL"
+        VARCHAR(16) proven_by "NOT NULL"
+        VARCHAR(16) wrong
+        BIGINT revision "NOT NULL"
+        BIGINT changed_by FK
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
     Account["Account · Accounts"]
     CalibrationCapture["CalibrationCapture · Reviews"]
+    PracticeVersion["PracticeVersion · Practices"]
     Workspace["Workspace · Workspaces"]
 
     %% Relationships
@@ -29,6 +47,11 @@ erDiagram
     Account ||--o{ CalibrationSession : has
     CalibrationCapture ||--o{ CalibrationSession : references
     Workspace ||--o{ CalibrationSession : has
+    Account ||--o{ CaseExpectation : has
+    CalibrationCapture ||--o{ CaseExpectation : references
+    Account ||--o{ CaseExpectation : references
+    PracticeVersion ||--o{ CaseExpectation : references
+    Workspace ||--o{ CaseExpectation : has
 
     %% Styling
     classDef primaryEntity stroke-width:2px
@@ -38,4 +61,5 @@ erDiagram
 
     class Account referenceEntity
     class CalibrationCapture referenceEntity
+    class PracticeVersion referenceEntity
     class Workspace referenceEntity

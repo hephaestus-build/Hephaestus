@@ -6480,6 +6480,38 @@ paths:
       summary: Read your profile
       tags:
       - Account
+  /user/mentor-profile/goals:
+    post:
+      description: The same words again add no second active goal.
+      operationId: addLearningGoal
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddLearningGoal"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Add a learning goal
+      tags:
+      - Account
   /user/mentor-profile/goals/{id}:
     delete:
       operationId: removeLearningGoal
@@ -6553,6 +6585,38 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Save a learning goal
+      tags:
+      - Account
+  /user/mentor-profile/notes:
+    post:
+      description: You have one note. The same text again changes nothing.
+      operationId: addOwnNote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddOwnNote"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Write about yourself
       tags:
       - Account
   /user/mentor-profile/notes/{id}:
@@ -6630,6 +6694,39 @@ paths:
       summary: Save what you wrote about yourself
       tags:
       - Account
+  /user/mentor-profile/preferences:
+    put:
+      description: "There is one preference for each practice or place, and one that\
+        \ always applies."
+      operationId: saveFeedbackPreference
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveFeedbackPreference"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentorProfile"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Save how you want feedback
+      tags:
+      - Account
   /user/mentor-profile/preferences/{id}:
     delete:
       operationId: removeFeedbackPreference
@@ -6660,43 +6757,6 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Remove a feedback preference
-      tags:
-      - Account
-    put:
-      operationId: saveFeedbackPreference
-      parameters:
-      - in: path
-        name: id
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SaveFeedbackPreference"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/MentorProfile"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Save how you want feedback
       tags:
       - Account
   /user/notification-preferences:
@@ -20598,8 +20658,8 @@ paths:
   /workspaces/{workspaceSlug}/practices/reviews:
     get:
       description: "Reviews are ordered by when they were created, newest first unless\
-        \ sort is OLDEST. queueState keeps the reviews whose job waits for a server,\
-        \ is on hold for budget or runs now, as the queue counts them."
+        \ sort is OLDEST. queueState keeps the reviews that wait or run now, as the\
+        \ queue counts them."
       operationId: listReviews
       parameters:
       - description: Workspace slug
@@ -26450,6 +26510,22 @@ components:
       - repository
       - state
       - type
+    AddLearningGoal:
+      type: object
+      properties:
+        words:
+          type: string
+          minLength: 1
+      required:
+      - words
+    AddOwnNote:
+      type: object
+      properties:
+        text:
+          type: string
+          minLength: 1
+      required:
+      - text
     AdminAccountView:
       type: object
       properties:
@@ -44448,8 +44524,8 @@ components:
         revision:
           type: integer
           format: int64
-          description: "The revision that you change, or 0 for a new goal"
-          minimum: 0
+          description: The revision that you change
+          exclusiveMinimum: 0
         state:
           $ref: "#/components/schemas/LearningGoalState"
         words:
@@ -44476,8 +44552,8 @@ components:
         revision:
           type: integer
           format: int64
-          description: "The revision that you change, or 0 for a new note"
-          minimum: 0
+          description: The revision that you change
+          exclusiveMinimum: 0
         text:
           type: string
           minLength: 1

@@ -885,6 +885,28 @@ export const ActivityWorkReferenceSchema = {
 	required: ["isDraft", "reference", "repository", "state", "type"],
 } as const;
 
+export const AddLearningGoalSchema = {
+	type: "object",
+	properties: {
+		words: {
+			type: "string",
+			minLength: 1,
+		},
+	},
+	required: ["words"],
+} as const;
+
+export const AddOwnNoteSchema = {
+	type: "object",
+	properties: {
+		text: {
+			type: "string",
+			minLength: 1,
+		},
+	},
+	required: ["text"],
+} as const;
+
 export const AdminAccountViewSchema = {
 	type: "object",
 	properties: {
@@ -22714,8 +22736,8 @@ export const SaveLearningGoalSchema = {
 		revision: {
 			type: "integer",
 			format: "int64",
-			description: "The revision that you change, or 0 for a new goal",
-			minimum: 0,
+			description: "The revision that you change",
+			exclusiveMinimum: 0,
 		},
 		state: {
 			$ref: "#/components/schemas/LearningGoalState",
@@ -22748,8 +22770,8 @@ export const SaveOwnNoteSchema = {
 		revision: {
 			type: "integer",
 			format: "int64",
-			description: "The revision that you change, or 0 for a new note",
-			minimum: 0,
+			description: "The revision that you change",
+			exclusiveMinimum: 0,
 		},
 		text: {
 			type: "string",

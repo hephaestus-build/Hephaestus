@@ -287,8 +287,7 @@ erDiagram
         BIGINT workspace_id FK,UK "NOT NULL"
         VARCHAR(64) kind "NOT NULL"
         BIGINT parent_id FK
-        BIGINT source_id
-        TEXT path
+        BIGINT source_id "NOT NULL"
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ removed_at
         BIGINT source_provider_id

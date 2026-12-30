@@ -406,6 +406,14 @@ export type ActivityWorkReference = {
 	type: WorkItemType;
 };
 
+export type AddLearningGoal = {
+	words: string;
+};
+
+export type AddOwnNote = {
+	text: string;
+};
+
 export type AdminAccountView = {
 	appRole: AccountAppRole;
 	displayName?: string;
@@ -10134,7 +10142,7 @@ export type SaveFeedbackPreference = {
 
 export type SaveLearningGoal = {
 	/**
-	 * The revision that you change, or 0 for a new goal
+	 * The revision that you change
 	 */
 	revision: number;
 	state: LearningGoalState;
@@ -10148,7 +10156,7 @@ export type SaveMentoringPlanDraftRequest = {
 
 export type SaveOwnNote = {
 	/**
-	 * The revision that you change, or 0 for a new note
+	 * The revision that you change
 	 */
 	revision: number;
 	text: string;
@@ -19358,6 +19366,35 @@ export type GetMentorProfileResponses = {
 
 export type GetMentorProfileResponse = GetMentorProfileResponses[keyof GetMentorProfileResponses];
 
+export type AddLearningGoalData = {
+	body: AddLearningGoal;
+	path?: never;
+	query?: never;
+	url: "/user/mentor-profile/goals";
+};
+
+export type AddLearningGoalErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddLearningGoalError = AddLearningGoalErrors[keyof AddLearningGoalErrors];
+
+export type AddLearningGoalResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type AddLearningGoalResponse = AddLearningGoalResponses[keyof AddLearningGoalResponses];
+
 export type RemoveLearningGoalData = {
 	body?: never;
 	path: {
@@ -19423,6 +19460,35 @@ export type SaveLearningGoalResponses = {
 
 export type SaveLearningGoalResponse = SaveLearningGoalResponses[keyof SaveLearningGoalResponses];
 
+export type AddOwnNoteData = {
+	body: AddOwnNote;
+	path?: never;
+	query?: never;
+	url: "/user/mentor-profile/notes";
+};
+
+export type AddOwnNoteErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AddOwnNoteError = AddOwnNoteErrors[keyof AddOwnNoteErrors];
+
+export type AddOwnNoteResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type AddOwnNoteResponse = AddOwnNoteResponses[keyof AddOwnNoteResponses];
+
 export type RemoveOwnNoteData = {
 	body?: never;
 	path: {
@@ -19487,6 +19553,37 @@ export type SaveOwnNoteResponses = {
 
 export type SaveOwnNoteResponse = SaveOwnNoteResponses[keyof SaveOwnNoteResponses];
 
+export type SaveFeedbackPreferenceData = {
+	body: SaveFeedbackPreference;
+	path?: never;
+	query?: never;
+	url: "/user/mentor-profile/preferences";
+};
+
+export type SaveFeedbackPreferenceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type SaveFeedbackPreferenceError =
+	SaveFeedbackPreferenceErrors[keyof SaveFeedbackPreferenceErrors];
+
+export type SaveFeedbackPreferenceResponses = {
+	/**
+	 * OK
+	 */
+	200: MentorProfile;
+};
+
+export type SaveFeedbackPreferenceResponse =
+	SaveFeedbackPreferenceResponses[keyof SaveFeedbackPreferenceResponses];
+
 export type RemoveFeedbackPreferenceData = {
 	body?: never;
 	path: {
@@ -19519,39 +19616,6 @@ export type RemoveFeedbackPreferenceResponses = {
 
 export type RemoveFeedbackPreferenceResponse =
 	RemoveFeedbackPreferenceResponses[keyof RemoveFeedbackPreferenceResponses];
-
-export type SaveFeedbackPreferenceData = {
-	body: SaveFeedbackPreference;
-	path: {
-		id: string;
-	};
-	query?: never;
-	url: "/user/mentor-profile/preferences/{id}";
-};
-
-export type SaveFeedbackPreferenceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type SaveFeedbackPreferenceError =
-	SaveFeedbackPreferenceErrors[keyof SaveFeedbackPreferenceErrors];
-
-export type SaveFeedbackPreferenceResponses = {
-	/**
-	 * OK
-	 */
-	200: MentorProfile;
-};
-
-export type SaveFeedbackPreferenceResponse =
-	SaveFeedbackPreferenceResponses[keyof SaveFeedbackPreferenceResponses];
 
 export type GetNotificationPreferencesData = {
 	body?: never;
