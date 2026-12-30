@@ -1,5 +1,6 @@
 import { CircleCheckIcon, OctagonXIcon } from "lucide-react";
 import type { SubmitEvent } from "react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitLabTokenValidationRequest } from "@/api/types.gen";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
@@ -96,7 +97,12 @@ export function ConnectGitLabStep({
 						<CircleCheckIcon aria-hidden="true" className="text-success" />
 						<AlertTitle>Token valid</AlertTitle>
 						<AlertDescription>
-							Authenticated as <strong>{state.tokenValidationResult.username}</strong>
+							Authenticated as{" "}
+							<AccountRef
+								provider="GITLAB"
+								name={state.tokenValidationResult.username}
+								className="font-semibold"
+							/>
 						</AlertDescription>
 					</Alert>
 				)}

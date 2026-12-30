@@ -1,6 +1,7 @@
 import { CheckCircle2Icon, ChevronDownIcon, UserSearchIcon } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { AccountRef } from "@/integrations/items/AccountRef";
 import { loginProvider } from "@/integrations/login";
 
 import type { PersonDataProvider, PersonDataRequest } from "@/api/types.gen";
@@ -97,12 +98,29 @@ function providerLabel(provider: PersonDataProvider): string {
 function namesOf(
 	scope: NonNullable<PersonDataRequest["scope"]>,
 	providerById: Map<number, PersonDataProvider>,
-): string[] {
-	const logins = scope.identities.flatMap(({ login, providerId }) => {
+) {
+	const names = new Map<string, ReactNode>();
+	if (scope.accountName !== undefined) {
+		names.set(scope.accountName, scope.accountName);
+	}
+	for (const { login, providerId } of scope.identities) {
+		if (login === undefined) {
+			continue;
+		}
 		const provider = providerById.get(providerId);
-		return login === undefined ? [] : [provider ? `${login} (${providerLabel(provider)})` : login];
-	});
-	return [...new Set(scope.accountName === undefined ? logins : [scope.accountName, ...logins])];
+		if (!provider) {
+			names.set(login, login);
+			continue;
+		}
+		const source = providerLabel(provider);
+		names.set(
+			`${login} (${source})`,
+			<>
+				<AccountRef name={login} provider={provider.type} /> ({source})
+			</>,
+		);
+	}
+	return Array.from(names, ([key, content]) => ({ key, content }));
 }
 
 function isWebAddress(locator: string): boolean {
@@ -371,7 +389,14 @@ function ResolvedPerson({
 									in Slack workspace <code>{identity.providerTeamId}</code>
 								</>
 							)}
-							, {identity.login === undefined ? "login not known" : `login ${identity.login}`}
+							,{" "}
+							{identity.login === undefined ? (
+								"login not known"
+							) : (
+								<>
+									login <AccountRef name={identity.login} provider={provider?.type} />
+								</>
+							)}
 						</li>
 					);
 				})}

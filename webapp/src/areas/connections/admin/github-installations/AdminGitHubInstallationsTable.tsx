@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, X } from "lucide-react";
+import { AccountRef } from "@/integrations/items/AccountRef";
 
 import type { GitHubInstallation } from "@/api/types.gen";
 import { setupSource } from "@/areas/connections/lib/settings";
@@ -214,7 +215,15 @@ export function AdminGitHubInstallationsTable({
 							aria-busy={deciding.has(installation.installationId) || undefined}
 						>
 							<TableHead scope="row" variant="body" className="min-w-36 align-middle wrap-anywhere">
-								{accountOf(installation)}
+								{installation.accountLogin === undefined ? (
+									accountOf(installation)
+								) : (
+									<AccountRef
+										provider="GITHUB"
+										kind={installation.accountType === "ORGANIZATION" ? "organization" : "person"}
+										name={installation.accountLogin}
+									/>
+								)}
 								{installation.joinsWorkspace && (
 									<p className="text-sm font-normal text-muted-foreground">
 										Already has a workspace

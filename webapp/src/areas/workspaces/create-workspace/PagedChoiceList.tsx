@@ -27,7 +27,7 @@ export interface PagedChoiceListProps<Item> {
 	/** What the list holds, as its labels name it. */
 	noun: "group" | "project";
 	/** What is chosen so far, on this page or another. */
-	selection: string;
+	selection: ReactNode;
 	choices: PagedChoices<Item>;
 	errorTitle: string;
 	onSearch: (search: string) => void;

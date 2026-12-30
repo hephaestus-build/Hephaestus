@@ -1,4 +1,4 @@
-import { type SubmitEvent, useId, useState } from "react";
+import { type ReactNode, type SubmitEvent, useId, useState } from "react";
 
 import {
 	AlertDialog,
@@ -37,7 +37,7 @@ export interface InstancePersonDataEraseDialogProps {
 	/** A failed job resumes from its first unfinished store. */
 	resume: boolean;
 	/** What Hephaestus calls the person: the account name and the logins. Empty if it knows none. */
-	names: string[];
+	names: { key: string; content: ReactNode }[];
 	/** Copies outside Hephaestus, such as provider comments and Slack replies, that the erasure cannot remove. */
 	externalDeliveryCount: number;
 	onConfirm: (resolution: ExternalCopiesResolution) => void;
@@ -117,9 +117,9 @@ export function InstancePersonDataEraseDialog({
 							Person
 						</h3>
 						<ul>
-							{names.map((name) => (
-								<li key={name} className="break-all">
-									{name}
+							{names.map(({ key, content }) => (
+								<li key={key} className="break-all">
+									{content}
 								</li>
 							))}
 						</ul>

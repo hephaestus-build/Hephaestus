@@ -67,7 +67,9 @@ export const Default = meta.story({
 		await expect(canvas.queryByRole("navigation", { name: "Group pages" })).toBeNull();
 		await userEvent.click(canvas.getByRole("radio", { name: /Artemis/u }));
 		await expect(canvas.getByRole("radio", { name: /Artemis/u })).toBeChecked();
-		await expect(canvas.getByText("Selected: ls1intum/artemis")).toBeVisible();
+		await expect(canvas.getByText("Selected:")).toHaveTextContent(
+			"Selected: GitLab ls1intum/artemis",
+		);
 	},
 });
 
@@ -118,7 +120,9 @@ export const ChosenOnAnotherPage = meta.story({
 	},
 	decorators: [withWizardState({ step: 2, selectedGroup: hephaestusGroup })],
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.getByText("Selected: ls1intum/hephaestus")).toBeVisible();
+		await expect(canvas.getByText("Selected:")).toHaveTextContent(
+			"Selected: GitLab ls1intum/hephaestus",
+		);
 		for (const radio of canvas.getAllByRole("radio")) {
 			await expect(radio).not.toBeChecked();
 		}

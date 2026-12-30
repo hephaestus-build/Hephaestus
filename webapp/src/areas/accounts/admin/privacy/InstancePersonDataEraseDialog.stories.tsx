@@ -11,7 +11,10 @@ const meta = preview.meta({
 	args: {
 		open: true,
 		resume: false,
-		names: ["Ada Lovelace", "ada (GitLab · https://gitlab.example.com)"],
+		names: ["Ada Lovelace", "ada (GitLab · https://gitlab.example.com)"].map((name) => ({
+			key: name,
+			content: name,
+		})),
 		externalDeliveryCount: 0,
 		onOpenChange: fn(),
 		onConfirm: fn(),
