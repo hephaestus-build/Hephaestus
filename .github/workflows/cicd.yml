@@ -540,6 +540,8 @@ jobs:
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
             server:
+              - 'runtime/package.json'
+              - 'runtime/src/{contract,converter,graph}/**'
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
               - 'server/**'
@@ -720,6 +722,8 @@ jobs:
               - 'webapp/tools/jsonc.ts'
               - 'webapp/src/lib/is-record.ts'
             server-image:
+              - 'runtime/package.json'
+              - 'runtime/src/{contract,converter,graph}/**'
               # The server packages the built web app (ADR 0100).
               - '.vale/**'
               - 'scripts/lib/ste-words.ts'
@@ -809,6 +813,8 @@ jobs:
               - 'scripts/kubernetes-chart-render-support.ts'
               - 'scripts/lib/{buildpack-descriptor,postgres-container,prometheus-text}.ts'
             e2e:
+              - 'runtime/package.json'
+              - 'runtime/src/{contract,converter,graph}/**'
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
               - 'scripts/ci-browser.ts'
@@ -1206,6 +1212,8 @@ jobs:
               - '.github/actions/setup-browsers/**'
               - '.github/actions/setup-helm/**'
             build-config:
+              - 'runtime/package.json'
+              - 'runtime/src/{contract,converter,graph}/**'
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
               - '.github/workflows/cicd.yml'

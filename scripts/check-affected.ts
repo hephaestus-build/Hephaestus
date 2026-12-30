@@ -124,6 +124,19 @@ export function isMigrationFragment(file: string): boolean {
 	return /^\.migration\/(?!README\.md$)[^/]+\.md$/u.test(file);
 }
 
+function toolingScopes(file: string, scopes: Set<Scope>) {
+	scopes.add("agents");
+	if (
+		file === "runtime/package.json" ||
+		/^runtime\/src\/(?:contract|converter|graph)\//u.test(file)
+	) {
+		scopes.add("server");
+	}
+	if (figmaInputsOfTheWebapp.has(file)) {
+		scopes.add("webapp");
+	}
+}
+
 export function scopesFor(paths: string[]): Scope[] {
 	if (
 		paths.some(
@@ -178,10 +191,7 @@ export function scopesFor(paths: string[]): Scope[] {
 				scopes.add("server");
 			}
 		} else if (treesCheckedWithTooling.some((tree) => file.startsWith(tree))) {
-			scopes.add("agents");
-			if (figmaInputsOfTheWebapp.has(file)) {
-				scopes.add("webapp");
-			}
+			toolingScopes(file, scopes);
 		} else if (file.startsWith("docs/")) {
 			scopes.add("docs");
 		} else {

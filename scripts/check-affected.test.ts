@@ -379,6 +379,23 @@ await test("selects the tooling tests for the bundled catalog and guidance they 
 	}
 });
 
+await test("a change to a shipped workflow or its compiler rebuilds the server package", async () => {
+	for (const file of [
+		"runtime/src/converter/workflows/default.ts",
+		"runtime/src/graph/publish.ts",
+		"runtime/package.json",
+	]) {
+		assert.deepEqual(scopesFor([file]), ["agents", "server"]);
+		for (const filter of ["tooling", "server", "server-image", "e2e"]) {
+			assert.ok(
+				matchesAny(file, await filterGlobs(filter)),
+				`the ${filter} filter must select ${file}`,
+			);
+		}
+	}
+	assert.deepEqual(scopesFor(["runtime/test/smoke.ts"]), ["agents"]);
+});
+
 await test("selects the server and its image for the feedback writing guide that the server packages", async () => {
 	assert.ok(
 		readFileSync(path.join(repository, "server/application/build.gradle.kts"), "utf8").includes(
