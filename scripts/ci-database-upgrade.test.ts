@@ -210,15 +210,15 @@ void test("a workflow-only drill change packages the server and requires both pu
 			"Image-build": build,
 		});
 	const skipped = { result: "skipped", outputs: { "amd64-digests": "" } };
-	assert.ok(push(["server", "agent", "postgres"], skipped));
+	assert.ok(push(["server", "runtime", "postgres"], skipped));
 	assert.ok(
-		!push(["server", "agent", "postgres"], skipped, "failure"),
+		!push(["server", "runtime", "postgres"], skipped, "failure"),
 		"a refused tree runs nothing",
 	);
 	assert.ok(push(["server"], built({ postgres: "sha256:postgres" })));
 	assert.ok(!push(["server"], skipped), "no job of this run or its merge group built PostgreSQL");
 	assert.ok(!push([], skipped));
-	assert.ok(!push(["server", "agent", "postgres"], { ...skipped, result: "failure" }));
+	assert.ok(!push(["server", "runtime", "postgres"], { ...skipped, result: "failure" }));
 });
 
 void test("ci:full runs the seeded upgrade on a pull request that builds its images", () => {

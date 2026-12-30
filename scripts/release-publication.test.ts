@@ -42,7 +42,7 @@ const defaultChart = chart;
  * no alias, so the server, which carries the web app, stays the one first-party image that this suite promotes.
  */
 const upstream = [
-	"agent",
+	"runtime",
 	"alertmanager",
 	"postgres",
 	"postgres-exporter",

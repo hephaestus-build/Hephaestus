@@ -48,25 +48,18 @@ target "image" {
   }
 }
 
-variable "REVIEW_ENGINE" {
-  default = "development"
-}
-
-target "agent" {
-  args = { REVIEW_ENGINE = REVIEW_ENGINE }
+target "runtime" {
   inherits   = ["image"]
   labels = {
-    "org.opencontainers.image.title" = "Hephaestus Agent - Pi"
-    "org.opencontainers.image.description" = "Sandboxed runtime that reviews work against engineering practices"
-    "hephaestus.component" = "agent"
+    "org.opencontainers.image.title" = "Hephaestus Runtime"
+    "org.opencontainers.image.description" = "Private workflow engine and executor"
+    "hephaestus.component" = "runtime"
   }
-  context    = "docker/agents"
-  # Tool protocol v1 has one source, beside the loop programs that the server stages.
-  contexts   = { agent-runtime = "server/application/src/main/resources/agent" }
-  dockerfile = "pi/Dockerfile"
-  cache-from = ["type=registry,ref=${repository("agent")}:cache-main-${PLATFORM_PAIR}"]
-  cache-to   = WRITE_CACHE == "true" ? ["type=registry,ref=${repository("agent")}:cache-main-${PLATFORM_PAIR},mode=max"] : []
-  output     = PUBLISH == "true" ? ["type=image,\"name=${repository("agent")}\",push-by-digest=true,name-canonical=true,push=true"] : ["type=cacheonly"]
+  context    = "."
+  dockerfile = "runtime/Dockerfile"
+  cache-from = ["type=registry,ref=${repository("runtime")}:cache-main-${PLATFORM_PAIR}"]
+  cache-to   = WRITE_CACHE == "true" ? ["type=registry,ref=${repository("runtime")}:cache-main-${PLATFORM_PAIR},mode=max"] : []
+  output     = PUBLISH == "true" ? ["type=image,\"name=${repository("runtime")}\",push-by-digest=true,name-canonical=true,push=true"] : ["type=cacheonly"]
 }
 
 target "postgres" {

@@ -91,14 +91,13 @@ function filterOutputs(files: readonly string[]): Record<string, string> {
 }
 
 // A server change with its unit test, a web app change that also changes the Storybook setup, an
-// extension change, a patched package and a release note. None of them reaches the chart, the sandbox or the drills.
+// extension change and a release note. None of them reaches the chart, the runtime or the drills.
 const CHANGE = filterOutputs([
 	"server/application/src/main/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeService.java",
 	"server/application/src/test/java/de/tum/cit/aet/hephaestus/practices/practice/PracticeServiceTest.java",
 	"webapp/src/components/practice/PracticeCard.tsx",
 	"webapp/.storybook/preview.tsx",
 	"extension/src/background/index.ts",
-	"patches/example.patch",
 	".changeset/draft-tier.md",
 ]);
 
@@ -540,7 +539,7 @@ void describe("ci-contract: draft tier", () => {
 		for (const name of [
 			"kubernetes",
 			"chart-upgrade",
-			"sandbox-qualification",
+			"runtime-qualification",
 			"migrations",
 			"postgres-drill",
 		]) {
@@ -1332,7 +1331,10 @@ void describe("ci-contract: draft tier", () => {
 			// The stage skips itself when the build gave no digest of the server image. The gate then refuses the run.
 			const withoutServer = jobRuns(cicd, "Kubernetes", "pull_request", {
 				"detect-changes": { result: "success", outputs: ready.outputs },
-				"Image-build": { result: "success", outputs: { "amd64-digests": '{"agent":"sha256:a"}' } },
+				"Image-build": {
+					result: "success",
+					outputs: { "amd64-digests": '{"runtime":"sha256:a"}' },
+				},
 			});
 			assert.equal(withoutServer, false);
 			for (const [name, pullRequest] of Object.entries({

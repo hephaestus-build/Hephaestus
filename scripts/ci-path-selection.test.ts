@@ -257,18 +257,12 @@ function pathsOf(name: string) {
 	};
 }
 
-void test("a file that decides the isolation of a sandbox runs the lowest minor and Calico", async () => {
+void test("a change to runtime deployment runs the lowest minor and Calico", async () => {
 	const narrow = pathsOf("cluster-variants");
 	const stage = pathsOf("kubernetes");
 	const chart = "deploy/chart/hephaestus";
 	const java = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
 	for (const file of [
-		...(await importClosure("scripts/sandbox-isolation.ts")),
-		// The isolation script reads these four by name and runs them in the sandbox.
-		"scripts/sandbox-isolation-hold.ts",
-		"scripts/sandbox-isolation-listen.ts",
-		"scripts/sandbox-isolation-listening.ts",
-		"scripts/sandbox-isolation-probe.ts",
 		"scripts/kubernetes-cluster.ts",
 		"scripts/host-firewall.ts",
 		...(await importClosure("scripts/prepare-kubernetes-runner.ts")),
@@ -278,15 +272,9 @@ void test("a file that decides the isolation of a sandbox runs the lowest minor 
 		`${chart}/profiles/dev.yaml`,
 		`${chart}/profiles/small.yaml`,
 		`${chart}/templates/networkpolicy.yaml`,
-		`${chart}/templates/sandbox.yaml`,
-		`${chart}/templates/sandbox-templates.yaml`,
-		"deploy/platform/k3s-agent-sandbox.yaml",
-		"docker/agents/pi/Dockerfile",
+		`${chart}/templates/runtime.yaml`,
+		"runtime/Dockerfile",
 		"docker/postgres/Dockerfile",
-		`${java}/agentruns/gateway/SandboxGatewayConnector.java`,
-		`${java}/agentruns/gateway/SandboxGatewayPeerValve.java`,
-		`${java}/agentruns/gateway/SandboxGatewayProperties.java`,
-		`${java}/agentruns/sandbox/SandboxProperties.java`,
 		`${java}/reviews/answers/ReviewFeedbackController.java`,
 		"server/application/src/main/resources/application.yml",
 		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.

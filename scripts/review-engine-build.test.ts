@@ -11,19 +11,17 @@ import { pathFilters } from "./check-affected.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { reviewEngineBuild, reviewEngineInputs } from "./review-engine-build.ts";
 
-void test("CI rebuilds the sandbox and the server when any input of the review engine changes", () => {
+void test("CI rebuilds the server when any input of the review engine changes", () => {
 	const filters = pathFilters(readFileSync(".github/workflows/cicd.yml", "utf8"));
 	const inputs = reviewEngineInputs(process.cwd());
 	assert.ok(inputs.length > 0);
-	for (const image of ["agent-images", "server-image"]) {
-		const patterns = filters[image];
-		assert.ok(patterns);
-		for (const file of inputs) {
-			assert.ok(
-				patterns.some((pattern) => minimatch(file, pattern, { dot: true })),
-				`${image}: ${file}`,
-			);
-		}
+	const patterns = filters["server-image"];
+	assert.ok(patterns);
+	for (const file of inputs) {
+		assert.ok(
+			patterns.some((pattern) => minimatch(file, pattern, { dot: true })),
+			file,
+		);
 	}
 });
 

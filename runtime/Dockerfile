@@ -16,7 +16,14 @@ WORKDIR /app/runtime
 RUN pnpm exec node build.ts && \
     pnpm exec node -e "require('node:fs').copyFileSync(require('workerd').default, '/app/workerd')"
 
-FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS os-packages
+RUN apt-get update -o APT::Update::Error-Mode=any -qq && apt-get upgrade -y -qq && \
+    rm -rf /var/lib/apt/lists/*
+
+FROM os-packages AS runtime
+ARG NODE_VERSION
+RUN test "$(node --version)" = "v${NODE_VERSION}" && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 # The workerd bucket client loads system roots. The slim image has only Node's bundled roots.
 RUN mkdir -p /etc/ssl/certs && \

@@ -314,7 +314,7 @@ const chartChannelImages = (omit?: string): Record<string, string> =>
 	Object.fromEntries(
 		(
 			[
-				["HEPHAESTUS_IMAGE_AGENT", `ghcr.io/hephaestus-build/agent@sha256:${"1".repeat(64)}`],
+				["HEPHAESTUS_IMAGE_RUNTIME", `ghcr.io/hephaestus-build/runtime@sha256:${"1".repeat(64)}`],
 				["HEPHAESTUS_IMAGE_SERVER", `ghcr.io/hephaestus-build/server@sha256:${"2".repeat(64)}`],
 				[
 					"HEPHAESTUS_IMAGE_VICTORIA_METRICS",
@@ -998,7 +998,7 @@ async function releaseCheckout(
 	await writeFile(
 		path.join(checkout, "security/release-images.json"),
 		JSON.stringify({
-			images: ["webapp", "server", "agent", "postgres"],
+			images: ["webapp", "server", "runtime", "postgres"],
 			upstream: [
 				{
 					name: "victoria-metrics",

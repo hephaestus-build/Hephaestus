@@ -22,10 +22,10 @@ on:
         type: boolean
         default: false
         description: "Publish the server image"
-      agent:
+      runtime:
         type: boolean
         default: false
-        description: "Publish the agent image"
+        description: "Publish the runtime image"
       postgres:
         type: boolean
         default: false
@@ -67,9 +67,9 @@ on:
       server-digest:
         description: "Published server image index digest"
         value: ${{ jobs.merge.outputs.server-digest }}
-      agent-digest:
-        description: "Published agent image index digest"
-        value: ${{ jobs.merge.outputs.agent-digest }}
+      runtime-digest:
+        description: "Published runtime image index digest"
+        value: ${{ jobs.merge.outputs.runtime-digest }}
       postgres-digest:
         description: "Published postgres image index digest"
         value: ${{ jobs.merge.outputs.postgres-digest }}
@@ -81,7 +81,7 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: 60
   # Every image this workflow can publish: the one list that each per-image input, check and step
   # follows. Each job selects the images whose input is true.
-  IMAGE_NAMES: '["server","agent","postgres"]'
+  IMAGE_NAMES: '["server","runtime","postgres"]'
   INPUTS: ${{ toJSON(inputs) }}
   # The commit that names the images: the tag that every consumer resolves through, and the version
   # and revision labels. `github.sha` is the commit a push, dispatch or merge group built, and a pull
@@ -106,7 +106,7 @@ jobs:
     if: >-
       ${{ !cancelled() && inputs.publish && inputs.scan-images && (
         (inputs.server && !contains(fromJSON(inputs.reuse-images), 'server')) ||
-        (inputs.agent && !contains(fromJSON(inputs.reuse-images), 'agent')) ||
+        (inputs.runtime && !contains(fromJSON(inputs.reuse-images), 'runtime')) ||
         (inputs.postgres && !contains(fromJSON(inputs.reuse-images), 'postgres'))) }}
     timeout-minutes: 45
     runs-on: ubuntu-24.04
@@ -254,7 +254,7 @@ jobs:
     # An image whose scan failed never enters an index; on a push to main the scan step reports a refusal
     # and passes. A scan is skipped only when this run built no image, or when the release evidence scans
     # them; the first step checks that.
-    if: ${{ (inputs.server || inputs.agent || inputs.postgres) && inputs.publish && !cancelled() && (needs.scan.result == 'success' || needs.scan.result == 'skipped') }}
+    if: ${{ (inputs.server || inputs.runtime || inputs.postgres) && inputs.publish && !cancelled() && (needs.scan.result == 'success' || needs.scan.result == 'skipped') }}
     permissions:
       # Compares this commit with the one the branch tag names.
       contents: read
@@ -266,7 +266,7 @@ jobs:
       INPUTS_REGISTRY: ${{ inputs.registry }}
     outputs:
       server-digest: ${{ steps.digest.outputs.server }}
-      agent-digest: ${{ steps.digest.outputs.agent }}
+      runtime-digest: ${{ steps.digest.outputs.runtime }}
       postgres-digest: ${{ steps.digest.outputs.postgres }}
     steps:
       # IMAGES: every selected image. BUILT: those this run built. REUSED: those the push reuses.
@@ -464,16 +464,16 @@ jobs:
           subject-digest: ${{ steps.digest.outputs.server }}
           push-to-registry: true
 
-      - name: Attest the agent image
-        id: attest-agent
-        if: contains(fromJSON(steps.prep.outputs.built), 'agent')
+      - name: Attest the runtime image
+        id: attest-runtime
+        if: contains(fromJSON(steps.prep.outputs.built), 'runtime')
         continue-on-error: true
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         env:
           NODE_OPTIONS: "--max-http-header-size=32768"
         with:
-          subject-name: ${{ inputs.registry }}/hephaestus-build/agent
-          subject-digest: ${{ steps.digest.outputs.agent }}
+          subject-name: ${{ inputs.registry }}/hephaestus-build/runtime
+          subject-digest: ${{ steps.digest.outputs.runtime }}
           push-to-registry: true
 
       - name: Attest the postgres image
@@ -489,7 +489,7 @@ jobs:
           push-to-registry: true
 
       - name: Wait before retrying a failed attestation
-        if: steps.attest-server.outcome == 'failure' || steps.attest-agent.outcome == 'failure' || steps.attest-postgres.outcome == 'failure'
+        if: steps.attest-server.outcome == 'failure' || steps.attest-runtime.outcome == 'failure' || steps.attest-postgres.outcome == 'failure'
         run: sleep 30
 
       - name: Retry the server attestation
@@ -502,14 +502,14 @@ jobs:
           subject-digest: ${{ steps.digest.outputs.server }}
           push-to-registry: true
 
-      - name: Retry the agent attestation
-        if: steps.attest-agent.outcome == 'failure'
+      - name: Retry the runtime attestation
+        if: steps.attest-runtime.outcome == 'failure'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         env:
           NODE_OPTIONS: "--max-http-header-size=32768"
         with:
-          subject-name: ${{ inputs.registry }}/hephaestus-build/agent
-          subject-digest: ${{ steps.digest.outputs.agent }}
+          subject-name: ${{ inputs.registry }}/hephaestus-build/runtime
+          subject-digest: ${{ steps.digest.outputs.runtime }}
           push-to-registry: true
 
       - name: Retry the postgres attestation
@@ -609,11 +609,11 @@ jobs:
           [[ "$IMAGE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           # Runs on main do not wait for each other, so an older commit's run can finish last. The branch
           # tag moves only forward: it stays when the commit it names already descends from this one. A
-          # run moves all three branch tags together, so the agent image's revision label names that
+          # run moves all three branch tags together, so the runtime image's revision label names that
           # commit. An unreadable label or comparison moves the tag, so it never stays behind.
           stale=""
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            current=$(docker buildx imagetools inspect "$INPUTS_REGISTRY/hephaestus-build/agent:$GITHUB_REF_NAME" \
+            current=$(docker buildx imagetools inspect "$INPUTS_REGISTRY/hephaestus-build/runtime:$GITHUB_REF_NAME" \
               --format '{{ json .Image }}' 2>/dev/null |
               jq -r '[.. | objects | .config?.Labels?["org.opencontainers.image.revision"]? // empty][0] // empty' ||
               true)

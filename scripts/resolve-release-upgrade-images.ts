@@ -56,14 +56,8 @@ function immutable(reference: string, repository: string): string {
 	return `${repository}@${parsed.digest}`;
 }
 
-/**
- * The 1.0 names of two images, and the names under which every release before them published them. A
- * release keeps its published packages, so the upgrade pulls each one under the name that its own tagged
- * inventory lists.
- */
-const formerNames = { server: "application-server", agent: "agent-pi" } as const;
-
-function releasedName(version: string, image: keyof typeof formerNames): string {
+// Use each tag's package names, including the two generations of sandbox releases.
+function previousApplicationReference(version: string) {
 	const inventory = parseInventory(
 		JSON.parse(
 			execFileSync("git", ["show", `v${version}:security/release-images.json`], {
@@ -72,23 +66,20 @@ function releasedName(version: string, image: keyof typeof formerNames): string 
 			}),
 		),
 	);
-	return inventory.images.includes(image) ? image : formerNames[image];
-}
-
-function previousApplicationReference(version: string): {
-	reference: string;
-	repository: string;
-	version: string;
-	agentRepository: string;
-	postgresRepository: string;
-} {
+	function releasedName(names: string[]) {
+		const matches = inventory.images.filter((name) => names.includes(name));
+		if (matches.length !== 1 || matches[0] === undefined) {
+			throw new Error(`Expected one of ${names.join(", ")} in the inventory of v${version}`);
+		}
+		return matches[0];
+	}
 	const { namespace } = releaseIdentityFor(version);
-	const repository = `${namespace}/${releasedName(version, "server")}`;
+	const repository = `${namespace}/${releasedName(["server", "application-server"])}`;
 	return {
 		reference: `${repository}:${version}`,
 		repository,
 		version,
-		agentRepository: `${namespace}/${releasedName(version, "agent")}`,
+		executionRepository: `${namespace}/${releasedName(["runtime", "agent", "agent-pi"])}`,
 		postgresRepository: `${namespace}/postgres`,
 	};
 }
@@ -159,14 +150,14 @@ appendFileSync(
 	[
 		`previous-app=${immutable(previousApplication.reference, previousApplication.repository)}`,
 		`previous-version=${previousApplication.version}`,
-		`previous-agent=${immutable(`${previousApplication.agentRepository}:${previousApplication.version}`, previousApplication.agentRepository)}`,
+		`previous-execution=${immutable(`${previousApplication.executionRepository}:${previousApplication.version}`, previousApplication.executionRepository)}`,
 		`previous-postgres=${immutable(`${previousApplication.postgresRepository}:${previousApplication.version}`, previousApplication.postgresRepository)}`,
 		...(latestApplication === undefined
-			? ["latest-app=", "latest-version=", "latest-agent=", "latest-postgres="]
+			? ["latest-app=", "latest-version=", "latest-execution=", "latest-postgres="]
 			: [
 					`latest-app=${immutable(latestApplication.reference, latestApplication.repository)}`,
 					`latest-version=${latestApplication.version}`,
-					`latest-agent=${immutable(`${latestApplication.agentRepository}:${latestApplication.version}`, latestApplication.agentRepository)}`,
+					`latest-execution=${immutable(`${latestApplication.executionRepository}:${latestApplication.version}`, latestApplication.executionRepository)}`,
 					`latest-postgres=${immutable(`${latestApplication.postgresRepository}:${latestApplication.version}`, latestApplication.postgresRepository)}`,
 				]),
 		`candidate-app=${immutable(candidateApplication, applicationRepository)}`,

@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 1,
-	"images": ["server", "agent", "postgres"],
+	"images": ["server", "runtime", "postgres"],
 	"upstream": [
 		{
 			"name": "victoria-metrics",

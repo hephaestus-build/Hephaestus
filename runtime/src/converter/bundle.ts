@@ -6,7 +6,8 @@ import { catalog } from "./conversion.ts";
 
 export async function bundle(output: string) {
 	const src = import.meta.dirname;
-	await build({
+	const { metafile } = await build({
+		metafile: true,
 		entryPoints: [path.join(src, "cli.ts")],
 		outfile: path.join(output, "convert.mjs"),
 		bundle: true,
@@ -25,4 +26,5 @@ export async function bundle(output: string) {
 		const file = path.join("workflows", `${key}.ts`);
 		await copyFile(path.join(src, file), path.join(output, file));
 	}
+	return metafile;
 }
