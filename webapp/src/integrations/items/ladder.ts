@@ -1,4 +1,3 @@
-import type { FigJamExcerpt } from "@/integrations/figma/items/board/FigJam";
 import { asDate, formatDate, formatTime } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import {
@@ -29,25 +28,26 @@ export type RefTarget = ProviderReference | "loading";
 export type VisibleRef = Visible & { place?: PlaceReference };
 export type NumberedRef = VisibleRef & { nativeLabel: `${"#" | "!" | "&" | "%"}${bigint}` };
 
+export interface EvidenceFacts {
+	kind: "diff" | "comment" | "message" | "passage" | "board" | "log";
+	text: string;
+	location?: string;
+	quote?: string;
+	replies?: { count: number; at?: Date };
+	diff?: {
+		text: string;
+		location?: string;
+		selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
+	};
+}
+
 export interface RefFacts {
 	people?: readonly { role: Fact; person: ProviderReference }[];
 	checks?: readonly ProviderReference[];
 	labels?: readonly ProviderReference[];
 	/** When the activity took place. An observed lifecycle has its own timestamp. */
 	at?: Date;
-	evidence?: {
-		kind: "diff" | "comment" | "message" | "passage" | "board" | "log";
-		text: string;
-		location?: string;
-		quote?: string;
-		replies?: { count: number; at?: Date };
-		board?: FigJamExcerpt;
-		diff?: {
-			text: string;
-			location?: string;
-			selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
-		};
-	};
+	evidence?: EvidenceFacts;
 }
 
 export type RefProps = {

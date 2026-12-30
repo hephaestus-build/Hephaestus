@@ -13,6 +13,7 @@ export interface ScmSettings {
 	tokenName: string;
 	pathExample: string;
 	change: WorkNoun;
+	requestNumber: (number: number) => string;
 	scope: ScopeWords;
 	teams: string;
 	organization: string;

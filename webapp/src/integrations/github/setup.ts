@@ -9,6 +9,7 @@ const scm = {
 	kind: "GITHUB",
 	name: adapter.name,
 	tokenName: "personal access token",
+	requestNumber: (number: number) => `#${number}`,
 	pathExample: "owner/name",
 	change: pullRequest,
 	scope: repository,

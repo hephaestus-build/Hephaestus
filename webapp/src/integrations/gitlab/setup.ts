@@ -7,6 +7,7 @@ const scm = {
 	kind: "GITLAB",
 	name: adapter.name,
 	tokenName: "access token",
+	requestNumber: (number: number) => `!${number}`,
 	pathExample: "group/subgroup/project",
 	change: mergeRequest,
 	scope: project,
