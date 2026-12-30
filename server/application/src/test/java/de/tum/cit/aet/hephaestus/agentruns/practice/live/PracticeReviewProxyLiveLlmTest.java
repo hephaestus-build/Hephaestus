@@ -430,7 +430,7 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     job.getWorkspaceId(),
                     job.getId());
             var results = jdbc.queryForList("""
-                SELECT person_account_id, outcome, summary, explanation FROM result
+                SELECT about_account_id, outcome, summary, explanation FROM result
                 WHERE workspace_id = ? AND review_id = ? AND practice_id = ?
                 """, job.getWorkspaceId(), job.getReviewId(), practice.getId());
             var agents = jdbc.queryForMap("""
@@ -471,9 +471,9 @@ class PracticeReviewProxyLiveLlmTest extends AbstractWorkspaceIntegrationTest {
             if (item.people().isEmpty())
                 stored.singleElement()
                         .satisfies(
-                                row -> assertThat(row.get("person_account_id")).isNull());
+                                row -> assertThat(row.get("about_account_id")).isNull());
             else
-                stored.extracting(row -> row.get("person_account_id"))
+                stored.extracting(row -> row.get("about_account_id"))
                         .containsExactlyInAnyOrderElementsOf(item.people());
             assertThat(ResultAdmissionService.isAdmitted(ended))
                     .as("sealed review, %s", diagnostic)

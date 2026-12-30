@@ -89,6 +89,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -189,6 +190,11 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                     new FeedbackCheckFacts(0, 0, true, true, true, true, incorrect, true, true, false));
         });
         prepareDelivery();
+    }
+
+    @Override
+    protected Instant recordedAt() {
+        return Instant.now().truncatedTo(ChronoUnit.MICROS);
     }
 
     protected final void prepareDelivery() {

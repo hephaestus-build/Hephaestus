@@ -78,7 +78,9 @@ class ReviewJobOutputTest extends BaseUnitTest {
         output.applicability(job);
 
         if (personal)
-            assertThat(admitted).extracting(candidate -> candidate.about().accountId()).containsExactly(5L, 7L);
+            assertThat(admitted)
+                    .extracting(candidate -> candidate.about().accountId())
+                    .containsExactly(5L, 7L);
         else
             assertThat(admitted)
                     .singleElement()

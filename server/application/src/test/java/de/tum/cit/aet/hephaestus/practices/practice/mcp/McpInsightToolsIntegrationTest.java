@@ -37,6 +37,8 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 @TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
@@ -65,6 +67,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private Clock clock;
@@ -213,7 +218,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO feedback(id,workspace_id,review_id,item_id,item_kind,person_account_id,destination,state,body,created_at,delivered_at)
-            SELECT :id,workspace_id,review_id,item_id,item_kind,person_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
+            SELECT :id,workspace_id,review_id,item_id,item_kind,about_account_id,:destination,'DELIVERED',:words,recorded_at,recorded_at
               FROM result WHERE workspace_id=:ws AND id=:result
             """)
                 .param("id", id)
@@ -234,8 +239,8 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     private void bind(Result finding, UUID id, int position) {
         jdbc.sql("""
             INSERT INTO text_source(id,workspace_id,feedback_id,result_id,problem_id,person_account_id,ordinal)
-            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,id,:person,:position FROM problem
-            WHERE workspace_id=:ws AND result_id=:result
+            SELECT gen_random_uuid(),workspace_id,:feedback,result_id,problem_id,:person,:position FROM sighting
+            WHERE workspace_id=:ws AND result_id=:result AND seen
             """)
                 .param("ws", finding.getWorkspaceId())
                 .param("feedback", id)
@@ -256,6 +261,22 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                 .param("open", open)
                 .param("at", Timestamp.from(at))
                 .update();
+    }
+
+    private void nameCall(Result finding, UUID call) {
+        // A stored quote never changes, and the calls of this review exist only after its result.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role=replica").update();
+            assertThat(jdbc.sql("""
+                UPDATE evidence SET call=:call
+                WHERE workspace_id=:ws AND result_id=:result AND problem_id IS NOT NULL
+                """)
+                            .param("ws", finding.getWorkspaceId())
+                            .param("call", call.toString())
+                            .param("result", finding.getId())
+                            .update())
+                    .isPositive();
+        });
     }
 
     private UUID recordedJob(Result finding) {
@@ -293,14 +314,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         work.practice().getSlug()));
         PostgreSQLTestContainer.ownerJdbc()
                 .update("UPDATE review_step SET evidence_copy_id=? WHERE workspace_id=? AND id=?", copyId, ws, origin);
-        jdbc.sql("""
-            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
-            WHERE workspace_id=:ws AND result_id=:result
-            """)
-                .param("ws", ws)
-                .param("origin", origin)
-                .param("result", finding.getId())
-                .update();
+        nameCall(finding, origin);
         var shared = feedback(finding, "ON_WORK", true, "This branch already handles the change.");
         var hidden = feedback(finding, "CONVERSATION", true, "PRIVATE_CONVERSATION");
         String filter = "\"signal\":\"DISAGREE\",\"practiceSlug\":\"%s\""
@@ -337,14 +351,7 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(List.of(matches, counts, feedback, detail, call).toString())
                 .doesNotContain("PRIVATE_CONVERSATION", hidden.toString());
         assertRefused(FEEDBACK, "{\"feedbackId\":\"%s\"}".formatted(hidden));
-        jdbc.sql("""
-            UPDATE problem SET citations=jsonb_set(citations,'{0,call}',to_jsonb(CAST(:origin AS text)))
-            WHERE workspace_id=:ws AND result_id=:result
-            """)
-                .param("ws", ws)
-                .param("origin", otherCopy)
-                .param("result", finding.getId())
-                .update();
+        nameCall(finding, otherCopy);
         assertThat(result(RESULT, details).path("citationCalls").isEmpty()).isTrue();
 
         long reader = Objects.requireNonNull(finding.getAboutAccountId());
@@ -546,9 +553,9 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
         var second = UUID.randomUUID();
         jdbc.sql("""
             INSERT INTO result(id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
-                   item_version,person_account_id,outcome,evidence,facts,recorded_at)
+                   revision,about_account_id,about_role,outcome,facts,recorded_at)
             SELECT :id,workspace_id,review_id,practice_id,practice_version_id,item_id,item_kind,
-                   item_version,:other,outcome,evidence,facts,recorded_at
+                   revision,:other,about_role,outcome,facts,recorded_at
               FROM result WHERE workspace_id=:ws AND id=:first
             """)
                 .param("id", second)

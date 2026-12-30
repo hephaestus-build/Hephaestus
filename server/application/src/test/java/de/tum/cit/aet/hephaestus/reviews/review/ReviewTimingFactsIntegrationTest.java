@@ -186,8 +186,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldSelectTheRequestedReviewWindowWithoutDependingOnRuntimeRows() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var earlier = data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
-        data.end(earlier, at.minusSeconds(1));
+        data.result(scenario, ResultOutcome.MET, at.minusSeconds(60));
         var selected = data.result(scenario, ResultOutcome.NOT_MET, at);
         var foreign = data.scenario();
         data.result(foreign, ResultOutcome.MET, at);
@@ -253,19 +252,19 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveOutFeedbackThatAnAdminApproved() {
         var at = Instant.parse("2026-10-14T07:00:00Z");
-        var automatic = endedReview(at);
+        var automatic = review(at);
         posted(automatic, "{}", at.plusSeconds(60));
-        var approved = endedReview(at);
+        var approved = review(at);
         posted(approved, """
                 {"APPROVED":{"checks":[{"stage":"APPROVED","allowed":true,"reason":null,
                  "checkedAt":"2026-10-14T07:00:30Z","facts":{"admittedRolloutRevision":1,"evaluatedRolloutRevision":1,
                  "inScope":true,"evidenceAllowed":true,"modelAllowed":true,"deliveryEnabled":true,"incorrectBasis":false,
                  "currentVersion":true,"approvalCurrent":true,"writeStarted":false}}],
                  "evaluatedAt":"2026-10-14T07:00:30Z"}}""", at.plusSeconds(60));
-        var markedByTheUpgrade = endedReview(at);
+        var markedByTheUpgrade = review(at);
         posted(markedByTheUpgrade, """
                 {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
-        var both = endedReview(at);
+        var both = review(at);
         posted(both, """
                 {"APPROVED":{"checks":[],"evaluatedAt":"2026-10-14T07:00:30.000000Z"}}""", at.plusSeconds(60));
         posted(both, "{}", at.plusSeconds(120));
@@ -280,11 +279,8 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
                         tuple(both, at.plusSeconds(120)));
     }
 
-    /** A review whose result has ended, because one lineage has only one current result. */
-    private UUID endedReview(Instant at) {
-        var result = data.result(scenario, ResultOutcome.MET, at);
-        data.end(result, at.plusSeconds(1));
-        return result.getReviewId();
+    private UUID review(Instant at) {
+        return data.result(scenario, ResultOutcome.MET, at).getReviewId();
     }
 
     private void posted(UUID reviewId, String checks, Instant at) {

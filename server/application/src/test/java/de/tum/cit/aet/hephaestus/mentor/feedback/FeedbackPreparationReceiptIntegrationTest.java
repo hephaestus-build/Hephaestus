@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -189,14 +190,18 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldCountTheSendDeadlineFromTheSealWhenTheWriterFinishesLate() {
-        jdbc.update("UPDATE review SET sealed_at = now() - interval '3 hours' WHERE id = ?", reviewId);
+    void shouldCountTheSendDeadlineFromTheFirstResultWhenTheWriterFinishesLate() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update("UPDATE result SET recorded_at = now() - interval '3 hours' WHERE review_id = ?", reviewId);
+        });
         workflowStore.write(workspace.getId(), reviewId, List.of(draft(false)));
 
         assertThat(jdbc.queryForObject(
-                        "SELECT a.expires_at = r.sealed_at + make_interval(secs => ?) AND a.expires_at < now()"
-                                + " FROM agent_action a JOIN review r ON r.workspace_id = a.workspace_id"
-                                + " WHERE starts_with(a.idempotency_key, ?) AND r.id = ?",
+                        "SELECT a.expires_at = min(r.recorded_at) + make_interval(secs => ?) AND a.expires_at < now()"
+                                + " FROM agent_action a JOIN result r ON r.workspace_id = a.workspace_id"
+                                + " WHERE starts_with(a.idempotency_key, ?) AND r.review_id = ?"
+                                + " GROUP BY a.id",
                         Boolean.class,
                         OnWorkCopyDeadline.AFTER_SEAL.toSeconds(),
                         "feedback:" + feedbackId + ":",

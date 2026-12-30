@@ -349,10 +349,10 @@ class PracticesAcrossWorkspaceServiceTest {
                 .practiceId(practice.id())
                 .practiceVersionId(practice.current().id())
                 .itemId(recorded.itemId())
-                .itemVersion(recorded.revision())
-                .developerId(developer)
+                .revision(recorded.revision())
+                .aboutAccountId(developer)
+                .aboutRole("AUTHOR")
                 .outcome(recorded.outcome())
-                .severity(recorded.severity())
                 .recordedAt(recorded.recordedAt())
                 .evidenceVersion(earlierReview ? EvidenceVersion.MIGRATED : EvidenceVersion.CAPTURED)
                 .build();

@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
@@ -182,7 +181,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRetainShownConversationFeedbackWhenTheRealResultWriterReplacesItsClaim() {
+    void shouldRetainShownConversationFeedbackWhenTheRealResultWriterReplacesItsResult() {
         Result original;
         try (var captured = admittedResult(scenario, Instant.now().minusSeconds(600), "501")) {
             original = captured.result();
@@ -195,10 +194,10 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         postedConversation(shown, "The words actually delivered in conversation.");
         try (var captured = admittedResult(scenario, Instant.now(), "999")) {
             assertThat(captured.result().getId()).isNotEqualTo(original.getId());
-            assertThat(captured.result().getEndedAt()).isNull();
-            var old = results.findByIdAndWorkspaceId(original.getId(), original.getWorkspaceId())
-                    .orElseThrow();
-            assertThat(old.getEndReason()).isEqualTo(NoLongerHolds.NEWER_RESULT);
+            assertThat(results.findReplacedIds(
+                            original.getWorkspaceId(),
+                            new UUID[] {original.getId(), captured.result().getId()}))
+                    .containsExactly(original.getId());
             assertThat(historyQuery.find(original.getWorkspaceId(), shown.getId(), shown.getDeveloperId()))
                     .hasValueSatisfying(entry -> {
                         assertThat(entry.body()).isEqualTo("The words actually delivered in conversation.");

@@ -174,11 +174,11 @@ class ActivityResultAdapterTest extends BaseUnitTest {
                 .practiceVersionId(second + 10)
                 .itemId(item)
                 .revision("version")
-                .developerId(2L)
+                .aboutAccountId(2L)
+                .aboutRole("AUTHOR")
                 .outcome(outcome)
                 .summary("Result")
                 .explanation("Reason " + second)
-                .evidence(JsonNodeFactory.instance.objectNode())
                 .recordedSourceKinds(new String[] {"source"})
                 .recordedAt(Instant.ofEpochSecond(second))
                 .build();

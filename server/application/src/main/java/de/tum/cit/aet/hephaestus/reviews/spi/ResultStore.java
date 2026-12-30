@@ -16,7 +16,7 @@ public interface ResultStore {
             List<ResultCandidate> candidates,
             CapturedTextProbe captured);
 
-    /** Admits candidates without a capture to compare with, so no earlier problem can be proven No longer present. */
+    /** Admits candidates without a capture to compare with, so a Not met answer proves no earlier problem as gone. */
     default AdmissionReceipt admit(
             long workspaceId, UUID reviewId, UUID jobId, int attempt, List<ResultCandidate> candidates) {
         return admit(workspaceId, reviewId, jobId, attempt, candidates, CapturedTextProbe.NONE);

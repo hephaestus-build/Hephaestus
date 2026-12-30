@@ -62,7 +62,8 @@ class ResultFreshnessTest {
 
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final ResultFreshness freshness = new ResultFreshness(practices, items);
+    private final ResultRepository results = mock(ResultRepository.class);
+    private final ResultFreshness freshness = new ResultFreshness(practices, items, results);
     private final ItemRef item = new ItemRef(1, 7, new ItemKind("scm.pull_request"), 70L, null);
 
     @Test
@@ -232,7 +233,7 @@ class ResultFreshnessTest {
                                 decision(CAPTURED_AT, Map.of(LINKED.value(), FINGERPRINT)),
                                 null)));
 
-        assertThat(new ResultFreshness(practices, query)
+        assertThat(new ResultFreshness(practices, query, results)
                         .freshness(1, facts(List.of(diffResult, recordResult)), Map.of(7L, item)))
                 .containsEntry(
                         recordResult.getId(),
@@ -242,17 +243,28 @@ class ResultFreshnessTest {
 
     @Test
     void shouldDistinguishAReplacementFromMissingWork() {
-        var ended = result();
-        ended.end(NoLongerHolds.NEWER_RESULT, ended.getRecordedAt().plusSeconds(1));
-        var missing = result();
-        var rows = facts(List.of(ended, missing));
-        var states = freshness.freshness(1, rows, Map.of());
-        assertThat(states.get(ended.getId()))
+        var replaced = result();
+        var missing = Result.builder()
+                .id(UUID.randomUUID())
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(3)
+                .itemId(8)
+                .outcome(ResultOutcome.MET)
+                .recordedAt(CAPTURED_AT.plusSeconds(600))
+                .build();
+        when(results.findReplacedIds(eq(1L), any())).thenReturn(List.of(replaced.getId(), missing.getId()));
+
+        var states = freshness.freshness(1, facts(List.of(replaced, missing)), Map.of(7L, item));
+
+        assertThat(states.get(replaced.getId()))
                 .extracting(Freshness::validity)
                 .isEqualTo(new ResultValidity.Old(NoLongerHolds.NEWER_RESULT, false));
         assertThat(states.get(missing.getId()))
+                .as("work that is gone comes before a newer result")
                 .extracting(Freshness::validity)
                 .isEqualTo(new ResultValidity.Old(NoLongerHolds.WORK_GONE, false));
+        verifyNoInteractions(items);
     }
 
     @Test

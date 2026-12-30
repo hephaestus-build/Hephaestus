@@ -102,8 +102,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
         IntConsumer reviews = count -> {
             for (int review = 0; review < count; review++) {
                 var at = Instant.now();
-                // Each new review of the work replaces the claim the previous one held, as the store does.
-                if (!recorded.isEmpty()) data.end(recorded.getLast(), at);
                 var result = data.operationalResult(
                         scenario, recorded.size() % 2 == 0 ? ResultOutcome.MET : ResultOutcome.NOT_MET, at);
                 // The first reviews pin one practice alongside, the later ones two.
@@ -367,7 +365,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldOrderReviewsCreatedAtTheSameInstantByTheirStableIdentity() {
         var at = Instant.parse("2026-10-13T00:00:00Z");
         var first = data.result(scenario, ResultOutcome.MET, at);
-        data.end(first, at);
         var second = data.result(scenario, ResultOutcome.NOT_MET, at);
         var ordered = List.of(
                         first.getReviewId().toString(), second.getReviewId().toString())
@@ -387,7 +384,6 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldListReviewsOldestFirstWhenSortIsOldest() {
         var older = data.result(scenario, ResultOutcome.MET, Instant.parse("2026-10-12T00:00:00Z"));
-        data.end(older, Instant.parse("2026-10-13T00:00:00Z"));
         var newer = data.result(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
         get("/practices/reviews")
                 .expectStatus()
@@ -643,16 +639,12 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldListOnlyReviewsWhoseJobIsInTheQueueStateAsTheQueueCountsIt() {
         var at = Instant.parse("2026-10-20T00:00:00Z");
-        // One current result per practice, item and developer: each review's result ends before the next.
         var waiting = data.result(scenario, ResultOutcome.MET, at);
         data.activeJob(waiting, "QUEUED", null);
-        data.end(waiting, at.plusSeconds(30));
         var held = data.result(scenario, ResultOutcome.MET, at.plusSeconds(60));
         data.activeJob(held, "QUEUED", AgentRunHold.BUDGET);
-        data.end(held, at.plusSeconds(90));
         var running = data.result(scenario, ResultOutcome.MET, at.plusSeconds(120));
         data.activeJob(running, "RUNNING", null);
-        data.end(running, at.plusSeconds(150));
         var finished = data.result(scenario, ResultOutcome.MET, at.plusSeconds(180));
         data.job(finished);
         get("/practices/reviews/queue")

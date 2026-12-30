@@ -7,7 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
-import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultQueryFilter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -49,7 +50,7 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
     private ResultMarkService marks;
 
     @Autowired
-    private ProblemRepository problems;
+    private SightingRepository sightings;
 
     @Autowired
     private ReviewResultListRepository listRows;
@@ -118,9 +119,10 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
         assertThat(shown.problems()).singleElement().satisfies(problem -> {
             assertThat(problem.summary()).isEqualTo("A recorded problem");
             assertThat(problem.id())
-                    .isEqualTo(problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(ws, visible.getId())
+                    .isEqualTo(sightings
+                            .findSeen(ws, List.of(visible.getId()))
                             .getFirst()
-                            .getId());
+                            .getProblemId());
         });
         assertThat(shown.problemCount()).isEqualTo(1);
         assertThat(shown.acceptedAt()).isEqualTo(at);
@@ -260,10 +262,10 @@ class ReviewResultListVisibilityIntegrationTest extends BaseIntegrationTest {
                 .update();
         basis(result, id, null, 0);
         if (duplicateBasis) {
-            var problem = problems.findByWorkspaceIdAndResultIdOrderByPositionAsc(
-                            result.getWorkspaceId(), result.getId())
+            var problem = sightings
+                    .findSeen(result.getWorkspaceId(), List.of(result.getId()))
                     .getFirst();
-            basis(result, id, problem.getId(), 1);
+            basis(result, id, problem.getProblemId(), 1);
         }
         return id;
     }

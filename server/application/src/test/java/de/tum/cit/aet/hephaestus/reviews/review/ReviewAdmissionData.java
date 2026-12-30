@@ -423,7 +423,8 @@ public class ReviewAdmissionData {
                 Objects.requireNonNull(pending.review().getItemVersion()),
                 pending.developerId() == null
                         ? About.WORK
-                        : resultData.about(pending.developerId(), pending.scenario().practice()),
+                        : resultData.about(
+                                pending.developerId(), pending.scenario().practice()),
                 outcome,
                 "Recorded result",
                 "The captured work supports this result.",

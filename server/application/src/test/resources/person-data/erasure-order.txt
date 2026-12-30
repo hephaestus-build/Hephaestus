@@ -23,6 +23,7 @@ MENTOR feedback
 MENTOR feedback_decision_actor
 MENTOR result_mark_created_actor
 MENTOR result_mark_removed_actor
+REVIEWS evidence_author
 MENTOR review
 MENTOR review_batch
 MENTOR review_schedule
@@ -31,7 +32,6 @@ MENTOR feedback_decision
 MENTOR review_feedback
 MENTOR review_item
 REVIEWS review_person
-MENTOR problem_lineage
 MENTOR result
 MENTOR problem
 MENTOR result_mark

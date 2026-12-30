@@ -340,11 +340,11 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * An ended result's sources are stale whatever its work holds now, so reading whether they are current reads no
-     * work for it. Oldest first, the list's page holds only results that a later review of their work replaced.
+     * A replaced result is out of date whatever its work holds now, so reading whether it is current reads no work
+     * for it. Oldest first, the list's page holds only results that a later review of their work replaced.
      */
     @Test
-    void shouldReadNoWorkForTheEndedResultsOnTheReviewListPage() {
+    void shouldReadNoWorkForTheReplacedResultsOnTheReviewListPage() {
         works = IntStream.range(0, 12).mapToObj(index -> onNewWork()).toList();
         seed(2 * works.size());
         var context = WorkspaceContext.fromWorkspace(scenario.workspace(), Set.of(), null);
@@ -604,7 +604,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update(
                     "INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object("
-                            + "'id',CAST(? AS text),'person_account_id',NULL,'recorded_at',r.recorded_at+interval '1"
+                            + "'id',CAST(? AS text),'about_account_id',NULL,'about_role',NULL,'recorded_at',r.recorded_at+interval '1"
                             + " minute'))).* FROM result r WHERE r.id=?",
                     later.toString(),
                     counted.getId());
@@ -809,15 +809,13 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
 
     /**
      * {@code count} more results, recorded a minute apart across the works with complete custody. Each replaces the
-     * claim the work's previous result held, as a new review of the work does.
+     * work's previous result, as a new review of the work does.
      */
     private void seed(int count) {
         var start = Instant.now().minus(1, ChronoUnit.HOURS);
         for (int index = 0; index < count; index++) {
             var at = start.plusSeconds(60L * seeded);
             var work = works.get(seeded % works.size());
-            var previous = newestOnWork.get(work.item().getId());
-            if (previous != null) data.end(previous, at);
             var result = data.result(work, seeded % 3 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET, at);
             newestOnWork.put(work.item().getId(), result);
             if (result.getOutcome() == ResultOutcome.NOT_MET) {
@@ -839,7 +837,8 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 .practiceVersionId(version == null ? null : version.getId())
                 .itemId(scenario.item().getId())
                 .itemKind(scenario.item().getKind().value())
-                .aboutAccountId(scenario.account().getId()).aboutRole("AUTHOR")
+                .aboutAccountId(scenario.account().getId())
+                .aboutRole("AUTHOR")
                 .outcome(ResultOutcome.NOT_MET)
                 .evidenceVersion((short) 1)
                 .recordedAt(Instant.now())

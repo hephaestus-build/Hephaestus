@@ -148,13 +148,12 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowOnlyTheRecordedComparisonWhileBothResultsAreUnmarked(
+    void shouldShowWhatTheNextResultRecordedOfAProblemWhileItIsUnmarked(
             @Autowired MonitoredPullRequestData monitored, @Autowired ResultStore store) {
         reviewedPullRequest(monitored);
         long ws = scenario.workspace().getId();
         var now = Instant.now();
         var prior = capturedResult(ResultOutcome.NOT_MET, now.minusSeconds(30));
-        data.end(prior, now.minusSeconds(25));
         var next = capturedResult(ResultOutcome.MET, now.minusSeconds(20));
         var items = List.of(prior.getItemId());
         assertThat(results.latestOwnActivityResults(ws, scenarioAccountId, items))
@@ -168,9 +167,9 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
         var path = "/practices/results/" + prior.getId();
         get(path).expectStatus().isOk().expectBody().jsonPath("$.followUps").isEmpty();
         var problem = jdbc.sql("""
-            INSERT INTO problem_lineage(id, workspace_id, result_id, prior_result_id, prior_problem_id, comparison, recorded_at)
-            SELECT gen_random_uuid(), workspace_id, :next, result_id, id, 'ABSENT', now()
-            FROM problem WHERE workspace_id=:ws AND result_id=:prior RETURNING prior_problem_id
+            INSERT INTO sighting(workspace_id, result_id, problem_id, seen)
+            SELECT workspace_id, :next, problem_id, false
+            FROM sighting WHERE workspace_id=:ws AND result_id=:prior RETURNING problem_id
             """)
                 .param("ws", ws)
                 .param("prior", prior.getId())
@@ -423,9 +422,8 @@ class ResultControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void currentAndEndedResultsRemainInHistory() {
-        var old = data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
-        data.end(old, Instant.now().minusSeconds(30));
+    void currentAndReplacedResultsRemainInHistory() {
+        data.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(60));
         data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         get("/practices/results")
                 .expectStatus()

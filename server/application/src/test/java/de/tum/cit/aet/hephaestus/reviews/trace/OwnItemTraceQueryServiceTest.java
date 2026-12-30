@@ -226,7 +226,8 @@ class OwnItemTraceQueryServiceTest extends BaseUnitTest {
                 .workspaceId(WORKSPACE)
                 .reviewId(reviewId)
                 .itemId(itemId)
-                .aboutAccountId(account).aboutRole("AUTHOR")
+                .aboutAccountId(account)
+                .aboutRole("AUTHOR")
                 .build();
     }
 

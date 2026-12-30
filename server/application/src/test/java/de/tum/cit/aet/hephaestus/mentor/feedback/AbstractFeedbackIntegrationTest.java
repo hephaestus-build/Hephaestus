@@ -374,7 +374,12 @@ public abstract class AbstractFeedbackIntegrationTest extends AbstractWorkspaceI
                     workspace.getId(),
                     workspace.getId());
         });
-        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, AT);
+        return resultRow(Objects.requireNonNull(practiceId), versionId, outcome, recordedAt());
+    }
+
+    /** When a result is recorded. The time that a copy on the work has starts here. */
+    protected Instant recordedAt() {
+        return AT;
     }
 
     /**

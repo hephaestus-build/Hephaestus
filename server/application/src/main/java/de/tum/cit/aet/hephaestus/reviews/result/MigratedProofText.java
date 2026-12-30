@@ -36,7 +36,7 @@ public class MigratedProofText {
                 """, rows);
         jdbc.update("""
                 UPDATE evidence SET quote = NULL, source_path = NULL, path = NULL, part_native_id = NULL,
-                    part_scope = NULL, part_label = NULL, author_account_id = NULL
+                    part_scope = NULL, part_label = NULL, author_account_id = NULL, call = NULL
                 WHERE workspace_id = :workspace AND result_id IN (:results)
                 """, rows);
     }

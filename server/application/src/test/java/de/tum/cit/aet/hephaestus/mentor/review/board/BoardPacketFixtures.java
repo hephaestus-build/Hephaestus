@@ -159,7 +159,7 @@ final class BoardPacketFixtures {
                 was.practiceVersionId(),
                 was.itemId(),
                 was.revision(),
-                was.about().accountId(),
+                was.about(),
                 was.outcome(),
                 was.summary(),
                 was.explanation(),

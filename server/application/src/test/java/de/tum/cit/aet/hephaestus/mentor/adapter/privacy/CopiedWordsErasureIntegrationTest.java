@@ -429,11 +429,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 outside("no place", "merger-login"),
                 outside("the tool of the item", "tool"),
                 outside("the kind of the item", "pull_request"),
-                outside("a column of the result", "evidence"),
-                outside("a column of the problem", "citations"),
+                outside("a column of the result", "example_note"),
+                outside("a column of the sighting", "next_step"),
                 outside("a column of the feedback", "composition"),
                 outside("a column of the copy", "chat_state"),
-                outside("a key in the evidence", "quote"),
+                outside("a column of the quote", "source_path"),
+                outside("a key in the basis", "head"),
                 outside("a key in the answer", "arguments"),
                 outside("the outcome", "not_met"),
                 outside("a source kind", "pull-request"),
@@ -472,16 +473,21 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         return Stream.of(
                 new Words("result", "summary", null, "Ask merger-login."),
                 new Words("result", "explanation", null, "The change is merger-logins work."),
-                new Words("result", "evidence", "{citations,0,quote}", "\"Reviewed by\\nmerger-login\""),
-                new Words("result", "evidence", "{citations,0,anchor}", "{\"elementId\":\"merger-login\"}"),
-                new Words("result", "example", "{note}", "\"_merger-login_\""),
+                new Words("result", "warrants", "{openQuestions}", "[{\"openQuestion\":\"Did merger-login see it?\"}]"),
+                new Words("result", "example_note", null, "_merger-login_"),
                 new Words("result", "facts", "{read}", "[{\"source\":\"thread\",\"missed\":[\"merger-login\"]}]"),
-                new Words("problem", "key", null, "ask-merger-login"),
-                new Words("problem", "summary", null, "Ask merger-login."),
-                new Words("problem", "explanation", null, "Ask\nErika\r\nMuster."),
-                new Words("problem", "citations", "{0,quote}", "\"Reviewed-by: MERGER-LOGIN\""),
-                new Words("problem", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
-                new Words("problem", "next_step", null, "Ask _merger-login_."),
+                new Words("problem", "key", null, "key:ask-merger-login"),
+                new Words("sighting", "statement", null, "Ask merger-login."),
+                new Words("sighting", "explanation", null, "Ask\nErika\r\nMuster."),
+                new Words("sighting", "basis", "{explanation}", "\"The change is Erika Musters work.\""),
+                new Words("sighting", "next_step", null, "Ask _merger-login_."),
+                new Words("evidence", "quote", null, "Reviewed-by:\nMERGER-LOGIN"),
+                new Words("evidence", "source_path", null, "inputs/merger-login/diff.patch"),
+                new Words("evidence", "path", null, "docs/merger-login.md"),
+                new Words("evidence", "part_native_id", null, "merger-login"),
+                new Words("evidence", "part_scope", null, "board of merger-login"),
+                new Words("evidence", "part_label", null, "Ask Erika Muster"),
+                new Words("evidence", "call", null, "read-merger-login"),
                 new Words("feedback", "body", null, "Ask Erika Muster before you merge."),
                 new Words(
                         "feedback",
@@ -519,7 +525,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         fileNote(feedback, "Ask the maintainer before you merge.");
         UUID answer = answer(UUID.randomUUID());
         shownIn(answer, feedback);
-        boolean ofResult = Set.of("result", "problem").contains(words.table());
+        boolean ofResult = Set.of("result", "problem", "sighting", "evidence").contains(words.table());
         asOwnerOfHistory(() -> assertThat(jdbc.update(
                         "UPDATE " + words.table() + " SET " + words.column() + "="
                                 + (words.path() == null
@@ -528,13 +534,15 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                                                 + "',CAST(? AS jsonb))")
                                 + " WHERE "
                                 + switch (words.table()) {
-                                    case "problem" -> "result_id=?";
+                                    case "problem" -> "id=(SELECT problem_id FROM sighting WHERE result_id=?)";
+                                    case "sighting" -> "result_id=?";
+                                    case "evidence" -> "ordinal=0 AND result_id=?";
                                     case "feedback_copy" -> "kind='FILE_NOTE' AND feedback_id=?";
                                     default -> "id=?";
                                 },
                         words.value(),
                         switch (words.table()) {
-                            case "result", "problem" -> result.getId();
+                            case "result", "problem", "sighting", "evidence" -> result.getId();
                             case "conversation_entry" -> answer;
                             default -> feedback;
                         }))
@@ -608,24 +616,28 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         long own = Objects.requireNonNull(result.getAboutAccountId());
         asOwnerOfHistory(() -> {
             jdbc.update(
-                    "UPDATE result SET evidence=jsonb_set(evidence,'{citations,0,by}','\"987654321\"') WHERE id=?",
+                    "UPDATE evidence SET author_account_id=987654321 WHERE problem_id IS NULL AND result_id=?",
                     result.getId());
             jdbc.update(
-                    "UPDATE problem SET citations=jsonb_set(citations,'{0,by}',to_jsonb(?::text)) WHERE result_id=?",
-                    Long.toString(own),
+                    "UPDATE evidence SET author_account_id=? WHERE problem_id IS NOT NULL AND result_id=?",
+                    own,
                     result.getId());
         });
 
         var exported = export(account());
 
-        assertThat(exported.get("result")).singleElement().satisfies(row -> {
-            assertThat(row.at("/evidence/citations/0/quote").isString()).isTrue();
-            assertThat(row.at("/evidence/citations/0/by").isMissingNode()).isTrue();
-        });
-        assertThat(exported.get("problem"))
-                .singleElement()
-                .satisfies(
-                        row -> assertThat(row.at("/citations/0/by").asString()).isEqualTo(Long.toString(own)));
+        assertThat(exported.get("evidence"))
+                .satisfiesExactlyInAnyOrder(
+                        ofResult -> {
+                            assertThat(ofResult.hasNonNull("problem_id")).isFalse();
+                            assertThat(ofResult.path("quote").isString()).isTrue();
+                            assertThat(ofResult.has("author_account_id")).isFalse();
+                        },
+                        ofProblem -> {
+                            assertThat(ofProblem.hasNonNull("problem_id")).isTrue();
+                            assertThat(ofProblem.path("author_account_id").asLong())
+                                    .isEqualTo(own);
+                        });
     }
 
     @Test
@@ -657,14 +669,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         named(other);
         asOwnerOfHistory(() -> {
             jdbc.update("UPDATE result SET summary=? WHERE id=?", text, result.getId());
-            jdbc.update("UPDATE problem SET explanation=? WHERE result_id=?", text, other.getId());
+            jdbc.update("UPDATE sighting SET explanation=? WHERE result_id=?", text, other.getId());
         });
 
         erase(mirrored("merger-login", "Erika \"Eri\" Muster (she)"));
 
         assertThat(resultIsKept()).isFalse();
         assertThat(count("SELECT count(*) FROM result WHERE id=?", other.getId()))
-                .as("the result whose problem repeats the name")
+                .as("the result whose words about a problem repeat the name")
                 .isZero();
         assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId())
                         + count("SELECT count(*) FROM review_item WHERE review_id=?", other.getReviewId()))
@@ -1048,9 +1060,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                         row -> row.path("id").asString().equals(result.getId().toString()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.has("summary")).isTrue());
-        assertThat(exported.get("problem"))
-                .noneMatch(row ->
-                        row.path("result_id").asString().equals(other.getId().toString()));
+        assertThat(exported.get("sighting"))
+                .filteredOn(row ->
+                        row.path("result_id").asString().equals(other.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.propertyNames())
+                        .containsExactlyInAnyOrder("result_id", "problem_id", "workspace_id"));
         assertThat(exported.get("review_item"))
                 .filteredOn(row -> row.path("review_id")
                         .asString()

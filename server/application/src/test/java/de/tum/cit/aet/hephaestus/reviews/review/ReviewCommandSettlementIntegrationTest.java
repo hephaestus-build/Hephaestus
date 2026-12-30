@@ -353,7 +353,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
         var result = commandedReview(target, ResultOutcome.NOT_MET);
         PracticeSettingsFixtures.workCopyOff(result.getWorkspaceId());
         jdbc.update(
-                "UPDATE review SET feedback_producer = 'LEGACY', sealed_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE review SET feedback_producer = 'LEGACY' WHERE workspace_id = ? AND id = ?",
                 result.getWorkspaceId(),
                 result.getReviewId());
         var now = Instant.now();
@@ -400,7 +400,7 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
                 new ReplyTarget(authored, target.event(), target.replies(), target.thread(), target.command()),
                 ResultOutcome.NOT_MET);
         jdbc.update(
-                "UPDATE review SET feedback_producer = 'LEGACY', sealed_at = now(), requested_by_id = ?"
+                "UPDATE review SET feedback_producer = 'LEGACY', requested_by_id = ?"
                         + " WHERE workspace_id = ? AND id = ?",
                 requester.account().getId(),
                 result.getWorkspaceId(),

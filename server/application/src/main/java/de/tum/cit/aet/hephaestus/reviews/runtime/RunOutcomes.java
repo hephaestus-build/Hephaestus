@@ -142,6 +142,8 @@ class RunOutcomes {
         item.setAttemptedAt(now);
         if (review.getKind() == ReviewKind.TRIAL) {
             require(item.getState() == ReviewItemState.LISTED || item.getState() == ReviewItemState.TRIED, "stale");
+            // The start of a test names no known problem.
+            require(candidate.problems().stream().allMatch(problem -> problem.known() == null), "invalid");
             var report = review.getReport() == null
                     ? TrialReport.empty()
                     : json.treeToValue(Objects.requireNonNull(review.getReport()), TrialReport.class);

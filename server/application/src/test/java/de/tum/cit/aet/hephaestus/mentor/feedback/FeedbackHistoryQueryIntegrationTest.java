@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
@@ -245,8 +244,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var omittedJob = UUID.randomUUID();
         authorize(kept, shownJob);
         authorize(omitted, omittedJob);
-        omitted.end(NoLongerHolds.NEWER_RESULT, AT);
-        results.saveAndFlush(omitted);
+        replace(omitted);
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         var mask = JsonNodeFactory.instance.objectNode();
         mask.putArray(FeedbackDisplayEvidence.OMITTED).add("1");
@@ -300,8 +298,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.withdrawn()).isTrue();
         assertThat(entry.feedback().body()).isNull();
 
-        proof.end(NoLongerHolds.NEWER_RESULT, AT);
-        results.saveAndFlush(proof);
+        replace(proof);
         assertThat(history.forPrivateComposition(workspace.getId(), reviewId, developerId, practices, 10)
                         .orElseThrow()
                         .entries()
@@ -437,9 +434,8 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         authorize(proof);
         var card = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
         bind(card, proof);
-        // A later review of the same work replaced the claim the card rested on.
-        proof.end(NoLongerHolds.NEWER_RESULT, AT);
-        results.saveAndFlush(proof);
+        // A later review of the same work replaced the result the card rested on.
+        replace(proof);
 
         var entry = history.forPrivateComposition(workspace.getId(), reviewId, developerId, routes(proof), 10)
                 .orElseThrow()
@@ -1021,10 +1017,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
         var proof = negativeResult();
         authorize(proof);
-        jdbc.update(
-                "UPDATE problem SET identity='key:missing-test' WHERE workspace_id=? AND result_id=?",
-                workspace.getId(),
-                proof.getId());
         var note = postedNote(row, proof, "https://github.com/acme/app/pull/7#discussion_r1", AT);
         PostgreSQLTestContainer.ownerJdbc()
                 .update("UPDATE comment_placement SET seen='GONE' WHERE copy_id=?", note.getId());
@@ -1034,7 +1026,7 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(prior.path("copies").get(0).path("externalUrl").isNull()).isTrue();
         assertThat(prior.path("copies").get(0).path("cites").values())
                 .singleElement()
-                .satisfies(cite -> assertThat(cite.path("identity").asString()).isEqualTo("key:missing-test"));
+                .satisfies(cite -> assertThat(cite.path("identity").asString()).isEqualTo("key:problem-0"));
     }
 
     @Test
@@ -1078,9 +1070,9 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
     @Test
     void shouldGiveEachNoteThePracticeAndIdentityOfTheProblemsItCites() {
         var row = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        var identified = negativeResult();
-        var unidentified = negativeResult();
-        var proofs = List.of(identified, unidentified);
+        var first = negativeResult();
+        var second = negativeResult();
+        var proofs = List.of(first, second);
         for (int ordinal = 0; ordinal < proofs.size(); ordinal++) {
             var proof = proofs.get(ordinal);
             // The basis of a piece on the work is the support of its copies, problems included.
@@ -1095,17 +1087,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                     .build());
             authorize(proof);
         }
-        jdbc.update(
-                "UPDATE problem SET identity = 'key:missing-test' WHERE workspace_id = ? AND result_id = ?",
-                workspace.getId(),
-                identified.getId());
         summary(row, FeedbackCopyState.POSTED);
         var support = new ArrayList<FeedbackCompositionTrace.CopySupport>();
         support.add(new FeedbackCompositionTrace.CopySupport(
                 FeedbackCopyKind.SUMMARY,
                 0,
-                List.of(new FeedbackCompositionTrace.Support(identified.getId(), problemOf(identified)))));
-        // The first note cites a problem with an identity; the second one cites a problem without one.
+                List.of(new FeedbackCompositionTrace.Support(first.getId(), problemOf(first)))));
+        // Each note cites the problem of its own result.
         for (int position = 1; position <= proofs.size(); position++) {
             var proof = proofs.get(position - 1);
             var copyId = FeedbackIds.copy(row.getId(), FeedbackCopyKind.LINE_NOTE, position);
@@ -1153,9 +1141,13 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(cites.get("LINE_NOTEnote-1"))
                 .isEqualTo(mapper.createArrayNode()
                         .add(mapper.createObjectNode()
-                                .put("practiceSlug", slug(identified))
-                                .put("identity", "key:missing-test")));
-        assertThat(cites.get("LINE_NOTEnote-2")).isEqualTo(mapper.createArrayNode());
+                                .put("practiceSlug", slug(first))
+                                .put("identity", "key:problem-0")));
+        assertThat(cites.get("LINE_NOTEnote-2"))
+                .isEqualTo(mapper.createArrayNode()
+                        .add(mapper.createObjectNode()
+                                .put("practiceSlug", slug(second))
+                                .put("identity", "key:problem-0")));
         assertThat(cites.get("SUMMARY" + "copy-" + FeedbackIds.copy(row.getId(), FeedbackCopyKind.SUMMARY, 0)))
                 .as("a summary may point to its notes, so it cites nothing")
                 .isEqualTo(mapper.createArrayNode());
@@ -1279,10 +1271,19 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
 
     private UUID problemOf(Result proof) {
         return Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM problem WHERE workspace_id = ? AND result_id = ?",
+                "SELECT problem_id FROM sighting WHERE workspace_id = ? AND result_id = ?",
                 UUID.class,
                 workspace.getId(),
                 proof.getId()));
+    }
+
+    /** Records a newer result of the same subject, which found the practice met. */
+    private void replace(Result proof) {
+        assertThat(jdbc.update("""
+                INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                  'id', gen_random_uuid(), 'outcome', 'MET', 'recorded_at', r.recorded_at + interval '1 second'))).*
+                FROM result r WHERE r.workspace_id=? AND r.id=?
+                """, workspace.getId(), proof.getId())).isOne();
     }
 
     private String slug(Result proof) {
@@ -1527,7 +1528,6 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 null,
                 null,
                 AT,
-                null,
                 null,
                 null,
                 ResultHistoryEntry.StoredWorkVersion.UNKNOWN,

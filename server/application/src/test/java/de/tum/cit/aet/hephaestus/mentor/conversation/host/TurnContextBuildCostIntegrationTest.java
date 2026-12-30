@@ -163,7 +163,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     private final Map<Long, Long> repositoryItems = new LinkedHashMap<>();
     private final List<Seeded> work = new ArrayList<>();
     private final List<Result> resultList = new ArrayList<>();
-    private final Map<String, Result> current = new LinkedHashMap<>();
     private int delivered;
     private @Nullable TurnAttempt turn;
 
@@ -322,15 +321,12 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         int index = resultList.size();
         var seeded = work.get(index % work.size());
         var practice = practiceList.get((index / work.size()) % practiceList.size());
-        // Results arrive in time order; a newer review of the same work and practice replaces the current result.
+        // Results arrive in time order; a newer review of the same work and practice replaces the earlier result.
         Instant at = now.minus(Duration.ofDays(85)).plus(Duration.ofHours(20L * index));
-        var replaced = current.remove(seeded.item().getId() + ":" + practice.getId());
-        if (replaced != null) data.end(replaced, at);
         var result = data.result(
                 new Scenario(workspace, account, practice, seeded.item()),
                 index % 3 == 0 ? ResultOutcome.NOT_MET : ResultOutcome.MET,
                 at);
-        data.digestQuotes(result);
         UUID job = data.job(result);
         var custody = json.createObjectNode();
         custody.set(
@@ -353,7 +349,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         });
         if (index % 10 == 0) data.mark(result, ResultMarkKind.ACCEPTED, accountId);
         resultList.add(result);
-        current.put(seeded.item().getId() + ":" + practice.getId(), result);
     }
 
     private void feedback(Result bound, String destination, boolean delivered) {

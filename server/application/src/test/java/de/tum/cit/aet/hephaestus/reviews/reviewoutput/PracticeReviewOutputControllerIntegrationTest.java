@@ -6,9 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
-import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -62,9 +60,6 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     ResultRepository results;
-
-    @Autowired
-    ResultStore resultStore;
 
     @Autowired
     JdbcClient jdbc;
@@ -131,7 +126,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void marksRecordActorWithoutEndingTheResult() {
+    void marksRecordActorWhileTheAcceptedResultStillHolds() {
         var r = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
         http.post()
                 .uri(root() + "/practices/reviews/results/" + r.getId() + "/marks")
@@ -146,7 +141,10 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                 .isEqualTo("ACCEPTED")
                 .jsonPath("$.removedAt")
                 .isEmpty();
-        assertThat(results.findById(r.getId()).orElseThrow().getEndedAt()).isNull();
+        assertThat(results.findHolding(
+                        r.getWorkspaceId(), r.getItemId(), r.getPracticeId(), r.getAboutAccountId(), r.getAboutRole()))
+                .extracting(Result::getId)
+                .containsExactly(r.getId());
         get("/practices/reviews/problems?openOnly=true")
                 .expectStatus()
                 .isOk()
@@ -162,14 +160,10 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void recordedProblemLedgerIncludesEndedResultsWhileOpenProblemsExcludeThem() {
-        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.now());
-        assertThat(resultStore.endCurrent(
-                        scenario.workspace().getId(),
-                        scenario.item().getId(),
-                        NoLongerHolds.WORK_CHANGED,
-                        Instant.now()))
-                .isEqualTo(1);
+    void recordedProblemLedgerIncludesReplacedResultsWhileOpenProblemsExcludeThem() {
+        var result = data.operationalResult(
+                scenario, ResultOutcome.NOT_MET, Instant.now().minusSeconds(60));
+        data.operationalResult(scenario, ResultOutcome.MET, Instant.now());
 
         get("/practices/reviews/problems?openOnly=false&resultId=" + result.getId())
                 .expectStatus()
@@ -188,7 +182,6 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldListResultsAndProblemsOldestFirstWhenSortIsOldest() {
         var older = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-12T00:00:00Z"));
-        data.end(older, Instant.parse("2026-10-13T00:00:00Z"));
         var newer = data.operationalResult(scenario, ResultOutcome.NOT_MET, Instant.parse("2026-10-14T00:00:00Z"));
 
         get("/practices/reviews/results")
@@ -290,7 +283,7 @@ class PracticeReviewOutputControllerIntegrationTest extends BaseIntegrationTest 
                     .jsonPath("$.content[0].disagreedAt")
                     .doesNotHaveJsonPath();
         }
-        var problem = jdbc.sql("SELECT id FROM problem WHERE workspace_id=? AND result_id=?")
+        var problem = jdbc.sql("SELECT problem_id FROM sighting WHERE workspace_id=? AND result_id=?")
                 .params(scenario.workspace().getId(), result.getId())
                 .query(UUID.class)
                 .single();

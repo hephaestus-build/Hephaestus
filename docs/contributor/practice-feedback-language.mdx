@@ -333,22 +333,21 @@ An optional improvement is not a problem.
 Trivial is a real gap.
 It is not advice with no problem behind it.
 
-A problem can compare with the same practice's previous result on the same item ([ADR 0086](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md)).
-Hephaestus records this comparison for each problem of an item review.
-When every problem that a note on the work cites is No longer present, Hephaestus resolves the note's thread.
-When a problem comes back, it can raise the problem in a new note.
-Feedback text does not show the comparison yet.
+A problem belongs to its item, and it keeps its history over all revisions.
+Each review of the practice says if it saw the problem again.
+When every problem that a note on the work cites is Repaired or Withdrawn, Hephaestus resolves the note's thread.
+When a problem comes back, it is Open again, and Hephaestus can raise it in a new note.
+Feedback text does not show the state yet.
 
 | Problem state | Meaning |
 | --- | --- |
-| New | The previous comparable result did not have this problem. |
-| Unchanged | The previous comparable result had this problem at the same place. |
-| Updated | The previous comparable result had this problem, and its place or text changed. |
-| No longer present | A complete review of a changed version does not find this problem again, and the text that the problem quoted is gone from the work. |
+| Open | The newest review that looked for the problem saw it. |
+| Repaired | A review of a later revision does not see the problem any more. |
+| Withdrawn | Another review of the same revision does not see the problem. Thus the work did not repair it: the earlier review was wrong. |
 
-A missing problem in an incomplete or failed review is not No longer present.
-A problem whose quoted text is still in the work is not No longer present either.
-The same holds when its file is no longer in the review's capture.
+A review that is incomplete, failed or could not determine an outcome changes no state.
+A Not met result that does not name an earlier problem repairs it only when each text that the problem quoted is gone from the work.
+The [schema guide](./practice-feedback-schema.mdx#results-and-problems) has the rules for more than one workflow.
 
 ### Examples and open questions
 

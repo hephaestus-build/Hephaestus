@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.result;
 
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.ended;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.migrated;
-import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.onItem;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withoutPracticeVersion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -23,8 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.result.trend.PracticeTrendService;
 import de.tum.cit.aet.hephaestus.reviews.result.trend.TrendProperties;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
-import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.NoLongerHolds;
+import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStanding;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.StandingBasis;
@@ -116,7 +114,7 @@ class PracticeStandingServiceTest {
     void shouldQuoteTheNextCurrentProblemWhenTheFirstOneReadsStale() {
         for (long day = 1; day <= 6; day++) add(day, ResultOutcome.NOT_MET);
         var first = card().toWorkOn().getFirst().resultId();
-        withFreshness(first, Freshness.ended(NoLongerHolds.WORK_CHANGED, null));
+        withFreshness(first, Freshness.lapsed(NoLongerHolds.WORK_CHANGED, null));
 
         var quoted = card().toWorkOn().stream()
                 .map(PracticeStandingResultDTO::resultId)
@@ -129,15 +127,15 @@ class PracticeStandingServiceTest {
         for (long day = 1; day <= 6; day++) add(day, ResultOutcome.NOT_MET);
         var initial = card();
         var id = initial.toWorkOn().getFirst().resultId();
-        var work = Freshness.ended(NoLongerHolds.WORK_CHANGED, null);
+        var work = Freshness.lapsed(NoLongerHolds.WORK_CHANGED, null);
         withFreshness(id, work);
         var expected = card();
         assertThat(expected.toWorkOn())
                 .extracting(PracticeStandingResultDTO::resultId)
                 .doesNotContain(id);
-        withFreshness(id, Freshness.current(null).checked(null, 1, 2));
+        withFreshness(id, Freshness.current(null).checked(1, 2));
         assertThat(card()).isEqualTo(expected);
-        withFreshness(id, work.checked(null, 1, 2));
+        withFreshness(id, work.checked(1, 2));
         assertThat(card()).isEqualTo(expected);
     }
 
@@ -158,7 +156,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         add(2, ResultOutcome.MET);
         var stale = data.getFirst().result().id();
-        withFreshness(stale, Freshness.ended(NoLongerHolds.WORK_CHANGED, null));
+        withFreshness(stale, Freshness.lapsed(NoLongerHolds.WORK_CHANGED, null));
 
         var standing = only(
                 service.getProcessingStandingSnapshots(1L, 7L, List.of(now)).getFirst());
@@ -233,25 +231,16 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void anEndedClaimDoesNotBecomeCurrentAgain() {
+    void shouldNotCountAResultThatANewerOneOfTheSameWorkReplaced() {
         add(1, ResultOutcome.NOT_MET);
-        var prior = data.getFirst();
-        end(prior, NoLongerHolds.NEWER_RESULT, now.minusSeconds(1));
-        add(2, ResultOutcome.MET);
-        var latest = data.getLast();
-        latest.review().setItemId(prior.result().itemId());
-        data.set(
-                data.size() - 1,
-                new ResultView(
-                        onItem(latest.result(), prior.result().itemId()),
-                        latest.practice(),
-                        latest.version(),
-                        latest.review(),
-                        prior.item(),
-                        ResultTestFixtures.fixedFreshness(Freshness.current(null)),
-                        latest.sealedFeedbackMode()));
-        assertThat(card().toWorkOn()).isEmpty();
-        assertThat(card().strengths()).hasSize(1);
+        var newer = replace(data.getFirst(), 2, ResultOutcome.MET, ReviewOrigin.EVENT);
+
+        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
+        assertThat(standing.dto().toWorkOn()).isEmpty();
+        assertThat(standing.dto().strengths()).hasSize(1);
+        assertThat(standing.liveRuns())
+                .extracting(view -> view.result().id())
+                .containsExactly(newer.result().id());
     }
 
     @Test
@@ -280,11 +269,11 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void shouldKeepTheLiveStandingWhenARequestedReviewReplacesItsClaim() {
+    void shouldKeepTheLiveStandingWhenARequestedReviewReplacesItsResult() {
         add(1, ResultOutcome.NOT_MET);
         var live = data.getFirst();
         var before = card().standing();
-        var requested = replace(live, 5, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.NEWER_RESULT);
+        var requested = replace(live, 5, ResultOutcome.MET, ReviewOrigin.REQUEST);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(before);
@@ -292,17 +281,11 @@ class PracticeStandingServiceTest {
         assertThat(standing.liveRuns())
                 .extracting(view -> view.result().id())
                 .containsExactly(live.result().id());
-        // The quote follows the current claim: the clean re-review, not the replaced problem.
+        // The quote follows the result that holds: the clean re-review, not the replaced problem.
         assertThat(standing.dto().toWorkOn()).isEmpty();
         assertThat(standing.dto().strengths())
                 .extracting(PracticeStandingResultDTO::resultId)
                 .containsExactly(requested.result().id());
-        // Records are values: the replaced claim is the list's current entry, not the copy held in `live`.
-        assertThat(data)
-                .filteredOn(view -> view.result().id().equals(live.result().id()))
-                .singleElement()
-                .extracting(view -> view.result().endReason())
-                .isEqualTo(NoLongerHolds.NEWER_RESULT);
     }
 
     @Test
@@ -310,7 +293,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         var live = data.getFirst();
         var before = card().standing();
-        replace(live, 5, ResultOutcome.MET, ReviewOrigin.EVENT, NoLongerHolds.NEWER_RESULT);
+        replace(live, 5, ResultOutcome.MET, ReviewOrigin.EVENT);
         data.set(1, sealedIn(data.get(1), FeedbackMode.OFF));
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
@@ -325,7 +308,7 @@ class PracticeStandingServiceTest {
     void shouldCountAnObservationSealedLiveAfterThePracticeLeftFeedbackModeOff() {
         add(1, ResultOutcome.NOT_MET);
         data.set(0, sealedIn(data.getFirst(), FeedbackMode.OFF));
-        replace(data.getFirst(), 5, ResultOutcome.MET, ReviewOrigin.EVENT, NoLongerHolds.NEWER_RESULT);
+        replace(data.getFirst(), 5, ResultOutcome.MET, ReviewOrigin.EVENT);
         data.set(1, sealedIn(data.get(1), FeedbackMode.AUTOMATIC));
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
@@ -338,23 +321,10 @@ class PracticeStandingServiceTest {
     void shouldKeepTheLiveStandingWhenARequestedReviewReachesNoVerdict() {
         add(1, ResultOutcome.NOT_MET);
         var before = card().standing();
-        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST, NoLongerHolds.NEWER_RESULT);
+        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST);
 
         assertThat(card().standing()).isEqualTo(before);
         assertThat(card().basis()).isEqualTo(StandingBasis.CURRENT_REVIEWS);
-    }
-
-    @Test
-    void shouldKeepTheLiveRunWhenTheWorkChangedBeforeTheRequest() {
-        add(1, ResultOutcome.NOT_MET);
-        var live = data.getFirst();
-        replace(live, 5, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.WORK_CHANGED);
-
-        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
-        assertThat(standing.liveRuns())
-                .extracting(view -> view.result().id())
-                .containsExactly(live.result().id());
-        assertThat(standing.dto().toWorkOn()).isEmpty();
     }
 
     @Test
@@ -362,7 +332,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         var live = data.getFirst();
         var before = card().standing();
-        end(live, NoLongerHolds.WORK_CHANGED, now.minusSeconds(1));
+        withFreshness(live.result().id(), Freshness.lapsed(NoLongerHolds.WORK_CHANGED, null));
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(before);
@@ -370,46 +340,16 @@ class PracticeStandingServiceTest {
         assertThat(standing.liveRuns())
                 .extracting(view -> view.result().id())
                 .containsExactly(live.result().id());
-        // The ended result counts, but it is no current proof to quote.
+        // The result counts, but it is no current proof to quote.
         assertThat(standing.dto().toWorkOn()).isEmpty();
     }
 
     @Test
-    void shouldPreferANewerLiveRunOverTheOneAWorkChangeEnded() {
-        add(1, ResultOutcome.NOT_MET);
-        var newer = replace(data.getFirst(), 5, ResultOutcome.MET, ReviewOrigin.EVENT, NoLongerHolds.WORK_CHANGED);
-
-        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
-        assertThat(standing.liveRuns())
-                .extracting(view -> view.result().id())
-                .containsExactly(newer.result().id());
-    }
-
-    @ParameterizedTest
-    @EnumSource(
-            value = NoLongerHolds.class,
-            names = {"REPAIRED", "REMOVED"})
-    void shouldEndTheLiveRunAtARepairOrRemoval(NoLongerHolds reason) {
-        add(1, ResultOutcome.NOT_MET);
-        end(data.getFirst(), reason, now.minusSeconds(1));
-
-        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
-        assertThat(standing.dto().standing()).isEqualTo(PracticeStanding.NOT_OBSERVED);
-        assertThat(standing.liveRuns()).isEmpty();
-    }
-
-    @Test
-    void shouldSkipAnOutrankedResultBetweenAWorkChangeAndARequest() {
+    void shouldSkipALiveResultThatTheRequestedOneHadReplacedBeforeItWasRecorded() {
         add(1, ResultOutcome.NOT_MET);
         var live = data.getFirst();
-        var outranked = ReviewTestData.view(
-                live.result().itemId(),
-                UUID.randomUUID(),
-                now.minus(Duration.ofDays(7)),
-                new ItemKind("scm.pull_request"),
-                ResultOutcome.MET);
-        data.add(ended(outranked, NoLongerHolds.NEWER_RESULT, outranked.result().recordedAt()));
-        replace(live, 5, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.WORK_CHANGED);
+        replace(live, 5, ResultOutcome.MET, ReviewOrigin.REQUEST);
+        recordedLate(live, 4, 6);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.liveRuns())
@@ -418,20 +358,10 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void shouldNotReachPastARepairToAnEarlierWorkChange() {
-        add(1, ResultOutcome.NOT_MET);
-        var repaired = replace(data.getFirst(), 3, ResultOutcome.MET, ReviewOrigin.EVENT, NoLongerHolds.WORK_CHANGED);
-        replace(repaired, 5, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.REPAIRED);
-
-        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
-        assertThat(standing.liveRuns()).isEmpty();
-    }
-
-    @Test
     void shouldPreferANewerLiveRunOverTheOneARequestReplaced() {
         add(1, ResultOutcome.NOT_MET);
-        var requested = replace(data.getFirst(), 4, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.NEWER_RESULT);
-        var newer = replace(requested, 6, ResultOutcome.MET, ReviewOrigin.EVENT, NoLongerHolds.NEWER_RESULT);
+        var requested = replace(data.getFirst(), 4, ResultOutcome.MET, ReviewOrigin.REQUEST);
+        var newer = replace(requested, 6, ResultOutcome.MET, ReviewOrigin.EVENT);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.liveRuns())
@@ -440,16 +370,10 @@ class PracticeStandingServiceTest {
     }
 
     @Test
-    void shouldNotLetAnOutrankedResultHoldOrBreakTheClaim() {
+    void shouldNotLetALateResultOfAnEarlierReviewReplaceTheResultOfALaterOne() {
         add(2, ResultOutcome.NOT_MET);
         var live = data.getFirst();
-        var late = ReviewTestData.view(
-                live.result().itemId(),
-                UUID.randomUUID(),
-                now.minus(Duration.ofDays(9)),
-                new ItemKind("scm.pull_request"),
-                ResultOutcome.MET);
-        data.add(ended(late, NoLongerHolds.NEWER_RESULT, late.result().recordedAt()));
+        recordedLate(live, 1, 3);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.liveRuns())
@@ -509,7 +433,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         earlier(0);
         var before = card().standing();
-        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST, NoLongerHolds.NEWER_RESULT);
+        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(before);
@@ -525,7 +449,7 @@ class PracticeStandingServiceTest {
     void shouldNotResurrectAnEarlierReviewThatACurrentReviewReplaced() {
         add(1, ResultOutcome.NOT_MET);
         earlier(0);
-        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.EVENT, NoLongerHolds.NEWER_RESULT);
+        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.EVENT);
 
         assertThat(card().standing()).isEqualTo(PracticeStanding.NO_OPPORTUNITY);
         assertThat(card().basis()).isNull();
@@ -547,16 +471,6 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         when(visibility.permitsStandingAt(eq(1L), anyCollection(), any())).thenReturn(Set.of());
 
-        assertThat(card().standing()).isEqualTo(PracticeStanding.NOT_OBSERVED);
-    }
-
-    @Test
-    void shouldReadNoStandingWhenTheStandingFencesRefuseARowThatAWorkChangeEnded() {
-        add(1, ResultOutcome.NOT_MET);
-        end(data.getFirst(), NoLongerHolds.WORK_CHANGED, now.minusSeconds(1));
-        assertThat(card().standing()).isEqualTo(PracticeStanding.MIXED);
-        when(visibility.permitsStandingAt(eq(1L), anyCollection(), any())).thenReturn(Set.of());
-
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(PracticeStanding.NOT_OBSERVED);
         assertThat(standing.liveRuns()).isEmpty();
@@ -567,7 +481,7 @@ class PracticeStandingServiceTest {
         add(1, ResultOutcome.NOT_MET);
         add(2, ResultOutcome.MET);
         add(3, ResultOutcome.MET);
-        replace(data.getFirst(), 5, ResultOutcome.MET, ReviewOrigin.REQUEST, NoLongerHolds.NEWER_RESULT);
+        replace(data.getFirst(), 5, ResultOutcome.MET, ReviewOrigin.REQUEST);
 
         var workspace = service.getCurrentWorkspaceStandings(1L, List.of(7L, 8L));
         var reader = Objects.requireNonNull(workspace.byDeveloper().get(7L));
@@ -596,25 +510,28 @@ class PracticeStandingServiceTest {
         return snapshot.practices().values().iterator().next();
     }
 
-    /** Ends the result of {@code view}, which the history holds, as ResultAdmission does. */
-    private void end(ResultView view, NoLongerHolds reason, Instant at) {
-        data.set(data.indexOf(view), ended(view, reason, at));
-    }
-
-    // Writes what ResultAdmission writes when a later review claims the same work: the prior claim ends at the
-    // later recording.
-    private ResultView replace(
-            ResultView prior, long day, ResultOutcome outcome, ReviewOrigin origin, NoLongerHolds reason) {
-        var next = ReviewTestData.view(
-                prior.result().itemId(),
-                UUID.randomUUID(),
-                now.minus(Duration.ofDays(10 - day)),
-                new ItemKind("scm.pull_request"),
-                outcome);
+    /** A later review of the work that {@code prior} is about. Its result replaces that of {@code prior}. */
+    private ResultView replace(ResultView prior, long day, ResultOutcome outcome, ReviewOrigin origin) {
+        var next = onWorkOf(prior, day, outcome);
         next.review().setOrigin(origin);
-        end(prior, reason, next.result().recordedAt());
         data.add(next);
         return next;
+    }
+
+    /** A Met result of the same work that a review ordered on {@code orderedDay} recorded on {@code recordedDay}. */
+    private void recordedLate(ResultView prior, long orderedDay, long recordedDay) {
+        var late = onWorkOf(prior, recordedDay, ResultOutcome.MET);
+        late.review().setOrderedAt(onDay(orderedDay));
+        data.add(late);
+    }
+
+    private ResultView onWorkOf(ResultView prior, long day, ResultOutcome outcome) {
+        return ReviewTestData.view(
+                prior.result().itemId(), UUID.randomUUID(), onDay(day), new ItemKind("scm.pull_request"), outcome);
+    }
+
+    private Instant onDay(long day) {
+        return now.minus(Duration.ofDays(10 - day));
     }
 
     private static ResultView sealedIn(ResultView view, FeedbackMode mode) {
@@ -659,7 +576,6 @@ class PracticeStandingServiceTest {
     }
 
     private void add(long id, ResultOutcome outcome) {
-        data.add(ReviewTestData.view(
-                id, UUID.randomUUID(), now.minus(Duration.ofDays(10 - id)), new ItemKind("scm.pull_request"), outcome));
+        data.add(ReviewTestData.view(id, UUID.randomUUID(), onDay(id), new ItemKind("scm.pull_request"), outcome));
     }
 }

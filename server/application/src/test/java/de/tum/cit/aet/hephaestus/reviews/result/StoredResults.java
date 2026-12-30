@@ -109,7 +109,6 @@ public class StoredResults {
     }
 
     private static String key(ProblemCandidate problem) {
-        return ResultProofMapper.CHOSEN_KEY
-                + (problem.key() == null ? "problem-" + problem.position() : problem.key());
+        return ResultProofMapper.CHOSEN_KEY + (problem.key() == null ? "problem-" + problem.position() : problem.key());
     }
 }

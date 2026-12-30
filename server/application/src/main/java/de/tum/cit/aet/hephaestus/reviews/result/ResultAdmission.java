@@ -146,8 +146,10 @@ public class ResultAdmission {
             }
             if (!named.add(id)) throw new IllegalArgumentException("The answer names one problem twice.");
             seen.put(problem.position(), id);
+            var before = byId.get(id);
+            boolean again = before != null && before.sightings().stream().anyMatch(ProblemStates.Placed::seen);
             news.add(new ResultsAdmitted.ProblemNews(
-                    id, byId.containsKey(id) ? ResultsAdmitted.News.AGAIN : ResultsAdmitted.News.FIRST));
+                    id, again ? ResultsAdmitted.News.AGAIN : ResultsAdmitted.News.FIRST));
             written.add(Sighting.builder()
                     .resultId(resultId)
                     .problemId(id)

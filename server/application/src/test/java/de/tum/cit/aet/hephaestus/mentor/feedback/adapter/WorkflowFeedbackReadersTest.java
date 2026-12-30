@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
@@ -187,7 +188,8 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
         var current = Result.builder()
                 .id(snapshot.id())
                 .workspaceId(1)
-                .aboutAccountId(PERSON).aboutRole("AUTHOR")
+                .aboutAccountId(PERSON)
+                .aboutRole("AUTHOR")
                 .practiceId(practiceId)
                 .itemId(item)
                 .build();
@@ -278,7 +280,7 @@ class WorkflowFeedbackReadersTest extends BaseUnitTest {
                 assignment.practice().practiceVersionId(),
                 assignment.item().itemId(),
                 Objects.requireNonNull(assignment.version()).value(),
-                PERSON,
+                About.account(PERSON, "AUTHOR"),
                 ResultOutcome.NOT_MET,
                 words,
                 "The change needs a clearer description.",

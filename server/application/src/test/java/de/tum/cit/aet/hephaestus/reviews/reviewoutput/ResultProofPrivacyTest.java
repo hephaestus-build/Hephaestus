@@ -6,12 +6,16 @@ import static org.mockito.Mockito.mock;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.DeliveredWorkFeedbackCopyDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRecords;
 import de.tum.cit.aet.hephaestus.reviews.problem.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.NotReadLines;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCommunicationRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFeedback;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultProofMapper;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -24,7 +28,11 @@ class ResultProofPrivacyTest extends BaseUnitTest {
     private final JsonMapper json = new JsonMapper();
     private final ResultPresentation presentation = new ResultPresentation(
             mock(ResultMarkRepository.class),
+            mock(SightingRepository.class),
             mock(ProblemRepository.class),
+            mock(ProblemRecords.class),
+            mock(EvidenceRepository.class),
+            mock(ResultProofMapper.class),
             mock(ProductReferenceQuery.class),
             mock(ResultCommunicationRepository.class),
             mock(ResultFeedback.class),
@@ -42,8 +50,10 @@ class ResultProofPrivacyTest extends BaseUnitTest {
 
     @Test
     void inaccessibleProofHasAnExplicitNullWireValue() {
-        var result =
-                Result.builder().evidence(new JsonMapper().createObjectNode()).build();
+        var result = Result.builder()
+                .workspaceId(1)
+                .recordedSourceKinds(new String[] {"scm.pull-request.diff"})
+                .build();
         assertThat(presentation.evidence(result, false)).isNull();
     }
 

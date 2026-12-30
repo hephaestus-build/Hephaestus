@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
-import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
@@ -29,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
+import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 
 record RunJudgment(Map<String, PinnedSources.Entry> sources) {
@@ -106,8 +106,6 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
             explanation.add(statement);
             if (outcome == ResultOutcome.NOT_MET) {
                 String why = claim.has("why") ? readerText(claim, "why") : statement;
-                // A start gives no known problem yet, so an answer cannot name one.
-                require(!claim.has("known"), "invalid");
                 problems.add(new ProblemCandidate(
                         problems.size(),
                         claim.has("key") ? text(claim, "key") : null,
@@ -116,7 +114,9 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                         why,
                         quotes,
                         new StateBasis(why, search),
-                        claim.has("nextStep") ? readerText(claim, "nextStep") : null));
+                        claim.has("nextStep") ? readerText(claim, "nextStep") : null,
+                        // Admission refuses a problem that this item does not have for the practice and the subject.
+                        claim.has("known") ? UUID.fromString(text(claim, "known")) : null));
             }
         }
         var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE

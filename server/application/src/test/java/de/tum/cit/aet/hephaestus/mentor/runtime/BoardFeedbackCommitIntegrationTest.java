@@ -38,24 +38,36 @@ import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;
 import de.tum.cit.aet.hephaestus.reviews.review.BoardStorageData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.CitationVerification;
+import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoardReviewUse;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.DutyBasis;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedBoardReviewHandoff;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
+import de.tum.cit.aet.hephaestus.reviews.spi.WorkflowFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.BoardRows;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.ElementAnchor;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -150,6 +162,9 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
+    private StoredResults stored;
+
+    @Autowired
     private AccountRepository accounts;
 
     @Autowired
@@ -210,7 +225,7 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
         item = submitted.item(scenario.workspace(), board.boardId());
         Instant sealedAt = Instant.now().minus(1, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
         base = data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, version.toString());
-        review = boardReview(base, sealedAt, true);
+        review = boardReview(base, true);
         result = resultWithProblem(base, review);
         admitSealedReview();
         var modelRoutes = mock(RunModelRoutes.class);
@@ -675,16 +690,15 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(result);
     }
 
-    /** What the Mentor reads for the member while the result is current and names {@code person}. */
+    /** What the Mentor reads for the member while the result is about {@code person}. */
     private List<UUID> currentResultsAbout(@Nullable Long person) {
-        // A result never changes the person that it names, so the guards refuse this fixture write.
+        // A result never changes, so the guards refuse this fixture write.
         app.execute("SET LOCAL session_replication_role = replica;"
-                + " UPDATE result SET ended_at = NULL, end_reason = NULL, person_account_id = " + person
-                + " WHERE id = '" + result + "'; SET LOCAL session_replication_role = origin");
+                + " UPDATE result SET about_account_id = " + person + ", about_role = "
+                + (person == null ? "NULL" : "'AUTHOR'") + " WHERE id = '" + result
+                + "'; SET LOCAL session_replication_role = origin");
         long practice = Objects.requireNonNull(scenario.practice().getId());
-        return feedbackQueries
-                .findPageSupport(workspace, student, practice, Instant.EPOCH, ResultMarkKind.INCORRECT)
-                .stream()
+        return feedbackQueries.findPageSupport(workspace, student, practice, Instant.EPOCH).stream()
                 .map(Result::getId)
                 .toList();
     }
@@ -782,15 +796,10 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
 
     private UUID earlierReview(long author) {
         UUID earlierVersion = submitted.version(scenario.workspace(), board.boardId(), author, "Cup return, first try");
-        owner.update(
-                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?"
-                        + " AND ended_at IS NULL",
-                base.getId(),
-                workspace);
         Instant sealedAt = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
         Result earlierBase =
                 data.result(scenario, ResultOutcome.DOES_NOT_APPLY, sealedAt, sealedAt, earlierVersion.toString());
-        UUID earlier = boardReview(earlierBase, sealedAt, false);
+        UUID earlier = boardReview(earlierBase, false);
         UUID earlierResult = resultWithProblem(earlierBase, earlier);
         assertThat(reads.previousForBoard(workspace, board.boardId(), review))
                 .map(SealedReviewReads.PreviousBoardReview::reviewId)
@@ -828,15 +837,6 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                         .toList()));
     }
 
-    /** One citation of the version's element, as the server admits it. */
-    private static String citation(String versionId) {
-        return """
-                {"sourceKind":"design.work.elements","sourcePath":"context/board.json","path":"context/board.json",
-                 "startLine":1,"endLine":1,"quote":"Stairs only","anchor":{"versionId":"%s","snapshotKey":"main",
-                 "elementId":"%s","kind":"figma.sticky","labelAtCapture":"Sticky note"}}
-                """.formatted(versionId, BoardStorageData.ELEMENT);
-    }
-
     private BoardAttemptLease prepared() {
         takeUp();
         return prepareClaim();
@@ -865,26 +865,17 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A board review of the version that its sender asked for, copied from the scenario's personal review. */
-    private UUID boardReview(Result base, Instant sealedAt, boolean running) {
+    private UUID boardReview(Result base, boolean running) {
         UUID id = UUID.randomUUID();
-        owner.update(
-                """
+        owner.update("""
                 INSERT INTO review SELECT (jsonb_populate_record(NULL::review, to_jsonb(v) || jsonb_build_object(
                   'id', ?::text, 'event_id', NULL, 'request_key', NULL, 'request_digest', NULL, 'item_id', ?::bigint,
                   'item_kind', 'design.board', 'audience', 'BOARD', 'requested_by_id', ?::bigint,
-                  'version_kind', 'SUBMITTED_VERSION', 'feedback_producer', 'BOARD', 'sealed_at', ?::timestamptz,
+                  'version_kind', 'SUBMITTED_VERSION', 'feedback_producer', 'BOARD',
                   'status', CASE WHEN ? THEN 'RUNNING' ELSE 'COMPLETE' END,
                   'completed_at', CASE WHEN ? THEN NULL ELSE v.completed_at END))).*
                 FROM review v WHERE v.id = ? AND v.workspace_id = ?
-                """,
-                id.toString(),
-                item,
-                student,
-                Timestamp.from(sealedAt),
-                running,
-                running,
-                base.getReviewId(),
-                workspace);
+                """, id.toString(), item, student, running, running, base.getReviewId(), workspace);
         owner.update("""
                 INSERT INTO review_practice SELECT (jsonb_populate_record(NULL::review_practice, to_jsonb(p)
                   || jsonb_build_object('review_id', ?::text))).*
@@ -896,37 +887,51 @@ class BoardFeedbackCommitIntegrationTest extends BaseIntegrationTest {
                     'job_id', NULL))).*
                 FROM review_item m WHERE m.review_id = ? AND m.workspace_id = ?
                 """, id.toString(), item, base.getReviewId(), workspace);
-        // The personal original ends, so the board's copy is the only current result of its practice and item.
-        owner.update(
-                "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ? AND workspace_id = ?",
-                base.getId(),
-                workspace);
         return id;
     }
 
-    /**
-     * The board review's result: a copy of the base result on the board's item, {@code NOT_MET} with one problem, in one
-     * statement because the database checks the problem count at the end of the statement.
-     */
+    /** The board review's result, {@code NOT_MET} with one problem, on the version and at the time of {@code base}. */
     private UUID resultWithProblem(Result base, UUID reviewId) {
-        UUID id = UUID.randomUUID();
         String read = Objects.requireNonNull(base.getRevision());
-        String citations = "[" + citation(read) + "]";
-        owner.update("""
-                WITH copied AS (INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r)
-                  || jsonb_build_object('id', ?::text, 'review_id', ?::text, 'item_id', ?::bigint,
-                    'person_account_id', NULL, 'outcome', 'NOT_MET', 'ended_at', r.recorded_at,
-                    'end_reason', 'REPLACED', 'evidence', (r.evidence - 'inapplicability')
-                      || jsonb_build_object('citations', ?::jsonb)))).*
-                  FROM result r WHERE r.id = ? AND r.workspace_id = ? RETURNING id, workspace_id)
-                INSERT INTO problem(id, workspace_id, result_id, position, severity, summary, explanation, citations,
-                  basis, identity)
-                SELECT gen_random_uuid(), workspace_id, id, 0, 'MINOR', 'The route has no fallback',
-                  'The route has no fallback', ?::jsonb,
-                  '{"type":"duty","criterionQuote":"Plan a fallback","event":0,"explanation":"The route has no fallback"}'::jsonb,
-                  'key:route-fallback' FROM copied
-                """, id.toString(), reviewId.toString(), item, citations, base.getId(), workspace, citations);
-        return id;
+        String quote = "Stairs only";
+        // One citation of the version's element, as the server admits it.
+        var citation = new EvidenceCitation(
+                new SourceKind("design.work.elements"),
+                "context/board.json",
+                "context/board.json",
+                null,
+                null,
+                1,
+                1,
+                quote,
+                new CitationProof(
+                        CitationVerificationStatus.VERIFIED, "a".repeat(64), CitationVerification.quoteDigest(quote)),
+                new ElementAnchor(read, "main", BoardStorageData.ELEMENT, "figma.sticky", "Sticky note"));
+        String words = "The route has no fallback";
+        var problem = new ProblemCandidate(
+                0,
+                "route-fallback",
+                Severity.MINOR,
+                words,
+                words,
+                List.of(citation),
+                new DutyBasis("Plan a fallback", 0, words),
+                null);
+        var answer = new ResultCandidate(
+                base.getPracticeId(),
+                Objects.requireNonNull(base.getPracticeVersionId()),
+                item,
+                read,
+                About.WORK,
+                ResultOutcome.NOT_MET,
+                words,
+                words,
+                new ResultEvidence(List.of(citation), null, null, List.of()),
+                null,
+                WorkflowFacts.empty(),
+                List.of(problem));
+        return stored.store(workspace, reviewId, "design.board", answer, base.getEvidenceCopyId(), base.getRecordedAt())
+                .getId();
     }
 
     /** The seal's intake of the board review, under the seal's copy fence. */

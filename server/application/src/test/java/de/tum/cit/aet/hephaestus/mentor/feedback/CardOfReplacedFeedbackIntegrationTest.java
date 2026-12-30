@@ -449,11 +449,10 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractFeedbackCardIntegrat
         var unread = unreadWithAPostedCopy();
         if (replaced) replaceUnanswered(unread, otherWork());
         else narrowTheMode();
-        var problem = problems.findByWorkspaceIdAndResultIdInOrderByResultIdAscPositionAsc(
-                        workspace.getId(), List.of(supportingResult.getId()))
+        var problem = sightings
+                .findSeen(workspace.getId(), List.of(supportingResult.getId()))
                 .getFirst()
-                .getId();
-        jdbc.update("UPDATE problem SET identity = 'cover-failure' WHERE id = ?", problem);
+                .getProblemId();
         assertThat(answeredForALaterReview(problem)).isEmpty();
 
         disagree(disagreeWith(unread)).isOk();

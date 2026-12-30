@@ -227,17 +227,13 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowNoPlaceOfAMigratedResultWithACitationThatNamesNoSource() {
+    void shouldShowNoPlaceOfAMigratedResultThatLeftASourceUnnamed() {
         var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
         permit(result);
-        // Only a migration writes such a row, and the guard for new results refuses it.
+        // Only the migration of an earlier release writes such a row, and a stored result cannot change.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.sql("SET LOCAL session_replication_role=replica").update();
-            jdbc.sql("""
-                UPDATE result SET evidence_version=0,
-                    evidence=jsonb_set(evidence,'{citations}',evidence->'citations' || '[{}]'::jsonb)
-                WHERE workspace_id=:ws AND id=:id
-                """)
+            jdbc.sql("UPDATE result SET evidence_version=0,source_kinds=NULL WHERE workspace_id=:ws AND id=:id")
                     .param("ws", result.getWorkspaceId())
                     .param("id", result.getId())
                     .update();

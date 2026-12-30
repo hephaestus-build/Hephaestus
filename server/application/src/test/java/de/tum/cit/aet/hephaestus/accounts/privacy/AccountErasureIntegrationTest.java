@@ -1966,7 +1966,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         Long remainingResults =
                 jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, targetResult.getId());
         Long remainingProblems =
-                jdbc.queryForObject("SELECT count(*) FROM problem WHERE result_id=?", Long.class, targetResult.getId());
+                jdbc.queryForObject("SELECT count(*) FROM problem WHERE about_account_id=?", Long.class, targetId);
         assertThat(receipt.getState())
                 .as(
                         "erasure failure: %s; result rows=%s; problem rows=%s",
@@ -1976,10 +1976,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         assertThat(remainingProblems).isZero();
         Map<String, Long> erased = PersonDataReceiptCounts.of(mapper, receipt.getCompletedJson());
         assertThat(erased).containsEntry("result", 1L).containsEntry("problem", 1L);
+        for (String proof : List.of("sighting", "evidence"))
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM " + proof + " WHERE result_id=?", Long.class, targetResult.getId()))
+                    .isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id=?", Long.class, otherResult.getId()))
                 .isOne();
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM problem WHERE result_id=?", Long.class, otherResult.getId()))
+                        "SELECT count(*) FROM problem p JOIN sighting s ON s.problem_id=p.id WHERE s.result_id=?",
+                        Long.class,
+                        otherResult.getId()))
                 .isOne();
     }
 
@@ -2979,7 +2985,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         // A trial that read the person's work: a copy of one of their reviews, ended with its membership tried.
         UUID source = jdbc.queryForObject("""
                         SELECT r.id FROM review r WHERE r.kind='ITEM' AND EXISTS (SELECT 1 FROM result x
-                         WHERE (x.review_id, x.workspace_id) = (r.id, r.workspace_id) AND x.person_account_id = ?)
+                         WHERE (x.review_id, x.workspace_id) = (r.id, r.workspace_id) AND x.about_account_id = ?)
                          ORDER BY r.id LIMIT 1
                         """, UUID.class, targetAccount.getId());
         UUID trial = UUID.randomUUID();
@@ -3182,7 +3188,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                                 Stream.of(onWork.getId(), secondWork.getId()))
                         .map(UUID::toString)
                         .toList());
-        // One of them is the earlier result that the fixture's problem lineage compares with, and one belongs to the
+        // One of them is the earlier result that saw the same problem, and one belongs to the
         // private review that the person asked for and names nobody.
         assertThat(counts.get("result")).isEqualTo(6L);
         assertThat(export.path("stores").path("result"))
@@ -3190,7 +3196,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 .singleElement()
                 .satisfies(row -> {
                     assertThat(row.path("summary").asString()).isEqualTo(PersonErasureAllStoresFixture.CANARY);
-                    assertThat(row.path("person_account_id").isNull()).isTrue();
+                    assertThat(row.path("about_account_id").isNull()).isTrue();
                 });
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
