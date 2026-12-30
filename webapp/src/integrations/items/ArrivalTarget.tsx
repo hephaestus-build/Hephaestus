@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useRef, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, type ReactElement } from "react";
 import { ArrivalHighlight } from "@/components/patterns/details/ArrivalHighlight";
 
 export interface Arrival {
@@ -8,15 +8,15 @@ export interface Arrival {
 
 export const ItemArrival = createContext<Arrival | undefined>(undefined);
 
-export function ArrivalTarget({ part, id, children }: Arrival & { children: ReactNode }) {
+export function ArrivalTarget({ part, id, children }: Arrival & { children: ReactElement }) {
 	const target = use(ItemArrival);
 	if (target?.part !== part || target.id !== id || id.trim() === "") {
-		return <>{children}</>;
+		return children;
 	}
 	return <ArrivalMark key={id}>{children}</ArrivalMark>;
 }
 
-function ArrivalMark({ children }: { children: ReactNode }) {
+function ArrivalMark({ children }: { children: ReactElement }) {
 	const ref = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		// The level sets focus when it opens. Scroll after that without stealing focus.

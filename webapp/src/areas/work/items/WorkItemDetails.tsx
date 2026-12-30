@@ -1,5 +1,6 @@
 import { Suspense, type ReactElement, type ReactNode } from "react";
 import type { GetWorkItemResponse, VisibleReference, WorkItem, WorkResult } from "@/api/types.gen";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -51,6 +52,7 @@ export type WorkItemState = PanelState<{
 }>;
 
 interface WorkItemDetailsProps extends ItemLinks {
+	lineResult?: { anchor: string; result: WorkResult; history?: ReactNode; threadId?: string };
 	openInFrame?: boolean;
 	part?: string;
 	state: WorkItemState;
@@ -94,6 +96,7 @@ export function WorkItemDetails({
 	state,
 	frame,
 	openInFrame,
+	lineResult,
 	part,
 	...navigation
 }: WorkItemDetailsProps) {
@@ -167,6 +170,7 @@ export function WorkItemDetails({
 						state={state}
 						frame={frame}
 						part={part}
+						lineResult={lineResult?.anchor === part ? lineResult : undefined}
 						parts={{
 							...navigation,
 							density: drawer ? "level" : "page",
@@ -233,13 +237,21 @@ function NativeItem({
 	frame,
 	parts,
 	part,
+	lineResult,
 }: {
 	state: Extract<WorkItemState, { status: "ready" }>;
 	frame: WorkItemDetailsProps["frame"];
 	part?: string;
 	parts: ItemParts;
+	lineResult?: WorkItemDetailsProps["lineResult"];
 }) {
-	const content = part === undefined ? state.renderItem?.(parts) : state.renderPart?.(part, parts);
+	const result =
+		lineResult &&
+		state.review?.results?.find(({ resultId }) => resultId === lineResult.result.resultId);
+	const content =
+		part === undefined
+			? state.renderItem?.(parts)
+			: state.renderPart?.(part, { ...parts, threadId: result ? lineResult.threadId : undefined });
 	const native = (
 		<Suspense
 			fallback={
@@ -249,8 +261,32 @@ function NativeItem({
 			}
 		>
 			<FindingTargets revision={parts.revision}>
-				{content ?? (
-					<p className="text-sm text-muted-foreground">This part of the work is unavailable.</p>
+				{content && result ? (
+					<div className="@container">
+						<div className="grid min-w-0 grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+							<div className="min-w-0">{content}</div>
+							<Section
+								title={<ReviewTitle />}
+								level={parts.level}
+								className={reviewSurface}
+								size="sm"
+							>
+								<div className="grid gap-2 text-sm">
+									<ResultTitle result={result} resultLink={parts.resultLink} />
+									{hasText(result.explanation) && (
+										<p className="wrap-anywhere whitespace-pre-wrap">{result.explanation}</p>
+									)}
+									{lineResult.history != null && (
+										<div className="text-xs wrap-anywhere text-muted-foreground">
+											{lineResult.history}
+										</div>
+									)}
+								</div>
+							</Section>
+						</div>
+					</div>
+				) : (
+					(content ?? <p className="text-sm text-muted-foreground">Content unavailable</p>)
 				)}
 			</FindingTargets>
 		</Suspense>
@@ -262,6 +298,39 @@ function NativeItem({
 			<div>{frame.back}</div>
 			{native}
 		</PageLayout>
+	);
+}
+
+const reviewSurface = "min-w-0 rounded-lg border bg-card p-4 text-card-foreground";
+
+function ReviewTitle() {
+	return (
+		<span className="inline-flex items-center gap-2">
+			<HephaestusMark />
+			Hephaestus review
+		</span>
+	);
+}
+
+function ResultTitle({
+	result,
+	resultLink,
+}: {
+	result: WorkResult;
+	resultLink?: ItemLinks["resultLink"];
+}) {
+	const { resultId, practiceName, outcome } = result;
+	return (
+		<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+			{resultLink ? (
+				<InlineLink render={resultLink(resultId)} tone="action">
+					{practiceName}
+				</InlineLink>
+			) : (
+				<span className="font-medium wrap-anywhere">{practiceName}</span>
+			)}
+			<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+		</div>
 	);
 }
 
@@ -313,28 +382,22 @@ function ItemReview({
 			)}
 			{review.results && review.results.length > 0 && (
 				<ul aria-label="Practice results" className="divide-y text-sm">
-					{review.results.map(({ resultId, practiceName, outcome, explanation, evidence }) => (
-						<li
-							id={`result-${resultId}`}
-							key={resultId}
-							className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
-						>
-							<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-								{resultLink ? (
-									<InlineLink render={resultLink(resultId)} tone="action">
-										{practiceName}
-									</InlineLink>
-								) : (
-									<span className="font-medium wrap-anywhere">{practiceName}</span>
+					{review.results.map((result) => {
+						const { resultId, explanation, evidence } = result;
+						return (
+							<li
+								id={`result-${resultId}`}
+								key={resultId}
+								className="grid scroll-mt-4 gap-1 py-3 first:pt-0 last:pb-0"
+							>
+								<ResultTitle result={result} resultLink={resultLink} />
+								{!evidence && hasText(explanation) && (
+									<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
 								)}
-								<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
-							</div>
-							{!evidence && hasText(explanation) && (
-								<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
-							)}
-							<ReviewedItem value={reference}>{evidence}</ReviewedItem>
-						</li>
-					))}
+								<ReviewedItem value={reference}>{evidence}</ReviewedItem>
+							</li>
+						);
+					})}
 				</ul>
 			)}
 		</Section>
