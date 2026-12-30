@@ -136,6 +136,10 @@ public class ResultAdmissionWriter {
                 review.setReport(json.valueToTree(report));
                 member.tried();
             } else {
+                // A listener of the admission reads the mode.
+                var practice = Objects.requireNonNull(practiceById.get(first.practiceId()));
+                if (practice.getSealedFeedbackMode() == null)
+                    practice.setSealedFeedbackMode(modes.getOrDefault(first.practiceId(), FeedbackMode.OFF));
                 for (var c : group)
                     admitted.add(admission
                             .admit(
@@ -146,9 +150,6 @@ public class ResultAdmissionWriter {
                                     at)
                             .result()
                             .getId());
-                var practice = Objects.requireNonNull(practiceById.get(first.practiceId()));
-                if (practice.getSealedFeedbackMode() == null)
-                    practice.setSealedFeedbackMode(modes.getOrDefault(first.practiceId(), FeedbackMode.OFF));
                 member.judge();
             }
             member.setAttemptedAt(at);
