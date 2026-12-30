@@ -296,7 +296,7 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Test
     void shouldKeepIssuesAndCodeFactsFromAReaderWhomGitLabGivesOnlyTheMergeRequests(
-            @Autowired WorkReads reads, @Autowired WorkItemRows rows) {
+            @Autowired WorkReads reads, @Autowired WorkItemListRepository rows) {
         provider = ensureGitLabProvider();
         User reader =
                 userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), "gitlab-reader", provider));
@@ -347,8 +347,9 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .toList();
     }
 
-    private static WorkItemRowDTO only(WorkItemRows rows, long workspace, long account) {
-        var filter = new WorkItemRows.Filter(query("tool", "GITLAB"), null, null, null, null, null, Instant.now());
+    private static WorkItemRowDTO only(WorkItemListRepository rows, long workspace, long account) {
+        var filter =
+                new WorkItemListRepository.Filter(query("tool", "GITLAB"), null, null, null, null, null, Instant.now());
         var content = rows.page(workspace, account, filter, false, null, 5).content();
         assertThat(content).hasSize(1);
         return content.getFirst();

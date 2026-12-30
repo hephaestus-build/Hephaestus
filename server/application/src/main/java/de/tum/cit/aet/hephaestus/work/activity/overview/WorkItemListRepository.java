@@ -50,7 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-class WorkItemRows {
+class WorkItemListRepository {
     static final int GROUPS = 500;
     private static final String PULL = "'" + ScmItemEvents.PULL_REQUEST.value() + "'";
     private static final String ISSUE = "'" + ScmItemEvents.ISSUE.value() + "'";
@@ -157,7 +157,7 @@ class WorkItemRows {
             @Nullable Long upper) {}
 
     /** @param oldestFirst by opening, oldest first; otherwise by the latest recorded change, newest first */
-    Listed page(
+    public Listed page(
             long workspaceId, long accountId, Filter filter, boolean oldestFirst, @Nullable Position after, int size) {
         var statement = new Statement(workspaceId, access.features(workspaceId, accountId), filter);
         var sql = new StringBuilder("SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool,")
@@ -205,7 +205,7 @@ class WorkItemRows {
      * @param previous the same question for the period before; null if the question has no such period
      * @param by keys of {@link #GROUP}, {@code day}, {@code stage} or {@code person}; the service checked them
      */
-    Counted counts(long workspaceId, long accountId, Filter filter, @Nullable Filter previous, List<String> by) {
+    public Counted counts(long workspaceId, long accountId, Filter filter, @Nullable Filter previous, List<String> by) {
         var grants = access.features(workspaceId, accountId);
         var statement = new Statement(workspaceId, grants, filter);
         if (!statement.offered(session())) return new Counted(null, null, List.of());
@@ -294,13 +294,13 @@ class WorkItemRows {
                     null,
                     instant(row[by.size() + 1]),
                     instant(row[by.size() + 2]));
-            groups.merge(value, group, WorkItemRows::sum);
+            groups.merge(value, group, WorkItemListRepository::sum);
         }
         return new Counted(total, before, List.copyOf(groups.values()));
     }
 
     /** @param by keys of {@link #GROUP}; the question holds the measure */
-    List<Measured> durations(long workspaceId, long accountId, Filter filter, List<String> by) {
+    public List<Measured> durations(long workspaceId, long accountId, Filter filter, List<String> by) {
         var statement = new Statement(workspaceId, access.features(workspaceId, accountId), filter);
         if (!statement.offered(session())) return List.of();
         String end = "merge".equals(filter.query().get("measure")) ? "w.merged_at" : FIRST_REVIEW;

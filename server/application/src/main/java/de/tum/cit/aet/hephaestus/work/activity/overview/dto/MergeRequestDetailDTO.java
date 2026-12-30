@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkCheckRunsDTO;
-import de.tum.cit.aet.hephaestus.work.spi.WorkCommitsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkDiscussionsDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.spi.WorkTestReportDTO;

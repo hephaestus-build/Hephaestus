@@ -83,7 +83,7 @@ class GrantedOutlineContent implements OutlineContent {
     @Override
     public Optional<Comparison> compare(Access access, String reader, String document, UUID from, UUID to) {
         try {
-            return read(access, key -> client.compare(access, key, reader, document, from, to));
+            return read(access, key -> OutlineActivity.compare(client, access, key, reader, document, from, to));
         } catch (OutlineApiException | EntityNotFoundException failure) {
             return Optional.empty();
         }
@@ -94,8 +94,9 @@ class GrantedOutlineContent implements OutlineContent {
         try {
             return read(
                     access,
-                    key -> Optional.of(
-                            comments(documentId, client.comments(access.serverUrl(), key, documentId, waits(mode)))));
+                    key -> Optional.of(comments(
+                            documentId,
+                            OutlineActivity.comments(client, access.serverUrl(), key, documentId, waits(mode)))));
         } catch (OutlineApiException failure) {
             log.warn("Outline did not confirm comments for connectionId={}", access.connectionId());
             return Optional.empty();
@@ -107,8 +108,9 @@ class GrantedOutlineContent implements OutlineContent {
         try {
             return read(
                     access,
-                    key -> Optional.of(
-                            revisions(documentId, client.revisions(access.serverUrl(), key, documentId, waits(mode)))));
+                    key -> Optional.of(revisions(
+                            documentId,
+                            OutlineActivity.revisions(client, access.serverUrl(), key, documentId, waits(mode)))));
         } catch (OutlineApiException failure) {
             log.warn("Outline did not confirm revisions for connectionId={}", access.connectionId());
             return Optional.empty();
