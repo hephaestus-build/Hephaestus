@@ -1,11 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnGoal;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +58,7 @@ public class MentorCallbacks implements SessionCallbacks {
     private final WorkflowFeedbackStore feedback;
     private final PinnedEvidence evidence;
     private final ActiveConnections connections;
+    private final List<ConnectableTool> providers;
 
     @Override
     public String kind() {
@@ -133,7 +133,10 @@ public class MentorCallbacks implements SessionCallbacks {
             @NonNull List<String> capabilities) {}
 
     public List<ConnectedToolDTO> tools(long workspace) {
-        return Arrays.stream(IntegrationKind.values())
+        return providers.stream()
+                .filter(ConnectableTool::turnedOn)
+                .map(ConnectableTool::kind)
+                .sorted()
                 .flatMap(kind -> connections.findActiveId(workspace, kind).stream()
                         .map(id -> new ConnectedToolDTO(id.toString(), kind.path(), List.of("connect"))))
                 .toList();
