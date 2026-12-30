@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReadableFeedback;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import java.util.Collection;
 import java.util.HashSet;
@@ -42,7 +41,6 @@ public class PrivateFeedbackCalls {
     private final ReadableFeedback feedback;
     private final Removals removals;
     private final JsonMapper json;
-    private final Results heldResults;
 
     // An account export already binds its transaction to the account. The journal requires a workspace binding.
     @Transactional(readOnly = true, propagation = Propagation.REQUIRES_NEW)

@@ -44,7 +44,7 @@ class PracticeReviewModuleBoundaryTest {
     void shouldKeepSharedReviewPortsFreeOfPersistenceAndOrchestration() {
         noClasses()
                 .that()
-                .resideInAPackage(BASE_PACKAGE + ".[agentruns|delivery|mentor|practices|reviews|workspaces].spi..")
+                .resideInAPackage(BASE_PACKAGE + ".[agentruns|actions|mentor|practices|reviews|workspaces].spi..")
                 .and()
                 .haveSimpleNameNotEndingWith("package-info")
                 .and()

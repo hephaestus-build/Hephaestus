@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.actions.declared.StampIntegration;
+import de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.ScriptedGitLabTransport;
 import de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
-import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration;
-import de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.ScriptedGitLabTransport;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
 import de.tum.cit.aet.hephaestus.reviews.result.StoredResults;

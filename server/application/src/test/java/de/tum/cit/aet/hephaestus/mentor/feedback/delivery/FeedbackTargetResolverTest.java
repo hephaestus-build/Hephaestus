@@ -8,9 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.actions.spi.CommentTarget;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackNotSentException;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.review.DeliveryTarget;

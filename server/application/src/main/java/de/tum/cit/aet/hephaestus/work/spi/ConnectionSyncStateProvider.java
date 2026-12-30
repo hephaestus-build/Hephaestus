@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import java.util.List;
 import java.util.Optional;
 

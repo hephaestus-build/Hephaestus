@@ -2,11 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations.Registration;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;

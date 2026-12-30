@@ -437,6 +437,7 @@ const RICH_PROBLEM_COUNTS = [3, 3, 2, 2, 1, 1];
 function richCitation(index: number, document: boolean): EvidenceCitation {
 	return {
 		sourceKind: document ? "scm.repository.file" : "scm.pull-request.diff",
+		hidden: null,
 		path: document ? "docs/operations/review-recovery.md" : `src/reviews/Boundary${index}.ts`,
 		sourcePath: null,
 		startLine: document ? 8 : 21,
@@ -642,6 +643,7 @@ export const richReviewFixture = (() => {
 				evidenceHidden: false,
 				path: citation?.path ?? null,
 				sourceKind: citation?.sourceKind ?? null,
+				hidden: null,
 				startLine: citation?.startLine ?? null,
 				endLine: citation?.endLine ?? null,
 				side: citation?.side ?? null,

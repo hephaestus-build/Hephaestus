@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import java.util.List;
 import java.util.Optional;
 

@@ -16,7 +16,6 @@ import com.sun.source.tree.MethodTree;
 import com.sun.source.tree.PackageTree;
 import com.sun.source.tree.VariableTree;
 import com.sun.source.util.TreeScanner;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -30,7 +29,6 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -53,19 +51,12 @@ class ProviderCouplingArchTest {
     private static final Path SOURCES = Path.of("src/main/java");
 
     /**
-     * The seven families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
-     * Figma reads the documents its host captures. Source control has two providers, so only its packages
-     * in {@link #SCM_ADAPTERS} are an adapter.
+     * The four families that may name a provider, in any owner. Submission holds work a team submits itself (ADR 0165).
+     * The code of one tool is in the {@code integrations} folder of its owner: {@link ProviderAdapters#tool}.
      */
-    private static final Set<String> FAMILIES =
-            Set.of("scm", "slack", "outline", "figma", "chat", "docs", "submission");
+    private static final Set<String> FAMILIES = Set.of("scm", "chat", "docs", "submission");
 
     private static final String SCM = "scm";
-    private static final Set<String> SCM_ADAPTERS = ProviderAdapters.KINDS.stream()
-            .filter(kind -> kind.family() == IntegrationFamily.SCM)
-            .map(IntegrationKind::path)
-            .collect(Collectors.toUnmodifiableSet());
-
     private static final Path ROOT = Path.of(ArchitectureTestConstants.BASE_PACKAGE.replace('.', '/'));
 
     private static final String CONNECTIONS = "connections";
@@ -137,13 +128,13 @@ class ProviderCouplingArchTest {
         assertThat(inSharedConnections(connections.resolve("Probe.java"))).isTrue();
         assertThat(inSharedConnections(connections.resolve("connection").resolve("Probe.java")))
                 .isTrue();
-        assertThat(inSharedConnections(connections.resolve("provider").resolve("Probe.java")))
+        assertThat(inSharedConnections(connections.resolve("integrations").resolve("Probe.java")))
                 .isTrue();
         assertThat(inSharedConnections(
-                        connections.resolve("provider").resolve("github").resolve("Probe.java")))
+                        connections.resolve("integrations").resolve("github").resolve("Probe.java")))
                 .isFalse();
         assertThat(inSharedConnections(
-                        connections.resolve("provider").resolve("slack").resolve("Probe.java")))
+                        connections.resolve("integrations").resolve("slack").resolve("Probe.java")))
                 .isFalse();
         assertThat(inSharedConnections(
                         connections.resolve("webhook").resolve("slack").resolve("Probe.java")))
@@ -176,14 +167,13 @@ class ProviderCouplingArchTest {
     }
 
     @Test
-    void shouldTreatOnlyTheProviderPackagesOfSourceControlAsAdapters() {
+    void shouldCountAllCodeOfTheSourceControlFamilyAsShared() {
         var work = ROOT.resolve("work").resolve(SCM);
         assertThat(inSharedScm(work.resolve("Probe.java"))).isTrue();
         assertThat(inSharedScm(work.resolve("domain").resolve("Probe.java"))).isTrue();
-        assertThat(inSharedScm(work.resolve("github").resolve("Probe.java"))).isFalse();
-        assertThat(inSharedScm(work.resolve("sync").resolve("gitlab").resolve("Probe.java")))
+        assertThat(inSharedScm(ROOT.resolve("work/integrations/github/Probe.java")))
                 .isFalse();
-        assertThat(inSharedScm(ROOT.resolve("work").resolve("slack").resolve("Probe.java")))
+        assertThat(inSharedScm(ROOT.resolve("work/integrations/slack/Probe.java")))
                 .isFalse();
         assertThat(inSharedScm(ROOT.resolve("work").resolve("api").resolve("Probe.java")))
                 .isFalse();
@@ -214,9 +204,9 @@ class ProviderCouplingArchTest {
     @Test
     void shouldExcludeOnlyTheFamiliesAndDeclaredProviderFolders() throws IOException {
         var work = ROOT.resolve("work");
-        assertThat(inFamily(work.resolve("provider/github/Probe.java"))).isTrue();
-        assertThat(inFamily(work.resolve("provider/unknown/Probe.java"))).isFalse();
-        assertThat(inFamily(work.resolve("provider/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("integrations/github/Probe.java"))).isTrue();
+        assertThat(inFamily(work.resolve("integrations/unknown/Probe.java"))).isFalse();
+        assertThat(inFamily(work.resolve("integrations/Probe.java"))).isFalse();
         assertThat(inFamily(work.resolve("support/github/Probe.java"))).isFalse();
         var checked = sources(SOURCES, path -> !inFamily(path));
         for (String family : FAMILIES) {
@@ -236,7 +226,7 @@ class ProviderCouplingArchTest {
                     .isFalse();
             assertThat(inFamily(Path.of("other", "work", family, "Probe.java"))).isFalse();
         }
-        for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
+        for (String neutral : Set.of("connections/connection", "work/api", "actions/spi", "workspaces/spi")) {
             assertThat(checked)
                     .as("neutral sources in %s", neutral)
                     .anyMatch(source -> source.startsWith(SOURCES.resolve(ROOT).resolve(neutral)));
@@ -250,7 +240,7 @@ class ProviderCouplingArchTest {
                 SOURCES,
                 path -> path.startsWith(ROOT)
                         && ROOT.relativize(path).getNameCount() >= 3
-                        && ROOT.relativize(path).getName(1).toString().equals("provider")))) {
+                        && ROOT.relativize(path).getName(1).toString().equals("integrations")))) {
             var path = SOURCES.toAbsolutePath()
                     .relativize(Path.of(unit.getSourceFile().toUri()));
             for (var tool : otherTools(path, unit)) violations.add(path + " names " + tool);
@@ -262,10 +252,10 @@ class ProviderCouplingArchTest {
 
     @Test
     void shouldRefuseBothSourceReferencesAndNamesInStoredQueries() throws IOException {
-        var shared = ROOT.resolve("work/provider/Query.java");
-        var adapter = ROOT.resolve("work/provider/github/Query.java");
+        var shared = ROOT.resolve("work/integrations/Query.java");
+        var adapter = ROOT.resolve("work/integrations/github/Query.java");
         var unit = parse("""
-                import de.tum.cit.aet.hephaestus.connections.provider.gitlab.Client;
+                import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.Client;
                 class Query {
                     Object kind = IntegrationKind.GITHUB;
                     String sql = "select 1 where provider = 'outline'";
@@ -330,10 +320,7 @@ class ProviderCouplingArchTest {
     private static boolean inSharedScm(Path source) {
         return inFamily(source)
                 && !source.startsWith(ROOT.resolve(CONNECTIONS))
-                && source.getName(ROOT.getNameCount() + 1).toString().equals(SCM)
-                && StreamSupport.stream(source.spliterator(), false)
-                        .map(Path::toString)
-                        .noneMatch(SCM_ADAPTERS::contains);
+                && source.getName(ROOT.getNameCount() + 1).toString().equals(SCM);
     }
 
     private static boolean inFamily(Path source) {

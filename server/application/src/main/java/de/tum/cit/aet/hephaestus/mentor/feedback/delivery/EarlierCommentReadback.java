@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;

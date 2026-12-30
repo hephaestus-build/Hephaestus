@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncDetails;
 import de.tum.cit.aet.hephaestus.work.spi.ConnectionSyncStateProvider;

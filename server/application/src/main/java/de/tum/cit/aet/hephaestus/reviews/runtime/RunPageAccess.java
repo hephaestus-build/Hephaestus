@@ -22,7 +22,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class RunPageAccess {
-    private final RunHistory history;
+    private final RunReaders readers;
     private final ReviewRequestTransactions transactions;
     private final ReviewRunRepository runs;
     private final ReviewTargetRepository targets;
@@ -38,11 +38,11 @@ class RunPageAccess {
     RunPageDataDTO page(RunHistory.Reader reader, UUID run) {
         long ws = reader.workspace();
         return transactions.writeOfWorkspace(ws, () -> {
-            var review = history.require(reader, run);
+            var review = readers.require(reader, run);
             var pin = runs.findByWorkspaceIdAndRunId(ws, run)
                     .orElseThrow(RunPageAccess::missing)
                     .getVersion();
-            var state = history.availability(reader, run, review);
+            var state = readers.availability(reader, run, review);
             return new RunPageDataDTO(
                     state,
                     !review.getStatus().isTerminal() && !review.isCancelRequested() && ownsReview(reader, review),
@@ -93,7 +93,7 @@ class RunPageAccess {
         var id = Objects.requireNonNull(reader.ownReview());
         transactions.writeOfWorkspace(ws, () -> {
             if (reviews.lockByIdAndWorkspaceId(id, ws).isEmpty()) throw missing();
-            if (!ownsReview(reader, history.require(reader, run))) throw missing();
+            if (!ownsReview(reader, readers.require(reader, run))) throw missing();
             return termination.cancel(ws, id);
         });
     }
@@ -101,7 +101,7 @@ class RunPageAccess {
     ReviewRequestOutcomeDTO again(RunHistory.Reader reader, UUID run, UUID target) {
         long ws = reader.workspace();
         var selected = transactions.writeOfWorkspace(ws, () -> {
-            var review = history.require(reader, run);
+            var review = readers.require(reader, run);
             return targets.findByWorkspaceIdAndReviewIdOrderById(ws, review.getId()).stream()
                     .filter(t -> t.getId().equals(target)
                             && t.getRunId().equals(run)

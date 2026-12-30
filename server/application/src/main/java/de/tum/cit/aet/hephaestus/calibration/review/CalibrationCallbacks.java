@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
 import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
 import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
-import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.CaseEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
@@ -38,7 +38,7 @@ class CalibrationCallbacks implements SessionCallbacks {
     private final ReviewPracticeQueries practices;
     private final TrialHistory history;
     private final CalibrationTrials trials;
-    private final PinnedEvidence evidence;
+    private final CaseEvidence evidence;
     private final RunModelRoutes routes;
     private final Members members;
     private final JsonMapper json;

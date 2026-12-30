@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
-import de.tum.cit.aet.hephaestus.connections.provider.OpenProviderEvents;
+import de.tum.cit.aet.hephaestus.connections.integrations.OpenProviderEvents;
 import de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationWork;
 import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;

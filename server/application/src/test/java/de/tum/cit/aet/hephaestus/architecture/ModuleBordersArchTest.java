@@ -61,7 +61,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
         Borders.assertListed(modules, Set.of("", TableUses.READS, TableUses.WRITES), refused);
     }
 
-    /** The chat source still lives under mentor.slack.item, which belongs to Work. */
+    /** The chat source still lives under mentor.integrations.slack.item, which belongs to Work. */
     @Test
     void shouldKeepTheReadRuleInsideWork() {
         var modules = TargetModules.read();

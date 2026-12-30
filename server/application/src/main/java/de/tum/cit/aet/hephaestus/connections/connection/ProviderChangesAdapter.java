@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.PublicAddressRepository.ProviderChanges;
-import de.tum.cit.aet.hephaestus.connections.provider.InstanceWebhooks;
+import de.tum.cit.aet.hephaestus.connections.integrations.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import lombok.RequiredArgsConstructor;

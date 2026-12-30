@@ -67,7 +67,7 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                             static final String BASE_PACKAGE = "de.tum.cit.aet.hephaestus";
                             Object rule(Object rule) {
                                 use(BASE_PACKAGE + ".mentoring..", "de.tum.cit.aet.hephaestus.learning..");
-                                use("de.tum.cit.aet.hephaestus.work.scm.github.", "..graphql..model..");
+                                use("de.tum.cit.aet.hephaestus.work.integrations.github.", "..graphql..model..");
                                 use("de.tum.cit.aet.hephaestus.mentor.spi.Gone", BASE_PACKAGE + ".mentor..");
                                 return rule.allowEmptyShould(true);
                             }
@@ -79,12 +79,12 @@ class ArchitectureRuleNamesTest extends HephaestusArchitectureTest {
                 .containsExactlyInAnyOrder(
                         BASE_PACKAGE + ".mentoring",
                         BASE_PACKAGE + ".learning",
-                        BASE_PACKAGE + ".work.scm.github",
+                        BASE_PACKAGE + ".work.integrations.github",
                         BASE_PACKAGE + ".mentor");
         assertThat(allowsEmpty(unit)).isTrue();
-        var packages = Set.of(BASE_PACKAGE + ".mentor.spi", BASE_PACKAGE + ".work.scm.github.app");
+        var packages = Set.of(BASE_PACKAGE + ".mentor.spi", BASE_PACKAGE + ".work.integrations.github.app");
         assertThat(exists(BASE_PACKAGE + ".mentor", packages)).isTrue();
-        assertThat(exists(BASE_PACKAGE + ".work.scm.github", packages)).isTrue();
+        assertThat(exists(BASE_PACKAGE + ".work.integrations.github", packages)).isTrue();
         assertThat(exists(BASE_PACKAGE + ".mentoring", packages)).isFalse();
     }
 

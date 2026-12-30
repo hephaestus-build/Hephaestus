@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 /**
  * Adapter that bridges the workspace's scope filter to the work.scm SPI.
  * <p>
- * This allows the work.scm module (specifically {@code work.scm.github.common.ProcessingContextFactory})
+ * This allows the work.scm module (specifically {@code work.integrations.github.common.ProcessingContextFactory})
  * to apply repository filtering without directly depending on workspace internals.
  */
 @Component

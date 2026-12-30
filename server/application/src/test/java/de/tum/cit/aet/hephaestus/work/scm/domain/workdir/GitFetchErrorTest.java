@@ -4,7 +4,7 @@ import static de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures
 import static de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitFetchFailures.refused;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal.Reason;
+import de.tum.cit.aet.hephaestus.connections.integrations.GitRefusal.Reason;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -193,6 +193,7 @@ const observation = {
 	id: EARLIER_RESULT_ID,
 	kind: "RESULT",
 	available: true,
+	itemUnavailable: false,
 	itemId: 418,
 	practiceSlug: "explain-decisions",
 	text: "You explained why overnight trips need both dates.",
@@ -277,7 +278,13 @@ export const CopyVisibleWords = meta.story({
 			text: "Here is the observation.",
 			links: [
 				observation,
-				{ ...observation, kind: "FEEDBACK", available: false, text: "Former words" },
+				{
+					...observation,
+					kind: "FEEDBACK",
+					available: false,
+					itemUnavailable: false,
+					text: "Former words",
+				},
 			],
 		},
 	},
@@ -312,7 +319,9 @@ export const UnavailableLink = meta.story({
 		message: {
 			...ANSWER_WITH_FEEDBACK,
 			links: ANSWER_WITH_FEEDBACK.links.map((link) =>
-				link.kind === "PROBLEM" ? { id: link.id, kind: link.kind, available: false } : link,
+				link.kind === "PROBLEM"
+					? { id: link.id, kind: link.kind, available: false, itemUnavailable: false }
+					: link,
 			),
 		},
 		workspaceSlug: WORKSPACE_SLUG,
@@ -340,7 +349,14 @@ export const AnswerWithOnlyAnUnavailableLink = meta.story({
 		message: {
 			...ANSWER_WITH_FEEDBACK,
 			text: "",
-			links: [{ id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f", kind: "FEEDBACK", available: false }],
+			links: [
+				{
+					id: "8b2e4d6f-1a3c-4e5b-9d7f-0c2e4a6b8d1f",
+					kind: "FEEDBACK",
+					available: false,
+					itemUnavailable: false,
+				},
+			],
 		},
 		workspaceSlug: WORKSPACE_SLUG,
 	},

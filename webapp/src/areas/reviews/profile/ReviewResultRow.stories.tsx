@@ -53,6 +53,7 @@ const strength: ResultDetail = {
 		citations: [
 			{
 				sourceKind: "scm.pull-request.diff",
+				hidden: null,
 				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/java/de/tum/cit/aet/hephaestus/agent/AgentClient.java",
 				side: "NEW",
@@ -67,6 +68,7 @@ const strength: ResultDetail = {
 			},
 			{
 				sourceKind: "scm.pull-request.diff",
+				hidden: null,
 				sourcePath: "acme/api!1423",
 				path: "server/application/src/main/resources/application.yml",
 				side: "NEW",
@@ -156,6 +158,7 @@ export const OpenedCitation = meta.story({
 
 const sharedCitation = {
 	sourceKind: "scm.pull-request.diff",
+	hidden: null,
 	sourcePath: "harbor/timetable#93",
 	path: recordedDiff.path,
 	side: recordedDiff.side,
@@ -768,6 +771,7 @@ function repeatedQuotes(): ResultDetail {
 	}
 	const quoted = {
 		sourceKind: "scm.pull-request.core",
+		hidden: null,
 		sourcePath: "HephaestusTest/practice-validation#902",
 		path: "inputs/context/metadata.json",
 		side: null,

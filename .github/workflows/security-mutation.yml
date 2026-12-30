@@ -29,7 +29,7 @@ on:
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/platform/security/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/connection/**"
       - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/cleanup/**"
-      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/provider/gitlab/**"
+      - "server/application/src/**/java/de/tum/cit/aet/hephaestus/connections/integrations/gitlab/**"
 
 permissions:
   contents: read

@@ -1,12 +1,12 @@
 package de.tum.cit.aet.hephaestus.operations.productfeedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.delivery.action.IssueActions;
-import de.tum.cit.aet.hephaestus.delivery.action.IssueRemovals;
-import de.tum.cit.aet.hephaestus.delivery.action.Wanted;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAttempt;
+import de.tum.cit.aet.hephaestus.actions.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.actions.action.IssueActions;
+import de.tum.cit.aet.hephaestus.actions.action.IssueRemovals;
+import de.tum.cit.aet.hephaestus.actions.action.Wanted;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;

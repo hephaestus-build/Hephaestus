@@ -13,13 +13,11 @@ mentor.conversation
 mentor.feedback
 mentor.gateway
 mentor.handler
-mentor.outline
 mentor.provenance
 mentor.review.DeliveredWorkFeedbackController
 mentor.review.DeliveredWorkFeedbackRepository
 mentor.review.DeliveredWorkFeedbackService
 mentor.scm
-mentor.slack
 mentor.spi.FeedbackCompositionTrace
 mentor.spi.FeedbackLocation
 mentor.spi.PracticePageCards

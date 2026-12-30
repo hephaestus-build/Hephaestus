@@ -300,12 +300,20 @@ function secondCount(groups: ReturnType<typeof secondClasses>) {
 	return groups.reduce((sum, { group }) => sum + group.length - 1, 0);
 }
 
-export function addedClasses(before: readonly string[], after: readonly string[]): string[] {
+/**
+ * The second test classes that a change adds. The old ones count at their old paths, where their product class is.
+ * `moved` gives the new path of a test that only changed its folder.
+ */
+export function addedClasses(
+	before: readonly string[],
+	after: readonly string[],
+	moved: ReadonlyMap<string, string> = new Map(),
+): string[] {
 	const now = secondClasses(after);
 	if (secondCount(now) <= secondCount(secondClasses(before))) {
 		return [];
 	}
-	const old = new Set(before);
+	const old = new Set(before.map((file) => moved.get(file) ?? file));
 	const places = now.flatMap(({ group }) =>
 		group
 			.filter((file) => !old.has(file))
@@ -473,10 +481,7 @@ export function check(cwd: string) {
 		changed: changed.length,
 		problems: [
 			...addedFaults(before.java, after.java),
-			...addedClasses(
-				committed.map((file) => moved.get(file) ?? file),
-				present,
-			),
+			...addedClasses(committed, present, moved),
 			...addedComponentTests(before.web, after.web, { before: committed, after: present }),
 		],
 	};

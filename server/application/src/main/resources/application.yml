@@ -911,9 +911,10 @@ logging:
         # Keep genuine Hibernate batch problems visible without per-batch bookkeeping.
         org.hibernate.orm.jdbc.batch: WARN
         # Webhook receipts and per-event bookkeeping are logged at DEBUG at the source, so
-        # per-repo sync rollups stay the only INFO. Flip the package to DEBUG to restore the
+        # per-repo sync rollups stay the only INFO. Flip both packages to DEBUG to restore the
         # full per-event firehose for diagnosis (no redeploy needed):
         #   logging.level.de.tum.cit.aet.hephaestus.work.scm: DEBUG
+        #   logging.level.de.tum.cit.aet.hephaestus.work.integrations: DEBUG
 ---
 # The local profile starts ../compose.yaml and leaves its services running after the app exits.
 spring:

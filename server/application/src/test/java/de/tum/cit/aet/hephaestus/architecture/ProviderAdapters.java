@@ -21,11 +21,11 @@ final class ProviderAdapters {
 
     private static final Path ROOT = Path.of(BASE_PACKAGE.replace('.', '/'));
 
-    /** Only the first folder below an owner's provider package can hold its adapter. */
+    /** Only the first folder below an owner's integrations package can hold its adapter. */
     static String tool(Path source) {
         if (!source.startsWith(ROOT)) return "";
         Path part = ROOT.relativize(source);
-        if (part.getNameCount() < 4 || !part.getName(1).toString().equals("provider")) return "";
+        if (part.getNameCount() < 4 || !part.getName(1).toString().equals("integrations")) return "";
         var tool = part.getName(2).toString();
         return TOOLS.contains(tool) ? tool : "";
     }
