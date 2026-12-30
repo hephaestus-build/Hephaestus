@@ -32,8 +32,8 @@ export async function convert(client: Client, url: string, token: string) {
 	let total = 0;
 	for (const item of rows) {
 		const { workspace, person } = scope.parse(item);
-		let count = 0,
-			digest = "";
+		let count = 0;
+		let digest = "";
 		const copy = async (input: unknown) => {
 			const row = input === null ? null : record.parse(input);
 			const body = {
@@ -47,33 +47,38 @@ export async function convert(client: Client, url: string, token: string) {
 			const response = await fetch(new URL("/internal/runtime/control", url), {
 				method: "POST",
 				redirect: "error",
-				signal: AbortSignal.timeout(30000),
+				signal: AbortSignal.timeout(30_000),
 				headers: {
 					"content-type": "application/json",
-					authorization: "Bearer " + token,
+					authorization: `Bearer ${token}`,
 					"x-runtime-workspace": workspace,
 					"x-runtime-principal": "system",
-					"x-runtime-owner": "mentor:" + person,
+					"x-runtime-owner": `mentor:${person}`,
 					"x-runtime-generation": "1",
 					"x-runtime-audience": "PERSONAL",
 				},
 				body: JSON.stringify({ op: "control", workspace, key: String(count), body }),
 			});
-			if (!response.ok) throw new Error("Transfer unavailable");
+			if (!response.ok) {
+				throw new Error("Transfer unavailable");
+			}
 			const ack = receipt.parse(await response.json()).value;
 			if (row) {
 				digest = await checksum(digest, row);
-				count++;
+				count += 1;
 			}
-			if (count !== ack.count || digest !== ack.digest)
+			if (count !== ack.count || digest !== ack.digest) {
 				throw new Error("History checksum mismatch");
+			}
 		};
 		for (const sql of queries) {
 			const cursor = await client.query(
 				`SELECT row_to_json(s) AS value FROM (${sql} WHERE workspace_id=$1 AND account_id=$2 ORDER BY ${sql.includes("FROM conversation_entry") ? "conversation_id,seq" : "created_at,id"}) s`,
 				[workspace, person],
 			);
-			for (const { value } of cursor.rows) await copy({ ...value, workspace, person });
+			for (const { value } of cursor.rows) {
+				await copy({ ...value, workspace, person });
+			}
 		}
 		await copy(null);
 		total += count;
@@ -82,16 +87,18 @@ export async function convert(client: Client, url: string, token: string) {
 }
 
 if (import.meta.main) {
-	const url = process.env.HEPHAESTUS_RUNTIME_URL,
-		token = process.env.HEPHAESTUS_RUNTIME_TOKEN;
-	if (!url || !token) throw new Error("Runtime connection required");
+	const url = process.env.HEPHAESTUS_RUNTIME_URL;
+	const token = process.env.HEPHAESTUS_RUNTIME_TOKEN;
+	if (url === undefined || token === undefined || url.length === 0 || token.length === 0) {
+		throw new Error("Runtime connection required");
+	}
 	const client = new Client();
 	await client.connect();
 	try {
 		await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
 		const result = await convert(client, url, token);
 		await client.query("COMMIT");
-		process.stdout.write(JSON.stringify(result) + "\n");
+		process.stdout.write(`${JSON.stringify(result)}\n`);
 	} catch {
 		throw new Error("Conversation transfer failed");
 	} finally {

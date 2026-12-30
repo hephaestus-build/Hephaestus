@@ -4,14 +4,14 @@ import { once } from "node:events";
 import { mkdtempDisposableSync, readFileSync, writeFileSync, unlinkSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { Workers } from "./workers.ts";
 
 const token = randomBytes(32).toString("hex");
-const review = randomUUID(),
-	result = randomUUID();
+const review = randomUUID();
+const result = randomUUID();
 let quiet = false;
 let pendingSlack = false;
 const reviewRun = randomUUID();
@@ -28,7 +28,39 @@ const pin = {
 let release: (() => void) | undefined;
 const checked: string[] = [];
 await using workers = new Workers();
-using disk = mkdtempDisposableSync(join(tmpdir(), "mentor-test-"));
+using disk = mkdtempDisposableSync(path.join(tmpdir(), "mentor-test-"));
+function fakeContext(op: string) {
+	if (op === "result") {
+		return {
+			review,
+			result,
+			run: reviewRun,
+			work: "42",
+			revision: "abc",
+			outcome: "needs_changes",
+			summary: "Check the caller.",
+			explanation: "The client test stubs the service.",
+		};
+	}
+	return op === "app"
+		? {
+				goal: "Private saved goal",
+				plans: [{ name: "Session plan", goal: "Check setup" }],
+			}
+		: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] };
+}
+function toolArguments() {
+	if (quiet) {
+		return { reason: "No new evidence" };
+	}
+	if (reviewing) {
+		return {
+			text: "I withdraw my earlier claim.",
+			...(changedDiscussion === 1 ? { workComment: "Stale comment." } : {}),
+		};
+	}
+	return { text: "Check the saved score.", source: "123" };
+}
 const server = createServer((req, res) => {
 	const op = req.url?.split("/").at(-1) ?? "";
 	events.push(op);
@@ -61,8 +93,11 @@ const server = createServer((req, res) => {
 		const respond = () => {
 			res.end(JSON.stringify({ ok: true, value: { state: "available", value: pin } }));
 		};
-		if (!release) release = respond;
-		else respond();
+		if (release) {
+			respond();
+		} else {
+			release = respond;
+		}
 		return;
 	}
 	if (op === "read") {
@@ -77,7 +112,9 @@ const server = createServer((req, res) => {
 			status: "complete",
 			omitted: [],
 		};
-		if (reviewing) changedDiscussion++;
+		if (reviewing) {
+			changedDiscussion += 1;
+		}
 		const page = {
 			id: "p",
 			path: "thread",
@@ -105,24 +142,7 @@ const server = createServer((req, res) => {
 			res.end(
 				JSON.stringify({
 					ok: true,
-					value:
-						body.op === "result"
-							? {
-									review,
-									result,
-									run: reviewRun,
-									work: "42",
-									revision: "abc",
-									outcome: "needs_changes",
-									summary: "Check the caller.",
-									explanation: "The client test stubs the service.",
-								}
-							: body.op === "app"
-								? {
-										goal: "Private saved goal",
-										plans: [{ name: "Session plan", goal: "Check setup" }],
-									}
-								: { digest: "version2", messages: [{ id: "123", text: "The retry failed." }] },
+					value: fakeContext(body.op),
 				}),
 			);
 		});
@@ -143,7 +163,9 @@ const server = createServer((req, res) => {
 				);
 				checked.push("correction");
 			}
-			if (content.includes("Private saved goal")) checked.push("app");
+			if (content.includes("Private saved goal")) {
+				checked.push("app");
+			}
 			if (content.includes("The retry failed.")) {
 				assert.ok(!content.includes("Private saved goal") && !content.includes("Session plan"));
 				assert.ok(
@@ -174,16 +196,7 @@ const server = createServer((req, res) => {
 								type: "function",
 								function: {
 									name: quiet ? "quiet" : "reply",
-									arguments: JSON.stringify(
-										quiet
-											? { reason: "No new evidence" }
-											: reviewing
-												? {
-														text: "I withdraw my earlier claim.",
-														...(changedDiscussion === 1 ? { workComment: "Stale comment." } : {}),
-													}
-												: { text: "Check the saved score.", source: "123" },
-									),
+									arguments: JSON.stringify(toolArguments()),
 								},
 							},
 						],
@@ -249,17 +262,17 @@ workers.defer(() => {
 	server.close();
 });
 const address = server.address();
-assert.ok(address && typeof address === "object");
-const config = "mentor-" + randomUUID();
-const path = "dist/" + config + ".capnp";
+assert.ok(address !== null && typeof address === "object");
+const config = `mentor-${randomUUID()}`;
+const configPath = `dist/${config}.capnp`;
 writeFileSync(
-	path,
+	configPath,
 	readFileSync("dist/engine.capnp", "utf8").replace(
 		/\(name="provider",network=.*\),/u,
 		`(name="provider",external=(address="127.0.0.1:${address.port}",http=())),`,
 	),
 );
-workers.defer(() => unlinkSync(path));
+workers.defer(() => unlinkSync(configPath));
 const host = await workers.serve(
 	config,
 	[`--external-addr=java=127.0.0.1:${address.port}`, `--directory-path=do-storage=${disk.path}`],
@@ -278,16 +291,16 @@ async function post(
 	workspace = "17",
 	principal = "account:7",
 	audience = "PERSONAL",
-	address = "mentor:7",
+	ownerAddress = "mentor:7",
 ) {
-	const response = await fetch("http://127.0.0.1:" + host.port + "/internal/runtime/" + op, {
+	const response = await fetch(`http://127.0.0.1:${host.port}/internal/runtime/${op}`, {
 		method: "POST",
 		headers: {
-			authorization: "Bearer " + token,
+			authorization: `Bearer ${token}`,
 			"x-runtime-workspace": workspace,
 			"x-runtime-principal": principal,
 			"x-runtime-generation": "1",
-			"x-runtime-owner": address,
+			"x-runtime-owner": ownerAddress,
 			"x-runtime-audience": audience,
 		},
 		body: JSON.stringify({ workspace, key, body, op }),
@@ -315,15 +328,17 @@ const question = {
 };
 assert.deepEqual(await post("event", "q", question), { ok: true, value: { position: 1 } });
 assert.deepEqual(await post("event", "q", question), { ok: true, value: { position: 1 } });
-const inspect = (workspace = "17") =>
+const inspect = async (workspace = "17") =>
 	post(
 		"inspect",
 		"check",
 		{ owner, query: { op: "entries", conversation: "main", size: 5 } },
 		workspace,
 	);
-for (let i = 0; i < 80; i++) {
-	if (JSON.stringify(await inspect()).includes("Check the saved score.")) break;
+for (let i = 0; i < 80; i += 1) {
+	if (JSON.stringify(await inspect()).includes("Check the saved score.")) {
+		break;
+	}
 	await delay(50);
 }
 assert.deepEqual(events, [
@@ -340,14 +355,16 @@ assert.ok(checked.includes("app"));
 assert.doesNotMatch(JSON.stringify(await inspect()), /Private saved goal|Session plan/u);
 const board = {
 	to: owner,
-	cause: { source: "review", id: result + "/7", at },
+	cause: { source: "review", id: `${result}/7`, at },
 	event: { kind: "result", review, result },
 };
 assert.match(
 	JSON.stringify(await post("event", board.cause.id, board, "17", "account:7", "BOARD")),
 	/"ok":true/u,
 );
-for (let i = 0; i < 80 && !boardEvents.includes("deliver"); i++) await delay(50);
+for (let i = 0; i < 80 && !boardEvents.includes("deliver"); i += 1) {
+	await delay(50);
+}
 assert.deepEqual(boardEvents, ["context", "reserve", "dispatch", "settle", "deliver"]);
 assert.doesNotMatch(JSON.stringify(await inspect()), /board:/u);
 
@@ -383,7 +400,7 @@ const original = {
 };
 const imported = { owner, generation: 1, op: "import", ordinal: 0, previous: "", row: original };
 assert.match(JSON.stringify(await post("control", "0", imported, "18")), /"ok":false/u);
-const transfer = (row: object | null, ordinal: number, previous: string) =>
+const transfer = async (row: object | null, ordinal: number, previous: string) =>
 	post("control", String(ordinal), { ...imported, row, ordinal, previous }, "18", "system");
 const receipt = z.object({
 	ok: z.literal(true),
@@ -421,15 +438,18 @@ assert.match(JSON.stringify(await inspect("18")), /"vote":"up"/u);
 assert.doesNotMatch(JSON.stringify(await inspect()), /Archived answer/u);
 
 async function until(test: () => boolean) {
-	for (let attempt = 0; attempt < 120; attempt++) {
-		if (test()) return;
+	for (let attempt = 0; attempt < 120; attempt += 1) {
+		if (test()) {
+			return;
+		}
 		await delay(50);
 	}
 	assert.fail("Expected runtime event did not arrive");
 }
-const event = (id: string, data: object, source = "app") =>
+const event = async (id: string, data: object, source = "app") =>
 	post("event", id, { to: owner, cause: { source, id, at }, event: data });
-const activity = () => post("inspect", "activity", { owner, query: { op: "activity", after: 0 } });
+const activity = async () =>
+	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } });
 const task = {
 	task: "t1",
 	generation: 1,
@@ -504,7 +524,7 @@ const edit = { kind: "editAutomation", expectedVersion: null, value: rule };
 assert.match(JSON.stringify(await event("rule", edit)), /"ok":true/u);
 assert.match(JSON.stringify(await event("stale", edit)), /conflict/u);
 const occasion = { work: "42", revision: "abc", event: "checks", at };
-const sendChecks = (key: string, principal = "system") =>
+const sendChecks = async (key: string, principal = "system") =>
 	post("event", key, occasion, "17", principal, "OPERATIONAL", "mentor:work:42");
 const occurrenceId = randomUUID();
 assert.match(JSON.stringify(await sendChecks(occurrenceId, "account:7")), /denied/u);
@@ -526,10 +546,12 @@ assert.match(JSON.stringify(await event("q", question.event)), /gone/u);
 quiet = true;
 await post("event", board.cause.id, board, "19", "account:7", "BOARD");
 await until(() => checked.includes("quiet"));
-const quietPage = () =>
+const quietPage = async () =>
 	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } }, "19");
-for (let i = 0; i < 80; i++) {
-	if (JSON.stringify(await quietPage()).includes('"quiet"')) break;
+for (let i = 0; i < 80; i += 1) {
+	if (JSON.stringify(await quietPage()).includes('"quiet"')) {
+		break;
+	}
 	await delay(50);
 }
 assert.match(JSON.stringify(await quietPage()), /"state":"quiet"/u);
@@ -576,14 +598,20 @@ const answers = z.object({
 	),
 });
 const list = async () => answers.parse(await timeline("page", { conversation: side.id }));
-for (let i = 0; i < 80 && (await list()).content.length < 2; i++) await delay(50);
+async function listCount() {
+	const pageValue = await list();
+	return pageValue.content.length;
+}
+for (let i = 0; i < 80 && (await listCount()) < 2; i += 1) {
+	await delay(50);
+}
 const page = await list();
 assert.equal(page.content.length, 2);
 assert.equal(page.content[0]?.id, sideTurn.question.id);
 assert.equal(page.content[1]?.used?.askedFromPage, true);
 assert.equal(answers.parse(await timeline("page")).content.length, 0);
 const answer = page.content[1];
-assert.ok(answer);
+
 const view = z.object({
 	lastAnswerAt: z.string(),
 	lastReadAt: z.string().optional(),
@@ -593,7 +621,7 @@ const initial = view.parse(await timeline("snapshot", { conversation: side.id })
 await submit(randomUUID(), {
 	kind: "mark",
 	conversation: side.id,
-	message: "at:" + initial.lastAnswerAt,
+	message: `at:${initial.lastAnswerAt}`,
 	op: "read",
 });
 assert.equal(
@@ -616,7 +644,7 @@ await submit(reply, {
 	kind: "message",
 	message: {
 		...message,
-		conversation: { kind: "app", id: "thread:" + answer.id },
+		conversation: { kind: "app", id: `thread:${answer.id}` },
 		replyTo: answer.id,
 		nativeId: reply,
 	},
@@ -667,12 +695,13 @@ pendingSlack = true;
 const dm = { kind: "dm", connection: "T", channel: "D", id: "dm:T:D" };
 const ts = "1700000000.000001";
 const dmQuestion = { ...question.event.message, conversation: dm, nativeId: ts, revision: ts };
-await submit("slack:T:D:" + ts, { kind: "message", message: dmQuestion }, "slack");
-for (let i = 0; i < 80 && answers.parse(await timeline("page")).content.length < 2; i++)
+await submit(`slack:T:D:${ts}`, { kind: "message", message: dmQuestion }, "slack");
+for (let i = 0; i < 80 && answers.parse(await timeline("page")).content.length < 2; i += 1) {
 	await delay(50);
+}
 const dmPage = await timeline("page");
 const sentCopy = answers.parse(dmPage).content[1]?.nativeId;
-assert.ok(sentCopy);
+assert.ok(sentCopy !== undefined);
 assert.match(JSON.stringify(dmPage), /"slackDelivery":"PENDING"/u);
 await submit(
 	"sent",
@@ -719,17 +748,19 @@ await submit(privateRequest, {
 for (
 	let i = 0;
 	i < 80 && !JSON.stringify(await timeline("page")).includes("Check the saved score.");
-	i++
-)
+	i += 1
+) {
 	await delay(50);
+}
 reviewing = true;
 await submit(board.cause.id, board.event, "review");
 await until(() => checked.includes("updated"));
 assert.ok(checked.includes("correction"));
 assert.equal(changedDiscussion, 2);
-const reviewed = () =>
+const reviewed = async () =>
 	post("inspect", "activity", { owner, query: { op: "activity", after: 0 } }, "20");
-for (let i = 0; i < 80 && !JSON.stringify(await reviewed()).includes(reviewRun); i++)
+for (let i = 0; i < 80 && !JSON.stringify(await reviewed()).includes(reviewRun); i += 1) {
 	await delay(50);
+}
 assert.ok(JSON.stringify(await reviewed()).includes(reviewRun));
 assert.match(JSON.stringify(await timeline("page")), /I withdraw my earlier claim/u);

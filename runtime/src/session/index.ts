@@ -11,7 +11,7 @@ import { openDurableObjectSqliteStorage } from "@earendil-works/pi-durable/stora
 
 import { sha } from "#src/transport.ts";
 
-export { cx };
+export { BACKGROUND_CONTEXT as cx } from "@earendil-works/chord/context";
 
 export async function openSession(
 	storage: DurableObjectStorage,
@@ -41,7 +41,9 @@ export async function conversation(
 ) {
 	if (id !== undefined) {
 		const room = await session.conversation(id, cx);
-		if (!room) throw new Error("Missing session conversation");
+		if (!room) {
+			throw new Error("Missing session conversation");
+		}
 		return room;
 	}
 	return session.createConversation(
@@ -64,7 +66,9 @@ export function sessionModels(
 	const transport =
 		(modelId: string, sessionId: string | undefined, context: unknown): typeof globalThis.fetch =>
 		async (input, init) => {
-			if (!sessionId) throw new Error("Missing provider session");
+			if (sessionId === undefined || sessionId.length === 0) {
+				throw new Error("Missing provider session");
+			}
 			const call = await sha(JSON.stringify([modelId, sessionId, context]));
 			return send(new Request(input, init), call, modelId);
 		};
@@ -84,7 +88,7 @@ export function sessionModels(
 						reasoning: false,
 						input: ["text"],
 						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-						contextWindow: 120000,
+						contextWindow: 120_000,
 						maxTokens: 8192,
 					}) as const,
 			),

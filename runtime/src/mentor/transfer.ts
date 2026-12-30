@@ -63,8 +63,13 @@ export const transfer = z.strictObject({
 	row: record.nullable(),
 	previous: z.string(),
 });
-export const checksum = (previous: string, row: RecordRow) => sha(JSON.stringify([previous, row]));
-type Progress = { count: number; digest: string; closed: boolean };
+export const checksum = async (previous: string, row: RecordRow) =>
+	sha(JSON.stringify([previous, row]));
+interface Progress {
+	count: number;
+	digest: string;
+	closed: boolean;
+}
 export async function restore(
 	storage: DurableObjectStorage,
 	journal: Journal,
@@ -73,12 +78,18 @@ export async function restore(
 ) {
 	const { row, ordinal, previous, owner } = request;
 	const { kv } = storage;
-	if (kv.get("revoked") || (row && (row.workspace !== workspace || row.person !== owner.person)))
+	if (
+		kv.get<boolean>("revoked") === true ||
+		(row && (row.workspace !== workspace || row.person !== owner.person))
+	) {
 		throw new Error("Wrong owner");
+	}
 	const progress = kv.get<Progress>("import") ?? { count: 0, digest: "", closed: false };
 	const digest = row ? await checksum(previous, row) : previous;
 	if (ordinal < progress.count) {
-		if (kv.get("import:" + ordinal) !== digest) throw new Error("History changed");
+		if (kv.get(`import:${ordinal}`) !== digest) {
+			throw new Error("History changed");
+		}
 		return { count: ordinal + 1, digest };
 	}
 	if (
@@ -86,28 +97,38 @@ export async function restore(
 		previous !== progress.digest ||
 		(progress.closed && row) ||
 		(!progress.count && journal.position)
-	)
+	) {
 		throw new Error("Out of order");
+	}
 	if (!row) {
 		kv.put("import", { ...progress, closed: true });
 		return progress;
 	}
 	return storage.transactionSync(() => {
 		const position = journal.next();
-		const roomKey = "original:" + (row.type === "room" ? row.id : row.conversation);
+		const roomKey = `original:${row.type === "room" ? row.id : row.conversation}`;
 		if (row.type === "room") {
-			const id = row.parent ? "thread:" + row.fork : "main";
-			if (journal.room(id)) throw new Error("Duplicate room");
+			const id = row.parent !== null && row.fork !== null ? `thread:${row.fork}` : "main";
+			if (journal.room(id)) {
+				throw new Error("Duplicate room");
+			}
 			journal.timeline.open(id, row.id);
 			journal.ensure({ kind: "app", id });
-			if (row.parent) kv.put("parent:" + id, "main");
-			else kv.put("epoch", Number(row.epoch));
+			if (row.parent === null) {
+				kv.put("epoch", Number(row.epoch));
+			} else {
+				kv.put(`parent:${id}`, "main");
+			}
 			kv.put(roomKey, id);
-			kv.put("metadata:" + id, row);
-			if (row.read) kv.put("read:" + id, row.read);
+			kv.put(`metadata:${id}`, row);
+			if (row.read !== null) {
+				kv.put(`read:${id}`, row.read);
+			}
 		} else {
 			const id = kv.get<string>(roomKey);
-			if (!id) throw new Error("Missing room");
+			if (id === undefined) {
+				throw new Error("Missing room");
+			}
 			if (row.type === "entry" && (row.kind === "USER" || row.kind === "ANSWER")) {
 				const { words, payload, ...metadata } = row;
 				const message = {
@@ -123,15 +144,18 @@ export async function restore(
 					nativeId: row.id,
 					revision: row.revision,
 					at: row.at,
-					text: row.redacted ? "" : words,
+					text: row.redacted === null ? words : "",
 					attachments: [],
-					vote: row.vote === "HELPFUL" ? "up" : row.vote === "NOT_HELPFUL" ? "down" : undefined,
-					deleted: !!row.redacted,
+					vote:
+						row.vote === null
+							? undefined
+							: ({ HELPFUL: "up", NOT_HELPFUL: "down" } as const)[row.vote],
+					deleted: Boolean(row.redacted),
 				};
-				kv.put("message:" + String(position).padStart(16, "0"), message);
-				kv.put("basis:" + row.id, { ...metadata, payload: row.redacted ? null : payload });
+				kv.put(`message:${String(position).padStart(16, "0")}`, message);
+				kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
 			} else {
-				kv.put("archive:" + id + ":" + row.id, row);
+				kv.put(`archive:${id}:${row.id}`, row);
 				if (row.type === "turn") {
 					const common = {
 						cause: { source: "history", id: row.id, at: row.at },
@@ -144,7 +168,7 @@ export async function restore(
 			}
 		}
 		const saved = { count: ordinal + 1, digest, closed: false };
-		kv.put("import:" + ordinal, digest);
+		kv.put(`import:${ordinal}`, digest);
 		kv.put("import", saved);
 		return saved;
 	});

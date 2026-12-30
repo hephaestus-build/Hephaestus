@@ -16,8 +16,11 @@ export type Posted = Message & {
 	result?: string;
 };
 type Kind = "FILES" | "REPOSITORY" | "CONVERSATION_SEARCH";
-type Use = { kind: Kind; count: number };
-type State = {
+interface Use {
+	kind: Kind;
+	count: number;
+}
+interface State {
 	id: string;
 	conversation: string;
 	requestId: string;
@@ -35,14 +38,29 @@ type State = {
 	tool?: string;
 	partialText?: string;
 	delivery?: string;
-};
+}
+function surface(source: string) {
+	if (source === "app") {
+		return "APP";
+	}
+	return source === "slack" ? "SLACK" : "SYSTEM";
+}
+function deliveryState(status: string) {
+	if (status === "confirmed") {
+		return "DELIVERED";
+	}
+	if (status === "pending") {
+		return "PENDING";
+	}
+	return status === "uncertain" ? "UNCERTAIN" : "FAILED";
+}
 const main = "main";
 const parent = (room: string) => (room.startsWith("thread:") ? room.slice(7) : undefined);
 const publicRoom = (room: string) => !room.startsWith("board:") && !room.startsWith("shared:");
 const root = (room: string) => (room.startsWith("dm:") ? main : room);
 // A projection of the inbox for the conversation HTTP and live clients. Do not copy the transcript.
 export class Timeline {
-	private kv: SyncKvStorage;
+	private readonly kv: SyncKvStorage;
 	constructor(kv: SyncKvStorage) {
 		this.kv = kv;
 	}
@@ -50,40 +68,50 @@ export class Timeline {
 		return this.kv.get<number>("epoch") ?? 0;
 	}
 	open(room: string, original?: string) {
-		if (!publicRoom(room)) return;
-		const key = "conversation:" + root(room);
-		if (!this.kv.get(key)) this.kv.put(key, original ?? crypto.randomUUID());
+		if (!publicRoom(room)) {
+			return;
+		}
+		const key = `conversation:${root(room)}`;
+		if (this.kv.get(key) === undefined) {
+			this.kv.put(key, original ?? crypto.randomUUID());
+		}
 	}
 	location(m: Posted) {
-		if (m.conversation.kind === "shared") return {};
+		if (m.conversation.kind === "shared") {
+			return {};
+		}
 		const room = m.conversation.id;
 		const parentEntryId = parent(room);
 		return {
 			entryId: m.id,
 			parentEntryId,
-			roomId: parentEntryId ? this.kv.get<string>("parent:" + room) : root(room),
+			roomId: parentEntryId === undefined ? root(room) : this.kv.get<string>(`parent:${room}`),
 		};
 	}
 	private conversation(room: string) {
-		return this.kv.get<string>("conversation:" + root(room));
+		return this.kv.get<string>(`conversation:${root(room)}`);
 	}
 	forget(room: string) {
-		for (const [key, state] of this.kv.list<State>({ prefix: "status:" }))
-			if (state.conversation === room) this.kv.delete(key);
+		for (const [key, state] of this.kv.list<State>({ prefix: "status:" })) {
+			if (state.conversation === room) {
+				this.kv.delete(key);
+			}
+		}
 	}
 	state(id: string) {
-		return this.kv.get<State>("status:" + id);
+		return this.kv.get<State>(`status:${id}`);
 	}
 	start(turn: Turn) {
-		if (turn.board || turn.room.kind === "shared") return;
-		this.kv.put("status:" + turn.id, {
+		if (turn.board === true || turn.room.kind === "shared") {
+			return;
+		}
+		this.kv.put(`status:${turn.id}`, {
 			id: turn.id,
 			conversation: turn.room.id,
 			requestId: turn.cause.id,
 			createdAt: turn.cause.at,
 			status: "QUEUED",
-			surface:
-				turn.cause.source === "app" ? "APP" : turn.cause.source === "slack" ? "SLACK" : "SYSTEM",
+			surface: surface(turn.cause.source),
 			attempt: 0,
 			change: turn.position,
 			page: turn.pageContext !== undefined,
@@ -93,8 +121,10 @@ export class Timeline {
 	}
 	progress(turn: Turn, change: number, activity: State["activity"], tool?: string, text?: string) {
 		const state = this.state(turn.id);
-		if (!state || state.finishedAt) return;
-		this.kv.put("status:" + turn.id, {
+		if (!state || state.finishedAt !== undefined) {
+			return;
+		}
+		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
 			attempt: 1,
@@ -106,53 +136,56 @@ export class Timeline {
 	}
 	used(turn: Turn, kind: Kind, ok: boolean) {
 		const state = this.state(turn.id);
-		if (!state || state.finishedAt) return;
+		if (!state || state.finishedAt !== undefined) {
+			return;
+		}
 		const list = ok ? state.read : state.missing;
 		const prior = list.find((item) => item.kind === kind);
-		if (prior) prior.count++;
-		else list.push({ kind, count: 1 });
-		this.kv.put("status:" + turn.id, state);
+		if (prior) {
+			prior.count += 1;
+		} else {
+			list.push({ kind, count: 1 });
+		}
+		this.kv.put(`status:${turn.id}`, state);
 	}
 	end(turn: Turn, change: number, status: string, reason?: string) {
 		const state = this.state(turn.id);
-		if (!state) return;
+		if (!state) {
+			return;
+		}
 		const stopped = reason === "Stopped by owner" || reason === "Superseded";
 		const failed = status === "failed" || (status === "refused" && !stopped);
-		this.kv.put("status:" + turn.id, {
+		const terminal = failed ? "FAILED" : "DONE";
+		this.kv.put(`status:${turn.id}`, {
 			...state,
 			change,
-			status: stopped ? "STOPPED" : failed ? "FAILED" : "DONE",
+			status: stopped ? "STOPPED" : terminal,
 			finishedAt: new Date().toISOString(),
 			partialText: undefined,
-			delivery:
-				status === "confirmed"
-					? "DELIVERED"
-					: status === "pending"
-						? "PENDING"
-						: status === "uncertain"
-							? "UNCERTAIN"
-							: "FAILED",
+			delivery: deliveryState(status),
 			error: failed ? reason : undefined,
 		});
 	}
 	settle(id: string, change: number, status: string) {
 		const state = this.state(id);
-		if (!state || state.surface !== "SLACK" || state.delivery === "DELIVERED") return;
-		this.kv.put("status:" + id, {
+		if (!state || state.surface !== "SLACK" || state.delivery === "DELIVERED") {
+			return;
+		}
+		this.kv.put(`status:${id}`, {
 			...state,
 			change,
-			delivery:
-				status === "confirmed" ? "DELIVERED" : status === "uncertain" ? "UNCERTAIN" : "FAILED",
+			delivery: deliveryState(status),
 		});
 	}
 	mark(at: string, room: string) {
-		const previous = this.kv.get<string>("read:" + room);
+		const previous = this.kv.get<string>(`read:${room}`);
 		if (
-			this.conversation(room) &&
+			this.conversation(room) !== undefined &&
 			Date.parse(at) <= Date.now() &&
-			(!previous || Date.parse(previous) < Date.parse(at))
-		)
-			this.kv.put("read:" + room, at);
+			(previous === undefined || Date.parse(previous) < Date.parse(at))
+		) {
+			this.kv.put(`read:${room}`, at);
+		}
 	}
 	private turn(state: State) {
 		const running = state.status === "RUNNING";
@@ -172,23 +205,83 @@ export class Timeline {
 				? {
 						activity,
 						tool: state.tool,
-						stage:
-							activity === "TOOL"
-								? "Checking the work"
-								: activity === "WRITING"
-									? "Writing a reply"
-									: "Thinking",
+						stage: { TOOL: "Checking the work", WRITING: "Writing a reply", THINKING: "Thinking" }[
+							activity
+						],
 						text: state.partialText ?? "",
 					}
 				: undefined,
 			error: state.error,
-			failureReason: state.error ? "UNKNOWN" : undefined,
+			failureReason: state.error === undefined ? undefined : "UNKNOWN",
 			createdAt: state.createdAt,
 			finishedAt: state.finishedAt,
 		};
 	}
+	private summarize(rows: Posted[], states: State[], focus: string) {
+		const summaries = new Map<
+			string,
+			{
+				conversationId?: string;
+				parentEntryId: string;
+				replyCount: number;
+				lastReplyAt: string;
+				latestSeq: number;
+			}
+		>();
+		let lastAnswerAt: string | undefined;
+		let latestSeq = 0;
+		for (const m of rows) {
+			const room = m.conversation.id;
+			if (
+				m.sender === "mentor" &&
+				m.deleted !== true &&
+				(lastAnswerAt === undefined || Date.parse(m.at) > Date.parse(lastAnswerAt))
+			) {
+				lastAnswerAt = m.at;
+			}
+			const id = parent(room);
+			if (id === undefined) {
+				latestSeq = m.position;
+			} else {
+				summaries.set(id, {
+					conversationId: this.conversation(room),
+					parentEntryId: id,
+					replyCount: (summaries.get(id)?.replyCount ?? 0) + 1,
+					lastReplyAt: m.at,
+					latestSeq: m.position,
+				});
+			}
+		}
+		const snapshot = {
+			id: this.conversation(focus),
+			latestSeq,
+			scopeEpoch: this.epoch,
+			activeTurns: states
+				.filter((s) => s.finishedAt === undefined)
+				.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))
+				.map((s) => this.turn(s)),
+			threads: [...summaries.values()].toSorted((a, b) => b.latestSeq - a.latestSeq).slice(0, 50),
+			lastAnswerAt,
+			lastReadAt: this.kv.get(`read:${focus}`),
+		};
+		return { summaries, snapshot };
+	}
+	private static usage(m: Posted, t: State | undefined) {
+		return m.sender !== "mentor" || m.deleted === true
+			? undefined
+			: {
+					recorded: Boolean(t),
+					read: t?.read ?? [],
+					couldNotCheck: t?.missing ?? [],
+					cited: Boolean(m.result),
+					askedFromPage: t?.page ?? false,
+					refs: [],
+				};
+	}
 	inspect(q: Extract<Inspection, { op: "timeline" }>, position: number) {
-		if (q.section === "changes" && q.after === position) return { position };
+		if (q.section === "changes" && q.after === position) {
+			return { position };
+		}
 		const focus = q.conversation ?? main;
 		const inScope = (room: string) =>
 			q.section === "submission" ||
@@ -196,7 +289,7 @@ export class Timeline {
 			q.section === "turn" ||
 			q.section === "thread" ||
 			root(room) === focus ||
-			(parent(room) !== undefined && this.kv.get("parent:" + room) === focus);
+			(parent(room) !== undefined && this.kv.get(`parent:${room}`) === focus);
 		const rows = Array.from(
 			this.kv.list<Posted>({ prefix: "message:" }),
 			([, value]) => value,
@@ -210,54 +303,10 @@ export class Timeline {
 			this.kv.list<State>({ prefix: "status:" }),
 			([, value]) => value,
 		).filter((s) => inScope(s.conversation));
-		const summaries = new Map<
-			string,
-			{
-				conversationId?: string;
-				parentEntryId: string;
-				replyCount: number;
-				lastReplyAt: string;
-				latestSeq: number;
-			}
-		>();
-		let lastAnswerAt: string | undefined,
-			latestSeq = 0;
-		for (const m of rows) {
-			const room = m.conversation.id;
-			if (
-				m.sender === "mentor" &&
-				!m.deleted &&
-				(!lastAnswerAt || Date.parse(m.at) > Date.parse(lastAnswerAt))
-			)
-				lastAnswerAt = m.at;
-			const id = parent(room);
-			if (id)
-				summaries.set(id, {
-					conversationId: this.conversation(room),
-					parentEntryId: id,
-					replyCount: (summaries.get(id)?.replyCount ?? 0) + 1,
-					lastReplyAt: m.at,
-					latestSeq: m.position,
-				});
-			else latestSeq = m.position;
-		}
-		const snapshot = {
-			id: this.conversation(focus),
-			latestSeq,
-			scopeEpoch: this.epoch,
-			activeTurns: states
-				.filter((s) => !s.finishedAt)
-				.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-				.map((s) => this.turn(s)),
-			threads: Array.from(summaries.values())
-				.sort((a, b) => b.latestSeq - a.latestSeq)
-				.slice(0, 50),
-			lastAnswerAt,
-			lastReadAt: this.kv.get("read:" + focus),
-		};
+		const { summaries, snapshot } = this.summarize(rows, states, focus);
 		const entry = (m: Posted) => {
-			const user = m.sender !== "mentor",
-				t = m.turnId ? this.state(m.turnId) : undefined;
+			const user = m.sender !== "mentor";
+			const t = m.turnId === undefined ? undefined : this.state(m.turnId);
 			return {
 				id: m.id,
 				conversationId: this.conversation(m.conversation.id),
@@ -274,20 +323,10 @@ export class Timeline {
 				editedAt: m.edited,
 				slackDelivery: user && t?.surface === "SLACK" ? (t.delivery ?? "PENDING") : undefined,
 				deleted: m.deleted ?? false,
-				vote: m.vote === "up" ? "HELPFUL" : m.vote === "down" ? "NOT_HELPFUL" : undefined,
+				vote: m.vote === undefined ? undefined : { up: "HELPFUL", down: "NOT_HELPFUL" }[m.vote],
 				links: [],
 				thread: summaries.get(m.id),
-				used:
-					user || m.deleted
-						? undefined
-						: {
-								recorded: !!t,
-								read: t?.read ?? [],
-								couldNotCheck: t?.missing ?? [],
-								cited: !!m.result,
-								askedFromPage: t?.page ?? false,
-								refs: [],
-							},
+				used: Timeline.usage(m, t),
 				imported: m.imported,
 				result: m.result,
 				room: m.conversation.id,
@@ -308,9 +347,10 @@ export class Timeline {
 		const selected = rows.find((m) => m.id === q.id);
 		const state = states.find((s) => s.id === q.id);
 		switch (q.section) {
-			case "snapshot":
+			case "snapshot": {
 				return snapshot;
-			case "changes":
+			}
+			case "changes": {
 				return {
 					snapshot,
 					position,
@@ -320,26 +360,31 @@ export class Timeline {
 							(m) =>
 								Math.max(
 									m.change ?? m.position,
-									m.turnId ? (this.state(m.turnId)?.change ?? 0) : 0,
+									m.turnId === undefined ? 0 : (this.state(m.turnId)?.change ?? 0),
 								) > (q.after ?? position),
 						)
 						.map(entry),
 				};
-			case "page":
+			}
+			case "page": {
 				return { scopeEpoch: this.epoch, ...page(focus) };
-			case "entry":
+			}
+			case "entry": {
 				return selected ? entry(selected) : null;
-			case "thread":
+			}
+			case "thread": {
 				return selected && parent(selected.conversation.id) === undefined
 					? {
 							scopeEpoch: this.epoch,
 							parent: entry(selected),
-							conversationId: this.conversation("thread:" + selected.id),
-							replies: page("thread:" + selected.id),
+							conversationId: this.conversation(`thread:${selected.id}`),
+							replies: page(`thread:${selected.id}`),
 						}
 					: null;
-			case "turn":
+			}
+			case "turn": {
 				return state ? { ...this.turn(state), room: state.conversation } : null;
+			}
 			case "submission": {
 				const turn = states.find((s) => s.requestId === q.id && s.surface === "APP");
 				const question = turn

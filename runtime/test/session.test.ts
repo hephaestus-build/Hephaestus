@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path from "node:path";
 import test from "node:test";
 import { createRegistry, Harness } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
@@ -19,9 +19,9 @@ await test("the session resumes the same room and meters each turn independently
 			headers: { "content-type": "text/event-stream" },
 		});
 	});
-	const dir = await mkdtemp(join(tmpdir(), "pi-test-"));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	const open = () => openNodeSqliteStorage(join(dir, "session.db"));
+	const dir = await mkdtemp(path.join(tmpdir(), "pi-test-"));
+	t.after(async () => rm(dir, { recursive: true, force: true }));
+	const open = async () => openNodeSqliteStorage(path.join(dir, "session.db"));
 	const options = { models, registry: createRegistry(), settings: { retry: { enabled: false } } };
 	const first = await Harness.open(await open(), options, cx);
 	const room = await conversation(first, undefined, "Help.", "mentor");
@@ -30,7 +30,8 @@ await test("the session resumes the same room and meters each turn independently
 			{ type: "input", content: "Check again.", requestId },
 			cx,
 		);
-		assert.equal((await submission.wait(cx)).status, "done");
+		const completed = await submission.wait(cx);
+		assert.equal(completed.status, "done");
 	};
 	await ask(room, "one");
 	await first.close(cx);

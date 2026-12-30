@@ -7,7 +7,7 @@ const at = z.iso.datetime();
 const text = z
 	.string()
 	.min(1)
-	.max(16384)
+	.max(16_384)
 	.refine((value) => value.trim().length > 0 && !value.includes("\0"));
 export const person = z.string().regex(/^[1-9]\d{0,18}$/u);
 const owner = z.strictObject({ kind: z.literal("mentor"), person });
@@ -43,7 +43,7 @@ const automation = z.strictObject({
 					rule: z.enum(["daily", "weekly"]),
 					zone: id.refine((zone) => {
 						try {
-							new Intl.DateTimeFormat("en", { timeZone: zone });
+							Intl.DateTimeFormat("en", { timeZone: zone });
 							return true;
 						} catch {
 							return false;
@@ -170,10 +170,10 @@ export const control = z.strictObject({
 	cursor: id.optional(),
 });
 export type Notice = z.infer<typeof notice>;
-export type Entry = {
+export interface Entry {
 	workspace: string;
 	audience: "PERSONAL" | "BOARD";
 	generation: 1;
 	body: Notice;
-};
+}
 export type Inspection = z.infer<typeof inspect>["query"];
