@@ -454,7 +454,12 @@ export function selectPeople(world: World): { places: Places; people: Person[] }
 			places: placesOf(world, person, tool),
 			reference: personReference(person, tool),
 		}));
-		return { key: `p${person.id}`, accounts, member: memberOf(person, accounts) };
+		return {
+			key: `p${person.id}`,
+			accounts,
+			// A visitor does not learn who has an account in Hephaestus.
+			member: world.viewer.kind === "VISITOR" ? undefined : memberOf(person, accounts),
+		};
 	});
 	return {
 		places: {

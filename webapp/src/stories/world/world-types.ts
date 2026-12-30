@@ -67,6 +67,8 @@ export interface WorldPerson {
 	/** Weeks away, both included. Requests to this person wait. */
 	away?: readonly [number, number];
 	weight: number;
+	/** Whether the person chose to be shown to visitors. Most were never asked. */
+	shown: "YES" | "NO" | "NOT_ASKED";
 	/** Not a member of the organization: a contributor from outside. */
 	outside: boolean;
 	/** The course team, for a student. */
@@ -98,6 +100,9 @@ export interface WorldLinkTo {
 	/** Where the other work names this one. */
 	to?: WorldSpot;
 }
+/** Who reads the world. A visitor is nobody: no person, no account. */
+export type WorldViewer = { kind: "MEMBER" | "ADMIN"; personId: number } | { kind: "VISITOR" };
+
 export interface WorldReviewer {
 	personId: number;
 	state: ReviewerState;
@@ -256,6 +261,8 @@ export interface World {
 	milestones: WorldMilestone[];
 	/** When the reader opened Hephaestus, the oldest first: the last five times. */
 	visits: Date[];
+	/** Whose world this is. `seenBy` gives the world of another viewer. */
+	viewer: WorldViewer;
 	cast: WorldCast;
 	picks: WorldPicks;
 }
