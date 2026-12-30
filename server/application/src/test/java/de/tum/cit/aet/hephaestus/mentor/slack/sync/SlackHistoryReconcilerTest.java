@@ -116,7 +116,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
         lenient().when(slack.connection(WS)).thenReturn(Optional.of(CONNECTION));
         lenient().when(connections.retentionDays(WS)).thenReturn(30);
         lenient().when(channels.databaseNow()).thenReturn(DATABASE_NOW);
-        lenient().when(channels.stillActive(any())).thenReturn(true);
+        lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
                 .when(channels.advanceHistoryWatermark(eq(WS), anyString(), any(), any()))
                 .thenReturn(1);
@@ -419,7 +419,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
     @Test
     void shouldRemoveNothingWhenConsentChangesDuringTheRead() {
         storedOlder(row(DAY_ONE));
-        when(channels.stillActive(any()))
+        when(writes.stillActive(any()))
                 .thenReturn(true) // the window's request
                 .thenReturn(true) // the answer to the window request
                 .thenReturn(true) // the first page of the older day
@@ -568,7 +568,7 @@ class SlackHistoryReconcilerTest extends BaseUnitTest implements ListingContract
 
     @Test
     void shouldKeepAConsentKickToItsChannelsWindow() {
-        when(channels.findWaiting(WS, TEAM)).thenReturn(List.of(channel(CHANNEL, null, null)));
+        when(channels.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(CHANNEL, null, null)));
         service.syncWorkspace(REF, () -> false, null, true);
         verify(slack).fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt());
 

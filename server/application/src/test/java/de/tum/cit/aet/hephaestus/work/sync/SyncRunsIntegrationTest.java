@@ -140,8 +140,9 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             runs = new SyncRuns(jobs, rows, jobRows, connections, admission, transactions, executor, runners, meters);
         }
 
-        double oldestWaitingSeconds() {
+        double oldestWaitingSeconds(IntegrationKind kind) {
             return meters.get(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS)
+                    .tag("kind", kind.name())
                     .gauge()
                     .value();
         }
@@ -567,11 +568,11 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         server[0].runs.tick();
         assertThat(server[0].reads).hasSize(1);
         // Nobody can start it, so it is no fault of the servers.
-        assertThat(server[0].oldestWaitingSeconds()).isZero();
+        assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isZero();
 
         workspaceLifecycle.resumeWorkspace(workspace.getWorkspaceSlug());
         server[0].runs.tick();
-        assertThat(server[0].oldestWaitingSeconds()).isGreaterThanOrEqualTo(3600);
+        assertThat(server[0].oldestWaitingSeconds(IntegrationKind.OUTLINE)).isGreaterThanOrEqualTo(3600);
         assertThat(server[0].reads).hasSize(2);
         assertThat(onlyJob().getStatus()).isEqualTo(SyncJobStatus.SUCCEEDED);
     }
@@ -738,7 +739,7 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldReportHowLongAJobWaitsThatAServerCanTake() {
-        var server = server();
+        var server = new Server(handle -> {}, handle -> {});
         server.busy = true;
         server.runs.request(request(SyncJobTrigger.MANUAL), null);
         jdbc.update(
@@ -746,11 +747,12 @@ class SyncRunsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 workspace.getId());
 
         server.runs.tick();
-        assertThat(server.oldestWaitingSeconds()).isBetween(600.0, 660.0);
+        assertThat(server.oldestWaitingSeconds(IntegrationKind.OUTLINE)).isBetween(600.0, 660.0);
 
+        assertThat(server.oldestWaitingSeconds(IntegrationKind.GITHUB)).isZero();
         server.busy = false;
         server.runs.tick();
         server.runs.tick();
-        assertThat(server.oldestWaitingSeconds()).isZero();
+        assertThat(server.oldestWaitingSeconds(IntegrationKind.OUTLINE)).isZero();
     }
 }

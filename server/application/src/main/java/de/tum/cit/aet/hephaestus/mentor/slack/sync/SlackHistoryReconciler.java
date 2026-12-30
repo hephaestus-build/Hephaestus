@@ -177,6 +177,7 @@ public class SlackHistoryReconciler {
             } catch (SlackSyncWrites.Changed changed) {
                 // The next read uses the new state.
             } catch (RuntimeException e) {
+                if (cancelled.getAsBoolean()) break;
                 if (SlackChannelHistorySyncService.hasLostConnection(e)) {
                     failed++;
                     log.warn(
@@ -289,7 +290,7 @@ public class SlackHistoryReconciler {
         Map<String, Message> returned = new HashMap<>();
         String cursor = null;
         do {
-            if (!budget.acquire(cancelled) || !monitoredChannelRepository.stillActive(channel)) {
+            if (!budget.acquire(cancelled) || !writes.stillActive(channel)) {
                 return null;
             }
             HistoryPage page = slackMessageService.fetchHistoryPage(
@@ -316,7 +317,7 @@ public class SlackHistoryReconciler {
         Set<String> present = new HashSet<>();
         String cursor = null;
         do {
-            if (!repliesBudget.acquire(cancelled) || !monitoredChannelRepository.stillActive(channel)) {
+            if (!repliesBudget.acquire(cancelled) || !writes.stillActive(channel)) {
                 return false;
             }
             HistoryPage page;

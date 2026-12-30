@@ -61,7 +61,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        lenient().when(monitoredChannelRepository.stillActive(any())).thenReturn(true);
+        lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
                 .doAnswer(call -> {
                     call.getArgument(1, Runnable.class).run();
@@ -177,7 +177,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         refresher.refreshWorkspace(REF, null, () -> false);
 
-        verify(monitoredChannelRepository, never()).stillActive(paused);
+        verify(writes, never()).stillActive(paused);
         verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
         verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
     }
@@ -187,7 +187,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         var listed = channel(ConsentState.ACTIVE, "general");
         when(monitoredChannelRepository.findByWorkspaceIdAndConsentStateNot(WS, ConsentState.REVOKED))
                 .thenReturn(List.of(listed));
-        when(monitoredChannelRepository.stillActive(listed)).thenReturn(false);
+        when(writes.stillActive(listed)).thenReturn(false);
 
         refresher.refreshWorkspace(REF, null, () -> false);
         verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());

@@ -129,7 +129,7 @@ public class SlackChannelHistorySyncService {
         Instant now = clock.instant();
         String retentionFloor = SlackTs.ofInstant(now.minus(Duration.ofDays(retentionWindowDays(workspaceId))));
         List<SlackMonitoredChannel> channels = (waiting
-                        ? monitoredChannelRepository.findWaiting(workspaceId, connection.teamId())
+                        ? monitoredChannelRepository.findWaiting(workspaceId, connection.teamId(), startedAt)
                         : monitoredChannelRepository.findForHistorySync(workspaceId, ConsentState.ACTIVE))
                 .stream()
                         .filter(c -> connection.teamId().equals(c.getSlackTeamId()))
@@ -176,7 +176,7 @@ public class SlackChannelHistorySyncService {
                             && fullBudget
                             && !Thread.currentThread().isInterrupted()
                             && !cancelled.getAsBoolean()
-                            && monitoredChannelRepository.stillActive(channel)) {
+                            && writes.stillActive(channel)) {
                         // A first read that made no progress would otherwise start a job every five minutes.
                         defer(
                                 channel,
@@ -195,6 +195,10 @@ public class SlackChannelHistorySyncService {
                 skipOlder.add(channel.getSlackChannelId());
                 skipped++;
             } catch (RuntimeException e) {
+                if (cancelled.getAsBoolean()) {
+                    skipped = channels.size() - synced;
+                    break;
+                }
                 if (hasLostConnection(e)) {
                     // No channel failed, so none is marked or goes behind the others. The next run reads them all.
                     connectionEnded = true;
@@ -285,7 +289,7 @@ public class SlackChannelHistorySyncService {
             // An ACTIVE channel is always stamped at activation; a missing stamp fails closed, like ingest.
             return null;
         }
-        BooleanSupplier stop = () -> cancelled.getAsBoolean() || !monitoredChannelRepository.stillActive(channel);
+        BooleanSupplier stop = () -> cancelled.getAsBoolean() || !writes.stillActive(channel);
         String floor = SlackTs.max(
                 SlackTs.max(SlackTs.ofInstant(ingestAfter), retentionFloor), channel.getLastHistorySyncedTs());
         String latest = SlackTs.ofInstant(windowEnd);

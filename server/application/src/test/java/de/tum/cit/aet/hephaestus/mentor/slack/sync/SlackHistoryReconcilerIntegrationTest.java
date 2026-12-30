@@ -471,8 +471,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         resumed.setIngestAfter(ANNOUNCED.plusSeconds(1));
         channels.saveAndFlush(resumed);
 
-        assertThat(channels.stillActive(channel)).isFalse();
-        assertThat(channels.stillActive(resumed)).isTrue();
+        assertThat(writes.stillActive(channel)).isFalse();
+        assertThat(writes.stillActive(resumed)).isTrue();
     }
 
     @Test
@@ -520,6 +520,82 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
         verify(slack, times(2)).fetchHistoryPage(eq(connection), eq("C2"), anyString(), anyString(), any(), anyInt());
         verify(slack).fetchHistoryPage(eq(connection), eq("C3"), anyString(), anyString(), any(), anyInt());
         assertThat(runner.sourcesWait(workspaceId, connection.connectionId())).isFalse();
+    }
+
+    private void stopDuringPage(Server first, String id, String oldest, HistoryPage retry) {
+        when(slack.fetchHistoryPage(eq(connection), eq(id), eq(oldest), anyString(), any(), anyInt()))
+                .thenAnswer(call -> {
+                    first.service.stop();
+                    throw new SlackSendException(workspaceId, id, "ratelimited");
+                })
+                .thenReturn(retry);
+    }
+
+    private SyncJob resumePage(String id, String oldest, SyncJobStatus status) {
+        var waiting = onlyJob();
+        assertThat(waiting.getStatus()).isEqualTo(SyncJobStatus.PENDING);
+        new Server().queue.tick();
+        var ended = onlyJob();
+        assertThat(ended.getId()).isEqualTo(waiting.getId());
+        assertThat(ended.getStatus()).isEqualTo(status);
+        verify(slack, times(2)).fetchHistoryPage(eq(connection), eq(id), eq(oldest), anyString(), any(), anyInt());
+        return ended;
+    }
+
+    @Test
+    void shouldRetryTheFirstReadWhenTheFetchThrowsDuringShutdown() {
+        var first = new Server();
+        stopDuringPage(first, CHANNEL, WATERMARK, new HistoryPage(List.of(), null));
+        first.activate(channel);
+
+        var waiting = channels.findById(channel.getId()).orElseThrow();
+        assertThat(waiting.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(waiting.getHistorySyncedAt()).isNull();
+        assertThat(waiting.getLastSyncError()).isNull();
+        resumePage(CHANNEL, WATERMARK, SyncJobStatus.SUCCEEDED);
+        assertThat(channels.findById(channel.getId()).orElseThrow().getHistorySyncedAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldRetryTheDeletionCheckWhenTheFetchThrowsDuringShutdown() {
+        var first = new Server();
+        stopDuringPage(first, CHANNEL, DELETED, new HistoryPage(history, null));
+        first.queue.request(
+                new SyncJobRequest(
+                        workspaceId,
+                        connection.connectionId(),
+                        IntegrationKind.SLACK,
+                        SyncJobType.RECONCILIATION,
+                        SyncJobTrigger.SCHEDULED,
+                        null),
+                null);
+
+        var waiting = channels.findById(channel.getId()).orElseThrow();
+        assertThat(waiting.getConsentState()).isEqualTo(ConsentState.ACTIVE);
+        assertThat(waiting.getHistoryCheckedAt()).isNull();
+        assertThat(waiting.getLastSyncError()).isNull();
+        resumePage(CHANNEL, DELETED, SyncJobStatus.SUCCEEDED);
+        assertThat(channels.findById(channel.getId()).orElseThrow().getHistoryCheckedAt())
+                .isNotNull();
+    }
+
+    @Test
+    void shouldKeepTheFailureCountWhenTheFirstReadResumesOnAnotherChannel() {
+        var first = new Server();
+        addChannel(TEAM, "C2");
+        when(slack.fetchHistoryPage(eq(connection), eq(CHANNEL), eq(WATERMARK), anyString(), any(), anyInt()))
+                .thenThrow(new SlackSendException(workspaceId, CHANNEL, "ratelimited"));
+        stopDuringPage(first, "C2", WATERMARK, new HistoryPage(List.of(), null));
+        first.activate(channel);
+
+        var error = channels.findById(channel.getId()).orElseThrow().getLastSyncError();
+        assertThat(error).isEqualTo("History sync failed (ratelimited)");
+        var ended = resumePage("C2", WATERMARK, SyncJobStatus.SUCCEEDED_WITH_WARNINGS);
+        assertThat(ended.getProgress()).containsEntry("currentStep", "Synced 1 of 2 channels · 1 skipped · 1 failed");
+        assertThat(channels.findById(channel.getId()).orElseThrow().getLastSyncError())
+                .isEqualTo(error);
+        verify(slack).fetchHistoryPage(eq(connection), eq(CHANNEL), anyString(), anyString(), any(), anyInt());
     }
 
     private void pauseOnFailedRead(String oldest) {

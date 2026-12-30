@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.mentor.slack.sync;
 
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
 import java.io.Serial;
+import java.time.Instant;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,6 +18,12 @@ import org.springframework.transaction.annotation.Transactional;
 class SlackSyncWrites {
     private final SyncRunWriteCheck writeCheck;
     private final SlackChannelLocks channels;
+    private final SlackMonitoredChannelRepository repository;
+
+    boolean stillActive(SlackMonitoredChannel channel) {
+        Instant since = channel.getIngestAfter();
+        return since != null && repository.existsActivePeriod(channel.getWorkspaceId(), channel.getId(), since);
+    }
 
     /** A reply for a different channel or monitoring period no longer applies. */
     static final class Changed extends RuntimeException {

@@ -188,20 +188,18 @@ public interface SlackMonitoredChannelRepository extends JpaRepository<SlackMoni
             @Param("slackChannelId") String slackChannelId,
             @Param("channelName") String channelName);
 
-    String WAITING = " FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId "
-            + "AND c.consentState = ACTIVE AND c.consentAnnouncedAt IS NOT NULL AND c.ingestAfter IS NOT NULL "
-            + "AND c.historySyncedAt IS NULL AND c.lastSyncError IS NULL";
+    String ACTIVE_TEAM = " FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.slackTeamId = :teamId "
+            + "AND c.consentState = ACTIVE AND c.consentAnnouncedAt IS NOT NULL AND c.ingestAfter IS NOT NULL ";
+    String UNREAD = "c.historySyncedAt IS NULL AND c.lastSyncError IS NULL";
 
-    @Query("SELECT count(c) > 0" + WAITING)
+    @Query("SELECT count(c) > 0" + ACTIVE_TEAM + "AND " + UNREAD)
     boolean existsWaiting(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
 
-    @Query("SELECT c" + WAITING + " ORDER BY c.id")
-    List<SlackMonitoredChannel> findWaiting(@Param("workspaceId") long workspaceId, @Param("teamId") String teamId);
-
-    default boolean stillActive(SlackMonitoredChannel channel) {
-        Instant since = channel.getIngestAfter();
-        return since != null && existsActivePeriod(channel.getWorkspaceId(), channel.getId(), since);
-    }
+    @Query("SELECT c" + ACTIVE_TEAM + "AND ((" + UNREAD + ") OR c.historySyncedAt >= :startedAt) ORDER BY c.id")
+    List<SlackMonitoredChannel> findWaiting(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("startedAt") @Nullable Instant startedAt);
 
     /** A pause followed by a resume starts a different monitoring period, even on the same row. */
     @Query("SELECT count(c) > 0 FROM SlackMonitoredChannel c WHERE c.workspaceId = :workspaceId AND c.id = :id "

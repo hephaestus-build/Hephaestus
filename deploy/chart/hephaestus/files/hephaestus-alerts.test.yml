@@ -5685,22 +5685,45 @@ tests:
               summary: An outbox action has waited for more than 15 minutes since it became due
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: a sync that no server takes fires
+  - name: a GitHub sync waits more than 30 minutes
     interval: 1m
     input_series:
-      - series: 'integration_sync_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090"}'
+      - series: 'integration_sync_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090",kind="GITHUB"}'
         values: "1740+60x15"
     alert_rule_test:
-      - eval_time: 5m
+      - eval_time: 11m
         alertname: HephaestusSyncWaiting
         exp_alerts: []
-      - eval_time: 13m
+      - eval_time: 12m
         alertname: HephaestusSyncWaiting
         exp_alerts:
           - exp_labels:
               severity: warning
+              kind: GITHUB
             exp_annotations:
-              summary: A sync that a server can run has waited for more than 30 minutes
+              summary: A GITHUB sync has waited longer than the limit for this tool
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: a Slack sync waits more than 12 hours
+    interval: 1m
+    input_series:
+      - series: 'integration_sync_oldest_waiting_seconds{job="hephaestus",instance="server-a:9090",kind="SLACK"}'
+        values: "21600+60x15 43140+60x15"
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HephaestusSyncWaiting
+        exp_alerts: []
+      - eval_time: 27m
+        alertname: HephaestusSyncWaiting
+        exp_alerts: []
+      - eval_time: 28m
+        alertname: HephaestusSyncWaiting
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: SLACK
+            exp_annotations:
+              summary: A SLACK sync has waited longer than the limit for this tool
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: an outbox that drains does not fire

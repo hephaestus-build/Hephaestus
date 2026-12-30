@@ -105,7 +105,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
         lenient().when(slackMessageService.connection(WS)).thenReturn(Optional.of(CONNECTION));
         lenient().when(retention.retentionDays(WS)).thenReturn(30);
         lenient().when(monitoredChannelRepository.databaseNow()).thenReturn(NOW.minusSeconds(60));
-        lenient().when(monitoredChannelRepository.stillActive(any())).thenReturn(true);
+        lenient().when(writes.stillActive(any())).thenReturn(true);
         lenient()
                 .when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any()))
                 .thenReturn(1);
@@ -381,7 +381,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void consentRevokedMidSync_stopsBeforeTheNextRequest_andNeverAdvances() {
         stubChannels(channel(ANNOUNCED, null));
-        when(monitoredChannelRepository.stillActive(any())).thenReturn(false);
+        when(writes.stillActive(any())).thenReturn(false);
 
         var summary = syncWorkspace();
 
@@ -408,7 +408,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
 
     @Test
     void shouldDeferAWaitingChannelWhenTheWatermarkDoesNotAdvance() {
-        when(monitoredChannelRepository.findWaiting(WS, TEAM)).thenReturn(List.of(channel(ANNOUNCED, null)));
+        when(monitoredChannelRepository.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
         when(slackMessageService.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), any(), any(), any(), anyInt()))
                 .thenReturn(new HistoryPage(List.of(), null));
         when(monitoredChannelRepository.advanceHistoryWatermark(eq(WS), eq(CHANNEL), any(), any()))
@@ -423,7 +423,7 @@ class SlackChannelHistorySyncServiceTest extends BaseUnitTest {
     @Test
     void shouldCloseTheFirstWindowWithAGapWhenTheRepliesBudgetIsZero() {
         service = serviceWith(new SlackSyncProperties("-", 10, 15, Duration.ZERO, true, 0, true, 0));
-        when(monitoredChannelRepository.findWaiting(WS, TEAM)).thenReturn(List.of(channel(ANNOUNCED, null)));
+        when(monitoredChannelRepository.findWaiting(WS, TEAM, null)).thenReturn(List.of(channel(ANNOUNCED, null)));
         Message parent = plain("1783000007.000000", "U1", "root");
         parent.setReplyCount(1);
         when(slackMessageService.fetchHistoryPage(eq(CONNECTION), eq(CHANNEL), any(), any(), any(), anyInt()))

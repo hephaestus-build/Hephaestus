@@ -73,7 +73,7 @@ public class SyncRuns implements SyncSourceRequests {
     private final AsyncTaskExecutor executor;
     private final Map<IntegrationKind, IntegrationSyncRunner> runners = new EnumMap<>(IntegrationKind.class);
     private final Map<IntegrationKind, Semaphore> slots = new EnumMap<>(IntegrationKind.class);
-    private final AtomicLong oldestWaitingSeconds = new AtomicLong();
+    private final Map<IntegrationKind, AtomicLong> oldestWaitingSeconds = new EnumMap<>(IntegrationKind.class);
 
     public SyncRuns(
             SyncJobService jobs,
@@ -98,11 +98,13 @@ public class SyncRuns implements SyncSourceRequests {
             String cron = runner.schedule();
             // An invalid schedule stops the start, as Spring does for a scheduled method.
             if (!Scheduled.CRON_DISABLED.equals(cron)) CronExpression.parse(cron);
+            var age = new AtomicLong();
+            oldestWaitingSeconds.put(runner.kind(), age);
+            Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, age, AtomicLong::get)
+                    .tag("kind", runner.kind().name())
+                    .description("Seconds that the oldest eligible sync of this tool has waited. Zero when none waits.")
+                    .register(meters);
         }
-        Gauge.builder(SyncMetrics.INTEGRATION_SYNC_OLDEST_WAITING_SECONDS, oldestWaitingSeconds, AtomicLong::get)
-                .description(
-                        "Seconds that the oldest sync job that a server can take now has waited; 0 when none waits")
-                .register(meters);
     }
 
     private record Claim(SyncJobService.Started started, WorkspaceConnectionRef source) {}
@@ -167,11 +169,13 @@ public class SyncRuns implements SyncSourceRequests {
         if (runners.isEmpty()) return;
         Instant now = rows.databaseNow();
         for (var connection : connections.findActive(runners.keySet())) askIfDue(connection, now);
-        oldestWaitingSeconds.set(rows.findWaiting(kinds()).stream()
-                .filter(waiting -> requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId()))
-                .mapToLong(SyncRunRepository.Waiting::getWaitedSeconds)
-                .max()
-                .orElse(0));
+        var oldest = new EnumMap<IntegrationKind, Long>(IntegrationKind.class);
+        for (var waiting : rows.findWaiting(kinds())) {
+            if (requests.canStart(waiting.getWorkspaceId(), waiting.getConnectionId())) {
+                oldest.merge(IntegrationKind.valueOf(waiting.getKind()), waiting.getWaitedSeconds(), Math::max);
+            }
+        }
+        oldestWaitingSeconds.forEach((kind, age) -> age.set(oldest.getOrDefault(kind, 0L)));
         runners.keySet().forEach(this::wake);
     }
 

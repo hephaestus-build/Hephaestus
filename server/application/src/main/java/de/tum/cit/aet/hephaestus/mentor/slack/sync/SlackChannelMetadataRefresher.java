@@ -83,8 +83,7 @@ public class SlackChannelMetadataRefresher {
                         channels.size());
                 return checked;
             }
-            if (channel.getConsentState() == ConsentState.ACTIVE && !monitoredChannelRepository.stillActive(channel))
-                continue;
+            if (channel.getConsentState() == ConsentState.ACTIVE && !writes.stillActive(channel)) continue;
             checked++;
             try {
                 refreshChannel(ref, channel, cancelled);
