@@ -172,7 +172,7 @@ export class Database {
 			advise: (r) => this.advise(r),
 			take: (r) => this.take(r),
 			spoken: (r) => this.spoken(r),
-			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason),
+			leave: (r) => protocol.leave(this.item(r.item), r.by, r.entry, r.reason, r.because),
 			say: (r) => this.say(r),
 			settle: (r) => this.settleIntent(r),
 		};
