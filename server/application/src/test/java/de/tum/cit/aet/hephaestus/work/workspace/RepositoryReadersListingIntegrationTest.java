@@ -750,10 +750,10 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(monitor);
         jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE workspace_id = ?", workspace);
 
-        var inactive = observations.capture(workspace, gitHub, null);
+        var inactive = observations.capture(workspace, gitHub, monitor.getConnectionId(), null);
         assertThat(inactive.credential()).isNull();
         assertThat(inactive.requestedAt()).isAfter(Instant.EPOCH);
-        var unknown = observations.capture(workspace, -1L, null);
+        var unknown = observations.capture(workspace, -1L, monitor.getConnectionId(), null);
         assertThat(unknown.credential()).isNull();
         assertThat(unknown.requestedAt()).isEqualTo(Instant.EPOCH);
     }

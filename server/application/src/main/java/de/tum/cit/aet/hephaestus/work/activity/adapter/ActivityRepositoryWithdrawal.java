@@ -24,7 +24,8 @@ public class ActivityRepositoryWithdrawal implements RepositoryHoldings {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
         if (!event.repositoryIds().isEmpty()) {
-            activityEvents.deleteByWorkspaceIdAndRepositoryIds(event.workspaceId(), event.repositoryIds());
+            activityEvents.deleteByWorkspaceIdAndRepositoryIds(
+                    event.workspaceId(), event.connectionId(), event.repositoryIds());
         }
     }
 

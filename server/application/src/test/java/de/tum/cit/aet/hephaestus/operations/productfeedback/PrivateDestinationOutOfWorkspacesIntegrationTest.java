@@ -861,7 +861,7 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var team = syncedWorkspaces
                 .findTeam(Objects.requireNonNull(workspace.getId()))
                 .orElseThrow();
-        assertThatThrownBy(() -> manualMonitors.add(team, PRIVATE))
+        assertThatThrownBy(() -> manualMonitors.add(team, WorkspaceTestFixtures.sourceId(team.id()), PRIVATE))
                 .isInstanceOfSatisfying(RepositoryExcludedFromWorkspacesException.class, refused -> {
                     assertThat(refused.getBody().getDetail()).contains("out of workspaces");
                     assertThat(refused.getBody().getDetail()).doesNotContainIgnoringCase("feedback");
@@ -875,9 +875,10 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
         var manual = manualWorkspace();
         doReturn(Optional.of(new RepositoryIdentity(PRIVATE_ID, "acme/renamed")))
                 .when(githubIdentities)
-                .resolve(manual.id(), "acme/renamed");
+                .resolve(eq(manual.id()), any(), eq("acme/renamed"));
 
-        assertThatThrownBy(() -> manualMonitors.add(manual, "acme/renamed"))
+        assertThatThrownBy(
+                        () -> manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), "acme/renamed"))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();
@@ -899,9 +900,9 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
                     return Optional.of(new RepositoryIdentity(PRIVATE_ID, PRIVATE));
                 })
                 .when(githubIdentities)
-                .resolve(manual.id(), PRIVATE);
+                .resolve(eq(manual.id()), any(), eq(PRIVATE));
 
-        assertThatThrownBy(() -> manualMonitors.add(manual, PRIVATE))
+        assertThatThrownBy(() -> manualMonitors.add(manual, WorkspaceTestFixtures.sourceId(manual.id()), PRIVATE))
                 .isInstanceOf(RepositoryExcludedFromWorkspacesException.class);
         assertThat(number("SELECT COUNT(*) FROM repository_to_monitor WHERE workspace_id=?", manual.id()))
                 .isZero();

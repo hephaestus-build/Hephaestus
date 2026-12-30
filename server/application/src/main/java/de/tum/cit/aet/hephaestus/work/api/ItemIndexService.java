@@ -37,7 +37,8 @@ public class ItemIndexService {
 
     @Transactional(readOnly = true)
     public Optional<ItemRef> findSource(long workspaceId, String kind, long sourceId) {
-        return repository.findSource(workspaceId, kind, sourceId).map(ItemIndexService::ref);
+        var matches = repository.findSource(workspaceId, kind, sourceId);
+        return matches.size() == 1 ? Optional.of(ref(matches.getFirst())) : Optional.empty();
     }
 
     /** Resolves an import without guessing which adapter owns a local row number. */

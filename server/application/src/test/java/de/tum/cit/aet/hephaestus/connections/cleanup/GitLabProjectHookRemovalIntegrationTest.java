@@ -638,22 +638,23 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         monitorRows.saveAllAndFlush(List.of(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, "group/kept", 7L),
                 WorkspaceTestFixtures.repositoryMonitor(workspace, "group/stopped", 8L)));
-        when(client.listGroupWebhooks(anyLong(), anyLong()))
+        when(client.listGroupWebhooks(anyLong(), anyLong(), anyLong()))
                 .thenThrow(WebClientResponseException.create(
                         404, "Not Found", HttpHeaders.EMPTY, new byte[0], StandardCharsets.UTF_8));
-        when(client.listProjectWebhooks(anyLong(), anyLong()))
-                .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(1), Map.of()).entrySet().stream()
+        when(client.listProjectWebhooks(anyLong(), anyLong(), anyLong()))
+                .thenAnswer(call -> gitlab.getOrDefault((long) call.getArgument(2), Map.of()).entrySet().stream()
                         .map(hook -> new WebhookInfo(hook.getKey(), hook.getValue()))
                         .toList());
-        when(client.registerProjectWebhook(anyLong(), anyLong(), any())).thenAnswer(call -> {
-            long project = call.getArgument(1);
-            WebhookConfig hook = call.getArgument(2);
-            if (project == 8L)
-                monitorService.removeRepositoryFromMonitor(workspace.getWorkspaceSlug(), "group/stopped");
-            gitlab.computeIfAbsent(project, ignored -> new ConcurrentHashMap<>())
-                    .put(project + 33, hook.url());
-            return new WebhookInfo(project + 33, hook.url());
-        });
+        when(client.registerProjectWebhook(anyLong(), anyLong(), anyLong(), any()))
+                .thenAnswer(call -> {
+                    long project = call.getArgument(2);
+                    WebhookConfig hook = call.getArgument(3);
+                    if (project == 8L)
+                        monitorService.removeRepositoryFromMonitor(workspace.getWorkspaceSlug(), "group/stopped");
+                    gitlab.computeIfAbsent(project, ignored -> new ConcurrentHashMap<>())
+                            .put(project + 33, hook.url());
+                    return new WebhookInfo(project + 33, hook.url());
+                });
         assertThat(check(workspace.getId())).isEqualTo(WebhookRegistrar.Outcome.COMPLETE);
 
         assertThat(stops.find(owner.getWorkspaceId()).orElseThrow().excludes(8L))

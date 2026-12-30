@@ -47,8 +47,9 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
             AND ((i.kind NOT LIKE 'scm.%' AND i.kind<>'docs.document' AND i.connection_id IS NULL)
                  OR (i.kind LIKE 'scm.%' AND EXISTS (
                      SELECT FROM workspace_source_provider s WHERE s.workspace_id=i.workspace_id AND s.connection_id=i.connection_id)))
+            LIMIT 2
             """, nativeQuery = true)
-    Optional<Item> findSource(
+    List<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
     @Query(value = """

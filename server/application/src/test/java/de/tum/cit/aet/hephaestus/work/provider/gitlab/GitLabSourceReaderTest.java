@@ -80,6 +80,8 @@ class GitLabSourceReaderTest extends BaseUnitTest {
                         AuthMode.ACCESS_TOKEN,
                         host,
                         "42",
+                        42L,
+                        "acme",
                         null,
                         Set.of(),
                         null)));

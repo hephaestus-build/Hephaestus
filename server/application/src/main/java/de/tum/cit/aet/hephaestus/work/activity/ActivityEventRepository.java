@@ -108,11 +108,13 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
 
     @Modifying
     @Query(
-            value =
-                    "DELETE FROM activity_event WHERE workspace_id = :workspaceId AND repository_id IN (:repositoryIds)",
+            value = "DELETE FROM activity_event WHERE workspace_id = :workspaceId AND repository_id IN (:repositoryIds)"
+                    + " AND (CAST(:connectionId AS bigint) IS NULL OR connection_id = :connectionId)",
             nativeQuery = true)
     int deleteByWorkspaceIdAndRepositoryIds(
-            @Param("workspaceId") long workspaceId, @Param("repositoryIds") Collection<Long> repositoryIds);
+            @Param("workspaceId") long workspaceId,
+            @Param("connectionId") @Nullable Long connectionId,
+            @Param("repositoryIds") Collection<Long> repositoryIds);
 
     @WorkspaceAgnostic(
             "Instance-wide repository exclusion finds the workspaces that hold its Activity; each withdraws under its own lock")
@@ -124,11 +126,10 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
     @Query(value = "SELECT COUNT(*) FROM activity_event WHERE workspace_id = :workspaceId", nativeQuery = true)
     long countByWorkspaceId(@Param("workspaceId") Long workspaceId);
 
-    /** No connection can claim an unattributed legacy event. Erase it even if the repository is gone. */
     @Modifying
     @Query(value = """
         DELETE FROM activity_event WHERE workspace_id = :workspaceId
-          AND (connection_id = :connectionId OR connection_id IS NULL)
+          AND connection_id = :connectionId
         """, nativeQuery = true)
     void deleteForConnection(long workspaceId, long connectionId);
 
