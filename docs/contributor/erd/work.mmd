@@ -25,7 +25,7 @@ erDiagram
         VARCHAR(32) target_type
         BIGINT target_id
         TIMESTAMPTZ ingested_at "NOT NULL"
-        BIGINT connection_id FK
+        BIGINT connection_id FK,UK
     }
 
     CapturedVersion {

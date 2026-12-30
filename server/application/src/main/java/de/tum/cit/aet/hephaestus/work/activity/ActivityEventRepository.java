@@ -55,7 +55,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
      * <p>ON CONFLICT DO NOTHING avoids the race where exists() passes but save() fails
      * with DataIntegrityViolationException at commit.
      *
-     * @return 1 if inserted, 0 if duplicate (conflict on workspace_id + event_key)
+     * @return 1 if inserted, 0 if duplicate (conflict on workspace_id + connection_id + event_key)
      */
     @Modifying
     @Transactional
@@ -74,7 +74,7 @@ public interface ActivityEventRepository extends JpaRepository<ActivityEvent, UU
               ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
             WHERE u.id=:actorId AND p.provider_team_id=''
         )
-        ON CONFLICT (workspace_id, event_key) DO NOTHING
+        ON CONFLICT (workspace_id, connection_id, event_key) DO NOTHING
         """, nativeQuery = true)
     int insertIfAbsent(
             @Param("id") UUID id,

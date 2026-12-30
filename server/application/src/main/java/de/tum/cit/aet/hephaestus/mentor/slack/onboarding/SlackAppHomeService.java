@@ -130,8 +130,7 @@ public class SlackAppHomeService {
                 ? accountId.flatMap(id -> conversationAdmission.refusal(workspaceId, id))
                 : Optional.empty();
         boolean channelMessagesAllowed =
-                !participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, teamId, slackUserId);
+                !participantConsentRepository.blocksIngestion(workspaceId, teamId, slackUserId);
         long activeChannels = monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(
                 workspaceId, teamId, ConsentState.ACTIVE);
 

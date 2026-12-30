@@ -237,7 +237,7 @@ FROM public.gitlab_item_retry r JOIN public.monitor_decisions d ON (d.workspace_
 CREATE TABLE public.lost_events AS
 SELECT e.workspace_id,e.id FROM public.item_event e JOIN public.retired_imports d
 ON (e.workspace_id,e.item_id)=(d.workspace_id,d.id) WHERE e.evidence IS NOT NULL OR e.pin_due_at IS NOT NULL;
-CREATE TABLE public.lost_activity AS
+CREATE TABLE public.unbound_activity AS
 SELECT e.workspace_id,e.id FROM public.activity_event e JOIN public.unbound_imports d USING(workspace_id,repository_id)
 UNION ALL SELECT workspace_id,id FROM public.activity_event WHERE repository_id IS NULL;
 
@@ -287,18 +287,11 @@ BEGIN
     FOR group_count IN
         SELECT kind,removed_at IS NULL AS live,count(*) AS n FROM public.retired_imports GROUP BY 1,2
     LOOP RAISE NOTICE 'Unassigned imports %, live %: %',group_count.kind,group_count.live,group_count.n; END LOOP;
-    RAISE NOTICE 'Imports bound %, event evidence or pending captures to clear %, activity retained %, removed %',
+    RAISE NOTICE 'Imports bound %, event evidence or pending captures to clear %, activity bound %, unbound %',
         (SELECT count(*) FROM public.import_bindings),(SELECT count(*) FROM public.lost_events),
-        (SELECT count(*) FROM public.activity_event)-(SELECT count(*) FROM public.lost_activity),
-        (SELECT count(*) FROM public.lost_activity);
+        (SELECT count(*) FROM public.activity_event)-(SELECT count(*) FROM public.unbound_activity),
+        (SELECT count(*) FROM public.unbound_activity);
 
-    WITH removed AS (
-            DELETE FROM public.activity_event e USING public.lost_activity d
-            WHERE (e.workspace_id,e.id)=(d.workspace_id,d.id) RETURNING e.workspace_id,e.id
-        ) SELECT EXISTS (SELECT FROM removed FULL JOIN public.lost_activity d USING(workspace_id,id)
-          WHERE removed.id IS NULL OR d.id IS NULL
-    ) INTO mismatch;
-    IF mismatch THEN RAISE EXCEPTION 'Unexpected activity deletion'; END IF;
     WITH cleared AS (
             UPDATE public.item_event e SET evidence=NULL,evidence_expires_at=NULL,
                 stop_reason=CASE WHEN e.pin_due_at IS NULL THEN e.stop_reason ELSE 'REMOVED' END,pin_due_at=NULL
@@ -482,19 +475,25 @@ WITH owners AS (
 )
 UPDATE public.activity_event e SET connection_id=p.connection_id
 FROM proven p JOIN public.repository r USING(provider_id,native_id)
-WHERE e.workspace_id=p.workspace_id AND e.repository_id=r.id;
+WHERE e.workspace_id=p.workspace_id AND e.repository_id=r.id
+  AND NOT EXISTS (SELECT FROM public.unbound_imports d
+                  WHERE (d.workspace_id,d.repository_id)=(e.workspace_id,e.repository_id));
 DO $$
 BEGIN
-    IF EXISTS (SELECT FROM public.activity_event WHERE repository_id IS NOT NULL AND connection_id IS NULL) THEN
-        RAISE EXCEPTION 'Missing activity owner';
-    END IF;
+    IF EXISTS (
+        SELECT FROM (SELECT workspace_id,id FROM public.activity_event WHERE connection_id IS NULL) e
+        FULL JOIN public.unbound_activity a USING(workspace_id,id)
+        WHERE e.id IS NULL OR a.id IS NULL
+    ) THEN RAISE EXCEPTION 'Unexpected unbound activity'; END IF;
 END $$;
+ALTER TABLE public.activity_event DROP CONSTRAINT uk_activity_event_workspace_key,
+    ADD CONSTRAINT uk_activity_event_workspace_key UNIQUE NULLS NOT DISTINCT (workspace_id,connection_id,event_key);
 
 DROP TABLE public.monitor_owners,public.unbound_monitors;
 DROP TABLE public.retired_imports,public.unbound_imports,public.proof_decisions,public.verified_roots,
     public.monitor_decisions,public.monitor_instances,public.source_candidates,public.import_roots,
     public.import_bindings,public.selection_owners,public.stop_owners,public.organization_owners,
-    public.monitor_settings,public.retry_decisions,public.lost_events,public.lost_activity;
+    public.monitor_settings,public.retry_decisions,public.lost_events,public.unbound_activity;
 
 CREATE OR REPLACE VIEW public.repository_proof WITH (security_invoker = true) AS
     SELECT m.id AS monitor_id, m.workspace_id,
@@ -919,18 +918,27 @@ DROP INDEX public.idx_slack_message_thread;
 CREATE INDEX idx_slack_message_thread ON public.slack_message
     (workspace_id,slack_team_id,slack_channel_id,slack_thread_ts);
 
--- Stop before switching if the original team of a decision cannot be proved.
--- The operator must resolve such decisions before running the migration.
+-- A decision with no proven team can only withhold ingestion. An absent row would allow it.
 ALTER TABLE public.slack_participant_consent ADD COLUMN slack_team_id varchar(32);
 WITH single_team AS (
     SELECT workspace_id, min(provider_team_id) AS team
-    FROM public.connection WHERE kind='SLACK' AND provider_team_id IS NOT NULL
+    FROM public.connection WHERE kind='SLACK'
     GROUP BY workspace_id HAVING count(DISTINCT provider_team_id)=1
+        AND bool_and(provider_team_id IS NOT NULL AND length(btrim(provider_team_id)) BETWEEN 1 AND 32)
 )
 UPDATE public.slack_participant_consent p SET slack_team_id=t.team
 FROM single_team t WHERE t.workspace_id=p.workspace_id;
+DO $$
+DECLARE unbound bigint;
+BEGIN
+    UPDATE public.slack_participant_consent SET slack_team_id='', ingestion_opted_out=true,
+        decided_at=greatest(decided_at, transaction_timestamp()) WHERE slack_team_id IS NULL;
+    GET DIAGNOSTICS unbound = ROW_COUNT;
+    RAISE NOTICE 'Slack decisions without a proven team held as refusals %', unbound;
+END $$;
 ALTER TABLE public.slack_participant_consent ALTER COLUMN slack_team_id SET NOT NULL,
     DROP CONSTRAINT pk_slack_participant_consent,
+    ADD CONSTRAINT ck_slack_unbound_refusal CHECK (slack_team_id<>'' OR ingestion_opted_out),
     ADD CONSTRAINT pk_slack_participant_consent PRIMARY KEY(slack_team_id,slack_user_id,workspace_id);
 
 ALTER TABLE public.item DISABLE TRIGGER item_identity_update;

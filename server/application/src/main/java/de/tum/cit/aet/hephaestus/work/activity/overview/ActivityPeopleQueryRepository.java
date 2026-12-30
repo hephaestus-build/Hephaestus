@@ -597,7 +597,8 @@ interface ActivityPeopleQueryRepository extends Repository<ActivityEvent, UUID> 
      */
     @Query(
             value = "SELECT EXISTS (SELECT 1 FROM activity_event e"
-                    + " WHERE e.workspace_id = :workspace AND e.actor_id = :person AND " + SHOWN + """
+                    + " WHERE e.workspace_id = :workspace AND e.actor_id = :person AND " + OWNED_EVENT + " AND " + SHOWN
+                    + """
             )
             OR EXISTS (SELECT 1 FROM member_view m WHERE m.workspace_id = :workspace AND m.account_id IN (SELECT identity_owner.account_id FROM person_view identity_owner JOIN "user" member_actor ON identity_owner.provider_id = member_actor.provider_id AND identity_owner.provider_user_key = CAST(member_actor.native_id AS text) AND identity_owner.provider_team_id = '' WHERE member_actor.id = :person))
             OR EXISTS (SELECT 1 FROM activity_automation a WHERE a.workspace_id = :workspace AND a.user_id = :person)

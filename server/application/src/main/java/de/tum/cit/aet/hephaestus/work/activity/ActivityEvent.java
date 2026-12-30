@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
  * One thing that happened in a workspace: who did what to which target, and when.
  *
  * <h3>Idempotency</h3>
- * <p>Deduplicated by {@code (workspace_id, event_key)}.
+ * <p>Deduplicated by {@code (workspace_id, connection_id, event_key)}.
  *
  * <h3>Indexes</h3>
  * <ul>
@@ -45,7 +45,7 @@ import org.jspecify.annotations.Nullable;
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_activity_event_workspace_key",
-                    columnNames = {"workspace_id", "event_key"}),
+                    columnNames = {"workspace_id", "connection_id", "event_key"}),
         },
         indexes = {
             @Index(

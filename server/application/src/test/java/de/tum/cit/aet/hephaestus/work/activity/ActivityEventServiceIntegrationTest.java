@@ -974,6 +974,33 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
     class EventKeyGeneration {
 
         @Test
+        void anUnboundFactCannotBlockANewObservationOrAcquireItsConnection() {
+            Instant time = Instant.parse("2024-01-15T10:30:00Z");
+            var workspace = testWorkspace.getId();
+            String key = ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, 42L, time);
+            jdbc.update("""
+                INSERT INTO activity_event(id,workspace_id,event_key,event_type,occurred_at)
+                VALUES (gen_random_uuid(),?,?,'PULL_REQUEST_OPENED',?)
+                """, workspace, key, Timestamp.from(time));
+            for (int attempt = 0; attempt < 2; attempt++)
+                assertThat(record(
+                                workspace,
+                                ActivityEventType.PULL_REQUEST_OPENED,
+                                time,
+                                testUser.getId(),
+                                testRepository.getId(),
+                                ActivityTargetType.PULL_REQUEST,
+                                42L))
+                        .isEqualTo(attempt == 0);
+            assertThat(jdbc.queryForList(
+                            "SELECT connection_id FROM activity_event WHERE workspace_id=? AND event_key=?",
+                            Long.class,
+                            workspace,
+                            key))
+                    .containsExactlyInAnyOrder(null, connection.getId());
+        }
+
+        @Test
         void generatesCorrectEventKey() {
             Instant occurredAt = Instant.parse("2024-01-15T10:30:00.000Z");
 

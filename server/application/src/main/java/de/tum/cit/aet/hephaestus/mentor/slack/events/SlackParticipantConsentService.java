@@ -155,8 +155,7 @@ public class SlackParticipantConsentService {
     /** Whether the stored choice lets this person's channel messages in; no choice lets them in. */
     @Transactional(readOnly = true)
     public boolean channelMessagesAllowed(long workspaceId, String slackTeamId, String slackUserId) {
-        return !participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                workspaceId, slackTeamId, slackUserId);
+        return !participantConsentRepository.blocksIngestion(workspaceId, slackTeamId, slackUserId);
     }
 
     @Transactional(readOnly = true)

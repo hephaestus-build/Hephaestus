@@ -73,9 +73,7 @@ public class SlackParticipantConsentGate {
 
     private boolean allowsIngestion(long workspaceId, String teamId, String slackUserId) {
         return !isErased(teamId, slackUserId)
-                && !participantConsentRepository
-                        .existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                                workspaceId, teamId, slackUserId);
+                && !participantConsentRepository.blocksIngestion(workspaceId, teamId, slackUserId);
     }
 
     /** The permanent control of an erasure. It is separate from the reversible consent, and it holds in every workspace. */

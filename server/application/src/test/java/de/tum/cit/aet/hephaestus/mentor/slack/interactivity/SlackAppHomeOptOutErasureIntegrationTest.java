@@ -329,8 +329,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
 
         handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
 
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, TEAM, OPTING_OUT_SLACK_USER))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, OPTING_OUT_SLACK_USER))
                 .isTrue();
 
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "me.1"))
@@ -371,10 +370,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
             handleBlockActions(optOut(OPTING_OUT_SLACK_USER));
 
             assertThat(holder).isNotDone();
-            assertThat(
-                            participantConsentRepository
-                                    .existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                                            workspaceId, TEAM, OPTING_OUT_SLACK_USER))
+            assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, OPTING_OUT_SLACK_USER))
                     .isTrue();
             assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "me.1"))
                     .isFalse();
@@ -588,8 +584,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "other.1"))
                 .isTrue();
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, TEAM, unlinkedSlackUser))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, unlinkedSlackUser))
                 .isTrue();
 
         assertThat(jdbcTemplate.queryForList(
@@ -615,8 +610,7 @@ class SlackAppHomeOptOutErasureIntegrationTest extends BaseIntegrationTest {
         handleBlockActions(action(
                 SlackAppHomeService.ACTION_CHANNEL_MESSAGES_OPT_OUT, OPTING_OUT_SLACK_USER, "1793000000.000100"));
 
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, TEAM, OPTING_OUT_SLACK_USER))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, OPTING_OUT_SLACK_USER))
                 .isFalse();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(
                         workspaceId, CHANNEL, "me.after-opt-in"))

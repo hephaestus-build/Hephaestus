@@ -228,6 +228,41 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     @Transactional
+    void shouldRequireANewerChoiceOnTheExactTeamAfterAnUnboundRefusal() {
+        var time = Instant.parse("2026-01-02T00:00:00Z");
+        String before = SlackTs.ofInstant(time.minusSeconds(1));
+        String after = SlackTs.ofInstant(time.plusSeconds(2));
+        for (String ts : List.of(before, after))
+            messageRepository.insertIfAbsent(workspaceId, TEAM, CHANNEL, ts, null, ALLOWED_USER, null, "Stored");
+        jdbcTemplate.update("""
+            INSERT INTO slack_participant_consent (workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at)
+            VALUES (?,'',?,true,?)
+            """, workspaceId, ALLOWED_USER, Timestamp.from(time));
+        var decisions = consentService();
+        assertThat(decisions.recordChannelMessageOptIn(workspaceId, TEAM, ALLOWED_USER, time))
+                .isFalse();
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, ALLOWED_USER))
+                .isFalse();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, after))
+                .isZero();
+        assertThat(decisions.recordChannelMessageOptIn(workspaceId, TEAM, ALLOWED_USER, time.plusSeconds(1)))
+                .isTrue();
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, ALLOWED_USER))
+                .isTrue();
+        assertThat(consentGate().ingestionAllowed(workspaceId, "TOTHER", ALLOWED_USER))
+                .isFalse();
+        assertThat(participantConsentRepository.withholdsCopy(workspaceId, TEAM, ALLOWED_USER, time))
+                .isTrue();
+        assertThat(participantConsentRepository.withholdsCopy(workspaceId, TEAM, ALLOWED_USER, time.plusSeconds(2)))
+                .isFalse();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, before))
+                .isZero();
+        assertThat(messageRepository.countVisibleTurns(workspaceId, TEAM, CHANNEL, after))
+                .isOne();
+    }
+
+    @Test
+    @Transactional
     void sameNativeUserOnAnotherTeamKeepsTheirDecisionAndMessages() {
         var time = Instant.parse("2026-01-02T00:00:00Z");
         participantConsentRepository.decide(workspaceId, "TOTHER", OPTED_OUT_USER, false, time);
@@ -379,8 +414,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, TEAM, ALLOWED_USER))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, ALLOWED_USER))
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();

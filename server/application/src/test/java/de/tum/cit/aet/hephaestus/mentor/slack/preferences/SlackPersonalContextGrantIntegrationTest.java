@@ -241,9 +241,7 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         holder.commitAfter(choice, () -> assertThat(choice).isNotDone());
 
         assertThatThrownBy(() -> choice.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ResponseStatusException.class);
-        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, team, "UOWNER"))
-                .isTrue();
+        assertThat(consents.blocksIngestion(workspaceId, team, "UOWNER")).isTrue();
     }
 
     @Test

@@ -36,7 +36,13 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
           AND m.deleted_at IS NULL AND m.text IS NOT NULL
           AND NOT EXISTS (
             SELECT 1 FROM slack_participant_consent p WHERE p.workspace_id=:workspaceId
-              AND p.slack_team_id=m.slack_team_id AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out)
+              AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out
+              AND (p.slack_team_id=m.slack_team_id OR (p.slack_team_id='' AND NOT EXISTS (
+                SELECT 1 FROM slack_participant_consent choice
+                WHERE choice.workspace_id=:workspaceId AND choice.slack_team_id=m.slack_team_id
+                  AND choice.slack_user_id=m.author_slack_user_id AND NOT choice.ingestion_opted_out
+                  AND choice.decided_at>p.decided_at AND CASE WHEN m.slack_ts ~ '^[0-9]{10}[.][0-9]{6}$'
+                      THEN CAST(m.slack_ts AS numeric)>extract(epoch FROM choice.decided_at) ELSE false END))))
           AND NOT EXISTS (
             SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com'

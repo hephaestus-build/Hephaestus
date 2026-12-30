@@ -109,9 +109,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         when(history.findStored(1L)).thenReturn(List.of(slackConnection()));
-        when(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        1L, "T1", "U1"))
-                .thenReturn(true);
+        when(participantConsentRepository.blocksIngestion(1L, "T1", "U1")).thenReturn(true);
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
                 .thenReturn(3L);
 

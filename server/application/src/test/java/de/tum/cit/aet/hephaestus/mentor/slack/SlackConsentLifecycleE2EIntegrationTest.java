@@ -439,8 +439,7 @@ class SlackConsentLifecycleE2EIntegrationTest extends BaseIntegrationTest {
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(
                         status -> handler.receive(SlackEventFixture.click(workspaceId, optOut("U1"), Instant.now())));
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, TEAM, "U1"))
+        assertThat(participantConsentRepository.blocksIngestion(workspaceId, TEAM, "U1"))
                 .isTrue();
         String tsAfterOptOut = (announcedEpoch + 60) + ".000100";
         ingestService.ingestChannelMessage(

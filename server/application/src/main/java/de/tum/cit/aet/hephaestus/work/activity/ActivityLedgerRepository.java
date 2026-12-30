@@ -219,9 +219,9 @@ public interface ActivityLedgerRepository extends Repository<ActivityEvent, UUID
                   ON u.provider_id=p.provider_id AND p.refuses_records AND u.native_id::text=p.provider_user_key
                   WHERE u.id=c.actor_id AND p.provider_team_id='')
               AND NOT EXISTS (SELECT 1 FROM activity_event e
-                  WHERE e.workspace_id=:workspaceId AND e.target_type=c.target_type
+                  WHERE e.workspace_id=:workspaceId AND e.connection_id=owner.connection_id AND e.target_type=c.target_type
                     AND e.target_id=c.target_id AND (c.target_type='review' OR e.event_type=c.event_type))
-            ON CONFLICT (workspace_id, event_key) DO NOTHING
+            ON CONFLICT (workspace_id, connection_id, event_key) DO NOTHING
             """, nativeQuery = true)
     int insertChunk(
             @Param("workspaceId") long workspaceId,

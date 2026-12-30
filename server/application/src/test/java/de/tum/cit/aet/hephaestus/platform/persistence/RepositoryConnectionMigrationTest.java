@@ -116,6 +116,10 @@ class RepositoryConnectionMigrationTest {
             VALUES (gen_random_uuid(),981011,981025,'scm.issue.updated',now(),'SYNC','synthetic','{}');
             INSERT INTO activity_event(id,workspace_id,repository_id,event_key,event_type,occurred_at)
             SELECT gen_random_uuid(),w,981002,'synthetic','ISSUE_CREATED',now() FROM unnest(ARRAY[981004,981014]) w;
+            INSERT INTO activity_event(id,workspace_id,event_key,event_type,occurred_at)
+            VALUES(gen_random_uuid(),981004,'missing','ISSUE_CREATED',now());
+            INSERT INTO slack_participant_consent(workspace_id,slack_user_id,ingestion_opted_out)
+            VALUES (981004,'U1',true),(981004,'U2',false);
             UPDATE repository_to_monitor SET generated_paths='["build/**"]' WHERE id=981014;
             INSERT INTO review_scope_repository(workspace_id,repository_monitor_id,base_branches)
             VALUES (981014,981014,'[]'),(981013,981013,'["release"]'),(981006,981006,'[]');
@@ -161,8 +165,14 @@ class RepositoryConnectionMigrationTest {
                    OR (m.id=981013 AND q.base_branches='["release"]') ORDER BY m.id
                 """)).containsExactly("981013", "981014");
         assertThat(PracticeMigrationFixture.column(owner, """
-                SELECT workspace_id::text FROM activity_event WHERE workspace_id IN (981004,981014) AND event_key='synthetic'
-                """)).containsExactly("981014");
+                SELECT workspace_id || ':' || event_key || ':' || coalesce(connection_id::text,'unbound')
+                FROM activity_event WHERE workspace_id IN (981004,981014) ORDER BY workspace_id,event_key
+                """))
+                .containsExactly("981004:missing:unbound", "981004:synthetic:unbound", "981014:synthetic:981032");
+        assertThat(PracticeMigrationFixture.column(owner, """
+                SELECT slack_user_id FROM slack_participant_consent
+                WHERE workspace_id=981004 AND slack_team_id='' AND ingestion_opted_out ORDER BY slack_user_id
+                """)).containsExactly("U1", "U2");
         assertThat(PracticeMigrationFixture.column(owner, """
                 SELECT monitor_id::text FROM gitlab_item_retry WHERE monitor_id IN (981014,981015)
                 """)).containsExactly("981014");

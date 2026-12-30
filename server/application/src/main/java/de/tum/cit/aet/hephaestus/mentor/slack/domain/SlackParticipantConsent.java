@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.domain;
 
+import jakarta.persistence.CheckConstraint;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.IdClass;
@@ -32,7 +33,12 @@ import org.jspecify.annotations.Nullable;
  * {@code workspaceId} column is a direct entity field the data-isolation arch rule can see.
  */
 @Entity
-@Table(name = "slack_participant_consent")
+@Table(
+        name = "slack_participant_consent",
+        check =
+                @CheckConstraint(
+                        name = "ck_slack_unbound_refusal",
+                        constraint = "slack_team_id<>'' OR ingestion_opted_out"))
 @IdClass(SlackParticipantConsent.Id.class)
 @Getter
 @Setter

@@ -15,14 +15,20 @@ import org.springframework.transaction.annotation.Transactional;
  */
 public interface SlackParticipantConsentRepository
         extends JpaRepository<SlackParticipantConsent, SlackParticipantConsent.Id> {
-    /**
-     * The single read behind {@code SlackParticipantConsentGate}: is this individual currently opted OUT of
-     * ingestion in this workspace? Absent row ⇒ {@code false} (allowed) — the person firewall fails <em>open</em> on
-     * no decision (a person who never opted out is ingestible), while the capability flag and channel gate fail
-     * closed.
-     */
-    boolean existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-            Long workspaceId, String slackTeamId, String slackUserId);
+    // A blank team is a refusal carried through the upgrade. Only a later choice for the exact team overrides it.
+    String DECISION = """
+        SELECT ingestion_opted_out, decided_at FROM slack_participant_consent
+        WHERE workspace_id=:workspaceId AND slack_user_id=:subject AND slack_team_id IN ('', :teamId)
+        ORDER BY decided_at DESC, ingestion_opted_out DESC LIMIT 1
+        """;
+
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM (" + DECISION + ") choice WHERE ingestion_opted_out)",
+            nativeQuery = true)
+    boolean blocksIngestion(
+            @Param("workspaceId") Long workspaceId,
+            @Param("teamId") String slackTeamId,
+            @Param("subject") String slackUserId);
 
     /** The people who opted out in a workspace, the latest first. */
     List<SlackParticipantConsent> findByWorkspaceIdAndSlackTeamIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(
@@ -32,11 +38,10 @@ public interface SlackParticipantConsentRepository
             Long workspaceId, String slackTeamId, String slackUserId, Instant decidedAt);
 
     /** A later opt-in permits only new messages. It cannot restore an older copy awaiting erasure. */
-    @Query("""
-        SELECT COUNT(c) > 0 FROM SlackParticipantConsent c
-        WHERE c.workspaceId = :workspaceId AND c.slackTeamId=:teamId AND c.slackUserId=:subject
-          AND (c.ingestionOptedOut OR c.decidedAt > :requestedAt)
-        """)
+    @Query(
+            value = "SELECT EXISTS (SELECT 1 FROM (" + DECISION
+                    + ") choice WHERE ingestion_opted_out OR decided_at > :requestedAt)",
+            nativeQuery = true)
     boolean withholdsCopy(long workspaceId, String teamId, String subject, Instant requestedAt);
 
     /** Holds the decision even when the person has no consent row yet. */
@@ -63,7 +68,10 @@ public interface SlackParticipantConsentRepository
     @Transactional
     @Query(value = """
         INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id, ingestion_opted_out, decided_at)
-        VALUES (:workspaceId, :teamId, :slackUserId, :optedOut, :decidedAt)
+        SELECT :workspaceId, :teamId, :slackUserId, :optedOut, :decidedAt
+        WHERE :teamId <> '' AND NOT EXISTS (
+            SELECT 1 FROM slack_participant_consent old WHERE old.workspace_id=:workspaceId
+              AND old.slack_team_id='' AND old.slack_user_id=:slackUserId AND old.decided_at >= :decidedAt)
         ON CONFLICT (workspace_id, slack_team_id, slack_user_id) DO UPDATE SET
             ingestion_opted_out = EXCLUDED.ingestion_opted_out,
             decided_at = EXCLUDED.decided_at

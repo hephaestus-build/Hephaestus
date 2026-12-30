@@ -304,9 +304,7 @@ public class SlackUserPreferencesService {
                 ? channelMessagesAllowed
                 : slackLink.slackUserIds().stream()
                         .anyMatch(user ->
-                                !participantConsentRepository
-                                        .existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
-                                                workspaceId, binding.teamId(), user));
+                                !participantConsentRepository.blocksIngestion(workspaceId, binding.teamId(), user));
         String teamId = binding.teamId();
         return new WorkspaceSlackPreferencesDTO(
                 workspace.slug(),
