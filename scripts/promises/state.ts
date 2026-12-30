@@ -626,15 +626,13 @@ export async function storedCall(
 	);
 }
 
-/** A team at the provider with `member`, with one label and the workspace's repository. */
+/** A team at the provider with `member` and the workspace's repository. */
 export async function teamAtProvider(
 	workspace: TeamWorkspace,
 	member: Person,
 ): Promise<{
 	id: string;
 	name: string;
-	labelId: string;
-	repositoryId: string;
 	provider: { id: string; path: string };
 }> {
 	const name = `team-${workspace.id}`;
@@ -658,13 +656,8 @@ export async function teamAtProvider(
 		SELECT $1, id, 'MEMBER' FROM "user" WHERE provider_id = $2 AND login = $3`,
 		[id, workspace.providerId, member.name],
 	);
-	const labelId = await insert(
-		`INSERT INTO label (name, color, repository_id, native_id, provider_id, created_at, updated_at)
-		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
-		[name, repositoryId, native, workspace.providerId],
-	);
 	const provider = { id: native, path: `${workspace.slug}/${name}` };
-	return { id, name, labelId, repositoryId, provider };
+	return { id, name, provider };
 }
 
 /**

@@ -8,6 +8,7 @@ import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-descript
 const KIND: Readonly<Record<string, string>> = {
 	accountId: "account",
 	accountIds: "account",
+	accountKey: "accountKey",
 	actorId: "owner",
 	batchId: "batch",
 	callId: "call",
@@ -22,7 +23,6 @@ const KIND: Readonly<Record<string, string>> = {
 	itemId: "item",
 	itemUrl: "address",
 	jobId: "job",
-	labelId: "label",
 	login: "login",
 	milestone: "milestone",
 	nameWithOwner: "project",
@@ -38,7 +38,6 @@ const KIND: Readonly<Record<string, string>> = {
 	practiceVersionId: "practiceVersion",
 	problemId: "problem",
 	repo: "project",
-	repositoryId: "repository",
 	repositoryItemId: "repositoryItem",
 	requiredConnectionIds: "connection",
 	resultId: "result",
@@ -59,7 +58,7 @@ const KIND: Readonly<Record<string, string>> = {
 /** The kinds below a part of the API, where the same name means another thing. The first entry that fits counts. */
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
-	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
+	[/^\/teams\//u, { id: "teamAtProvider" }],
 	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
@@ -151,6 +150,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"status",
 		"tool",
 		"type",
+		"unlinked",
 	],
 	"A place in a list or a period.": ["cursor", "month", "from", "to"],
 	"The caller's own key for the request.": ["Idempotency-Key", "requestId", "requestKey"],
