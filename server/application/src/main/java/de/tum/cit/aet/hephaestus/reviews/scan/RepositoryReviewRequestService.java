@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.work.spi.ActingItems;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -20,13 +21,14 @@ import tools.jackson.databind.json.JsonMapper;
 public class RepositoryReviewRequestService {
     private final ReviewService service;
     private final JsonMapper json;
+    private final ActingItems acting;
 
     /** Not transactional: the request pins the repository, which fetches its mirror, outside any transaction. */
     public UUID start(long workspaceId, long actorId, UUID key, RepositoryReviewRequestDTO request) {
         long repository = PracticeReviewCoverageService.positiveId(request.repositoryItemId());
         return service.request(ReviewRequest.builder()
                 .workspaceId(workspaceId)
-                .itemId(repository)
+                .itemId(acting.of(workspaceId, repository).orElse(repository))
                 .kind(ReviewKind.SCAN)
                 .origin(ReviewOrigin.REQUEST)
                 .requestedById(actorId)

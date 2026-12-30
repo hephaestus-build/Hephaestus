@@ -69,9 +69,9 @@ public class WorkspaceOrganizationMembershipAdapter {
         this.fence = fence;
     }
 
-    /** Under the workspace and grant locks, reject a former roster, a changed root or a group in project-only mode. */
+    /** Under the workspace and grant locks, reject a source that is turned off, a changed root or a group in project-only mode. */
     boolean mayApplyGroupGrants(ProviderSync sync, ConnectionFencingToken grant, Organization organization) {
-        if (!sync.follows(grant.connectionId())
+        if (!sync.admits(grant.connectionId())
                 || locks.hold(sync.workspaceId(), grant).isEmpty()) return false;
         return connections.matches(sync, grant, organization)
                 && !(grant.kind().equals(IntegrationKind.GITLAB)
@@ -90,7 +90,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     @Transactional
     public void onOrganizationMembershipsSynced(OrganizationSyncedEvent event) {
-        var workspaceOpt = workspaceLookup.findRosterWorkspaceId(event.grant().connectionId());
+        var workspaceOpt = workspaceLookup.findMemberWorkspaceId(event.grant().connectionId());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -131,7 +131,7 @@ public class WorkspaceOrganizationMembershipAdapter {
 
     // A one-person roster event must not remove other workspace members.
     private void syncWorkspaceFromOrganization(MembershipChangedEvent event, String action) {
-        var workspaceOpt = workspaceLookup.findRosterWorkspaceId(event.grant().connectionId());
+        var workspaceOpt = workspaceLookup.findMemberWorkspaceId(event.grant().connectionId());
         Optional<Organization> organization = organizationRepository.findById(event.organizationId());
 
         if (workspaceOpt.isEmpty() || organization.isEmpty()) {
@@ -240,7 +240,7 @@ public class WorkspaceOrganizationMembershipAdapter {
     }
 
     /** The provider users whom the organization's roster or teams grant now. */
-    Set<Long> grantedUsers(Long organizationId) {
+    public Set<Long> grantedUsers(Long organizationId) {
         return desiredRoles(organizationId, organizationMembershipRepository.findByOrganizationId(organizationId))
                 .keySet();
     }

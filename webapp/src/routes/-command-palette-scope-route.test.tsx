@@ -185,6 +185,7 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName: label,
+		severalConnections: true,
 		reference: exampleReference({
 			provider: kind,
 			kind: "tool",
@@ -276,6 +277,9 @@ function serveRepositoryLedger(kind: "GITHUB" | "GITLAB", label: string, mixed =
 				id: 7,
 				kind,
 				family: "SCM",
+				nextAction: "SYNC",
+				credentialsStored: true,
+				managedAtProvider: false,
 				reference: toWire(entry.reference),
 				state: "ACTIVE",
 				createdAt: listed.createdAt.toISOString(),

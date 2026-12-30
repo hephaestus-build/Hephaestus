@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
@@ -56,10 +55,6 @@ public record WorkspaceDTO(
         @Schema(description = "Integration kind backing this workspace (GITHUB or GITLAB)") @Nullable
         String kind,
 
-        @Schema(description = "High-level git provider type for the workspace's SCM connection (null if none bound)")
-        @Nullable
-        IdentityProviderType providerType,
-
         @Schema(description = "Server URL of the workspace's SCM connection (null if none bound)") @Nullable
         String serverUrl,
 
@@ -108,7 +103,6 @@ public record WorkspaceDTO(
                 workspace.getDeletionRequestedAt(),
                 workspace.getAccountLogin(),
                 kind == null ? null : kind.name(),
-                kind == null ? null : kind.scmProviderType(),
                 source == null ? null : source.serverUrl(),
                 workspace.getCreatedAt(),
                 workspace.getUpdatedAt(),

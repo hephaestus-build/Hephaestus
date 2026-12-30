@@ -93,6 +93,7 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 	const entry: IntegrationCatalogEntry = {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({
 			provider: kind,
 			kind: "tool",
@@ -122,6 +123,9 @@ function mockConnection(kind: "GITHUB" | "GITLAB", installationId?: number) {
 		id: 7,
 		kind,
 		family: "SCM",
+		nextAction: "SYNC",
+		credentialsStored: entry.credentialsStored,
+		managedAtProvider: entry.managedAtProvider,
 		state: "ACTIVE",
 		createdAt: listed.createdAt.toISOString(),
 		updatedAt: listed.createdAt.toISOString(),
@@ -282,6 +286,7 @@ function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
 	return {
 		kind,
 		displayName,
+		severalConnections: true,
 		reference: exampleReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
 		nextAction: "CONNECT",
 		credentialsStored: false,

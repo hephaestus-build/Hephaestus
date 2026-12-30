@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.workspaces.dto;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -25,7 +24,6 @@ public record AdminWorkspaceViewDTO(
         Instant closingAt,
 
         @Nullable String accountLogin,
-        @Nullable IdentityProviderType providerType,
         @Nullable String ownerLogin,
 
         @Schema(

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -13,7 +12,7 @@ import java.util.List;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "A connection between a workspace and an integration")
+@Schema(description = "A connection that just became active")
 public record ConnectionSummaryDTO(
         @NonNull Long id,
         @NonNull IntegrationKind kind,
@@ -66,21 +65,6 @@ public record ConnectionSummaryDTO(
                 ? config.managementUrl(type, path, managementUrl)
                 : null;
         return origin.tool(title, false, place, url);
-    }
-
-    static ConnectionSummaryDTO from(SummaryRow row, boolean tokenEnds, @Nullable ConnectionProblemDTO problem) {
-        return new ConnectionSummaryDTO(
-                row.id(),
-                row.kind(),
-                row.kind().family(),
-                row.state(),
-                row.displayName(),
-                row.createdAt(),
-                row.updatedAt(),
-                problem,
-                row.eraseAfter(),
-                EntityTagPrecondition.format(EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)),
-                reference(row.id(), row.config(), row.displayName(), row.state()));
     }
 
     /**

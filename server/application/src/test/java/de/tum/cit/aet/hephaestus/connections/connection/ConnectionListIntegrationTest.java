@@ -80,9 +80,9 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         .exchange()
                         .expectStatus()
                         .isOk()
-                        .expectBodyList(ConnectionSummaryDTO.class)
+                        .expectBodyList(ConnectionDetailDTO.class)
                         .value(values -> assertThat(values)
-                                .extracting(ConnectionSummaryDTO::id)
+                                .extracting(ConnectionDetailDTO::id)
                                 .containsExactlyElementsOf(expected)));
     }
 

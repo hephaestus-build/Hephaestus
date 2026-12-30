@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
@@ -43,17 +42,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.StatusAssertions;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The server never offers an action that it then refuses: each one is read from the API and sent back to it. */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.slack.client-id=test-slack-client-id-not-real"
-        })
-class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class ConnectionProblemActionIntegrationTest extends OfferedToolsIntegrationTest {
     private static final Instant FOUND = Instant.parse("2026-09-05T08:00:00Z");
     private static final String OUTLINE_URL = "https://outline.example.test";
     private static final String TEAM = "outline-team";
@@ -133,8 +126,8 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(problem);
-        assertThat(get("/connections", ConnectionSummaryDTO[].class))
-                .extracting(ConnectionSummaryDTO::problem)
+        assertThat(get("/connections", ConnectionDetailDTO[].class))
+                .extracting(ConnectionDetailDTO::problem)
                 .containsExactly(problem);
 
         take(problem.action(), connection);
@@ -164,8 +157,8 @@ class ConnectionProblemActionIntegrationTest extends AbstractWorkspaceIntegratio
                 .filteredOn(entry -> connection.getId().equals(entry.connectionId()))
                 .extracting(IntegrationCatalogEntryDTO::problem)
                 .containsExactly(found);
-        assertThat(get("/connections", ConnectionSummaryDTO[].class))
-                .extracting(ConnectionSummaryDTO::problem)
+        assertThat(get("/connections", ConnectionDetailDTO[].class))
+                .extracting(ConnectionDetailDTO::problem)
                 .containsExactly(found);
 
         connectionProblemService.reportUnconfirmedWebhooks(token, workspace.getId(), Set.of(first), true);
