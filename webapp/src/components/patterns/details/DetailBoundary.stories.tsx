@@ -2,6 +2,7 @@ import { Link, linkOptions, useLocation } from "@tanstack/react-router";
 import { lazy } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
+import { Button } from "@/components/ui/button";
 import { expectSettledVisible } from "@/stories/overlay";
 import { deferred } from "@/test/async";
 import {
@@ -9,6 +10,7 @@ import {
 	type DetailAddress,
 	type DetailView,
 	useDetailLink,
+	useDismissDetail,
 	useSelectedDetailPath,
 } from "./DetailBoundary";
 
@@ -188,6 +190,15 @@ export const Phone = meta.story({
 	},
 });
 
+function ReturnToList() {
+	const dismiss = useDismissDetail();
+	return (
+		<Button variant="outline" onClick={dismiss}>
+			Return to list
+		</Button>
+	);
+}
+
 function resolveList(address: DetailAddress): DetailView | undefined {
 	const view = resolve(address);
 	if (!view) {
@@ -201,6 +212,7 @@ function resolveList(address: DetailAddress): DetailView | undefined {
 				<>
 					<h2>{view.title}</h2>
 					{view.content}
+					<ReturnToList />
 				</>
 			),
 		}),
@@ -263,6 +275,12 @@ export const ListPhone = meta.story({
 	play: async ({ canvas }) => {
 		await openListItem();
 		await expect(canvas.getByText(first)).toHaveAttribute("data-page", "/w/acme/work");
+		const panel = within(screen.getByRole("dialog"));
+		await userEvent.click(panel.getByRole("link", { name: "Update the tests" }));
+		await userEvent.click(await panel.findByRole("button", { name: "Return to list" }));
+		await waitFor(async () => expect(screen.queryByRole("dialog")).toBeNull());
+		await expect(canvas.getByText(list)).toBeVisible();
+		await openListItem();
 	},
 });
 
