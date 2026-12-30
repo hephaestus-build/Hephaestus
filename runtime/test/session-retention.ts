@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { World } from "./session-world.ts";
+import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
@@ -20,8 +20,8 @@ const jonas = world.mentor("8");
 const day = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * day).toISOString();
 const message = z.object({ text: z.string(), deleted: z.boolean().optional(), sender: z.string() });
-const messages = async (person: string) =>
-	z
+const messages = async (person: string) => {
+	const { content } = z
 		.object({ content: z.array(message) })
 		.parse(
 			await world.inspect(
@@ -29,14 +29,28 @@ const messages = async (person: string) =>
 				{ op: "entries", conversation: "main", size: 100 },
 				person,
 			),
-		).content;
-const words = async (person: string) =>
-	(await messages(person)).map((one) => one.text).toReversed();
-const notes = async (person: string) =>
-	z
+		);
+	return content;
+};
+const words = async (person: string) => {
+	const rows = await messages(person);
+	return rows.map((one) => one.text).toReversed();
+};
+// The words are these, from the oldest message on.
+const reads = async (person: string, expected: string) => {
+	const all = await words(person);
+	return all.join("|") === expected;
+};
+const counts = async (person: string, expected: number) => {
+	const all = await words(person);
+	return all.length === expected;
+};
+const notes = async (person: string) => {
+	const rows = z
 		.array(z.object({ id: z.string() }))
-		.parse(await world.inspect(world.mentor(person), { op: "notes", after: 0 }, person))
-		.map((note) => note.id);
+		.parse(await world.inspect(world.mentor(person), { op: "notes", after: 0 }, person));
+	return rows.map((note) => note.id).toSorted();
+};
 
 world.script = ({ asked, results }) => {
 	if (asked?.startsWith("Remember") === true && results.length === 0) {
@@ -123,13 +137,13 @@ const closed = await world.post(jonas, "control", "close", {
 	op: "close",
 });
 assert.ok(closed.ok);
-await world.until(
-	"the closed history erased what is old",
-	async () => (await words("8")).join("|") === "||A new question|A new answer",
+await world.until("the closed history erased what is old", async () =>
+	reads("8", "||A new question|A new answer"),
 );
 assert.deepEqual(world.pendingDeaths, []);
+const kept = await messages("8");
 assert.deepEqual(
-	(await messages("8")).map((one) => one.deleted === true),
+	kept.map((one) => one.deleted === true),
 	[false, false, true, true],
 );
 assert.equal(world.prompts.length, 0, "erasing by age asks no model");
@@ -140,25 +154,25 @@ for (const gone of ["An old question", "An old answer", "A summary of", "A copy 
 assert.ok(stored.includes("A new question"));
 // It is asked again at the next date, although nothing wakes a closed session.
 world.retention = { messages: ago(10), copies: ago(30), next: "2100-01-01T00:00:00Z" };
-await world.until(
-	"the closed history erased the rest",
-	async () => (await words("8")).join("") === "",
-);
+await world.until("the closed history erased the rest", async () => reads("8", "|||"));
 assert.ok(!world.stored().includes("A new question"));
 console.log("ok a closed converted history");
 
 // Maya's conversation is in use. A note goes with the message that it came from.
 world.retention = { messages: ago(386), copies: ago(30), next: soon() };
-assert.ok((await world.say("7", "Remember old", "old", ago(385))).ok);
-await world.until("the first answer", async () => (await words("7")).length === 2);
-assert.ok((await world.say("7", "Remember new", "new")).ok);
-await world.until("the second answer", async () => (await words("7")).length === 4);
-assert.deepEqual((await notes("7")).toSorted(), ["new", "old"]);
+await accepted(world.say("7", "Remember old", "old", ago(385)));
+await world.until("the first answer", async () => counts("7", 2));
+await accepted(world.say("7", "Remember new", "new"));
+await world.until("the second answer", async () => counts("7", 4));
+assert.deepEqual(await notes("7"), ["new", "old"]);
 // The next weekly date: the old message is past the limit now. The process stops when Java
 // has given the dates.
 world.retention = { messages: ago(384), copies: ago(30), next: "2100-01-01T00:00:00Z" };
 world.dieOn("retention", "after");
-await world.until("the old message is gone", async () => (await words("7"))[0] === "");
+await world.until("the old message is gone", async () => {
+	const [oldest] = await words("7");
+	return oldest === "";
+});
 assert.deepEqual(await words("7"), [
 	"",
 	"You said: Remember old",
@@ -167,8 +181,8 @@ assert.deepEqual(await words("7"), [
 ]);
 assert.deepEqual(await notes("7"), ["new"]);
 const before = world.prompts.length;
-assert.ok((await world.say("7", "Hello", "hello")).ok);
-await world.until("the third answer", async () => (await words("7")).length === 6);
+await accepted(world.say("7", "Hello", "hello"));
+await world.until("the third answer", async () => counts("7", 6));
 const opened = world.prompts.slice(before).map((one) => one.raw);
 assert.ok(opened.length > 0);
 for (const raw of opened) {

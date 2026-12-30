@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { z } from "zod";
 
-import { World, type Call, type View } from "./session-world.ts";
+import { accepted, World, type Call, type View } from "./session-world.ts";
 
 // Invented people. 7 is Maya, who wrote pull request pr1. 8 is Jonas, who reviews it.
 await using world = new World({
@@ -34,22 +34,22 @@ const look = call("look", { about: "item:pr1" });
 
 // The model of the test. It decides from what one request shows and from the rows of the
 // database, so the same request gets the same decision after a stop of the process.
-function mentorScript(view: View, person: string): Call {
-	const { asked, results } = view;
-	if (asked?.includes("one question")) {
-		if (results.length === 0) {
-			return call("brief", {
-				to: "work of workspace:17",
-				points: [{ person: "7", text: "Ask one question before you explain." }],
-			});
-		}
-		return call("reply", {
-			text: results[0]?.startsWith("Proposed, not written yet.")
-				? 'I would give this to whoever writes on your work: "Ask one question before you explain." Is that right?'
-				: "I'll keep that in mind on your pull requests.",
+function onPreference({ results }: View): Call {
+	if (results.length === 0) {
+		return call("brief", {
+			to: "work of workspace:17",
+			points: [{ person: "7", text: "Ask one question before you explain." }],
 		});
 	}
-	if (asked?.includes("retry problem")) {
+	return call("reply", {
+		text:
+			results[0]?.startsWith("Proposed, not written yet.") === true
+				? 'I would give this to whoever writes on your work: "Ask one question before you explain." Is that right?'
+				: "I'll keep that in mind on your pull requests.",
+	});
+}
+function onProblem(asked: string, { results }: View, person: string): Call | undefined {
+	if (asked.includes("retry problem")) {
 		return (
 			[
 				look,
@@ -63,7 +63,7 @@ function mentorScript(view: View, person: string): Call {
 			][results.length] ?? call("reply", { text: `About the retry: ${quoted(results[1])}` })
 		);
 	}
-	if (asked?.includes("What stands")) {
+	if (asked.includes("What stands")) {
 		if (results.length === 0) {
 			return look;
 		}
@@ -75,7 +75,10 @@ function mentorScript(view: View, person: string): Call {
 			text: `On your pull request: ${count("open")} open, ${count("repaired")} repaired.`,
 		});
 	}
-	if (asked?.includes("tell Jonas")) {
+	return undefined;
+}
+function onRequest(asked: string, { results }: View): Call {
+	if (asked.includes("tell Jonas")) {
 		return results.length === 0
 			? look
 			: call("reply", {
@@ -102,15 +105,16 @@ function mentorScript(view: View, person: string): Call {
 			call("reply", { text: "I'll post that on your pull request and look at the retry." })
 		);
 	}
-	if (asked?.includes("Who did you tell")) {
+	if (asked.includes("Who did you tell")) {
 		return call("reply", {
 			text:
 				results.length === 0 ? "I told the sessions about it." : "I keep it in mind on your work.",
 		});
 	}
-	if (asked !== undefined) {
-		return call("reply", { text: `You said: ${asked}` });
-	}
+	return call("reply", { text: `You said: ${asked}` });
+}
+function onWake(view: View, person: string): Call {
+	const { results } = view;
 	// A wake. The Mentor tells in private what is for this person only, and what they asked for.
 	if (results.length === 0) {
 		return look;
@@ -133,6 +137,16 @@ function mentorScript(view: View, person: string): Call {
 		text: `${quoted(results[1])}${earlier === undefined ? "" : ` You met this before: ${earlier}`}`,
 	});
 }
+function mentorScript(view: View, person: string): Call {
+	const { asked } = view;
+	if (asked === undefined) {
+		return onWake(view, person);
+	}
+	if (asked.includes("one question")) {
+		return onPreference(view);
+	}
+	return onProblem(asked, view, person) ?? onRequest(asked, view);
+}
 const topics: Record<string, string> = {
 	p1: "retry",
 	p2: "error",
@@ -141,22 +155,80 @@ const topics: Record<string, string> = {
 };
 // A model that starts again finds other words.
 let words = 0;
+function onThread(view: View, thread: string): Call {
+	if (
+		view.now.includes("first had no answer") ||
+		view.results.at(-1)?.startsWith("Saved.") === true
+	) {
+		return call("end", { reason: "Answered" });
+	}
+	words += 1;
+	return call("act", {
+		kind: "tell",
+		covers: [],
+		words: [],
+		dependsOn: [`thread:${thread}`],
+		action: "reply",
+		input: JSON.stringify({ thread, text: `Thank you, in words number ${String(words)}.` }),
+	});
+}
+function onTask({ results }: View, request: string): Call {
+	return (
+		[
+			call("act", {
+				kind: "tell",
+				covers: [],
+				words: [],
+				dependsOn: [],
+				for: "7",
+				action: "comment",
+				input: JSON.stringify({ text: "I will split this pull request." }),
+			}),
+			call("send", {
+				to: ["place:repo"],
+				about: ["item:pr1"],
+				text: "Did the team decide on a retry library?",
+				expects: "answer",
+			}),
+			call("another_look", { question: "Is the retry right?", for: "7" }),
+			call("send", {
+				about: ["item:pr1"],
+				text: "Posted. Another look at the retry runs.",
+				expects: "nothing",
+				answers: request,
+			}),
+		][results.length] ?? call("end", { reason: "Took it over" })
+	);
+}
+function onPlan({ results }: View): Call {
+	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
+	const told = planned.find(
+		([key, one]) =>
+			db.items.get("pr1")?.problems[one.problem]?.serious !== true &&
+			["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
+	);
+	if (told) {
+		return call("leave", { entry: told[0], reason: "Told in private" });
+	}
+	if (planned.length === 0) {
+		return call("end", { reason: "Decided" });
+	}
+	const question = results[0]?.includes("Ask one question") === true ? "A question first: " : "";
+	const text = `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
+	return call("act", {
+		kind: "tell",
+		covers: planned.map(([key]) => key),
+		dependsOn: ["briefing:7"],
+		action: "comment",
+		input: JSON.stringify({ text }),
+		words: planned.map(([key, one]) => ({ entry: key, text: topics[one.problem] })),
+	});
+}
 function workScript(view: View): Call {
 	const { results, input } = view;
 	const thread = /thread:(?<id>late-\d)/u.exec(input)?.groups?.id;
 	if (thread !== undefined) {
-		if (view.now.includes("first had no answer") || results.at(-1)?.startsWith("Saved.") === true) {
-			return call("end", { reason: "Answered" });
-		}
-		words += 1;
-		return call("act", {
-			kind: "tell",
-			covers: [],
-			words: [],
-			dependsOn: [`thread:${thread}`],
-			action: "reply",
-			input: JSON.stringify({ thread, text: `Thank you, in words number ${String(words)}.` }),
-		});
+		return onThread(view, thread);
 	}
 	const open = plan().find(([key, one]) => key === "p5|7|work" && one.state === "planned");
 	if (open) {
@@ -172,32 +244,7 @@ function workScript(view: View): Call {
 		input,
 	)?.groups?.id;
 	if (request !== undefined) {
-		return (
-			[
-				call("act", {
-					kind: "tell",
-					covers: [],
-					words: [],
-					dependsOn: [],
-					for: "7",
-					action: "comment",
-					input: JSON.stringify({ text: "I will split this pull request." }),
-				}),
-				call("send", {
-					to: ["place:repo"],
-					about: ["item:pr1"],
-					text: "Did the team decide on a retry library?",
-					expects: "answer",
-				}),
-				call("another_look", { question: "Is the retry right?", for: "7" }),
-				call("send", {
-					about: ["item:pr1"],
-					text: "Posted. Another look at the retry runs.",
-					expects: "nothing",
-					answers: request,
-				}),
-			][results.length] ?? call("end", { reason: "Took it over" })
-		);
+		return onTask(view, request);
 	}
 	const noted = /- jonas[^\n]*: "(?<text>[^"]*)"/u.exec(view.now)?.groups?.text;
 	if (results.some((result) => result.startsWith("Not sent (stale)"))) {
@@ -217,7 +264,7 @@ function workScript(view: View): Call {
 	if (!input.includes("completed review")) {
 		return call("end", { reason: "Nothing to decide before the review" });
 	}
-	if (noted?.startsWith("Jonas replied")) {
+	if (noted?.startsWith("Jonas replied") === true) {
 		const answered =
 			input.includes('thread:t1"') || results.some((result) => result.startsWith("Saved."));
 		return answered
@@ -236,46 +283,29 @@ function workScript(view: View): Call {
 					input: JSON.stringify({ thread: "t1", text: "Thank you. One point still holds." }),
 				});
 	}
-	const planned = plan().filter(([, one]) => one.place === "work" && one.state === "planned");
-	const told = planned.find(
-		([key, one]) =>
-			db.items.get("pr1")?.problems[one.problem]?.serious !== true &&
-			["saying", "said"].includes(entry(key.replace("|work", "|private"))?.state ?? ""),
-	);
-	if (told) {
-		return call("leave", { entry: told[0], reason: "Told in private" });
-	}
-	if (planned.length === 0) {
-		return call("end", { reason: "Decided" });
-	}
-	const question = results[0]?.includes("Ask one question") ? "A question first: " : "";
-	const text = `${question}${String(planned.length)} point(s) need a look at revision ${String(db.items.get("pr1")?.revision)}: ${planned.map(([, one]) => topics[one.problem]).join(", ")}.`;
-	return call("act", {
-		kind: "tell",
-		covers: planned.map(([key]) => key),
-		dependsOn: ["briefing:7"],
-		action: "comment",
-		input: JSON.stringify({ text }),
-		words: planned.map(([entry, one]) => ({ entry, text: topics[one.problem] })),
-	});
+	return onPlan(view);
 }
 world.script = (view, owner) =>
 	view.mentor ? mentorScript(view, owner.slice(owner.indexOf("/") + 1)) : workScript(view);
 await world.open();
 
 let said = 0;
+const answered = async () => {
+	const all = await world.answers("7");
+	return all.length === said;
+};
+const latest = async () => {
+	const all = await world.answers("7");
+	return all.at(-1);
+};
 const ask = async (text: string) => {
 	said += 1;
 	const key = `00000000-0000-4000-8000-${String(said).padStart(12, "0")}`;
-	assert.equal((await world.say("7", text, key)).ok, true);
+	await accepted(world.say("7", text, key));
 	// Java delivers twice. The second is the first.
-	assert.equal((await world.say("7", text, key)).ok, true);
-	await world.until(
-		`an answer to "${text}"`,
-		async () => (await world.answers("7")).length === said,
-		60,
-	);
-	return (await world.answers("7")).at(-1);
+	await accepted(world.say("7", text, key));
+	await world.until(`an answer to "${text}"`, answered, 60);
+	return latest();
 };
 const step = async (name: string, run: () => Promise<void>) => {
 	await run();
@@ -456,13 +486,9 @@ await step("B5", async () => {
 	world.hold = (session) =>
 		session === work && !["saying", "said"].includes(entry("p4|7|private")?.state ?? "");
 	said += 1;
-	await world.until(
-		"the Mentor explains it",
-		async () => (await world.answers("7")).length === said,
-		60,
-	);
+	await world.until("the Mentor explains it", answered, 60);
 	assert.equal(
-		(await world.answers("7")).at(-1),
+		await latest(),
 		"The retry repeats a request that is not safe to repeat. You met this before: In an earlier pull request Maya asked about a retry without a limit on her own.",
 	);
 	await world.settled("the work session answered on the item", work, maya, jonas);

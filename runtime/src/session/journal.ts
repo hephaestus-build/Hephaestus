@@ -1,7 +1,5 @@
 import type {
 	Act,
-	Address,
-	Cause,
 	Conversation,
 	Delivery,
 	Entry,
@@ -10,10 +8,10 @@ import type {
 	HistoryPage,
 	Input,
 	Recorded,
-	Ref,
 	Said,
 } from "#src/contract/session.ts";
 import type { Together } from "#src/together/contract.ts";
+import type { Address, Cause, Ref } from "#src/together/forms.ts";
 
 import { Memory, refused } from "./memory.ts";
 import { opens } from "./readers.ts";
@@ -28,7 +26,7 @@ type Change<K extends Input["kind"]> = Extract<Input, { kind: K }>;
 interface Call {
 	op: string;
 	key: string;
-	request: unknown;
+	request: object;
 	// The request is the one that left, word for word. Without an answer it is sent again as
 	// it is, before the model is asked anything more: the model could ask in other words, and
 	// that would be a second act.
@@ -76,6 +74,18 @@ function requireState(ok: unknown): asserts ok {
 	if (ok === false || ok === undefined || ok === null) {
 		throw rejected;
 	}
+}
+// The ids in news that the model has read: `result:<problem>`, `thread:<id>`, `entry:<key>`.
+export function learn(turn: Turn, news: readonly { touches: readonly string[] }[]) {
+	const ids = news.flatMap(({ touches }) =>
+		touches.flatMap((touch) => {
+			const at = touch.indexOf(":");
+			return ["result", "thread", "entry"].includes(touch.slice(0, at))
+				? [touch.slice(at + 1)]
+				: [];
+		}),
+	);
+	turn.known = [...new Set([...turn.known, ...ids])];
 }
 const actor = (cause: Cause) => (cause.source === "person" ? cause.id : undefined);
 function newerRevision(previous: Posted, revision: string, at: string) {
@@ -225,22 +235,11 @@ export class Journal {
 		}
 		for (const { item, n, revision, news: rows } of news) {
 			turn.numbers[item] = { n, revision };
-			this.learn(turn, rows);
+			learn(turn, rows);
 		}
 		this.save(turn);
 	}
-	// The ids in news that the model has read: `result:<problem>`, `thread:<id>`, `entry:<key>`.
-	learn(turn: Turn, news: readonly { touches: readonly string[] }[]) {
-		const ids = news.flatMap(({ touches }) =>
-			touches.flatMap((touch) => {
-				const at = touch.indexOf(":");
-				return ["result", "thread", "entry"].includes(touch.slice(0, at))
-					? [touch.slice(at + 1)]
-					: [];
-			}),
-		);
-		turn.known = [...new Set([...turn.known, ...ids])];
-	}
+
 	save(turn: Turn) {
 		if (this.kv.get(key("pending:", turn.position)) !== undefined) {
 			this.kv.put(key("pending:", turn.position), turn);
@@ -249,7 +248,7 @@ export class Journal {
 	// A call is written with its key before it leaves. The key names the turn and what is
 	// asked: the same call again, after a stop of the process or in a new transcript, has
 	// the same key, and Java answers it as the first time.
-	call(turn: Turn, op: string, callKey: string, request: unknown, item?: string) {
+	call(turn: Turn, op: string, callKey: string, request: object, item?: string) {
 		if (!turn.calls.some((call) => call.key === callKey)) {
 			turn.calls.push({ op, key: callKey, request, item });
 			this.save(turn);
@@ -266,7 +265,7 @@ export class Journal {
 			});
 		}
 	}
-	sending(turn: Turn, callKey: string, request: unknown) {
+	sending(turn: Turn, callKey: string, request: object) {
 		const call = turn.calls.find((one) => one.key === callKey);
 		if (call) {
 			call.request = request;
@@ -350,7 +349,6 @@ export class Journal {
 		this.kv.delete(key("pending:", position));
 		const reason = "reason" in end ? end.reason : undefined;
 		this.timeline.end(turn, this.next(), end.state, reason);
-		const common = { kind: "act", conversation: turn.room, turn: turn.id } as const;
 		const stands = end.state === "confirmed" || end.state === "pending";
 		this.settle(turn, stands ? text : undefined);
 		if (stands || end.state === "quiet") {
@@ -373,37 +371,48 @@ export class Journal {
 			}
 		}
 		if (stands) {
-			const copy = `reply:${turn.position}`;
-			if (text !== undefined) {
-				this.post(
-					{
-						conversation: turn.room,
-						surface: turn.asked?.surface ?? { kind: "app" },
-						sender: self,
-						nativeId: copy,
-						revision: "1",
-						at: new Date().toISOString(),
-						text,
-						attachments: [],
-					},
-					this.kv.get<number[]>(`pi:uses:${turn.position}`),
-					turn,
-				);
-			}
-			this.record(turn.cause, { ...common, act: "said", message: copy });
-			const settled = this.kv.get<Change<"receipt">>(`settled:${turn.id}`);
-			if (settled) {
-				this.kv.delete(`settled:${turn.id}`);
-				this.timeline.settle(turn.id, this.next(), settled.state);
-			}
+			this.spoke(turn, text);
 			return;
 		}
 		const act = end.state === "quiet" ? "quiet" : "failed";
 		this.record(turn.cause, {
-			...common,
+			kind: "act",
+			conversation: turn.room,
+			turn: turn.id,
 			act: end.state === "stopped" || end.state === "superseded" ? "stopped" : act,
 			reason: reason ?? end.state,
 		});
+	}
+	private spoke(turn: Turn, text: string | undefined) {
+		const copy = `reply:${turn.position}`;
+		if (text !== undefined) {
+			this.post(
+				{
+					conversation: turn.room,
+					surface: turn.asked?.surface ?? { kind: "app" },
+					sender: self,
+					nativeId: copy,
+					revision: "1",
+					at: new Date().toISOString(),
+					text,
+					attachments: [],
+				},
+				this.kv.get<number[]>(`pi:uses:${turn.position}`),
+				turn,
+			);
+		}
+		this.record(turn.cause, {
+			kind: "act",
+			conversation: turn.room,
+			turn: turn.id,
+			act: "said",
+			message: copy,
+		});
+		const settled = this.kv.get<Change<"receipt">>(`settled:${turn.id}`);
+		if (settled) {
+			this.kv.delete(`settled:${turn.id}`);
+			this.timeline.settle(turn.id, this.next(), settled.state);
+		}
 	}
 	// What an answer rests on: its question and what the model could read. A transcript that
 	// goes on holds everything before it, and the answer before this one already rests on that.
@@ -733,7 +742,7 @@ export class Journal {
 	// read, `messages` for everything else. A message keeps its place, as a deleted one does.
 	// An answer goes at its own age, not with the question that it rests on.
 	expire(before: { messages: string; copies: string }) {
-		const old = (at: string, limit = before.messages) => Date.parse(at) < Date.parse(limit);
+		const old = (at: string) => Date.parse(at) < Date.parse(before.messages);
 		const gone: Ref[] = [];
 		const rooms = new Set<string>();
 		for (const row of this.rows<Posted>("message:")) {
@@ -761,20 +770,22 @@ export class Journal {
 				this.kv.delete(name);
 			}
 		}
-		for (const [name, row] of this.kv.list<{ at: string; kind?: string; conversation: string }>({
-			prefix: "archive:",
-		})) {
+		this.expireArchive(before, rooms);
+		this.memory.lost(gone);
+		const since = this.kv.get<string>("pi:since");
+		if (changed || (since !== undefined && Date.parse(since) < Date.parse(before.copies))) {
+			this.reset();
+		}
+	}
+	private expireArchive(before: { messages: string; copies: string }, rooms: ReadonlySet<string>) {
+		for (const [name, row] of this.kv.list<{ at: string; kind?: string }>({ prefix: "archive:" })) {
 			// A summary covers its conversation from the first message on.
 			const covers =
 				(row.kind === "SUMMARY" || row.kind === "DIGEST") && rooms.has(name.split(":", 2)[1] ?? "");
-			if (covers || old(row.at, row.kind === "TOOL_RESULT" ? before.copies : before.messages)) {
+			const limit = row.kind === "TOOL_RESULT" ? before.copies : before.messages;
+			if (covers || Date.parse(row.at) < Date.parse(limit)) {
 				this.kv.delete(name);
 			}
-		}
-		this.memory.lost(gone);
-		const since = this.kv.get<string>("pi:since");
-		if (changed || (since !== undefined && old(since, before.copies))) {
-			this.reset();
 		}
 	}
 	// The rows of the database that name this message as a source go too. A converted message is

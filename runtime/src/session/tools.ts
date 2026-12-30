@@ -5,16 +5,17 @@ import {
 } from "@earendil-works/pi-durable";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
 import { z } from "zod";
-import type { Conversation, Source } from "#src/contract/session.ts";
+import type { Conversation } from "#src/contract/session.ts";
 import { id } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
+import type { Source } from "#src/together/forms.ts";
 import { unsaid } from "#src/together/protocol.ts";
 import { internalIds, unsaidText } from "#src/together/render.ts";
 import { togetherTools, type Seat } from "#src/together/tools.ts";
 import { sha } from "#src/transport.ts";
 
 import { parts, type Java } from "./java.ts";
-import type { Journal, Turn } from "./journal.ts";
+import { learn, type Journal, type Turn } from "./journal.ts";
 import { history } from "./wire.ts";
 
 export const character = `You are Hephaestus. People learn through their real work, and you help them with it.
@@ -73,7 +74,7 @@ export function decided(desk: Desk, turn: Turn, item: string, said: Together["sa
 			n: said.n,
 			revision: news ? undefined : turn.numbers[item]?.revision,
 		};
-		desk.journal.learn(turn, said.news);
+		learn(turn, said.news);
 		desk.journal.save(turn);
 	});
 }
@@ -89,7 +90,9 @@ export async function repeat(desk: Desk, turn: Turn) {
 			decided(
 				desk,
 				turn,
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the request that this session stored
 				(request as Together["say"]["request"]).item,
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Java owns this answer and checked it
 				result as Together["say"]["response"],
 			);
 		}

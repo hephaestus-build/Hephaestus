@@ -1,6 +1,7 @@
 import { z } from "zod";
-import type { Address, Envelope } from "#src/contract/session.ts";
+import type { Envelope } from "#src/contract/session.ts";
 import { id } from "#src/schema.ts";
+import type { Address } from "#src/together/forms.ts";
 
 const positive = z.int().positive();
 const at = z.iso.datetime();

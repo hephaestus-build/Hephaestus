@@ -1,4 +1,5 @@
-import type { Note, Readers, Ref } from "#src/contract/session.ts";
+import type { Note } from "#src/contract/session.ts";
+import type { Readers, Ref } from "#src/together/forms.ts";
 
 import { opens } from "./readers.ts";
 

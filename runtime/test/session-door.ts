@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { World } from "./session-world.ts";
+import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
@@ -104,9 +104,12 @@ const page = z.object({
 });
 const list = async (conversation = side) => page.parse(await timeline("page", { conversation }));
 const count = async (n: number, conversation = side) =>
-	world.until(`${String(n)} messages`, async () => (await list(conversation)).content.length === n);
+	world.until(`${String(n)} messages`, async () => {
+		const { content } = await list(conversation);
+		return content.length === n;
+	});
 {
-	assert.ok((await input("open", { kind: "conversation", id: side, op: "open" })).ok);
+	await accepted(input("open", { kind: "conversation", id: side, op: "open" }));
 	const request = randomUUID();
 	const question = said(request, "Did the retry work?", {
 		conversation: side,
@@ -135,7 +138,8 @@ const count = async (n: number, conversation = side) =>
 		.object({ position: z.int(), status: z.literal("DONE"), room: z.literal(side) })
 		.parse(await timeline("turn", { id: submission.turn.id }));
 	assert.equal(asked.position, done.position);
-	assert.equal((await list("main")).content.length, 0);
+	const main = await list("main");
+	assert.equal(main.content.length, 0);
 
 	const view = z.object({
 		position: z.int(),
@@ -146,9 +150,10 @@ const count = async (n: number, conversation = side) =>
 	const { lastAnswerAt } = await snapshot();
 	const mark = async (message: string, op: string) =>
 		input(randomUUID(), { kind: "mark", conversation: side, message, op });
-	assert.ok((await mark(`at:${lastAnswerAt}`, "read")).ok);
-	assert.equal((await snapshot()).lastReadAt, lastAnswerAt);
-	assert.ok((await mark(answer.nativeId, "up")).ok);
+	await accepted(mark(`at:${lastAnswerAt}`, "read"));
+	const seen = await snapshot();
+	assert.equal(seen.lastReadAt, lastAnswerAt);
+	await accepted(mark(answer.nativeId, "up"));
 	const voted = z
 		.object({ position: z.int().gt(answer.position), vote: z.literal("HELPFUL") })
 		.parse(await timeline("entry", { id: answer.id }));
@@ -157,16 +162,14 @@ const count = async (n: number, conversation = side) =>
 	// A reply in a thread also changes the entry that it hangs on.
 	const reply = randomUUID();
 	const thread = `thread:${answer.id}`;
-	assert.ok(
-		(
-			await world.post(
-				maya,
-				"event",
-				reply,
-				said(reply, "Why the retry?", { conversation: thread, replyTo: answer.id }),
-				"7",
-			)
-		).ok,
+	await accepted(
+		world.post(
+			maya,
+			"event",
+			reply,
+			said(reply, "Why the retry?", { conversation: thread, replyTo: answer.id }),
+			"7",
+		),
 	);
 	await count(2, thread);
 	assert.match(world.prompts.at(-1)?.raw ?? "", /You: \\"You said: Did the retry work\?/u);
@@ -194,10 +197,10 @@ const count = async (n: number, conversation = side) =>
 	// A deletion takes every answer that could have read the message, in its thread too,
 	// and the answers after those. The person's other messages stay.
 	const next = randomUUID();
-	assert.ok((await askNext(next)).ok);
+	await accepted(askNext(next));
 	await count(4);
 	world.dieOn("removed", "after");
-	assert.ok((await mark(request, "erase")).ok);
+	await accepted(mark(request, "erase"));
 	const left = await list();
 	assert.deepEqual(
 		left.content.map((one) => [one.text, one.deleted]),
@@ -206,8 +209,9 @@ const count = async (n: number, conversation = side) =>
 			["What now?", false],
 		],
 	);
+	const inThread = await list(thread);
 	assert.deepEqual(
-		(await list(thread)).content.map((one) => one.text),
+		inThread.content.map((one) => one.text),
 		["Why the retry?"],
 	);
 	assert.equal(left.scopeEpoch, read.scopeEpoch + 1);
@@ -224,11 +228,14 @@ console.log("ok the web app");
 	const surface = { kind: "tool", connection: "T", channel: "D" };
 	const ts = "1700000000.000001";
 	const question = said(ts, "Did it fail?", { surface, revision: ts });
-	assert.ok((await world.post(maya, "event", `slack:T:D:${ts}`, question, "7")).ok);
+	await accepted(world.post(maya, "event", `slack:T:D:${ts}`, question, "7"));
 	await count(2, "main");
 	const [key, text] = [...world.sent][0] ?? [];
 	assert.equal(text, "You said: Did it fail?");
-	const delivery = async () => (await list("main")).content[0]?.delivery;
+	const delivery = async () => {
+		const { content } = await list("main");
+		return content[0]?.delivery;
+	};
 	assert.equal(await delivery(), "PENDING");
 	const receipt = {
 		to: maya,
@@ -243,7 +250,7 @@ console.log("ok the web app");
 		}),
 		conflict,
 	);
-	assert.ok((await world.post(maya, "event", "receipt", receipt)).ok);
+	await accepted(world.post(maya, "event", "receipt", receipt));
 	assert.equal(await delivery(), "DELIVERED");
 	const edit = async (revision: string, words: string | null, channel = "D") =>
 		input(randomUUID(), {
@@ -253,29 +260,32 @@ console.log("ok the web app");
 			revision,
 			text: words,
 		});
-	const texts = async () => (await list("main")).content.map((one) => one.text);
-	assert.ok((await edit("1700000002.000001", "Another channel", "E")).ok);
+	const texts = async () => {
+		const { content } = await list("main");
+		return content.map((one) => one.text);
+	};
+	await accepted(edit("1700000002.000001", "Another channel", "E"));
 	assert.deepEqual(await texts(), ["Did it fail?", "You said: Did it fail?"]);
-	assert.ok((await edit("1700000002.000001", "A correction")).ok);
-	assert.ok((await edit("1700000001.000001", "A stale edit")).ok);
+	await accepted(edit("1700000002.000001", "A correction"));
+	await accepted(edit("1700000001.000001", "A stale edit"));
 	assert.deepEqual(await texts(), ["A correction", "You said: Did it fail?"]);
 	assert.ok(!world.stored().includes("wrote:\nDid it fail?"), "a transcript keeps the old words");
 	// Its person left. The deletion in the tool still reaches the closed history.
 	const owner = { kind: "session", address: maya };
 	const control = async (op: string) =>
 		world.post(maya, "control", op, { owner, generation: 1, op });
-	assert.ok((await control("close")).ok);
+	await accepted(control("close"));
 	assert.deepEqual(await world.say("7", "Are you there?"), gone);
-	assert.ok((await edit("1700000003.000001", null)).ok);
+	await accepted(edit("1700000003.000001", null));
 	assert.deepEqual(await texts(), [""]);
 	assert.ok(!world.stored().includes("A correction"));
-	assert.ok((await control("open")).ok);
-	assert.ok((await world.say("7", "And now?")).ok);
+	await accepted(control("open"));
+	await accepted(world.say("7", "And now?"));
 	await count(3, "main");
 	const exported = JSON.stringify(await control("export"));
 	assert.match(exported, /And now\?/u);
 	assert.doesNotMatch(exported, /payment:|pending:|call:/u);
-	assert.ok((await control("erase")).ok);
+	await accepted(control("erase"));
 	assert.deepEqual(await world.say("7", "Again"), gone);
 	assert.ok(!world.stored().includes("And now?"));
 }
@@ -379,7 +389,8 @@ console.log("ok a direct message, a closed history and erasure");
 	let previous = "";
 	for (const [ordinal, row] of rows.entries()) {
 		if (row === cleared) {
-			assert.equal((await move(ordinal, { ...cleared, redacted: null }, previous)).ok, false);
+			const refused = await move(ordinal, { ...cleared, redacted: null }, previous);
+			assert.equal(refused.ok, false);
 		}
 		const moved = receipt.parse(await move(ordinal, row, previous));
 		assert.deepEqual(receipt.parse(await move(ordinal, row, previous)), moved, "a repeat");
@@ -402,7 +413,7 @@ console.log("ok a direct message, a closed history and erasure");
 	const prompts = world.prompts.length;
 	const before = await submission();
 	assert.match(JSON.stringify(before), new RegExp(`${turn}.*"attempt":2`, "u"));
-	assert.ok((await ask("Original question")).ok);
+	await accepted(ask("Original question"));
 	assert.deepEqual(await submission(), before);
 	assert.equal(world.prompts.length, prompts);
 	assert.deepEqual(await ask("Another question"), conflict);
@@ -425,7 +436,7 @@ console.log("ok a direct message, a closed history and erasure");
 		cause: cause("remove", "8"),
 		body: { kind: "mark", conversation: "main", message: question.id, op: "erase" },
 	};
-	assert.ok((await world.post(jonas, "event", "remove", removal, "8")).ok);
+	await accepted(world.post(jonas, "event", "remove", removal, "8"));
 	assert.deepEqual(await ask("Original question"), conflict);
 	assert.doesNotMatch(await entries(), /Original question/u);
 }

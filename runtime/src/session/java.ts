@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Java as Wire } from "#src/contract/boundary.ts";
-import type { Address, Kind, Readers } from "#src/contract/session.ts";
 import { equal, id, pin, query, read } from "#src/schema.ts";
 import type { Together } from "#src/together/contract.ts";
+import type { Address, Readers } from "#src/together/forms.ts";
 import { javaRequest, sha, type Env, type SessionBinding } from "#src/transport.ts";
 
 import type { Owed } from "./journal.ts";
@@ -28,8 +28,9 @@ export const profile = z.strictObject({
 });
 export const parts = (address: Address) => {
 	const at = address.indexOf(":");
-	return { kind: address.slice(0, at) as Kind, subject: address.slice(at + 1) };
+	return { kind: address.slice(0, at), subject: address.slice(at + 1) };
 };
+const single = z.enum(["reply", "review", "profile"]);
 
 // What one session asks of Java. Java decides access; a refusal is an answer, not an error.
 export class Java {
@@ -84,17 +85,18 @@ export class Java {
 		if (!response.ok) {
 			throw new Error("Unavailable");
 		}
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Java owns this answer and checked it
 		return response.value as Together[K]["response"];
 	}
 	// A call whose answer was lost, as it was. A refusal is its answer.
-	async again(op: string, key: string, request: unknown) {
-		const own = ["reply", "review", "profile"].includes(op);
+	async again(op: string, key: string, request: object) {
+		const own = single.safeParse(op);
 		const response = await javaRequest(
 			this.env,
 			this.binding,
-			own ? (op as "reply" | "review" | "profile") : "together",
+			own.success ? own.data : "together",
 			key,
-			own ? { owner: this.owner, ...(request as object) } : { owner: this.owner, op, key, request },
+			own.success ? { owner: this.owner, ...request } : { owner: this.owner, op, key, request },
 		);
 		return response.ok ? response.value : { refused: response.reason };
 	}

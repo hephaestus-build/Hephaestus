@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
-import type { Address, Cause, Conversation, Envelope, Profile } from "#src/contract/session.ts";
+import type { Conversation, Envelope, Profile } from "#src/contract/session.ts";
 import {
 	append,
 	interrupt,
@@ -21,6 +21,7 @@ import * as mentor from "#src/mentor/kind.ts";
 import { refused } from "#src/registry.ts";
 import { id } from "#src/schema.ts";
 import { metered } from "#src/session-model.ts";
+import type { Address, Cause } from "#src/together/forms.ts";
 import { guide, inboxText, isEmpty, pictureText, quote, readOf } from "#src/together/render.ts";
 import { sha, type Env } from "#src/transport.ts";
 import * as work from "#src/work/kind.ts";
@@ -45,7 +46,9 @@ const model = z.strictObject({
 type Model = z.infer<typeof model>;
 const date = z.iso.datetime();
 const retention = z.strictObject({ messages: date, copies: date, next: date });
-const asked = z.object({ messages: z.array(z.custom<object>((one) => typeof one === "object")) });
+const requested = z.object({
+	messages: z.array(z.custom<object>((one) => typeof one === "object")),
+});
 interface Identity {
 	workspace: string;
 	address: Address;
@@ -69,7 +72,7 @@ const timeless = (body: Envelope["body"]) =>
 	body.kind === "said" ? { ...body, message: { ...body.message, at: null } } : body;
 const digestOf = async ({ to, cause, body }: Envelope) =>
 	sha(JSON.stringify([to, cause, timeless(body)]));
-const personal = ["said", "edited", "stop", "conversation", "mark", "note"];
+const personal = new Set(["said", "edited", "stop", "conversation", "mark", "note"]);
 const lines = (title: string, rows: readonly string[]) =>
 	rows.length === 0 ? [] : [`${title}\n${rows.map((row) => `- ${row}`).join("\n")}`];
 // The person's own rows, as their Mentor reads them.
@@ -93,7 +96,19 @@ const profileText = ({ goals, preferences, note }: Profile) =>
 		...lines("What they wrote about themselves", note ? [quote(note.text)] : []),
 	].join("\n\n");
 
-function permitted(headers: Headers, workspace: string, address: Address, body: object) {
+function permitted(
+	headers: Headers,
+	workspace: string,
+	address: Address,
+	body: z.infer<
+		| typeof envelope
+		| typeof inspect
+		| typeof stream
+		| typeof control
+		| typeof transfer
+		| typeof absorption
+	>,
+) {
 	const principal = headers.get("x-runtime-principal");
 	const person = personOf(address);
 	if (
@@ -108,8 +123,8 @@ function permitted(headers: Headers, workspace: string, address: Address, body: 
 	}
 	const own = person !== undefined && principal === `account:${person}`;
 	if ("body" in body) {
-		const { cause, body: input } = body as Envelope;
-		if (!personal.includes(input.kind)) {
+		const { cause, body: input } = body;
+		if (!personal.has(input.kind)) {
 			return principal === "system";
 		}
 		// What a person does reaches only their own Mentor, in their own name.
@@ -120,7 +135,7 @@ function permitted(headers: Headers, workspace: string, address: Address, body: 
 			(input.kind !== "said" || input.message.sender === person)
 		);
 	}
-	if ("op" in body && ["erase", "import", "absorb"].includes(String(body.op))) {
+	if ("op" in body && ["erase", "import", "absorb"].includes(body.op)) {
 		return principal === "system";
 	}
 	return own || principal === "system";
@@ -198,7 +213,7 @@ export class Session extends DurableObject<Env> {
 		}
 		return new Journal(this.ctx.storage.kv, identity.address, standing(identity.address));
 	}
-	private get revoked() {
+	private revoked() {
 		return this.ctx.storage.kv.get<boolean>("revoked") === true;
 	}
 	private get fenced() {
@@ -206,14 +221,14 @@ export class Session extends DurableObject<Env> {
 		return this.merging || kv.get("outgoing") !== undefined || kv.get("incoming") !== undefined;
 	}
 	private inactive() {
-		return this.fenced || this.revoked;
+		return this.fenced || this.revoked();
 	}
 	private get working() {
 		const { journal } = this;
 		return journal.pending().length > 0 || journal.owed().length > 0 || journal.unread;
 	}
 	private bind(at: Identity) {
-		if (!this.identity && !this.revoked) {
+		if (!this.identity && !this.revoked()) {
 			this.ctx.storage.kv.put("identity", at);
 		}
 	}
@@ -266,7 +281,7 @@ export class Session extends DurableObject<Env> {
 		const result = await this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
 			const { kv } = storage;
-			if (this.revoked) {
+			if (this.revoked()) {
 				return refused("gone");
 			}
 			if (this.fenced || kv.get<{ closed: boolean }>("import")?.closed === false) {
@@ -333,7 +348,7 @@ export class Session extends DurableObject<Env> {
 		if (this.fenced) {
 			return refused("conflict");
 		}
-		if (this.revoked) {
+		if (this.revoked()) {
 			return refused("gone");
 		}
 		this.bind(at);
@@ -347,7 +362,7 @@ export class Session extends DurableObject<Env> {
 		if (this.fenced) {
 			return refused("conflict");
 		}
-		if (this.revoked) {
+		if (this.revoked()) {
 			return refused("gone");
 		}
 		this.bind(at);
@@ -405,7 +420,7 @@ export class Session extends DurableObject<Env> {
 			this.purge();
 			return success({ state: "canceled" });
 		}
-		if (this.revoked) {
+		if (this.revoked()) {
 			return refused("gone");
 		}
 		this.bind(at);
@@ -451,7 +466,7 @@ export class Session extends DurableObject<Env> {
 		const { kv } = storage;
 		const outgoing = kv.get<string>("outgoing");
 		// Retirement can lose its response after the store was removed.
-		if (outgoing === undefined && (this.revoked || !this.identity)) {
+		if (outgoing === undefined && (this.revoked() || !this.identity)) {
 			return null;
 		}
 		if (
@@ -473,7 +488,7 @@ export class Session extends DurableObject<Env> {
 	}
 	transferPage(target: string, cursor?: string) {
 		const { kv } = this.ctx.storage;
-		if (kv.get("outgoing") !== target || this.revoked) {
+		if (kv.get("outgoing") !== target || this.revoked()) {
 			throw new Error("Wrong target");
 		}
 		return transferPage(kv, cursor);
@@ -512,7 +527,7 @@ export class Session extends DurableObject<Env> {
 			if (high === null && !incoming) {
 				return finished;
 			}
-			if (this.revoked || (!incoming && high?.position === 0)) {
+			if (this.revoked() || (!incoming && high?.position === 0)) {
 				if (high !== null) {
 					await from.retire(target);
 				}
@@ -536,7 +551,7 @@ export class Session extends DurableObject<Env> {
 					return refused("conflict");
 				}
 				const batch = await from.transferPage(target, incoming.cursor);
-				if (this.revoked) {
+				if (this.revoked()) {
 					await from.retire(target);
 					return finished;
 				}
@@ -563,7 +578,7 @@ export class Session extends DurableObject<Env> {
 		this.bind(at);
 		return this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
-			if (this.fenced || this.revoked) {
+			if (this.fenced || this.revoked()) {
 				return refused("conflict");
 			}
 			const value = await restore(storage, this.journal, at.workspace, body);
@@ -596,7 +611,7 @@ export class Session extends DurableObject<Env> {
 							const position = storage.kv.get<number>(`pi:turn:${api.conversationId}`);
 							const turn = position === undefined ? undefined : this.journal.turn(position);
 							if (!turn) {
-								return undefined;
+								return;
 							}
 							await repeat(desk, turn);
 							const now = {
@@ -620,7 +635,7 @@ export class Session extends DurableObject<Env> {
 						storage,
 						java.binding,
 						call,
-						this.causes.get(asked.parse(context).messages.at(-1) ?? {}),
+						this.causes.get(requested.parse(context).messages.at(-1) ?? {}),
 					)(request),
 				{ contextWindow: sizes.context, maxTokens: sizes.maxOutput },
 			);
@@ -824,8 +839,8 @@ export class Session extends DurableObject<Env> {
 			this.active.delete(turn.position);
 		}
 	}
-	private async wakeAfter(work: Promise<unknown>) {
-		await work;
+	private async wakeAfter(run: Promise<unknown>) {
+		await run;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
 	// Erases by age, whether the session is open, closed or a converted history. Nothing else
@@ -862,7 +877,7 @@ export class Session extends DurableObject<Env> {
 		await storage.setAlarm(Date.now() + 5000);
 		const java = new Java(this.env, identity.workspace, identity.address);
 		const { journal } = this;
-		let sizes = this.sizes;
+		let { sizes } = this;
 		try {
 			await this.expire(java);
 			await this.pay(java);
@@ -872,27 +887,7 @@ export class Session extends DurableObject<Env> {
 				return;
 			}
 			if (!sizes || this.active.size === 0) {
-				// Between turns, read which model Java binds now.
-				sizes = await java.call("model", {}, model);
-				const context = await sha(
-					JSON.stringify([
-						form,
-						character,
-						guide,
-						mentor.place,
-						work.place,
-						sizes.id,
-						sizes.digest,
-					]),
-				);
-				if (kv.get("context") !== context) {
-					// A release or a new model. Every conversation opens again from memory.
-					storage.transactionSync(() => {
-						journal.reset();
-						kv.put("context", context);
-					});
-				}
-				this.sizes = sizes;
+				sizes = await this.bound(java);
 			}
 		} catch {
 			// Java is away. The alarm that is already set tries again, and later when only the
@@ -926,6 +921,23 @@ export class Session extends DurableObject<Env> {
 		if (first.size === 0 && !harness.wake().active && journal.owed().length === 0) {
 			await this.rest();
 		}
+	}
+	// Between turns, reads which model Java binds now.
+	private async bound(java: Java) {
+		const { storage } = this.ctx;
+		const sizes = await java.call("model", {}, model);
+		const context = await sha(
+			JSON.stringify([form, character, guide, mentor.place, work.place, sizes.id, sizes.digest]),
+		);
+		if (storage.kv.get("context") !== context) {
+			// A release or a new model. Every conversation opens again from memory.
+			storage.transactionSync(() => {
+				this.journal.reset();
+				storage.kv.put("context", context);
+			});
+		}
+		this.sizes = sizes;
+		return sizes;
 	}
 	// Nothing is open. The next alarm is the retention's, or that of a wake that waits for its
 	// next try.

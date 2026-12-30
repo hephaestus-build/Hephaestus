@@ -55,12 +55,13 @@ export async function conversation(
 	);
 }
 
+const usual = { contextWindow: 120_000, maxTokens: 8192 };
 // The gateway resolves the actual model and credentials after reserving the call.
 // `sizes` are the model's own context and answer sizes, where the caller knows them.
 export function sessionModels(
 	ids: string | string[],
 	send: (request: Request, call: string, modelId: string, context: unknown) => Promise<Response>,
-	sizes = { contextWindow: 120_000, maxTokens: 8192 },
+	sizes = usual,
 ) {
 	const models = createModels();
 	const api = openAICompletionsApi();

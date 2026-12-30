@@ -49,6 +49,21 @@ const envelope = z.object({
 	body: z.looseObject({}),
 });
 
+const none = () => false;
+const noScript = (): Call => ({ name: "end", arguments: { reason: "No script" } });
+export const accepted = async (sent: Promise<{ ok: boolean }>) => {
+	const answer = await sent;
+	assert.ok(answer.ok, JSON.stringify(answer));
+};
+async function bodyOf(request: IncomingMessage) {
+	let raw = "";
+	request.setEncoding("utf8");
+	for await (const chunk of request) {
+		raw += String(chunk);
+	}
+	return raw;
+}
+
 export class World extends AsyncDisposableStack {
 	readonly token = randomBytes(32).toString("hex");
 	readonly db: Database;
@@ -72,15 +87,12 @@ export class World extends AsyncDisposableStack {
 		next: "2100-01-01T00:00:00Z",
 	};
 	// Wakes that are held back, to choose the order of a scenario.
-	hold: (session: Address) => boolean = () => false;
+	hold: (session: Address) => boolean = none;
 	// The model answers after this. A script that returns "stop" stops the process instead.
 	thinks: Promise<unknown> = Promise.resolve();
-	script: (view: View, owner: string) => Call | "stop" = () => ({
-		name: "end",
-		arguments: { reason: "No script" },
-	});
+	script: (view: View, owner: string) => Call | "stop" = noScript;
 	private readonly dies = new Map<string, (() => void) | undefined>();
-	private readonly waking: { session: Address; key: string }[] = [];
+	private waking: { session: Address; key: string }[] = [];
 	private readonly workers = this.use(new Workers());
 	private readonly disk = this.use(mkdtempDisposableSync(path.join(tmpdir(), "session-test-")));
 	private host?: Awaited<ReturnType<Workers["serve"]>>;
@@ -118,16 +130,19 @@ export class World extends AsyncDisposableStack {
 		return true;
 	}
 	private stop(then?: () => void) {
-		this.down = this.kill().then(async () => {
+		const again = async () => {
+			await this.kill();
 			then?.();
 			await this.start();
-		});
+		};
+		this.down = again();
 	}
 	private java(owner: string, op: string, key: string, body: Record<string, unknown>): unknown {
 		switch (op) {
 			case "together": {
 				const request = z.object({ op: z.string(), request: z.looseObject({}) }).parse(body);
 				// The fake checks nothing of the wire. The session's own types did.
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the operation and its request arrive as data
 				return this.db.call(request.op as "inbox", request.request as never);
 			}
 			case "model": {
@@ -228,16 +243,17 @@ export class World extends AsyncDisposableStack {
 		this.prompts.push({ owner, raw });
 		return this.script(view, owner);
 	}
-	private async body(request: IncomingMessage) {
-		let raw = "";
-		request.setEncoding("utf8");
-		for await (const chunk of request) {
-			raw += String(chunk);
-		}
-		return raw;
-	}
 	private async serve(request: IncomingMessage, response: ServerResponse) {
-		const raw = await this.body(request);
+		try {
+			await this.answer(request, response);
+		} catch (error) {
+			console.error(error);
+			response.statusCode = 500;
+			response.end();
+		}
+	}
+	private async answer(request: IncomingMessage, response: ServerResponse) {
+		const raw = await bodyOf(request);
 		const op = request.url?.split("/").at(-1) ?? "";
 		if (op === "completions") {
 			await this.thinks;
@@ -300,11 +316,7 @@ export class World extends AsyncDisposableStack {
 	}
 	async open() {
 		const server = createServer((request, response) => {
-			this.serve(request, response).catch((error: unknown) => {
-				console.error(error);
-				response.statusCode = 500;
-				response.end();
-			});
+			void this.serve(request, response);
 		});
 		server.listen(0, "127.0.0.1");
 		await once(server, "listening");
@@ -427,7 +439,7 @@ export class World extends AsyncDisposableStack {
 				for (const row of db.prepare(`SELECT * FROM "${String(name)}"`).all()) {
 					for (const value of Object.values(row)) {
 						all +=
-							value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : String(value);
+							value instanceof Uint8Array ? new TextDecoder("latin1").decode(value) : String(value);
 					}
 				}
 			}
@@ -505,7 +517,8 @@ export class World extends AsyncDisposableStack {
 				this.waking.push({ session: wake.session, key: `wake-${String(this.wakes)}` });
 			}
 		}
-		for (const wake of this.waking.slice()) {
+		const taken = new Set<string>();
+		for (const wake of this.waking) {
 			if (this.hold(wake.session)) {
 				continue;
 			}
@@ -516,9 +529,10 @@ export class World extends AsyncDisposableStack {
 				body: { kind: "wake" },
 			}).catch(() => undefined);
 			if (sent?.ok === true) {
-				this.waking.splice(this.waking.indexOf(wake), 1);
+				taken.add(wake.key);
 			}
 		}
+		this.waking = this.waking.filter((wake) => !taken.has(wake.key));
 	}
 	// The session has no open turn, owes Java nothing and has read every wake that is not held.
 	async idle(address: Address) {

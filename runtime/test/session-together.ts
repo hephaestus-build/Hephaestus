@@ -2,12 +2,13 @@
 // scripted. A session that this package does not run takes its turn over the tools alone.
 
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import type { Database, Facts } from "#src/together/fake.ts";
 import { isEmpty } from "#src/together/render.ts";
 import { overTools } from "#src/together/scenario-runner.ts";
 import { play, scenarios, type RunTurn, type Turn } from "#src/together/scenarios.ts";
 
-import { World, type Call, type View } from "./session-world.ts";
+import { accepted, World, type Call, type View } from "./session-world.ts";
 
 const end: Call = { name: "end", arguments: { reason: "The scenario ends this turn" } };
 
@@ -62,12 +63,8 @@ class Script {
 		if (act === undefined || result === undefined) {
 			return;
 		}
-		const expected =
-			"say" in act
-				? act.stopped === true
-					? /^Not sent \(stale\)/u
-					: /^Saved\./u
-				: (act.answers ?? /^(?!Refused)/u);
+		const told = "say" in act && act.stopped === true ? /^Not sent \(stale\)/u : /^Saved\./u;
+		const expected = "say" in act ? told : (act.answers ?? /^(?!Refused)/u);
 		if (!expected.test(result)) {
 			this.wrong.push(`${JSON.stringify(act)} answered ${result}`);
 		}
@@ -94,15 +91,13 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 		}
 		const host = world;
 		let stopped = false;
-		let goOn = () => {};
+		const held = new EventTarget();
 		const script = new Script(step, db, () => {
 			if (step.killed !== true || stopped) {
 				return end;
 			}
 			stopped = true;
-			host.thinks = new Promise<void>((resolve) => {
-				goOn = resolve;
-			});
+			host.thinks = once(held, "on");
 			return "stop";
 		});
 		host.script = (view) => script.next(view);
@@ -110,7 +105,7 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 		host.hold = (session) => session !== step.turn || script.inputs.length > 0;
 		if (step.privately === true) {
 			const person = step.turn.slice(step.turn.indexOf("/") + 1);
-			assert.equal((await host.say(person, "Please do this.")).ok, true);
+			await accepted(host.say(person, "Please do this."));
 		} else {
 			if (step.acts.length > 0 && isEmpty(db.call("inbox", { session: step.turn }))) {
 				// A session takes no turn while nothing is new for it.
@@ -132,10 +127,11 @@ function onSessions(facts: Facts, use: (world: World) => World) {
 		await host.until("the process stopped before the end of the turn", () => stopped);
 		const before = script.inputs.at(-1) ?? "";
 		rest = async () => {
-			goOn();
+			held.dispatchEvent(new Event("on"));
 			// The lost request to the model makes a new try. It reads again, so it gets all that the
 			// first one got, what arrived since, and what the turn did already.
-			const lines = new Set((await finish()).split("\n"));
+			const input = await finish();
+			const lines = new Set(input.split("\n"));
 			assert.deepEqual(
 				before.split("\n").filter((line) => !lines.has(line)),
 				[],

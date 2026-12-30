@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 
-import { World } from "./session-world.ts";
+import { accepted, World } from "./session-world.ts";
 
 await using world = new World({
 	workspace: "17",
@@ -38,10 +38,6 @@ const input = async (person: string, key: string, body: object) =>
 		{ to: world.mentor(person), at, cause: { source: "person", id: person, root: key }, body },
 		person,
 	);
-const accepted = async (sent: Promise<{ ok: boolean }>) => {
-	const answer = await sent;
-	assert.ok(answer.ok, JSON.stringify(answer));
-};
 const query = async (person: string, section = "page") =>
 	world.post(
 		world.mentor(person),
@@ -50,8 +46,8 @@ const query = async (person: string, section = "page") =>
 		{ owner: owner(person), query: { op: "timeline", section } },
 		person,
 	);
-const page = async (person: string) =>
-	z
+const page = async (person: string) => {
+	const { content } = z
 		.object({
 			content: z.array(
 				z.object({
@@ -64,9 +60,13 @@ const page = async (person: string) =>
 				}),
 			),
 		})
-		.parse(await world.inspect(world.mentor(person), { op: "timeline", section: "page" }, person))
-		.content;
-const texts = async (person: string) => (await page(person)).map((one) => one.text);
+		.parse(await world.inspect(world.mentor(person), { op: "timeline", section: "page" }, person));
+	return content;
+};
+const texts = async (person: string) => {
+	const rows = await page(person);
+	return rows.map((one) => one.text);
+};
 const absorb = async (source: string, target: string, person?: string) =>
 	world.post(
 		world.mentor(target),
@@ -77,7 +77,8 @@ const absorb = async (source: string, target: string, person?: string) =>
 	);
 async function complete(source: string, target: string) {
 	for (let step = 0; step < 20; step += 1) {
-		if ((await absorb(source, target)).ok) {
+		const moved = await absorb(source, target);
+		if (moved.ok) {
 			const state = await absorb(source, target);
 			if (JSON.stringify(state) === JSON.stringify(finished)) {
 				return;
@@ -193,7 +194,10 @@ const replies = async (person: string) =>
 		),
 	);
 await accepted(input("8", "follow-up", followUp("8")));
-await world.until("the reply", async () => (await replies("8")).includes("You said: Why"));
+await world.until("the reply", async () => {
+	const said = await replies("8");
+	return said.includes("You said: Why");
+});
 for (let i = 0; i < 40; i += 1) {
 	await accepted(
 		input("8", `note-${String(i)}`, {
@@ -265,14 +269,16 @@ assert.ok(notes.every((one) => one.by === "7" && one.about.join("") === "7"));
 // A repeat of what the other account sent is the same input.
 await accepted(input("7", "follow-up", followUp("7")));
 assert.deepEqual(await input("8", "follow-up", followUp("8")), gone);
-assert.equal((await replies("7")).match(/"text":"Why did it fail/gu)?.length, 1);
+const once = await replies("7");
+assert.equal(once.match(/"text":"Why did it fail/gu)?.length, 1);
 console.log("ok one Mentor from two");
 
 await complete("7", "9");
 await complete("8", "7");
 assert.deepEqual(await query("7"), gone);
+const joined = await page("9");
 assert.deepEqual(
-	(await page("9")).map((one) => one.id),
+	joined.map((one) => one.id),
 	combined.map((one) => one.id),
 );
 await accepted(
@@ -283,12 +289,13 @@ await accepted(
 		op: "erase",
 	}),
 );
-assert.equal((await page("9"))[2]?.text, "");
+const erased = await page("9");
+assert.equal(erased[2]?.text, "");
 // The account that stays is erased while the move runs. Nothing of either is left.
 await seed("10", at, "HELPFUL");
 assert.deepEqual(await absorb("10", "9"), running(0));
 const erase = { owner: owner("9"), generation: 1, op: "erase" };
-assert.ok((await world.post(world.mentor("9"), "control", "erase", erase)).ok);
+await accepted(world.post(world.mentor("9"), "control", "erase", erase));
 await world.restart();
 await complete("10", "9");
 for (const person of ["9", "10"]) {
@@ -338,11 +345,13 @@ const revise = async (person: string, revision: string, text: string | null, cha
 	);
 assert.deepEqual(await revise("11", "1700000002.000001", "Old account"), gone);
 await accepted(revise("12", "1700000002.000001", "Other channel", "D2"));
-assert.equal((await texts("12"))[2], "USER 11");
+const before = await texts("12");
+assert.equal(before[2], "USER 11");
 await accepted(revise("12", "1700000002.000001", "Revised question"));
 await accepted(revise("12", "1700000001.000001", "Stale revision"));
 assert.deepEqual(await texts("12"), ["USER 12", "ANSWER 12", "Revised question", "ANSWER 11"]);
-assert.equal((await page("12"))[2]?.id, original.id);
+const revised = await page("12");
+assert.equal(revised[2]?.id, original.id);
 await complete("12", "13");
 await accepted(revise("13", "1700000004.000001", null));
 await accepted(revise("13", "1700000005.000001", "Too late"));

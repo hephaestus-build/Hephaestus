@@ -2,16 +2,14 @@ import type { Address, Cause, Id, Readers, Ref, Source } from "#src/together/for
 
 import type { Detail, Ref as Stored } from "./review.ts";
 
-export type { Address, Cause, Readers, Ref, Source };
-export type Kind = "mentor" | "work" | "place" | "workspace";
 // The owner of a session on the wire. `mentor:<workspace>/<person>` · `work:<item>`.
 export interface Owner {
 	kind: "session";
 	address: Address;
 }
 
-// The session's own words carry this sender.
-export type Sender = "hephaestus" | (string & {});
+// A person or a tool account. The session's own words carry `hephaestus`.
+export type Sender = string;
 export interface Note {
 	id: Id;
 	revision: number;
@@ -20,8 +18,8 @@ export interface Note {
 	// Persons or tool accounts.
 	about: readonly Id[];
 	readers: Readers;
-	// A person's id marks that person's own note or correction.
-	by: "session" | (string & {});
+	// `session`, or the id of the person whose own note or correction it is.
+	by: string;
 	ended?: "corrected" | "erased" | "source gone" | "replaced";
 }
 export interface Conversation {

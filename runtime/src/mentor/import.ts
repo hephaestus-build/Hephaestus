@@ -196,11 +196,11 @@ export async function restore(
 	workspace: string,
 	request: z.infer<typeof transfer>,
 ) {
-	const { row, ordinal, previous, owner } = request;
+	const { row, ordinal, previous } = request;
 	const { kv } = storage;
 	if (
 		kv.get<boolean>("revoked") === true ||
-		(row && owner.address !== `mentor:${row.workspace}/${row.person}`) ||
+		(row && request.owner.address !== `mentor:${row.workspace}/${row.person}`) ||
 		(row && row.workspace !== workspace)
 	) {
 		throw new Error("Wrong owner");

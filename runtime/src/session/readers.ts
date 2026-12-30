@@ -1,4 +1,4 @@
-import type { Readers } from "#src/contract/session.ts";
+import type { Readers } from "#src/together/forms.ts";
 
 // Two circles that a tool or a workspace defines. Only the same circle is known here.
 const same = (circle: Readers, of: Readers) => {

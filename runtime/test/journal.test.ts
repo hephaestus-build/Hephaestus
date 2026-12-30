@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Note, Readers } from "#src/contract/session.ts";
+import type { Note } from "#src/contract/session.ts";
 import { Journal, type Turn } from "#src/session/journal.ts";
 import { Memory } from "#src/session/memory.ts";
 import { opens } from "#src/session/readers.ts";
+import type { Readers } from "#src/together/forms.ts";
 
 // The store of a session, in memory. It keeps copies and lists in the order of the keys.
 function store() {
@@ -20,6 +21,7 @@ function store() {
 				.toSorted(([a], [b]) => (a < b ? -1 : 1))
 				.map(([key, value]) => [key, structuredClone(value)]),
 	};
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the journal uses only these four calls
 	return kv as unknown as SyncKvStorage;
 }
 const item: Readers = { item: "pr1" };
