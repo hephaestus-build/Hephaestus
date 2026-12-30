@@ -67,3 +67,19 @@ export const RefreshFailed = meta.story({
 		await expect(canvas.getByRole("cell", { name: "Grace Hopper" })).toBeVisible();
 	},
 });
+
+export const Reflow = meta.story({
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+	decorators: [
+		(Story) => (
+			<div className="w-72 max-w-full">
+				<Story />
+			</div>
+		),
+	],
+	play: async ({ canvas }) => {
+		const table = canvas.getByRole("table", { name: "Excluded Slack senders" });
+		await expect(table.offsetWidth).toBeLessThanOrEqual(table.parentElement?.clientWidth ?? 0);
+	},
+});

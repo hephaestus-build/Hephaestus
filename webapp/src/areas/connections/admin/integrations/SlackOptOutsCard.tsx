@@ -53,12 +53,14 @@ export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
 							</TableRow>
 						</TableHeader>
 						{state.status === "loading" ? (
-							<TableSkeleton columns={["w-32", "w-20"]} rows={2} />
+							<TableSkeleton columns={["w-24", "w-20"]} rows={2} />
 						) : (
 							<TableBody>
 								{optOuts.map((optOut) => (
 									<TableRow key={optOut.slackUserId}>
-										<TableCell>{optOut.name ?? `Slack user ${optOut.slackUserId}`}</TableCell>
+										<TableCell className="wrap-anywhere whitespace-normal">
+											{optOut.name ?? `Slack user ${optOut.slackUserId}`}
+										</TableCell>
 										<TableCell>{formatDate(optOut.optedOutAt)}</TableCell>
 									</TableRow>
 								))}
