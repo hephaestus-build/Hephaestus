@@ -52,7 +52,7 @@ export const Default = meta.story({
 			"href",
 			"/w/ase/admin/members",
 		);
-		await expect(section.getByRole("link", { name: "Team setup" })).toHaveAttribute(
+		await expect(section.getByRole("link", { name: "Team and group setup" })).toHaveAttribute(
 			"href",
 			"/w/ase/admin/teams",
 		);

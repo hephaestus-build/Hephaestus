@@ -193,6 +193,6 @@ describe("the tabs of an entry", () => {
 	it("show an admin the members and the team setup in People", async () => {
 		openAs("ADMIN", PEOPLE);
 		const links = await tabsOf("People");
-		expect(textOf(links)).toStrictEqual(["Teams", "Members", "Team setup"]);
+		expect(textOf(links)).toStrictEqual(["Directory", "Members", "Team and group setup"]);
 	});
 });

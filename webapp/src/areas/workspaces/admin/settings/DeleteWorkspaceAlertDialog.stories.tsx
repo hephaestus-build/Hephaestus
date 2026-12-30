@@ -79,6 +79,9 @@ export const SaysWhatHappensToAccessTokens = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expect(
+			dialog.getByText("workspace, team, group, repository and project settings"),
+		).toBeVisible();
+		await expect(
 			dialog.getByText(/each GitLab access token that Hephaestus does not revoke/u),
 		).toBeVisible();
 		await expect(

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Section } from "@/components/patterns/page/Section";
 import { LoadingRegion } from "@/components/ui/loading-region";
+import { teamSetupLabel } from "@/integrations/items/team-noun";
 import { isAvailableReference } from "@/lib/item-reference";
 
 import type { UserInfo } from "@/api/types.gen";
@@ -59,7 +60,7 @@ export function WorkspaceHiddenPeopleSettings({
 					<InlineLink
 						render={<Link to="/w/$workspaceSlug/admin/teams" params={{ workspaceSlug }} />}
 					>
-						Team setup
+						{teamSetupLabel}
 					</InlineLink>
 					.
 				</>

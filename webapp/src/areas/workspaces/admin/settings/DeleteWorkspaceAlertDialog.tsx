@@ -67,7 +67,7 @@ export function DeleteWorkspaceAlertDialog({
 						<p>Deleting the workspace permanently erases:</p>
 						<ul className="list-disc space-y-1 pl-5">
 							<li>memberships and access</li>
-							<li>workspace, team, and repository settings</li>
+							<li>workspace, team, group, repository and project settings</li>
 							<li>Hephaestus copies of synced integration content</li>
 							<li>practice feedback and Hephaestus conversations</li>
 							<li>locally stored integration and AI-provider credentials</li>

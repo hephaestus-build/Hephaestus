@@ -162,7 +162,7 @@ export function WorkspaceGitLabProjectSelection({
 				<CardDescription>
 					Choose whether new projects in the GitLab group are added to this workspace. With only the
 					listed projects, members come from those projects and the subgroups that contain them,
-					after the next successful sync. Teams and work that is already synced stay.
+					after the next successful sync. The workspace keeps the groups and work it already synced.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="flex flex-col gap-4">

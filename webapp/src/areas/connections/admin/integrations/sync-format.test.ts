@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
+	phaseLabel,
 	freshnessTone,
 	jobStatusLabel,
 	jobTriggerLabel,
 	jobTypeLabel,
 	returnedJobMessage,
 } from "./sync-format";
+
+it("names the membership phase for the connection being synced", () => {
+	expect(phaseLabel("teams", { kind: "GITLAB" })).toBe("Groups");
+	expect(phaseLabel("teams", { kind: "GITHUB" })).toBe("Teams");
+});
 
 it("judges no age by a freshness that this build does not know", () => {
 	expect(freshnessTone("VERY_STALE")).toBe("veryStale");

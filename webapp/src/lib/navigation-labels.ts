@@ -1,3 +1,4 @@
+import { teamSetupLabel } from "@/integrations/items/team-noun";
 import { installations } from "@/runtime/tool-navigation";
 
 const work = "Work";
@@ -29,7 +30,7 @@ export const PAGE_LABELS = {
 	"create-practice": "Create practice",
 	teams: people,
 	members: `${people}: Members`,
-	"team-setup": `${people}: Team setup`,
+	"team-setup": `${people}: ${teamSetupLabel}`,
 	"practice-reviews": reviews,
 	"all-reviews": `${reviews}: All reviews`,
 	"review-observations": `${reviews}: Observations`,

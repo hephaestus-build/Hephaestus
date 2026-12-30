@@ -2,8 +2,9 @@ import type { Setup } from "@/integrations/setup";
 import { TOKEN, selectForReview } from "@/integrations/setup-words";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
+import { capitalise } from "@/lib/text";
 import { adapter } from "./integration";
-import { repository, pullRequest } from "./vocabulary";
+import { repository, pullRequest, team } from "./vocabulary";
 
 const scm = {
 	kind: "GITHUB",
@@ -14,7 +15,7 @@ const scm = {
 	pathExample: "owner/name",
 	change: pullRequest,
 	scope: repository,
-	teams: "Teams",
+	teams: capitalise(team.many),
 	organization: "Organization",
 	accountName: "account",
 	afterReconnect: "Then add each repository to monitor again, and Hephaestus syncs its work again.",
