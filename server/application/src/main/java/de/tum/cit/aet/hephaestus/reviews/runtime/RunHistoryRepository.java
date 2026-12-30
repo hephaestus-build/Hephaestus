@@ -157,10 +157,11 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
 
     @Query(value = """
         SELECT t.id,t.run_id,t.practice_id,t.practice_version_id,
-            coalesce(t.closure->>'kind',CASE WHEN t.closed_at IS NULL THEN 'open' ELSE 'unchecked' END),
+            coalesce(t.closure->>'kind',CASE WHEN r.id IS NOT NULL THEN 'result' ELSE 'open' END),
             t.reason,t.result_id,coalesce(r.outcome,t.closure->'judgment'->>'outcome')
         FROM review_target t LEFT JOIN result r ON r.workspace_id=t.workspace_id AND r.review_id=t.review_id AND r.id=t.result_id
         WHERE t.workspace_id=:workspaceId AND t.review_id=:review
+          AND (t.closed_at IS NULL OR t.closure IS NOT NULL OR r.id IS NOT NULL)
         ORDER BY t.practice_id,t.id
         """, nativeQuery = true)
     List<RunOutcomeDTO> outcomes(long workspaceId, UUID review);

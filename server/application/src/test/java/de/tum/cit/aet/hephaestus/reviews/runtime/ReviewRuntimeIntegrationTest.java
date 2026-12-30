@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -9,6 +10,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.practices.catalog.BundledPracticeCatalogLoader;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -50,6 +53,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.PayloadApplicationEvent;
 import org.springframework.context.event.ApplicationEventMulticaster;
@@ -146,6 +150,9 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .isForbidden()
                 .expectBody(Void.class);
     }
+
+    @Autowired
+    private ApplicationEventPublisher publisher;
 
     @Autowired
     private RunHistory history;
@@ -301,9 +308,28 @@ class ReviewRuntimeIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         .isTrue();
             return true;
         });
-        if (audience == ReviewAudience.OPERATIONAL)
+        if (audience == ReviewAudience.OPERATIONAL) {
             ReviewRunFixture.export(json, details, history, workspace, author, review, run);
-        else {
+            var reader = new RunHistory.Reader(workspace, author, null, () -> true);
+            var step = history.events(reader, run, null, 100).content().stream()
+                    .map(RunEventDTO::detailId)
+                    .filter(Objects::nonNull)
+                    .findFirst()
+                    .orElseThrow();
+            var target = details.detailForRequester(workspace, review, author)
+                    .outcomes()
+                    .getFirst()
+                    .target();
+            transactions.writeOfWorkspace(workspace, () -> {
+                publisher.publishEvent(new SourceErased(workspace, "diff/" + item));
+                return true;
+            });
+            assertThat(details.detailForRequester(workspace, review, author).outcomes())
+                    .isEmpty();
+            assertThatThrownBy(() -> history.events(reader, run, null, 1)).isInstanceOf(EntityNotFoundException.class);
+            assertThatThrownBy(() -> history.step(reader, run, step)).isInstanceOf(EntityNotFoundException.class);
+            assertThatThrownBy(() -> history.evidence(reader, run, target)).isInstanceOf(EntityNotFoundException.class);
+        } else {
             var detail = details.detailForRequester(workspace, review, author);
             assertThat(detail.outcomes()).isEmpty();
             assertThat(detail.runs()).isEmpty();
