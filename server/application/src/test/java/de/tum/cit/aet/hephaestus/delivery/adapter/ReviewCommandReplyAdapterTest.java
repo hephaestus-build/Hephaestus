@@ -98,6 +98,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
                 .containsOnlyOnce(
                         requests.getAllValues().get(2).deliveryKey(),
                         requests.getAllValues().get(3).deliveryKey());
+        assertThat(first.payload().path("provider").asString()).isEqualTo("GITHUB");
         assertThat(adapter.variants()).isNotNull();
         verifyNoInteractions(sink, fence);
     }

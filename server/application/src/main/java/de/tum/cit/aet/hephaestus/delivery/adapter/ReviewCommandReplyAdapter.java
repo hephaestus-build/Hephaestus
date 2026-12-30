@@ -57,7 +57,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
 
     /** @param connectionId the connection when the answer was queued; null when there was none, or in an older row */
     record Payload(
-            IntegrationKind provider,
+            String provider,
             String command,
             long itemId,
             String address,
@@ -69,7 +69,7 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
         var place = message.place();
         var provider = IntegrationKind.fromName(place.tool());
         var payload = new Payload(
-                provider,
+                provider.name(),
                 place.repliesTo(),
                 place.itemId(),
                 place.address(),
@@ -95,7 +95,9 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     }
 
     private Optional<ScmCommentReplySink> sink(Payload payload) {
-        return sinks.stream().filter(s -> s.kind().equals(payload.provider())).findFirst();
+        return sinks.stream()
+                .filter(s -> s.kind().name().equals(payload.provider()))
+                .findFirst();
     }
 
     /**
@@ -106,11 +108,13 @@ class ReviewCommandReplyAdapter implements Messages, ToolActionAdapter {
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         long workspace = Objects.requireNonNull(workspaceId);
         var answer = mapper.treeToValue(payload, Payload.class);
-        var place = new Message.Place(answer.provider().name(), answer.itemId(), answer.address(), answer.command());
+        var place = new Message.Place(answer.provider(), answer.itemId(), answer.address(), answer.command());
         if (!owner.mayGo(workspace, place)) return false;
         Long connection = answer.connectionId() != null
                 ? answer.connectionId()
-                : connections.findActiveId(workspace, answer.provider()).orElse(null);
+                : connections
+                        .findActiveId(workspace, IntegrationKind.fromName(answer.provider()))
+                        .orElse(null);
         return connection != null && locks.shareActive(workspace, connection);
     }
 
