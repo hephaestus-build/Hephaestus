@@ -37,7 +37,7 @@ import tools.jackson.databind.JsonNode;
         uniqueConstraints =
                 @UniqueConstraint(
                         name = "uk_sighting_problem",
-                        columnNames = {"problem_id", "result_id", "workspace_id"}),
+                        columnNames = {"result_id", "workspace_id", "problem_id"}),
         indexes = @Index(name = "idx_sighting_problem", columnList = "workspace_id,problem_id"))
 @Getter
 @Builder

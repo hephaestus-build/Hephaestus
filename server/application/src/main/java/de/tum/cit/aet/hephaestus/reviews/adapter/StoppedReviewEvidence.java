@@ -77,8 +77,8 @@ public final class StoppedReviewEvidence implements LegacyReviewEvidence {
         people.addAll(jdbc.query(
                 """
                 SELECT account_id FROM review_person WHERE workspace_id=? AND review_id=?
-                UNION SELECT about_account_id FROM result WHERE workspace_id=? AND review_id=?
-                    AND evidence_copy_id=? AND about_account_id IS NOT NULL
+                UNION SELECT person_account_id FROM result WHERE workspace_id=? AND review_id=?
+                    AND evidence_copy_id=? AND person_account_id IS NOT NULL
                 """, (rs, n) -> rs.getLong(1), workspace, copy.review(), workspace, copy.review(), copy.id()));
         // A work feedback reader can have no reader_id. The step still names the account in its content.
         people.addAll(jdbc.query(
