@@ -46,20 +46,21 @@ function resolve({ pathname }: DetailAddress): DetailView | undefined {
 function Work() {
 	const location = useLocation();
 	return (
-		<DetailBoundary workspaceSlug="acme" resolve={resolve}>
-			<output>{location.maskedLocation?.href ?? location.href}</output>
+		<>
+			<output data-page={location.pathname}>
+				{location.maskedLocation?.href ?? location.href}
+			</output>
 			<p>
 				<ItemLink itemId="12" title="Fix the login form" />
 			</p>
-		</DetailBoundary>
+		</>
 	);
 }
 
 const meta = preview.meta({
 	component: DetailBoundary,
 	parameters: { router: { initialUrl: list }, docs: isolatedDocs },
-	args: { workspaceSlug: "acme", resolve, children: null },
-	render: () => <Work />,
+	args: { workspaceSlug: "acme", resolve, children: <Work /> },
 });
 async function openItem() {
 	const link = screen.getByRole("link", { name: "Fix the login form" });
@@ -102,11 +103,21 @@ export const Expand = meta.story({
 	},
 });
 
+/** When the resolver cannot confirm access, leave navigation to the page guard. */
+export const Unresolved = meta.story({
+	args: { resolve: () => undefined },
+	play: async ({ canvas }) => {
+		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
+		await expect(await canvas.findByText(first)).toHaveAttribute("data-page", first);
+		await expect(screen.queryByRole("dialog")).toBeNull();
+	},
+});
+
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390", isRotated: false } },
 	play: async ({ canvas }) => {
 		await userEvent.click(canvas.getByRole("link", { name: "Fix the login form" }));
-		await canvas.findByText(first);
+		await expect(await canvas.findByText(first)).toHaveAttribute("data-page", first);
 		await expect(screen.queryByRole("dialog")).toBeNull();
 	},
 });
