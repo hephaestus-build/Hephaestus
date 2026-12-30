@@ -80,6 +80,18 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("accountId") long accountId,
             @Param("versionId") UUID versionId);
 
+    /** Retained evidence needs the expiry, never the sender's title, board key or document. */
+    @NativeQuery("""
+            SELECT expires_at FROM captured_version
+            WHERE workspace_id = :workspaceId AND account_id = :accountId
+              AND work_id = :workId AND id = :versionId AND expires_at > clock_timestamp()
+            """)
+    Optional<Instant> findExpiry(
+            @Param("workspaceId") long workspaceId,
+            @Param("accountId") long accountId,
+            @Param("workId") long workId,
+            @Param("versionId") UUID versionId);
+
     @NativeQuery("""
             SELECT id FROM captured_work
             WHERE workspace_id = :workspaceId AND kind = :kind AND source_key = :sourceKey

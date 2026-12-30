@@ -46,6 +46,13 @@ public class CapturedContents {
             Optional<SnapshotBoard> board,
             Instant capturedAt) {}
 
+    /** Check retained evidence without loading the submission or binding the owner in the caller's transaction. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public Optional<Instant> expiry(long workspaceId, CapturedVersionFacts.Fact version) {
+        owners.ofJob(version.accountId());
+        return captures.findExpiry(workspaceId, version.accountId(), version.workId(), version.versionId());
+    }
+
     /** Empty when the version is not available any more. */
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public Optional<Content> read(long workspaceId, CapturedVersionFacts.Fact version) {
