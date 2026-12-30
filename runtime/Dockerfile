@@ -18,6 +18,9 @@ RUN pnpm exec node build.ts && \
 
 FROM node:${NODE_VERSION}-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 WORKDIR /app
+# The workerd bucket client loads system roots. The slim image has only Node's bundled roots.
+RUN mkdir -p /etc/ssl/certs && \
+    node -e "require('node:fs').writeFileSync('/etc/ssl/certs/ca-certificates.crt', require('node:tls').rootCertificates.join('\n') + '\n')"
 COPY --from=build /app/workerd /usr/local/bin/workerd
 COPY --from=build /app/runtime/dist dist
 COPY runtime/supervisor.ts ./
