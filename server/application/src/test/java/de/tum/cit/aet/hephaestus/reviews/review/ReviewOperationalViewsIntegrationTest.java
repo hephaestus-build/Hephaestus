@@ -149,7 +149,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .param("ws", result.getWorkspaceId())
                 .param("review", result.getReviewId())
                 .param("item", result.getItemId())
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("state", state.name())
                 .param("at", Timestamp.from(result.getRecordedAt()))
                 .param("delivered", state == FeedbackState.DELIVERED ? Timestamp.from(result.getRecordedAt()) : null)
@@ -160,7 +160,7 @@ class ReviewOperationalViewsIntegrationTest extends BaseIntegrationTest {
                 .param("id", UUID.randomUUID())
                 .param("ws", result.getWorkspaceId())
                 .param("feedback", id)
-                .param("developer", result.getDeveloperId())
+                .param("developer", result.getAboutAccountId())
                 .param("result", result.getId())
                 .update();
     }
