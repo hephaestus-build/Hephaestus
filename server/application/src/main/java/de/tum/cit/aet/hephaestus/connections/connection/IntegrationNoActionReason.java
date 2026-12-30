@@ -6,8 +6,6 @@ public enum IntegrationNoActionReason {
     ERASING,
     /** This instance does not offer the integration. */
     NOT_ENABLED,
-    /** Source control is chosen when the workspace is created. */
-    CHOSEN_WITH_WORKSPACE,
     /** A problem stops the connection. The entry names it, with what ends it. */
     PROBLEM;
 }

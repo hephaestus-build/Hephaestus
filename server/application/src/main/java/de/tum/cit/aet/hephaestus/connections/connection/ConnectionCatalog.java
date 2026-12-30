@@ -36,9 +36,6 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
-        boolean bound = rows.stream()
-                .anyMatch(row ->
-                        row.kind().family() == IntegrationFamily.SCM && row.state() != ConnectionState.DISCONNECTED);
         var entries = new ArrayList<IntegrationCatalogEntryDTO>();
         for (var kind : tools.connectableKinds().stream().sorted().toList()) {
             var same = rows.stream().filter(row -> row.kind().equals(kind)).toList();
@@ -46,9 +43,14 @@ public class ConnectionCatalog {
                     .filter(row -> row.state() != ConnectionState.DISCONNECTED)
                     .toList();
             boolean erasing = isErasing(kind.family(), rows);
-            if (!active.isEmpty()) {
+            if (kind.family() == IntegrationFamily.SCM) {
+                for (var row : same) entries.add(catalogEntry(workspaceId, kind, row, erasing));
+                if (same.isEmpty() || (connectable.all().contains(kind) && !erasing)) {
+                    entries.add(catalogEntry(workspaceId, kind, null, erasing));
+                }
+            } else if (!active.isEmpty()) {
                 for (var row : active) entries.add(catalogEntry(workspaceId, kind, row, erasing));
-            } else if (!bound || kind.family() != IntegrationFamily.SCM) {
+            } else {
                 entries.add(catalogEntry(
                         workspaceId, kind, same.stream().max(RECONNECT).orElse(null), erasing));
             }
@@ -120,12 +122,14 @@ public class ConnectionCatalog {
         // The way back can need less than a new workspace: a token needs no app of the provider.
         if (source && row != null && connectable.reconnects(kind, row.managedAtProvider())) return null;
         if (!connectable.all().contains(kind)) return IntegrationNoActionReason.NOT_ENABLED;
-        return source ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE : null;
+        return null;
     }
 
     private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
         if (row != null && row.state() == ConnectionState.ACTIVE) return IntegrationNextAction.SYNC;
-        return kind.family() == IntegrationFamily.SCM ? IntegrationNextAction.RECONNECT : IntegrationNextAction.CONNECT;
+        return row != null && kind.family() == IntegrationFamily.SCM
+                ? IntegrationNextAction.RECONNECT
+                : IntegrationNextAction.CONNECT;
     }
 
     @Transactional(readOnly = true)

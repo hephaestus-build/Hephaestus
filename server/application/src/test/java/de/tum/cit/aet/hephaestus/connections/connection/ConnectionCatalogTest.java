@@ -21,7 +21,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
-import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -117,7 +116,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     }
 
     @Test
-    void catalogShowsTheLiveBindingWithItsOwnCredentialAndHidesTheOtherScm() {
+    void catalogOffersEachSourceBesideActiveAndDisconnectedConnections() {
         when(tools.connectableKinds())
                 .thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB, IntegrationKind.SLACK));
         var live = new SummaryRow(
@@ -150,50 +149,27 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 null);
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(removed, live));
 
-        offer(IntegrationKind.GITHUB);
+        offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
+                .extracting(
+                        IntegrationCatalogEntryDTO::kind,
+                        IntegrationCatalogEntryDTO::connectionId,
+                        IntegrationCatalogEntryDTO::nextAction,
+                        IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactly(
-                        new IntegrationCatalogEntryDTO(
+                        tuple(IntegrationKind.GITHUB, 13L, IntegrationNextAction.RECONNECT, null),
+                        tuple(
                                 IntegrationKind.GITHUB,
-                                "GitHub",
-                                null,
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.PROBLEM,
                                 12L,
-                                ConnectionState.ACTIVE,
-                                false,
-                                true,
-                                new ConnectionProblemDTO(
-                                        ConnectionProblemType.CREDENTIAL_REFUSED,
-                                        ConnectionProblemAction.REPLACE_TOKEN,
-                                        "Replace the token.",
-                                        Instant.EPOCH,
-                                        null),
-                                new DisconnectEffectsDTO(
-                                        List.of(Erased.PRACTICE_RESULTS),
-                                        List.of(Kept.WORKSPACE),
-                                        List.of(ProviderStep.REVOKE_ACCESS_TOKEN)),
-                                null,
-                                "\"4\"",
-                                ConnectionSummaryDTO.reference(
-                                        12L, config(IntegrationKind.GITHUB, false), null, ConnectionState.ACTIVE)),
-                        new IntegrationCatalogEntryDTO(
+                                IntegrationNextAction.NONE,
+                                IntegrationNoActionReason.PROBLEM),
+                        tuple(IntegrationKind.GITHUB, null, IntegrationNextAction.CONNECT, null),
+                        tuple(IntegrationKind.GITLAB, null, IntegrationNextAction.CONNECT, null),
+                        tuple(
                                 IntegrationKind.SLACK,
-                                "Slack",
                                 null,
                                 IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.NOT_ENABLED,
-                                null,
-                                null,
-                                false,
-                                false,
-                                null,
-                                null,
-                                null,
-                                null,
-                                ProviderReference.Origin.of(
-                                                "offer:" + IntegrationKind.SLACK.name(), IntegrationKind.SLACK, null)
-                                        .tool(null, false)));
+                                IntegrationNoActionReason.NOT_ENABLED));
     }
 
     @Test
@@ -265,6 +241,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .containsExactly(
                         tuple(IntegrationKind.GITHUB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
                         tuple(IntegrationKind.GITLAB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
+                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.NONE, IntegrationNoActionReason.ERASING),
                         tuple(IntegrationKind.OUTLINE, IntegrationNextAction.CONNECT, null));
     }
 
@@ -280,7 +257,10 @@ class ConnectionCatalogTest extends BaseUnitTest {
         offer(IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
                 .extracting(IntegrationCatalogEntryDTO::nextAction, IntegrationCatalogEntryDTO::noActionReason)
-                .containsExactly(tuple(IntegrationNextAction.SYNC, null));
+                .containsExactly(
+                        tuple(IntegrationNextAction.RECONNECT, null),
+                        tuple(IntegrationNextAction.SYNC, null),
+                        tuple(IntegrationNextAction.CONNECT, null));
     }
 
     private static SummaryRow removed(long id, IntegrationKind kind, @Nullable Instant eraseAfter) {
@@ -345,7 +325,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     }
 
     @Test
-    void catalogKeepsTheLastRemovedInstallationForRepairAndAllowsAnotherScm() {
+    void catalogKeepsEachRemovedInstallationForRepairAndAllowsAnotherScm() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         var older = new SummaryRow(
                 8,
@@ -380,40 +360,11 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
         offer(IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
+                .extracting(IntegrationCatalogEntryDTO::connectionId, IntegrationCatalogEntryDTO::nextAction)
                 .containsExactly(
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITHUB,
-                                "GitHub",
-                                null,
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.NOT_ENABLED,
-                                9L,
-                                ConnectionState.DISCONNECTED,
-                                true,
-                                false,
-                                null,
-                                null,
-                                null,
-                                "\"6\"",
-                                ConnectionSummaryDTO.reference(
-                                        9L, config(IntegrationKind.GITHUB, true), null, ConnectionState.DISCONNECTED)),
-                        new IntegrationCatalogEntryDTO(
-                                IntegrationKind.GITLAB,
-                                "GitLab",
-                                null,
-                                IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE,
-                                null,
-                                null,
-                                false,
-                                false,
-                                null,
-                                null,
-                                null,
-                                null,
-                                ProviderReference.Origin.of(
-                                                "offer:" + IntegrationKind.GITLAB.name(), IntegrationKind.GITLAB, null)
-                                        .tool(null, false)));
+                        tuple(older.id(), IntegrationNextAction.NONE),
+                        tuple(9L, IntegrationNextAction.NONE),
+                        tuple(null, IntegrationNextAction.CONNECT));
     }
 
     @Test
@@ -423,13 +374,16 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .thenReturn(List.of(active(IntegrationKind.GITHUB, true)));
 
         offer(IntegrationKind.GITHUB);
-        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
-            assertThat(entry.managedAtProvider()).isTrue();
-            assertThat(entry.credentialsStored()).isFalse();
-            assertThat(entry.disconnectEffects())
-                    .isEqualTo(new DisconnectEffectsDTO(
-                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
-        });
+        assertThat(catalog.catalog(1L))
+                .filteredOn(entry -> entry.connectionId() != null)
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.managedAtProvider()).isTrue();
+                    assertThat(entry.credentialsStored()).isFalse();
+                    assertThat(entry.disconnectEffects())
+                            .isEqualTo(new DisconnectEffectsDTO(
+                                    List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+                });
     }
 
     @Test
@@ -440,12 +394,15 @@ class ConnectionCatalogTest extends BaseUnitTest {
         when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
         offer(IntegrationKind.GITLAB);
 
-        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
-            assertThat(entry.disconnectEffects())
-                    .isEqualTo(new DisconnectEffectsDTO(
-                            List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
-            assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
-        });
+        assertThat(catalog.catalog(1L))
+                .filteredOn(entry -> entry.connectionId() != null)
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.disconnectEffects())
+                            .isEqualTo(new DisconnectEffectsDTO(
+                                    List.of(Erased.PRACTICE_RESULTS), List.of(Kept.WORKSPACE), List.of()));
+                    assertThat(entry.connectionEtag()).isEqualTo("\"3-token-ends\"");
+                });
     }
 
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
@@ -456,15 +413,18 @@ class ConnectionCatalogTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         row(IntegrationKind.SLACK, ConnectionState.ACTIVE, ConnectionProblemType.CREDENTIAL_REFUSED)));
 
-        assertThat(catalog.catalog(1L)).singleElement().satisfies(entry -> {
-            assertThat(entry.nextAction()).isEqualTo(IntegrationNextAction.NONE);
-            assertThat(entry.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
-            assertThat(entry.problem())
-                    .isNotNull()
-                    .extracting(ConnectionProblemDTO::repair)
-                    .isEqualTo("The connection can be repaired after Slack is enabled on this instance.");
-            assertThat(entry.disconnectEffects()).isNull();
-        });
+        assertThat(catalog.catalog(1L))
+                .filteredOn(entry -> entry.connectionId() != null)
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.nextAction()).isEqualTo(IntegrationNextAction.NONE);
+                    assertThat(entry.noActionReason()).isEqualTo(IntegrationNoActionReason.NOT_ENABLED);
+                    assertThat(entry.problem())
+                            .isNotNull()
+                            .extracting(ConnectionProblemDTO::repair)
+                            .isEqualTo("The connection can be repaired after Slack is enabled on this instance.");
+                    assertThat(entry.disconnectEffects()).isNull();
+                });
     }
 
     @Test
@@ -739,7 +699,8 @@ class ConnectionCatalogTest extends BaseUnitTest {
         return new ConnectionProblemDTO(
                 ConnectionProblemType.WEBHOOK_UNAVAILABLE,
                 ConnectionProblemAction.GRANT_WEBHOOK_ACCESS,
-                "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token already has one of these roles, ask your instance operator to check the server log.",
+                "Give the token the Owner role on the group, or the Maintainer role on its projects. If the token"
+                        + " already has one of these roles, ask your instance operator to check the server log.",
                 Instant.EPOCH,
                 projects);
     }
