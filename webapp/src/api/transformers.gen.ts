@@ -211,6 +211,7 @@ import type {
 	NoCopyCard,
 	NotReviewedScanReportItem,
 	PostedCard,
+	PostSlackReadersNoticeResponse,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
 	PreviewMentoringPlanResponse,
@@ -6400,6 +6401,9 @@ const slackMonitoredChannelSchemaResponseTransformer = (data: any) => {
 		data.consentAnnouncedAt = new Date(data.consentAnnouncedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.readersNoticeAt) {
+		data.readersNoticeAt = new Date(data.readersNoticeAt);
+	}
 	return data;
 };
 
@@ -6426,6 +6430,13 @@ export const listSlackOptOutsResponseTransformer = async (
 	data: any,
 ): Promise<ListSlackOptOutsResponse> => {
 	data = data.map((item: any) => slackOptOutSchemaResponseTransformer(item));
+	return data;
+};
+
+export const postSlackReadersNoticeResponseTransformer = async (
+	data: any,
+): Promise<PostSlackReadersNoticeResponse> => {
+	data = data.map((item: any) => slackMonitoredChannelSchemaResponseTransformer(item));
 	return data;
 };
 

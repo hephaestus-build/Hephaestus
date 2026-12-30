@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -216,7 +217,8 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
         ARCHIVED("channel_archive") {
             @Override
             void handle(SlackChannelConsentService consent, long workspaceId, EventSteps attempt) {
-                consent.pauseForPlatformEvent(workspaceId, CHANNEL, Instant.now(), "channel archived", attempt);
+                consent.pauseForPlatformEvent(
+                        workspaceId, CHANNEL, Instant.now(), PauseReason.ARCHIVED, "channel archived", attempt);
             }
         },
         RENAMED("channel_rename") {

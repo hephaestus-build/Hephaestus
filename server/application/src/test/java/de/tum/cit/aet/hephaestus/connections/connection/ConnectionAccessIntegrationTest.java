@@ -120,6 +120,11 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/slack/channels"),
             read(WORKSPACE + "/slack/channels/candidates"),
             read(WORKSPACE + "/slack/channels/opt-outs"),
+            read(WORKSPACE + "/slack/channels/readers-notice"),
+            write(
+                    HttpMethod.POST,
+                    WORKSPACE + "/slack/channels/readers-notice",
+                    "{\"slackChannelIds\": [\"C012345678\"]}"),
             write(HttpMethod.POST, WORKSPACE + "/slack/channels", "{\"slackChannelId\": \"C012345678\"}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/channels/{slackChannelId}", "{\"consentState\": \"PAUSED\"}"),
             read(WORKSPACE + "/slack/channels/{slackChannelId}/consent-events"));

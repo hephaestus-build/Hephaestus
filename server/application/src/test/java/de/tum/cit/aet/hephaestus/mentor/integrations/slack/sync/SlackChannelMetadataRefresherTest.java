@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.channel.SlackChannelConsentService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.ConsentState;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannel.PauseReason;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService.ConversationLookup;
@@ -113,7 +114,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         refresher.refreshWorkspace(REF, null, () -> false);
 
         verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -127,6 +128,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                         eq(WS),
                         eq(CHANNEL),
                         any(Instant.class),
+                        eq(PauseReason.ARCHIVED),
                         eq("The sync found that the channel is archived."),
                         any());
     }
@@ -142,6 +144,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                         eq(WS),
                         eq(CHANNEL),
                         any(Instant.class),
+                        eq(PauseReason.APP_REMOVED),
                         eq("The sync found that the bot was removed from the channel."),
                         any());
     }
@@ -157,6 +160,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
                         eq(WS),
                         eq(CHANNEL),
                         any(Instant.class),
+                        eq(PauseReason.NOT_FOUND),
                         eq("The sync found that the channel no longer exists."),
                         any());
     }
@@ -167,7 +171,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         refresher.refreshWorkspace(REF, null, () -> false);
 
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any(), any());
         verify(consentService, never()).renameChannel(anyLong(), any(), any(), any());
     }
 
@@ -180,7 +184,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
 
         verify(writes, never()).stillActive(paused);
         verify(consentService).renameChannel(eq(WS), eq(CHANNEL), eq("new-name"), any());
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -204,7 +208,7 @@ class SlackChannelMetadataRefresherTest extends BaseUnitTest {
         refresher.refreshWorkspace(REF, null, () -> false);
         verify(slackMessageService, never()).lookupConversationDetailed(anyLong(), any());
 
-        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any());
+        verify(consentService, never()).pauseForPlatformEvent(anyLong(), any(), any(), any(), any(), any());
     }
 
     /**

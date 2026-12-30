@@ -211,6 +211,25 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
     }
 
+    /** Slack no longer finds the channel. The pause keeps its threads, and nothing but the retention ends them. */
+    @Test
+    void shouldEraseTheAgedThreadOfAPausedChannelThatSlackDoesNotFind() {
+        long ws = workspace.getId();
+        new SlackThreadTestSupport(jdbcTemplate).seedChannel(ws, "T1", "C1", "PAUSED");
+        jdbcTemplate.update("UPDATE slack_monitored_channel SET pause_reason='NOT_FOUND' WHERE workspace_id=?", ws);
+        Instant written = Instant.now().minus(Duration.ofDays(60));
+        String root = tsOf(written);
+        long thread = insertThread("C1", root, root);
+        insertMessage(root, root, written);
+
+        slackRetentionSweeper.sweepNow();
+
+        assertThat(slackThreadRepository.findById(thread)).isEmpty();
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT count(*) FROM slack_message WHERE workspace_id=?", Long.class, ws))
+                .isZero();
+    }
+
     @Test
     void shouldKeepTheWorkspacesRetentionWhileTheDataOfARemovedAppWaits() {
         var removed = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T1", null, 10));
