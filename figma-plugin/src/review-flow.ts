@@ -207,24 +207,29 @@ type Observation = HostBoardReview["observations"][number];
 const nodeOf = (elementId: string) => elementId.split("/", 1)[0] ?? elementId;
 
 function citationLines(citations: Observation["citations"]): Line[] {
+	const nodes = new Set<string>();
 	const groups = new Map<string, { count: number; shown: number; nodes: Set<string> }>();
 	const entries = citations.map(({ elementId, label }) => {
 		const name = label?.trim();
 		const text = name !== undefined && name.length > 0 ? isolated(name) : "An unnamed element";
 		const node = nodeOf(elementId);
+		nodes.add(node);
 		const group = groups.get(text) ?? { count: 0, shown: 0, nodes: new Set<string>() };
 		group.count += 1;
 		group.nodes.add(node);
 		groups.set(text, group);
-		return { text, node, group };
+		return { text, node, group, named: Boolean(name) };
 	});
-	return entries.map(({ text, node, group }): Line => {
+	const lines = entries.map(({ text, node, group, named }): Line => {
 		group.shown += 1;
 		const name = group.count > 1 ? `${text} · ${group.shown} of ${group.count}` : text;
-		return group.nodes.size > 1
+		const separate = group.nodes.size > 1 || (named && group.count === 1 && nodes.size > 1);
+		return separate
 			? { tag: "button", text: `Show ${name}`, nodes: [node] }
 			: { tag: "small", text: name };
 	});
+	lines.push({ tag: "button", text: "Show in file", nodes: [...nodes] });
+	return lines;
 }
 
 function observationLines({
@@ -247,11 +252,7 @@ function observationLines({
 		lines.push({ tag: "p", text: notReadText });
 	}
 	if (citations.length > 0) {
-		lines.push({ tag: "h4", text: "On the board" }, ...citationLines(citations), {
-			tag: "button",
-			text: "Show in file",
-			nodes: [...new Set(citations.map(({ elementId }) => nodeOf(elementId)))],
-		});
+		lines.push({ tag: "h4", text: "On the board" }, ...citationLines(citations));
 	}
 	for (const problem of problems) {
 		lines.push({

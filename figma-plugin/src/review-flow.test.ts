@@ -283,12 +283,13 @@ await test("an unavailable board reveals no name, and a removed board keeps its 
 	);
 });
 
-await test("each repeated citation can select its own node, and Show in file still selects both", async () => {
+await test("each named citation selects its own node, including when names repeat", async () => {
 	const h = setup();
 	h.stored.set(`autumn ${BOARD}`, [written]);
 	const citations = [
 		{ elementId: "1:4", label: "Exit" },
 		{ elementId: "1:5", label: "Exit" },
+		{ elementId: "1:6", label: "Start" },
 	];
 	h.session.readReview.mock.mockImplementationOnce(async () =>
 		ok({ review: written, observations: [{ ...observation, citations }] }),
@@ -299,7 +300,8 @@ await test("each repeated citation can select its own node, and Show in file sti
 		[
 			{ tag: "button", text: `Show ${isolated("Exit")} · 1 of 2`, nodes: ["1:4"] },
 			{ tag: "button", text: `Show ${isolated("Exit")} · 2 of 2`, nodes: ["1:5"] },
-			{ tag: "button", text: "Show in file", nodes: ["1:4", "1:5"] },
+			{ tag: "button", text: `Show ${isolated("Start")}`, nodes: ["1:6"] },
+			{ tag: "button", text: "Show in file", nodes: ["1:4", "1:5", "1:6"] },
 		],
 	);
 });
