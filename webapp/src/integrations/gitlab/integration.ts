@@ -6,6 +6,11 @@ import { mergeRequest, project, group } from "./vocabulary";
 
 export const adapter = {
 	people,
+	reviewSections: {
+		requests: "Review requested",
+		changes: "Changes requested",
+		failed: "Failed pipelines",
+	},
 	partLabel: (anchor, { gitlab }) =>
 		filePartLabel(anchor, gitlab?.work.type === "PULL_REQUEST" ? gitlab.changes : undefined),
 	activityMeasures: [
