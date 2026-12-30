@@ -46,7 +46,6 @@ import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.revwalk.RevCommit;
-import org.eclipse.jgit.revwalk.RevSort;
 import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.eclipse.jgit.treewalk.filter.TreeFilter;
@@ -71,7 +70,7 @@ public class ReviewedDiff {
     /**
      * What the mirror holds between the target and the head.
      *
-     * @param commits oldest first, at most {@link #COMMITS}
+     * @param commits the newest {@link #COMMITS} of the range, oldest first
      * @param totalCommits every commit of the range, or null beyond {@link #COUNTED_COMMITS}
      */
     public record Current(
@@ -122,23 +121,31 @@ public class ReviewedDiff {
 
     static Current commits(Repository repo, ObjectId base, ObjectId head, @Nullable WorkChangesDTO changes)
             throws IOException {
-        var commits = new ArrayList<CommitLine>();
-        int total = 0;
+        var shown = new ArrayList<RevCommit>();
+        Integer total = 0;
+        // No topological sort: it reads the whole range before the first commit, so no limit could stop it.
         try (var walk = new RevWalk(repo)) {
-            walk.sort(RevSort.TOPO);
-            walk.sort(RevSort.REVERSE, true);
+            walk.setRetainBody(false);
             walk.markStart(walk.parseCommit(head));
             walk.markUninteresting(walk.parseCommit(base));
             for (var commit = walk.next(); commit != null; commit = walk.next()) {
-                if (++total > COUNTED_COMMITS) return new Current(changes, commits, null);
-                if (commits.size() < COMMITS)
-                    commits.add(new CommitLine(
-                            commit.name(),
-                            plain(commit.getShortMessage()),
-                            commit.getAuthorIdent().getWhenAsInstant()));
+                if (total == COUNTED_COMMITS) {
+                    total = null;
+                    break;
+                }
+                total++;
+                if (shown.size() < COMMITS) shown.add(commit);
             }
+            var commits = new ArrayList<CommitLine>();
+            for (var commit : shown.reversed()) {
+                walk.parseBody(commit);
+                commits.add(new CommitLine(
+                        commit.name(),
+                        plain(commit.getShortMessage()),
+                        commit.getAuthorIdent().getWhenAsInstant()));
+            }
+            return new Current(changes, commits, total);
         }
-        return new Current(changes, commits, total);
     }
 
     static @Nullable WorkChangesDTO files(
@@ -156,6 +163,7 @@ public class ReviewedDiff {
             var before = walk.parseCommit(base);
             var after = walk.parseCommit(head);
             var renames = renames(repo, before, after);
+            var renamed = Set.copyOf(renames.values());
             trees.addTree(before.getTree());
             trees.addTree(after.getTree());
             trees.setRecursive(true);
@@ -163,7 +171,7 @@ public class ReviewedDiff {
             while (trees.next()) {
                 var path = trees.getPathString();
                 boolean removed = trees.getFileMode(1).equals(FileMode.MISSING);
-                if (removed && renames.containsValue(path)) continue;
+                if (removed && renamed.contains(path)) continue;
                 total++;
                 if (files.size() == 100) continue;
                 if (path.length() > 1024 || !Arrays.equals(trees.getRawPath(), path.getBytes(StandardCharsets.UTF_8)))
