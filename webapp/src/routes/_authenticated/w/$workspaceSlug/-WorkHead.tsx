@@ -14,7 +14,7 @@ const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
  * Heads both views of Work with one control, Yours and Workspace, in place of the tabs of the
  * sidebar entry. My reviews is a page of its own, so the head links to it.
  */
-export function WorkScope({ view, children }: { view: PageView; children: ReactNode }) {
+export function WorkHead({ view, children }: { view: PageView; children: ReactNode }) {
 	const { workspaceSlug } = Route.useParams();
 	const navigate = Route.useNavigate();
 	return (

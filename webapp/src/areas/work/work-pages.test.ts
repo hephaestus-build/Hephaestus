@@ -1,27 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import { workSearchSchema } from "./activity/activity-search";
+import { filtersOf, filterText } from "./work-address";
 import {
 	filterLink,
-	filtersOf,
-	filterText,
 	groupLink,
 	groupOf,
 	groupsOf,
+	listDrawerLink,
 	personWorkLink,
+	queryOf,
 	typeLink,
 } from "./work-pages";
 
 const yours = workSearchSchema.parse({ view: "yours", range: "30d" });
 const workspace = workSearchSchema.parse({ view: "workspace", team: "core" });
-const none = {
-	connection: undefined,
-	type: undefined,
-	status: undefined,
-	place: undefined,
-	person: undefined,
-};
-
 describe("the keys of the table in the address of Work", () => {
 	it("are absent in an address without them", () => {
 		const { by, connection, type, status, place, person } = workSearchSchema.parse({
@@ -99,43 +92,48 @@ describe("the group of the table", () => {
 	});
 });
 
-describe("the one text of a filter", () => {
-	const filters = {
-		...none,
-		type: ["gitlab.merge_request"],
-		status: ["open", "merged"],
-		place: ["org:17", "group 9/web"],
-	};
-
-	it("writes the keys as an address does, in one order", () => {
-		expect(filterText(filters)).toBe(
-			"type=gitlab.merge_request&status=open&status=merged&place=org%3A17&place=group+9%2Fweb",
-		);
-		expect(filterText(none)).toBe("");
+describe("the query of an address", () => {
+	it("is its filters, with the team and the days of the page", () => {
+		const search = workSearchSchema.parse({
+			view: "workspace",
+			by: "place",
+			team: "core",
+			type: "gitlab.merge_request",
+			status: ["open", "merged"],
+			from: "2026-03-01",
+			to: "2026-03-31",
+			detail: ["item:9012"],
+		});
+		expect(queryOf(search)).toStrictEqual({
+			type: ["gitlab.merge_request"],
+			status: ["open", "merged"],
+			team: ["core"],
+			from: "2026-03-01",
+			to: "2026-03-31",
+		});
 	});
 
-	it("reads back as the same filters", () => {
-		expect(filtersOf(filterText(filters))).toStrictEqual(filters);
-		expect(filterText(filtersOf(filterText(filters)))).toBe(filterText(filters));
+	it("is empty for an address without filters", () => {
+		expect(queryOf(yours)).toStrictEqual({});
+	});
+});
+
+describe("the drawer that lists the work of a query", () => {
+	const filters = { type: ["gitlab.merge_request"], place: ["org:17", "group 9/web"] };
+
+	it("has the text of the query as its id, over what is open", () => {
+		const open = workSearchSchema.parse({ view: "workspace", detail: ["person:ada"] });
+		const { search } = listDrawerLink("acme", open, filters);
+		expect(search.detail).toStrictEqual(["person:ada", `list:${filterText(filters)}`]);
+		expect(search.view).toBe("workspace");
 	});
 
-	it("is the same for the same filters set in another order", () => {
-		const { type, place, ...rest } = filters;
-		expect(filterText({ place, ...rest, type })).toBe(filterText(filters));
+	it("names the same work as the link that sets those filters on the page", () => {
+		const onPage = filterLink("acme", workspace, filters).search;
+		const [level] = listDrawerLink("acme", workspace, filters).search.detail;
+		expect(level.slice("list:".length)).toBe(filterText(queryOf({ ...onPage, team: undefined })));
+		expect(filtersOf(level.slice("list:".length))).toStrictEqual(filters);
 	});
-
-	it("is the text of the address that the link of those filters opens", () => {
-		const { search } = filterLink("acme", workspace, filters);
-		expect(filterText(search)).toBe(filterText(filters));
-		expect(filtersOf(filterText(search))).toStrictEqual(filters);
-	});
-
-	it.each(["", "item:9012", "view=workspace&team=core", "type=&status="])(
-		"names no filter as %j",
-		(text) => {
-			expect(filtersOf(text)).toStrictEqual(none);
-		},
-	);
 });
 
 describe("the links of the Work page", () => {
