@@ -34,7 +34,8 @@ import type {
 	WorkItem,
 	WorkRelation,
 } from "@/api/types.gen";
-import { exampleReference } from "@/stories/integrations/test-data";
+import { isAvailableReference } from "@/lib/item-reference";
+import { exampleReference, exampleTeam } from "@/stories/integrations/test-data";
 import { storyAvatar } from "@/stories/people-story-data";
 
 import {
@@ -1330,7 +1331,11 @@ export function teamInfo(world: World, place: WorldPlace): TeamInfo {
 	const organization = world.places.find(
 		(other) => other.kind === "scm.organization" && place.id.startsWith(`${other.id}@`),
 	);
-	return {
+	const reference = placeReference(place);
+	if (!isAvailableReference(reference)) {
+		throw new Error("Cannot build a team from an unavailable place.");
+	}
+	return exampleTeam({
 		id: world.places.indexOf(place) + 1,
 		slug: place.name,
 		description: place.description,
@@ -1341,13 +1346,13 @@ export function teamInfo(world: World, place: WorldPlace): TeamInfo {
 		organization: organization?.name,
 		parentId: parent?.kind === "scm.team" ? world.places.indexOf(parent) + 1 : undefined,
 		privacy: place.isPrivate ? "SECRET" : "VISIBLE",
-		reference: placeReference(place),
+		reference,
 		repoPermissionCount: place.repositoryIds.length,
 		repositories: place.repositoryIds
 			.map((id) => findPlace(world, id))
 			.filter((entry) => entry.readable)
 			.map((entry) => repositoryInfo(world, entry)),
-	};
+	});
 }
 
 export function selectWorkspace(world: World) {
