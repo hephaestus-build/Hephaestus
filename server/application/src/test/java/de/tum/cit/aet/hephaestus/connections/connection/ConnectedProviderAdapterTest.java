@@ -69,8 +69,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     void aGitHubAppNamesItsServer() {
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubApp(1L, 7L)));
 
-        assertThat(adapter.find(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://github.com"));
+        assertThat(adapter.activeSources(WORKSPACE))
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"));
     }
 
     @Test
@@ -86,10 +86,13 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReturnNoSingleServerWhenSeveralAreActive() {
+    void shouldNameEachConnectionWhenSeveralAreActive() {
         when(sources.activeSources(WORKSPACE))
                 .thenReturn(List.of(gitHubApp(1L, 7L), gitLab(2L, 3L, SELF_HOSTED_GITLAB)));
-        assertThat(adapter.find(WORKSPACE)).isEmpty();
+        assertThat(adapter.activeSources(WORKSPACE))
+                .containsExactly(
+                        new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://github.com"),
+                        new ConnectedProvider.Provider(2L, IntegrationKind.GITLAB, SELF_HOSTED_GITLAB));
     }
 
     @Test
@@ -194,8 +197,8 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
     void aTokenConnectionNamesItsServer() {
         when(sources.activeSources(WORKSPACE)).thenReturn(List.of(gitHubToken(1L, "https://ghe.example.org")));
 
-        assertThat(adapter.find(WORKSPACE))
-                .contains(new ConnectedProvider.Provider(IntegrationKind.GITHUB, "https://ghe.example.org"));
+        assertThat(adapter.activeSources(WORKSPACE))
+                .contains(new ConnectedProvider.Provider(1L, IntegrationKind.GITHUB, "https://ghe.example.org"));
     }
 
     @Test
@@ -209,20 +212,19 @@ class ConnectedProviderAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldSayWhenOnlyTheActiveSourceConnectionWasMade() {
-        when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
-        assertThat(adapter.findConnectedAt(WORKSPACE)).isEmpty();
+        assertThat(adapter.findConnectedAt(WORKSPACE, 2L)).isEmpty();
 
-        active(gitHubApp(1L, 7L));
+        when(sources.findActive(WORKSPACE, 1L)).thenReturn(Optional.of(gitHubApp(1L, 7L)));
         var made = Instant.parse("2026-03-01T00:00:00Z");
         when(connections.findCreatedAt(1L, WORKSPACE)).thenReturn(Optional.of(made));
-        assertThat(adapter.findConnectedAt(WORKSPACE)).contains(made);
+        assertThat(adapter.findConnectedAt(WORKSPACE, 1L)).contains(made);
     }
 
     @Test
     void aWorkspaceWithoutASourceNamesNothing() {
         when(sources.findActive(WORKSPACE)).thenReturn(Optional.empty());
 
-        assertThat(adapter.find(WORKSPACE)).isEmpty();
+        assertThat(adapter.activeSources(WORKSPACE)).isEmpty();
         assertThat(adapter.findIdentityProviderId(WORKSPACE)).isEmpty();
         verifyNoInteractions(identityProviders);
     }

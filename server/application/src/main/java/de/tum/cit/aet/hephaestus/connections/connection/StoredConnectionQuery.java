@@ -35,8 +35,7 @@ public class StoredConnectionQuery {
 
     /** The connection that is active now. */
     public Optional<StoredConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return connections.findStored(workspaceId, kind, ConnectionState.ACTIVE).stream()
-                .findFirst();
+        return ConnectionRepository.unique(connections.findStored(workspaceId, kind, ConnectionState.ACTIVE));
     }
 
     /** The connection that the reference names, if it is active. */

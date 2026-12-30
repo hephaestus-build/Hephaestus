@@ -22,17 +22,14 @@ public interface ActiveConnections {
     /** All active repository sources with matching settings. No source is preferred. */
     List<ActiveConnection> activeSources(long workspaceId);
 
-    /**
-     * The active connection of the workspace. Empty when it has none.
-     *
-     * @throws IllegalStateException when two are active, which the database refuses
-     */
+    /** The sole active source. Empty when a choice is required. */
     Optional<ActiveConnection> findActive(long workspaceId);
 
-    /** The same connection for a caller that serves one provider. Empty when the active one is of another kind. */
-    default Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind) {
-        return findActive(workspaceId).filter(source -> source.kind().equals(kind));
-    }
+    /** The sole active source of this kind. */
+    Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind);
+
+    /** The named source while it is active in this workspace. */
+    Optional<ActiveConnection> findActive(long workspaceId, long connectionId);
 
     /** Whether the provider suspends the access of the active connection. The rest of the workspace goes on. */
     default boolean providerSuspended(long workspaceId) {
@@ -47,9 +44,12 @@ public interface ActiveConnections {
      */
     Optional<ActiveConnection> findForRequests(long workspaceId);
 
+    /** The named source if it can serve requests now. */
+    Optional<ActiveConnection> findForRequests(long workspaceId, long connectionId);
+
     /** Whether requests of the workspace still run on this connection and this credential. */
     default boolean isCurrent(long workspaceId, ConnectionFencingToken fencingToken) {
-        return findForRequests(workspaceId)
+        return findForRequests(workspaceId, fencingToken.connectionId())
                 .filter(source -> source.fencingToken().equals(fencingToken))
                 .isPresent();
     }
@@ -60,6 +60,9 @@ public interface ActiveConnections {
      * @throws CredentialUnreadableException if the keys of this server cannot read the token
      */
     boolean hasToken(long workspaceId, IntegrationKind kind);
+
+    /** Whether this active source has a stored token, also while the workspace is suspended. */
+    boolean hasToken(long workspaceId, long connectionId);
 
     /** The number of the active connection of this tool. {@link ConnectionLocks#shareActive} asks again before a write. */
     Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);

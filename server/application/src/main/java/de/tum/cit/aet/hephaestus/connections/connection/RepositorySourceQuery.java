@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +23,32 @@ class RepositorySourceQuery implements RepositorySources {
     public Optional<Long> providerId(long workspaceId) {
         return sources.findActive(workspaceId)
                 .flatMap(source -> identityProviders.findId(source.kind().scmProviderType(), source.serverUrl()));
+    }
+
+    @Override
+    public Optional<Long> providerId(long workspaceId, IntegrationKind kind) {
+        return sources.findActive(workspaceId, kind)
+                .flatMap(source -> identityProviders.findId(source.kind().scmProviderType(), source.serverUrl()));
+    }
+
+    @Override
+    public Map<Long, Long> providerIds(long workspaceId) {
+        var byType = sources.activeSources(workspaceId).stream()
+                .collect(Collectors.groupingBy(source -> source.kind().scmProviderType()));
+        var ids = new HashMap<Long, Long>();
+        byType.forEach((type, active) -> {
+            var origins = active.stream()
+                    .flatMap(source -> type.sourceOrigin(source.serverUrl()).stream())
+                    .collect(Collectors.toSet());
+            var byUrl = identityProviders.atOrigins(type, origins).stream()
+                    .collect(Collectors.toMap(
+                            IdentityProviderLookup.Provider::serverUrl, IdentityProviderLookup.Provider::id));
+            for (var source : active) {
+                Long id = byUrl.get(source.serverUrl());
+                if (id != null) ids.put(source.connectionId(), id);
+            }
+        });
+        return Map.copyOf(ids);
     }
 
     Optional<Long> providerId(ConnectionRepository.MonitorSource source) {
@@ -41,6 +70,17 @@ class RepositorySourceQuery implements RepositorySources {
                         .map(kind -> new Registration(
                                 kind, provider.serverUrl(), catalog.publicRepositoryProvesAccess(kind)))
                         .findFirst());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Capture capture(long workspaceId, long providerId, long connectionId) {
+        var provider = registered(providerId).orElse(null);
+        if (provider == null) return Missing.UNREGISTERED_PROVIDER;
+        return connections
+                .repositoryAccess(workspaceId, provider.kind().name(), provider.serverUrl(), connectionId)
+                .<Capture>map(access -> access)
+                .orElse(Missing.NO_ACTIVE_SOURCE);
     }
 
     @Override

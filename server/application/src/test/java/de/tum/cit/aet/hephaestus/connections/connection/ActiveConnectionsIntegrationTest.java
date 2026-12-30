@@ -250,6 +250,9 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         long gitlab = gitLab(other).getId();
 
         assertThat(sources.findActive(mine.getId())).isEmpty();
+        assertThat(sources.findActive(mine.getId(), gitlab)).isEmpty();
+        assertThat(sources.hasToken(mine.getId(), gitlab)).isFalse();
+        assertThat(sources.hasToken(other.getId(), gitlab)).isTrue();
         assertThat(recorded.find(mine.getId(), gitlab)).isEmpty();
         assertThat(credentialOf(mine)).isEmpty();
         assertThat(sources.findActive(other.getId()).orElseThrow().connectionId())
@@ -266,6 +269,8 @@ class ActiveConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         assertThat(sources.findActive(workspace.getId())).isEmpty();
         assertThat(credentialOf(workspace)).isEmpty();
+        assertThat(sources.findActive(workspace.getId(), ended.getId())).isEmpty();
+        assertThat(sources.hasToken(workspace.getId(), ended.getId())).isFalse();
         var found = recorded.find(workspace.getId(), ended.getId()).orElseThrow();
         assertThat(found.state()).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(recorded.findAll(workspace.getId())).containsExactly(found);

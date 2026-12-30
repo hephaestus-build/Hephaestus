@@ -29,11 +29,10 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     private final IntegrationCatalog tools;
 
     @Override
-    public Optional<Provider> find(long workspaceId) {
-        var active = sources.activeSources(workspaceId);
-        if (active.size() != 1) return Optional.empty();
-        var source = active.getFirst();
-        return Optional.of(new Provider(source.kind(), source.serverUrl()));
+    public List<Provider> activeSources(long workspaceId) {
+        return sources.activeSources(workspaceId).stream()
+                .map(source -> new Provider(source.connectionId(), source.kind(), source.serverUrl()))
+                .toList();
     }
 
     @Override
@@ -74,17 +73,9 @@ class ConnectedProviderAdapter implements ConnectedProvider {
     }
 
     @Override
-    public Optional<Instant> findConnectedAt(long workspaceId) {
-        return sources.findActive(workspaceId)
+    public Optional<Instant> findConnectedAt(long workspaceId, long connectionId) {
+        return sources.findActive(workspaceId, connectionId)
                 .flatMap(source -> connections.findCreatedAt(source.connectionId(), workspaceId));
-    }
-
-    /** Two active source connections are no error here: a join by link then stays refused. */
-    @Override
-    public boolean syncsMembers(long workspaceId) {
-        return connections.findViewsByWorkspaceId(workspaceId).stream()
-                .anyMatch(connection -> connection.kind().family() == IntegrationFamily.SCM
-                        && connection.state() == ConnectionState.ACTIVE);
     }
 
     @Override

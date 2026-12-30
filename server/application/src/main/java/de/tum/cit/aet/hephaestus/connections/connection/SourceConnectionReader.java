@@ -27,9 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class SourceConnectionReader implements ActiveConnections, RecordedConnections {
-    static final String TWO_ACTIVE =
-            "This workspace has two active source-control connections, which Hephaestus does not support. Ask your instance operator to fix it.";
-
     private final ConnectionRepository connections;
     private final IntegrationCatalog tools;
     private final CredentialReader credentials;
@@ -45,14 +42,35 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
 
     @Override
     public Optional<ActiveConnection> findActive(long workspaceId) {
-        return onlyActive(sources(connections.findActiveOrNamed(workspaceId, null)))
+        return ConnectionRepository.unique(activeSources(workspaceId));
+    }
+
+    @Override
+    public Optional<ActiveConnection> findActive(long workspaceId, IntegrationKind kind) {
+        return ConnectionRepository.unique(activeSources(workspaceId).stream()
+                .filter(source -> source.kind().equals(kind))
+                .toList());
+    }
+
+    @Override
+    public Optional<ActiveConnection> findActive(long workspaceId, long connectionId) {
+        return ConnectionRepository.unique(sources(connections.findActiveOrNamed(workspaceId, connectionId)))
+                .filter(row -> row.state() == ConnectionState.ACTIVE)
                 .flatMap(row -> access(row.kind(), row.config()).map(access -> active(row, access)));
     }
 
     @Override
     public Optional<ActiveConnection> findForRequests(long workspaceId) {
-        return findActive(workspaceId)
-                .filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
+        return forRequests(workspaceId, findActive(workspaceId));
+    }
+
+    @Override
+    public Optional<ActiveConnection> findForRequests(long workspaceId, long connectionId) {
+        return forRequests(workspaceId, findActive(workspaceId, connectionId));
+    }
+
+    private Optional<ActiveConnection> forRequests(long workspaceId, Optional<ActiveConnection> active) {
+        return active.filter(source -> !source.has(ConnectionProblemType.PROVIDER_SUSPENDED))
                 .filter(source -> mayAsk(workspaces, workspaceId));
     }
 
@@ -67,8 +85,23 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
             readOnly = true,
             noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
     public boolean hasToken(long workspaceId, IntegrationKind kind) {
-        return connections
-                .findActive(workspaceId, kind)
+        return hasToken(connections.findActive(workspaceId, kind));
+    }
+
+    @Override
+    @Transactional(
+            readOnly = true,
+            noRollbackFor = {CredentialUnreadableException.class, MissingCredentialKeyException.class})
+    public boolean hasToken(long workspaceId, long connectionId) {
+        return hasToken(connections
+                .findByIdAndWorkspaceId(connectionId, workspaceId)
+                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
+                .filter(connection -> tools.sourceKinds().contains(connection.getKind())));
+    }
+
+    private boolean hasToken(Optional<Connection> active) {
+        return active.filter(connection ->
+                        connection.getKind().equals(connection.getConfig().kind()))
                 .flatMap(credentials::credentialsOf)
                 .filter(stored ->
                         stored instanceof BearerToken bearer && !bearer.token().isBlank())
@@ -77,7 +110,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
 
     @Override
     public Optional<Long> findActiveId(long workspaceId, IntegrationKind kind) {
-        return connections.findActiveId(workspaceId, kind);
+        return ConnectionRepository.unique(connections.findActiveIds(workspaceId, kind));
     }
 
     @Override
@@ -102,23 +135,15 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
     @Override
     public Optional<RecordedConnection> findLastActive(long workspaceId) {
         var all = findAll(workspaceId);
-        return onlyActive(all.stream()
+        var active = all.stream()
                         .filter(connection -> connection.state() == ConnectionState.ACTIVE)
-                        .toList())
-                .or(() -> all.stream().findFirst());
+                .toList();
+        return active.isEmpty() ? all.stream().findFirst() : ConnectionRepository.unique(active);
     }
 
     @Override
     public Optional<Long> findInstallationWorkspaceId(long installationId) {
         return connections.findInstallationWorkspaceId(installationId);
-    }
-
-    /** Two active source connections are corrupt data. No read may choose one of them. */
-    static <T> Optional<T> onlyActive(List<T> active) {
-        if (active.size() > 1) {
-            throw new IllegalStateException(TWO_ACTIVE);
-        }
-        return active.stream().findFirst();
     }
 
     private List<SourceConnectionRow> sources(List<SourceConnectionRow> rows) {
@@ -142,6 +167,7 @@ class SourceConnectionReader implements ActiveConnections, RecordedConnections {
                 access.mode(),
                 access.serverUrl(),
                 row.providerAccountId(),
+                row.accountPath(),
                 row.activatedAt(),
                 problems.stream().map(ConnectionProblem::type).collect(Collectors.toUnmodifiableSet()),
                 facts(row.config(), access));

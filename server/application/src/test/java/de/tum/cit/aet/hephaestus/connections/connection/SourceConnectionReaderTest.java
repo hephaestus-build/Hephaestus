@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -53,12 +52,41 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             connections, TestTool.catalog(), credentials, workspaces, mock(ConnectionWebhooks.class));
 
     @Test
-    void shouldChooseNoConnectionWhenTwoCodeHostsAreActive() {
+    void shouldSelectOnlyTheRequestedKindWhenTwoCodeHostsAreActive() {
         active(row(IntegrationKind.GITHUB, PAT, null), row(IntegrationKind.GITLAB, GROUP, null));
 
-        assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L));
-        assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L, IntegrationKind.GITHUB));
-        assertThatIllegalStateException().isThrownBy(() -> sources.findActive(42L, IntegrationKind.GITLAB));
+        assertThat(sources.findActive(42L)).isEmpty();
+        assertThat(sources.findForRequests(42L)).isEmpty();
+        assertThat(sources.findActive(42L, IntegrationKind.GITHUB)).isPresent();
+        assertThat(sources.findActive(42L, IntegrationKind.GITLAB)).contains(gitLab());
+    }
+
+    @Test
+    void shouldCheckOnlyTheNamedSourceWhenAnActivePeerUsesTheSameTool() {
+        var app = row(IntegrationKind.GITHUB, APP, ConnectionProblemType.PROVIDER_SUSPENDED);
+        var token = new SourceConnectionRow(
+                8L,
+                IntegrationKind.GITHUB,
+                ConnectionState.ACTIVE,
+                2L,
+                3L,
+                5L,
+                PAT,
+                null,
+                "course",
+                SINCE,
+                null,
+                Map.of());
+        active(app, token);
+        when(connections.findActiveOrNamed(42L, 7L)).thenReturn(List.of(app));
+        when(connections.findActiveOrNamed(42L, 8L)).thenReturn(List.of(token));
+
+        assertThat(sources.findActive(42L, IntegrationKind.GITHUB)).isEmpty();
+        assertThat(sources.findForRequests(42L, 7L)).isEmpty();
+        var source = sources.findForRequests(42L, 8L).orElseThrow();
+        assertThat(source.accountPath()).isEqualTo("course");
+        assertThat(sources.isCurrent(42L, source.fencingToken())).isTrue();
+        verifyNoInteractions(credentials);
     }
 
     @Test
@@ -109,7 +137,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
 
     @Test
     void shouldAcceptAGrantOnlyWhileTheConnectionStillHasIt() {
-        active(row(IntegrationKind.GITHUB, PAT, null));
+        when(connections.findActiveOrNamed(42L, 7L)).thenReturn(List.of(row(IntegrationKind.GITHUB, PAT, null)));
 
         assertThat(sources.isCurrent(42L, new ConnectionFencingToken(7L, IntegrationKind.GITHUB, 2L, 3L)))
                 .isTrue();
@@ -125,6 +153,8 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             value = {"glpat, true", "' ', false", "none, false"})
     void shouldSayWhetherTheActiveConnectionHasAToken(@Nullable String stored, boolean expected) {
         var connection = mock(Connection.class);
+        when(connection.getKind()).thenReturn(IntegrationKind.GITLAB);
+        when(connection.getConfig()).thenReturn(GROUP);
         when(connections.findActive(42L, IntegrationKind.GITLAB)).thenReturn(Optional.of(connection));
         when(credentials.credentialsOf(connection))
                 .thenReturn(Optional.ofNullable(stored).map(token -> new BearerToken(token, null)));
@@ -223,7 +253,18 @@ class SourceConnectionReaderTest extends BaseUnitTest {
             @Nullable Instant unreadableSince,
             Map<ConnectionProblemType, ReportedProblem> reported) {
         return new SourceConnectionRow(
-                7L, kind, ConnectionState.ACTIVE, 2L, 3L, 5L, config, "instance", SINCE, unreadableSince, reported);
+                7L,
+                kind,
+                ConnectionState.ACTIVE,
+                2L,
+                3L,
+                5L,
+                config,
+                "instance",
+                null,
+                SINCE,
+                unreadableSince,
+                reported);
     }
 
     private static ActiveConnection gitLab() {
@@ -238,6 +279,7 @@ class SourceConnectionReaderTest extends BaseUnitTest {
                 authMode,
                 serverUrl,
                 "instance",
+                null,
                 SINCE,
                 Set.of(),
                 facts);

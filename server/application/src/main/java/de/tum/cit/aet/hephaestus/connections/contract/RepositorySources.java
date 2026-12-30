@@ -1,16 +1,23 @@
 package de.tum.cit.aet.hephaestus.connections.contract;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 public interface RepositorySources {
-    /**
-     * The identity provider of the workspace's active repository source, once anything from that server was recorded.
-     *
-     * @throws IllegalStateException when the workspace has more than one active source connection
-     */
+    /** The registered identity provider of the sole active source. */
     Optional<Long> providerId(long workspaceId);
+
+    /** The registered identity provider of the sole active source of this kind. */
+    Optional<Long> providerId(long workspaceId, IntegrationKind kind);
+
+    /** Registered provider IDs by active connection ID. Server aliases stay separate. */
+    Map<Long, Long> providerIds(long workspaceId);
+
+    /** The named source while it is active at this provider. */
+    Capture capture(long workspaceId, long providerId, long connectionId);
 
     /** The source whose credential can start a read. Ambiguous sources cannot start one. */
     Capture capture(long workspaceId, long providerId);

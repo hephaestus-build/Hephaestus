@@ -50,6 +50,19 @@ public final class ActiveConnectionFixtures {
         return IntegrationKind.GITLAB.equals(kind) ? gitLab(id, 41L, serverUrl) : gitHubToken(id, serverUrl);
     }
 
+    public static ActiveConnection withAccountPath(ActiveConnection source, String path) {
+        return new ActiveConnection(
+                source.fencingToken(),
+                source.version(),
+                source.authMode(),
+                source.serverUrl(),
+                source.providerAccountId(),
+                path,
+                source.since(),
+                source.problems(),
+                source.facts());
+    }
+
     public static ActiveConnection withGrant(ActiveConnection source, ConnectionFencingToken fencingToken) {
         return new ActiveConnection(
                 fencingToken,
@@ -57,6 +70,7 @@ public final class ActiveConnectionFixtures {
                 source.authMode(),
                 source.serverUrl(),
                 source.providerAccountId(),
+                source.accountPath(),
                 source.since(),
                 source.problems(),
                 source.facts());
@@ -69,6 +83,7 @@ public final class ActiveConnectionFixtures {
                 source.authMode(),
                 source.serverUrl(),
                 providerAccountId,
+                source.accountPath(),
                 source.since(),
                 source.problems(),
                 source.facts());
@@ -93,6 +108,6 @@ public final class ActiveConnectionFixtures {
             @Nullable ToolFacts facts,
             ConnectionProblemType... problems) {
         return new ActiveConnection(
-                fencingToken, 0L, authMode, serverUrl, providerAccountId, SINCE, Set.of(problems), facts);
+                fencingToken, 0L, authMode, serverUrl, providerAccountId, null, SINCE, Set.of(problems), facts);
     }
 }

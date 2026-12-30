@@ -33,6 +33,10 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ConnectionRepository extends JpaRepository<Connection, Long> {
+    static <T> Optional<T> unique(List<T> matches) {
+        return matches.size() == 1 ? Optional.of(matches.getFirst()) : Optional.empty();
+    }
+
     record MonitorSource(String kind, String serverUrl) {}
 
     @NativeQuery("""
@@ -48,6 +52,10 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         FROM connection
         WHERE workspace_id = :workspaceId AND kind = :kind AND server_url = :serverUrl AND state = 'ACTIVE'
         """;
+
+    @NativeQuery(REPOSITORY_ACCESS + " AND id = :connectionId")
+    Optional<RepositorySources.Access> repositoryAccess(
+            long workspaceId, String kind, String serverUrl, long connectionId);
 
     @NativeQuery(REPOSITORY_ACCESS)
     List<RepositorySources.Access> repositoryAccess(long workspaceId, String kind, String serverUrl);
@@ -76,6 +84,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             long version,
             ConnectionConfig config,
             @Nullable String providerAccountId,
+            @Nullable String accountPath,
             @Nullable Instant activatedAt,
             @Nullable Instant rotationFailedAt,
             Map<ConnectionProblemType, ReportedProblem> reported) {}
@@ -87,7 +96,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root.path, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId
               AND ((:connectionId IS NOT NULL AND c.id = :connectionId)
@@ -98,7 +107,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SourceConnectionRow(
                 c.id, c.kind, c.state, c.lifecycleGeneration, c.credentialsGeneration, c.version, c.config,
-                c.providerAccountId, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
+                c.providerAccountId, c.root.path, c.activatedAt, c.credentialsReencryptionFailedAt, c.problems)
             FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             ORDER BY c.activatedAt DESC NULLS LAST, c.id DESC
@@ -370,19 +379,15 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                credentials_generation AS "credentialsGeneration", version
         FROM connection
         WHERE workspace_id = :workspaceId AND kind = :kind AND state = 'ACTIVE'
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1
+        ORDER BY id
+        LIMIT 2
         FOR UPDATE
         """)
-    Optional<ActiveGrantRow> lockActiveGrant(long workspaceId, String kind);
+    List<ActiveGrantRow> lockActiveGrants(long workspaceId, String kind);
 
     boolean existsByWorkspaceIdAndKindAndState(long workspaceId, IntegrationKind kind, ConnectionState state);
 
-    /** Lookup for kinds where there is at most one row per (workspace, kind). */
-    Optional<Connection> findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(
-            long workspaceId, IntegrationKind kind, ConnectionState state);
-
-    /** The workspace's connections of these kinds in this state; {@code uq_connection_one_active_github_or_gitlab_per_workspace}. */
+    /** The workspace's connections of these kinds in this state. */
     List<Connection> findByWorkspaceIdAndStateAndKindIn(
             long workspaceId, ConnectionState state, Collection<IntegrationKind> kinds);
 
@@ -475,7 +480,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<StoredConnection> findStoredAt(IntegrationKind kind, Collection<String> origins);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
-        return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);
+        return unique(findByWorkspaceIdAndStateAndKindIn(workspaceId, ConnectionState.ACTIVE, List.of(kind)));
     }
 
     @Query("""
@@ -569,10 +574,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             SELECT c.id FROM Connection c
             WHERE c.workspaceId = :workspaceId AND c.kind = :kind
               AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
-            ORDER BY c.createdAt DESC
-            LIMIT 1
+            LIMIT 2
             """)
-    Optional<Long> findActiveId(long workspaceId, IntegrationKind kind);
+    List<Long> findActiveIds(long workspaceId, IntegrationKind kind);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections$EndedConnection(
