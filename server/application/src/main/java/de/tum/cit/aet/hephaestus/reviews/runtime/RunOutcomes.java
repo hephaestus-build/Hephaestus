@@ -107,7 +107,7 @@ class RunOutcomes {
                     result = admit(locked, target, evidence, body.path("judgment"));
                     if (result != null) stored.remove("judgment");
                 }
-            } else reason = kind.equals("partial") ? "INCOMPLETE" : text(body, "reason");
+            } else reason = text(kind.equals("partial") ? body.at("/missing/0") : body, "reason");
             target.close(hash, stored, result, reason, clock.instant());
         }
         if (review.getKind() == ReviewKind.TRIAL) {

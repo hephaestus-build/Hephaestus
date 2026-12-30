@@ -123,6 +123,20 @@ class RunOutcomesTest {
         return body.put("target", target.getId().toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"UNSUPPORTED", "WITHHELD", "UNAVAILABLE", "INCOMPLETE"})
+    void shouldKeepTheFirstReadFailureWhenNoResultWasPossible(String reason) {
+        var body = answer();
+        body.remove("judgment");
+        body.put("kind", "partial");
+        body.putArray("missing").addObject().put("reason", reason);
+        var locked = selected();
+        outcomes.close(locked, body, evidence);
+        outcomes.close(locked, body, evidence);
+        assertThat(target.getReason()).isEqualTo(reason);
+        verifyNoInteractions(claims, events);
+    }
+
     @Test
     void shouldKeepAnOfficialResultAndNotifyItsPersonOnceAcrossReplays() {
         var result = Result.builder().id(UUID.randomUUID()).build();
