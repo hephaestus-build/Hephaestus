@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionOutcome;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Target;
@@ -60,6 +61,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -583,7 +585,10 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         "REVIEW_COMMAND_REPLY, NOT_NEEDED, false,"
     })
     void shouldApplyTheDeclaredScopeToAdmissions(
-            ActionKind kind, RestoreScopeRule rule, boolean delayed, @Nullable FeedbackSendAction operation) {
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            RestoreScopeRule rule,
+            boolean delayed,
+            @Nullable FeedbackSendAction operation) {
         Instant earlier = raiseAndLift().minusSeconds(1);
         RestoreScope scope = switch (rule) {
             case SOURCE_TIME -> new RestoreScope.SourceTime(earlier);

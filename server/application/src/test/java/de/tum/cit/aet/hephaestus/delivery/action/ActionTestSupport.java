@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.params.converter.TypedArgumentConverter;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
@@ -53,6 +54,21 @@ public final class ActionTestSupport {
                 .filter(kind -> kind.name().equals(name))
                 .findFirst()
                 .orElseThrow();
+    }
+
+    /**
+     * The kind of a name in the arguments of a parameterized test. Without it, JUnit finds {@link ActionKind#unknown} by
+     * itself, and every kind of the test is one that nothing carries.
+     */
+    static final class StoredKind extends TypedArgumentConverter<String, ActionKind> {
+        StoredKind() {
+            super(String.class, ActionKind.class);
+        }
+
+        @Override
+        protected ActionKind convert(@Nullable String name) {
+            return kind(Objects.requireNonNull(name));
+        }
     }
 
     static RestoreScope fixtureScope(ActionKind kind) {

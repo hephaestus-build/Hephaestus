@@ -57,7 +57,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** The actions of a session on a review thread of GitHub, through the client of the application over a scripted GitHub. */
 class GitHubReviewThreadCallsTest extends BaseUnitTest {
-    private static final Target PULL_REQUEST = new Target(1L, 7L, new ItemKind("scm.pull_request"), "77#42");
+    private static final Target PULL_REQUEST = new Target(1L, 10L, new ItemKind("scm.pull_request"), "77#42");
     private static final long FIRST = 100L;
     private static final String MARKER = "<!-- hephaestus:v1 key=act:v1:" + "a".repeat(40) + " part=action -->";
     private static final String KEY = "act:v1:" + "a".repeat(40);
@@ -75,14 +75,14 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
     void setUp() {
         lenient().when(connections.findActive(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient()
-                .when(connections.findActive(1L, 7L))
+                .when(connections.findActive(1L, 10L))
                 .thenReturn(
-                        Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 7L, "https://github.com")));
+                        Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 10L, "https://github.com")));
         lenient()
                 .when(connections.findActive(1L, 9L))
                 .thenReturn(
                         Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
-        lenient().when(repositories.monitoredPath(1L, 7L, 77L)).thenReturn(Optional.of("owner/repo"));
+        lenient().when(repositories.monitoredPath(1L, 10L, 77L)).thenReturn(Optional.of("owner/repo"));
         actions = new GitHubActions(new GitHubReviewThreadCalls(
                 GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
                 new RepositoryActions(connections, repositories, Clock.systemUTC()),
@@ -291,11 +291,11 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         for (long other : new long[] {8L, 9L})
             assertThat(performer.allowed(new Target(1L, other, PULL_REQUEST.kind(), PULL_REQUEST.item()), Account.APP))
                     .isEqualTo(new Allowed.No("The workspace has no such active connection to this tool."));
-        assertThat(performer.allowed(new Target(1L, 7L, PULL_REQUEST.kind(), "78#42"), Account.APP))
+        assertThat(performer.allowed(new Target(1L, 10L, PULL_REQUEST.kind(), "78#42"), Account.APP))
                 .isEqualTo(new Allowed.No("The workspace does not follow the repository."));
-        assertThat(performer.allowed(new Target(1L, 7L, PULL_REQUEST.kind(), "owner/repo#42"), Account.APP))
+        assertThat(performer.allowed(new Target(1L, 10L, PULL_REQUEST.kind(), "owner/repo#42"), Account.APP))
                 .isEqualTo(new Allowed.No("The key of the work is not valid."));
-        assertThat(performer.allowed(new Target(2L, 7L, PULL_REQUEST.kind(), PULL_REQUEST.item()), Account.APP))
+        assertThat(performer.allowed(new Target(2L, 10L, PULL_REQUEST.kind(), PULL_REQUEST.item()), Account.APP))
                 .isInstanceOf(Allowed.No.class);
     }
 

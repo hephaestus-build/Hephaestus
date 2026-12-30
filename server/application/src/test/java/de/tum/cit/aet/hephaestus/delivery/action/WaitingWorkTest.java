@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.StoredKind;
 import de.tum.cit.aet.hephaestus.delivery.action.MessageRule.Step;
 import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
@@ -29,6 +30,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.converter.ConvertWith;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -91,7 +93,8 @@ class WaitingWorkTest extends BaseUnitTest {
             # Another attempt holds the message now
             FILE_ISSUE,           1, NOW,     ABANDONED,        nothing
             """)
-    void shouldDecideTheStepAfterAnAttempt(ActionKind kind, int attempts, Mark mark, Answer answer, String expected) {
+    void shouldDecideTheStepAfterAnAttempt(
+            @ConvertWith(StoredKind.class) ActionKind kind, int attempts, Mark mark, Answer answer, String expected) {
         assertThat(shown(MessageRule.after(message(kind, attempts, mark), answer.result())))
                 .isEqualTo(expected);
     }
@@ -233,7 +236,7 @@ class WaitingWorkTest extends BaseUnitTest {
             FILE_ISSUE, NOT_SENT, 3, NONE,   LOST, PASSED, NONE, CANCELLED WITHDRAWN
             """)
     void shouldDecideTheStepOfAMessageThatNoAttemptReportsOn(
-            ActionKind kind,
+            @ConvertWith(StoredKind.class) ActionKind kind,
             Wanted wanted,
             int attempts,
             Mark mark,
@@ -258,7 +261,10 @@ class WaitingWorkTest extends BaseUnitTest {
             EMAIL,      true,  300, UNCERTAIN
             """)
     void shouldReadBackAfterAnAttemptThatBrokeOff(
-            ActionKind kind, boolean mayHaveWritten, @Nullable Integer limit, String expected) {
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            boolean mayHaveWritten,
+            @Nullable Integer limit,
+            String expected) {
         var result = MessageRule.brokeOff(kind, mayHaveWritten, WAIT, limit == null ? null : Duration.ofSeconds(limit));
 
         String shown = switch (result) {
@@ -312,7 +318,12 @@ class WaitingWorkTest extends BaseUnitTest {
             REVIEW_COMMAND_REPLY, 2, EARLIER, UNKNOWN, ABSENT,      UNKNOWN
             """)
     void shouldSayWhatWasSeenAtTheProvider(
-            ActionKind kind, int attempts, Mark mark, Seen before, Answer answer, Seen expected) {
+            @ConvertWith(StoredKind.class) ActionKind kind,
+            int attempts,
+            Mark mark,
+            Seen before,
+            Answer answer,
+            Seen expected) {
         var message = new MessageRule.Message(
                 kind,
                 Wanted.PRESENT,
