@@ -95,7 +95,7 @@ export function refKey(to: Visible) {
 	return JSON.stringify([to.origin.sourceKey, to.kind, to.id]);
 }
 
-function channelName(kind: string | undefined, name: string | undefined) {
+export function channelName(kind: string | undefined, name: string | undefined) {
 	return hasText(name) && (kind === "chat.channel" || kind === "channel") && !name.startsWith("#")
 		? `#${name}`
 		: name;
