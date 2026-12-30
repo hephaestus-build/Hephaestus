@@ -10,8 +10,8 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.delivery.contract.Message;
-import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
+import de.tum.cit.aet.hephaestus.actions.contract.Message;
+import de.tum.cit.aet.hephaestus.actions.contract.Messages;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;

@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
  *
  * <p>The {@code agent} module consumes settled Slack conversation threads only through the
  * {@code work.chat.item} SPIs ({@code ThreadProjection} / {@code ThreadSourceLiveness} /
- * {@code ThreadCandidateSource}), which {@code mentor.slack} implements. The agent never imports an {@code mentor.slack} type
+ * {@code ThreadCandidateSource}), which {@code mentor.integrations.slack} implements. The agent never imports an {@code mentor.integrations.slack} type
  * ({@link PracticeReviewModuleBoundaryTest} forbids it for the agent module). The agent must also:
  *
  * <ul>
@@ -96,7 +96,7 @@ class AgentSlackReadPathBoundaryTest extends HephaestusArchitectureTest {
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Slack's private tables "
                         + "(slack_thread/slack_message/slack_monitored_channel) — read them through the "
-                        + "work.chat.item SPIs implemented by mentor.slack")
+                        + "work.chat.item SPIs implemented by mentor.integrations.slack")
                 .isEmpty();
     }
 

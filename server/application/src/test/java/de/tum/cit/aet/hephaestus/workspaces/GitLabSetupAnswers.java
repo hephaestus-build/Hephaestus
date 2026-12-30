@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabWebClients;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;

@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
-import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.actions.action.ActionState;
+import de.tum.cit.aet.hephaestus.actions.action.LaneAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.Value;

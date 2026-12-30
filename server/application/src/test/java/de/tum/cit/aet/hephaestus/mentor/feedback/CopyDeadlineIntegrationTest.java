@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyDisposition;
-import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.LiveHead;
-import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
+import de.tum.cit.aet.hephaestus.actions.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyDisposition;
+import de.tum.cit.aet.hephaestus.actions.spi.CopyReceipt;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.LiveHead;
+import de.tum.cit.aet.hephaestus.actions.spi.OnWorkCopyDeadline;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;

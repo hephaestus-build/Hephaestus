@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.sync.backfill;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService;
+import de.tum.cit.aet.hephaestus.work.integrations.gitlab.sync.backfill.GitLabHistoricalBackfillService;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.TimeUnit;

@@ -23,10 +23,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenRenewal;
-import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.integrations.TokenRenewal;
+import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSetup;
 import de.tum.cit.aet.hephaestus.platform.logging.CredentialMaskingCustomizer;
 import jakarta.persistence.Entity;
 import java.io.IOException;
@@ -158,8 +158,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             }
         }
         assertThat(found)
-                .as("A published type of Connections uses published types of its own folder, of connections.provider"
-                        + " and of connections.contract. Outside connections.provider it shows no credential")
+                .as(
+                        "A published type of Connections uses published types of its own folder, of connections.integrations"
+                                + " and of connections.contract. Outside connections.integrations it shows no credential")
                 .isEmpty();
     }
 
@@ -203,7 +204,8 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                     .forEach(name -> found.add(type.getName() + " names " + name));
         }
         assertThat(found)
-                .as("Only connections.provider.<name> names a provider. Ask its adapter, or let the adapter declare it")
+                .as(
+                        "Only connections.integrations.<name> names a provider. Ask its adapter, or let the adapter declare it")
                 .isEmpty();
     }
 
@@ -213,7 +215,7 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 .should()
                 .notDependOnEachOther()
                 .ignoreDependency(alwaysTrue(), resideInAPackage(CALLS + ".."))
-                .because("a provider uses its own folder and connections.provider.calls, which uses no provider")
+                .because("a provider uses its own folder and connections.integrations.calls, which uses no provider")
                 .check(classes);
     }
 

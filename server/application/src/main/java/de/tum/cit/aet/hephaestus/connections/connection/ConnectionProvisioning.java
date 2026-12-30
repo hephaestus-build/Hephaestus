@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.InstalledAccount;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig;
 import org.jspecify.annotations.Nullable;
 
 /** Gives a workspace its source-control connection, in the transaction of the caller. */

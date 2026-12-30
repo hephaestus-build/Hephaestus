@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;

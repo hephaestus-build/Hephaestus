@@ -16,24 +16,24 @@ import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.actions.action.ActionAdapter;
+import de.tum.cit.aet.hephaestus.actions.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.actions.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.actions.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.actions.scm.feedback.GraphQlWrite;
+import de.tum.cit.aet.hephaestus.actions.spi.InlineCommentWriter;
+import de.tum.cit.aet.hephaestus.actions.spi.OutboundEgressGateway;
+import de.tum.cit.aet.hephaestus.actions.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.actions.spi.SummaryCommentWriter;
+import de.tum.cit.aet.hephaestus.actions.spi.ThreadResolutionWriter;
 import de.tum.cit.aet.hephaestus.connections.contract.ProviderWriteGuard;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubUserTokens;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
-import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
-import de.tum.cit.aet.hephaestus.delivery.spi.InlineCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
-import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
-import de.tum.cit.aet.hephaestus.delivery.spi.SummaryCommentWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
-import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubAppCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubUserTokens;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookClient;
+import de.tum.cit.aet.hephaestus.mentor.integrations.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import jakarta.mail.Transport;
 import java.time.Duration;
@@ -55,11 +55,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
     /** Package-private, so named here by its fully qualified name. */
     private static final String GITLAB_NOTES_API =
-            "de.tum.cit.aet.hephaestus.delivery.scm.gitlab.feedback.GitLabNotesApi";
+            "de.tum.cit.aet.hephaestus.actions.integrations.gitlab.feedback.GitLabNotesApi";
 
     /** Package-private, like the notes API. */
     private static final String PRODUCT_FEEDBACK_API =
-            "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
+            "de.tum.cit.aet.hephaestus.actions.integrations.github.productfeedback.GitHubProductFeedbackApi";
 
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
@@ -76,8 +76,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
      * could send a mutation over a GraphQL client of its own unasked. Both are package-private.
      */
     private static final Set<String> GRAPHQL_CLIENTS = Set.of(
-            "de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients",
-            "de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl");
+            "de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubGraphQlClients",
+            "de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabGraphQl");
 
     private static final DescribedPredicate<JavaClass> BUILDS_GRAPHQL_CLIENTS = DescribedPredicate.describe(
             "be a GraphQL client of a provider that asks the writer's guard",
@@ -205,7 +205,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideOutsideOfPackage("..delivery.notification.email..")
+                .resideOutsideOfPackage("..actions.notification.email..")
                 .should()
                 .dependOnClassesThat()
                 .resideInAnyPackage("org.springframework.mail..", "jakarta.mail..")
@@ -221,10 +221,10 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areAnnotatedWith(EgressExempt.class)
                 .should()
                 .resideInAnyPackage(
-                        "..connections.provider.github.credential..",
-                        "..connections.provider.github.webhook..",
-                        "..work.scm.github.app..",
-                        "..connections.provider.slack..")
+                        "..connections.integrations.github.credential..",
+                        "..connections.integrations.github.webhook..",
+                        "..work.integrations.github.app..",
+                        "..connections.integrations.slack..")
                 .orShould()
                 .haveFullyQualifiedName(GitHubUserTokens.class.getName())
                 .orShould()
@@ -261,7 +261,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     void shouldKeepScmRestWritesInsideGatewaysOrExemptions() {
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -274,7 +275,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -287,7 +289,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
                 .and()
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
@@ -439,7 +442,8 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
 
         noClasses()
                 .that()
-                .resideInAnyPackage("..scm..", "..connections.provider.github..", "..connections.provider.gitlab..")
+                .resideInAnyPackage(
+                        "..scm..", "..connections.integrations.github..", "..connections.integrations.gitlab..")
                 .should()
                 .dependOnClassesThat()
                 .areAssignableTo(WebSocketGraphQlClient.class)

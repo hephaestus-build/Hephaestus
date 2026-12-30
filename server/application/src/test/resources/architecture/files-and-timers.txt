@@ -1,8 +1,8 @@
 # debt: shrink-only
 # Remove a class when its last use of that kind goes away.
-async de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | The caller selects the executor for this task.
 async de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | The caller selects the executor for this task.
-async de.tum.cit.aet.hephaestus.work.scm.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
+async de.tum.cit.aet.hephaestus.work.integrations.github.sync.backfill.GitHubHistoricalBackfillService | The caller selects the executor for this task.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRecovery | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.accounts.privacy.S3PrivacyJournalStore | Privacy journal and recovery files.
 disk de.tum.cit.aet.hephaestus.agentruns.runtime.ProvenanceDigest | Captured source and runtime files.
@@ -49,14 +49,14 @@ thread de.tum.cit.aet.hephaestus.connections.connection.CredentialReadabilityCon
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventClaimers | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.delivery.action.RestoreChecks | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.actions.action.RestoreChecks | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationEventEmitter | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.conversation.web.ConversationLiveHub | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewRunner | This process owns the worker or its executor.
-thread de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
+thread de.tum.cit.aet.hephaestus.mentor.integrations.slack.interactivity.SlackInteractivityHandler | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | This process owns the worker or its executor.
 thread de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | This process owns the worker or its executor.
@@ -72,10 +72,10 @@ timer de.tum.cit.aet.hephaestus.aimodels.proxy.LlmCallPermits | Each server rene
 timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamUsageTap | A deadline for one proxied stream.
 timer de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyStreamingUtils | A deadline for one proxied stream.
 timer de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer | Each handler renews its claimed event.
-timer de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads | The deadline and the retry waits of one read.
-timer de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubGraphQlClients | A deadline for one call.
-timer de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabGraphQl$1 | A deadline for one call.
-timer de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor | The timeout applies to one claimed attempt.
+timer de.tum.cit.aet.hephaestus.connections.integrations.calls.ProviderReads | The deadline and the retry waits of one read.
+timer de.tum.cit.aet.hephaestus.connections.integrations.github.client.GitHubGraphQlClients | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabGraphQl$1 | A deadline for one call.
+timer de.tum.cit.aet.hephaestus.actions.action.ActionExecutor | The timeout applies to one claimed attempt.
 timer de.tum.cit.aet.hephaestus.platform.evaluation.EvaluationObserver | Retries delivery from a process-local queue.
 timer de.tum.cit.aet.hephaestus.platform.runtime.ServerSchedulingConfig | Each server has its own scheduler pool.
 timer de.tum.cit.aet.hephaestus.reviews.call.ScanCallLeases | Each server renews leases for its own calls.

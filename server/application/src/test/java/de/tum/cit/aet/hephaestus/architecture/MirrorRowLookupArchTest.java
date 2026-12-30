@@ -53,7 +53,8 @@ class MirrorRowLookupArchTest extends HephaestusArchitectureTest {
     private static final Path LIST = Path.of("src/test/resources/architecture/mirror-row-lookups.txt");
     private static final Set<String> KEY_ORIGINS = Set.of("HELD", "CHECKED", "NO_REQUEST");
     private static final String BASE = ArchitectureTestConstants.BASE_PACKAGE + ".";
-    private static final List<String> ADAPTERS = List.of(BASE + "work.scm.github.", BASE + "work.scm.gitlab.");
+    private static final List<String> ADAPTERS =
+            List.of(BASE + "work.integrations.github.", BASE + "work.integrations.gitlab.");
     private static final Set<String> ENTITY_WRITES = Set.of(
             "save", "saveAll", "saveAndFlush", "saveAllAndFlush", "delete", "deleteAll", "deleteAllInBatch", "flush");
     private static final Set<String> WORKSPACE_PARAMETERS = Set.of("workspace", "workspaceId");

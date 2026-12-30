@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.action.CommentPlacements.Receipt;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.actions.action.CommentPlacements.Receipt;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyKind;
+import de.tum.cit.aet.hephaestus.actions.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import jakarta.persistence.Column;

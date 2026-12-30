@@ -10,10 +10,10 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAuthClient;
-import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.SlackCalls;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackBotTokenRevocationService;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.connection.SlackOAuthClient;
+import de.tum.cit.aet.hephaestus.connections.integrations.slack.credential.SlackGrants;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -40,9 +40,9 @@ class ModulithVerificationTest {
     // out of the import itself: Modulith ignores classes through a view of its import, which would keep every
     // generated class in the one architecture JVM.
     private static final List<String> VENDOR_MODELS = List.of(
-            "/work/scm/github/graphql/model/",
-            "/work/scm/gitlab/graphql/model/",
-            "/connections/provider/outline/client/model/");
+            "/work/integrations/github/graphql/model/",
+            "/work/integrations/gitlab/graphql/model/",
+            "/connections/integrations/outline/client/model/");
 
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,

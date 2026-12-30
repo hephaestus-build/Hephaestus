@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.ReportedProblem;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.CredentialUse;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionConfig.CredentialUse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;

@@ -16,8 +16,8 @@ import org.junit.jupiter.api.Test;
  * Guards the structural inversion of the Outline documentation read path.
  *
  * <p>The {@code agent} module consumes a workspace's mirrored Outline documents only through the
- * {@code work.docs.item} SPI ({@code DocumentProjection}), which {@code work.outline} implements. The
- * agent never imports an {@code work.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
+ * {@code work.docs.item} SPI ({@code DocumentProjection}), which {@code work.integrations.outline} implements. The
+ * agent never imports an {@code work.integrations.outline} type ({@link PracticeReviewModuleBoundaryTest} forbids it
  * for the agent module). The agent must also:
  *
  * <ul>
@@ -85,7 +85,7 @@ class AgentOutlineReadPathBoundaryTest extends HephaestusArchitectureTest {
         }
         assertThat(offenders)
                 .as("agent source files must not embed raw SQL against Outline's private table (outline_document) — "
-                        + "read it through the work.docs.item SPI implemented by work.outline")
+                        + "read it through the work.docs.item SPI implemented by work.integrations.outline")
                 .isEmpty();
     }
 }

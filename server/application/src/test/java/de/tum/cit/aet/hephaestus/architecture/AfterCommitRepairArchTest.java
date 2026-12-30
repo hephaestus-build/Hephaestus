@@ -82,7 +82,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "reviews.job.ReviewJobCompletionService.tick",
                             true)),
             Map.entry(
-                    "mentor.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
+                    "mentor.integrations.slack.sync.SlackChannelSyncRequest.onChannelConsentActivated",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns.tick asks the Slack runner which active channels still wait for their first read.",
@@ -103,7 +103,7 @@ class AfterCommitRepairArchTest extends HephaestusArchitectureTest {
                             "work.sync.SyncRuns.tick",
                             true)),
             Map.entry(
-                    "work.scm.github.commit.CommitEnrichmentEventListener.onCommitCreated",
+                    "work.integrations.github.commit.CommitEnrichmentEventListener.onCommitCreated",
                     new Repair(
                             RepairKind.POLL,
                             "SyncRuns starts the GitHubScopeSync of each workspace, whose GitHubDataSyncService enrichment selects commits"

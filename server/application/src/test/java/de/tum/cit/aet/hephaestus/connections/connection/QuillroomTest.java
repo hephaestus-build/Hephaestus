@@ -11,15 +11,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventKindConverter;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
-import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectableTool;
+import de.tum.cit.aet.hephaestus.connections.integrations.ConnectionStrategy;
+import de.tum.cit.aet.hephaestus.connections.integrations.HeldResources;
+import de.tum.cit.aet.hephaestus.connections.integrations.TokenCheck;
+import de.tum.cit.aet.hephaestus.connections.integrations.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentItemDescriptor;
-import de.tum.cit.aet.hephaestus.work.provider.quillroom.QuillroomWork;
+import de.tum.cit.aet.hephaestus.work.integrations.quillroom.QuillroomWork;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -39,7 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 class QuillroomTest extends BaseUnitTest {
     @ComponentScan(
-            basePackages = {"de.tum.cit.aet.hephaestus.connections.provider", "de.tum.cit.aet.hephaestus.work.provider"
+            basePackages = {
+                "de.tum.cit.aet.hephaestus.connections.integrations",
+                "de.tum.cit.aet.hephaestus.work.integrations"
             },
             useDefaultFilters = false,
             includeFilters = @ComponentScan.Filter(TestComponent.class))

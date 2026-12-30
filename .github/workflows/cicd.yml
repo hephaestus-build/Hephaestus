@@ -1055,8 +1055,8 @@ jobs:
               - 'server/application/src/main/java/**/connections/connection/CreateWorkspaceRequestDTO.java'
               - 'server/application/src/main/java/**/workspaces/adapter/NewWorkspacesAdapter.java'
               - 'server/application/src/main/java/**/connections/connection/WorkspaceTokens.java'
-              - 'server/application/src/main/java/**/connections/provider/calls/**'
-              - 'server/application/src/main/java/**/connections/provider/{github,gitlab}/{client,connection}/**'
+              - 'server/application/src/main/java/**/connections/integrations/calls/**'
+              - 'server/application/src/main/java/**/connections/integrations/{github,gitlab}/{client,connection}/**'
             # What a cluster install of the chart exercises: the chart, its scripts, the server's sandbox
             # runtime and what it binds, and the agent image that its sandboxes run. A change to the
             # one-host platform files runs it too; the k3s smoke itself runs only at a release or by

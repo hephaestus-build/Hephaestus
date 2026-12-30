@@ -76,7 +76,8 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
     void shouldFindAnEntryPointAndAScheduleButNotAnAdapterOrAWorker() {
         var fixtures = new ClassFileImporter().importClasses(ReviewIntake.class, Worker.class, Sweeps.class);
         assertThat(entryPoints(fixtures)).containsExactly(ReviewIntake.class.getName());
-        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.slack.webhook").matches())
+        assertThat(ADAPTER.matcher(BASE_PACKAGE + ".mentor.integrations.slack.webhook")
+                        .matches())
                 .isTrue();
         assertThat(ADAPTER.matcher(BASE_PACKAGE + ".connections.inbox").matches())
                 .isFalse();
@@ -84,7 +85,9 @@ class EntryPointArchTest extends HephaestusArchitectureTest {
                 .isFalse();
         assertThat(scheduled(fixtures)).containsExactly(Sweeps.class.getName() + ".sweep");
         assertThat(List.of(
-                        "mentor.conversation.turn.Sweeps.sweep", "mentor.slack.Sweeps.sweep", "mentor.NewSweeps.sweep"))
+                        "mentor.conversation.turn.Sweeps.sweep",
+                        "mentor.integrations.slack.Sweeps.sweep",
+                        "mentor.NewSweeps.sweep"))
                 .filteredOn(EntryPointArchTest::inDomain)
                 .containsExactly("mentor.NewSweeps.sweep");
     }

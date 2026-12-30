@@ -856,8 +856,8 @@ The source of each document is in the module that owns its data:
 | `user.json`, `workspace.json`, `practice_catalog.json`, `practice_profile.json`, and `delivered_feedback.json` with the item path `delivered_feedback/<id>` | `mentor/context/providers/conversation/` |
 | `results_history.json` and `review_attempts.json`, and the item paths `results_history/<id>` and `review_attempts/<kind>/<id>` | `ResultHistoryContentSource` and `ReviewAttemptsContentSource` in `mentor/agent/context/providers/conversation/` |
 | `recent_authored_work.json`, `activity.json`, `merge_readiness.json`, and the item paths `merge_readiness/<id>` and `issue/<id>` | `work/scm/context/` |
-| `slack_conversations.json` | `mentor/slack/capture/SlackThreadsCaptureSource` |
-| `outline_docs.json` | `mentor/outline/capture/DocumentCaptureSource` |
+| `slack_conversations.json` | `mentor/integrations/slack/capture/SlackThreadsCaptureSource` |
+| `outline_docs.json` | `mentor/integrations/outline/capture/DocumentCaptureSource` |
 
 An admitted entry in `delivered_feedback.json` can include `developerResponse.resolution` from the developer's recorded response.
 An omitted response is unknown.

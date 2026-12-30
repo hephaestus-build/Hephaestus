@@ -22,7 +22,7 @@ de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackMessages.java SLA
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSlackReplies.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/ConversationTurn.java SLACK
 de/tum/cit/aet/hephaestus/mentor/conversation/adapter/ConversationSlackReplyLocators.java SLACK
-de/tum/cit/aet/hephaestus/delivery/action/DeliveryKeys.java SLACK
+de/tum/cit/aet/hephaestus/actions/action/DeliveryKeys.java SLACK
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java GITHUB
 de/tum/cit/aet/hephaestus/accounts/auth/config/AuthSecurityConfig.java OUTLINE
 de/tum/cit/aet/hephaestus/accounts/auth/domain/AccountRepository.java GITHUB

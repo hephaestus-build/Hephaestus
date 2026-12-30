@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.integrations.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.integrations.WorkspaceConnectionRef;
 import java.util.List;
 
 /** What the connections know about an access token that a person made and whose revocation is open. */

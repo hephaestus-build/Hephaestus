@@ -236,7 +236,7 @@ class ProviderCouplingArchTest {
                     .isFalse();
             assertThat(inFamily(Path.of("other", "work", family, "Probe.java"))).isFalse();
         }
-        for (String neutral : Set.of("connections/connection", "work/api", "delivery/spi", "workspaces/spi")) {
+        for (String neutral : Set.of("connections/connection", "work/api", "actions/spi", "workspaces/spi")) {
             assertThat(checked)
                     .as("neutral sources in %s", neutral)
                     .anyMatch(source -> source.startsWith(SOURCES.resolve(ROOT).resolve(neutral)));
@@ -262,10 +262,10 @@ class ProviderCouplingArchTest {
 
     @Test
     void shouldRefuseBothSourceReferencesAndNamesInStoredQueries() throws IOException {
-        var shared = ROOT.resolve("work/provider/Query.java");
-        var adapter = ROOT.resolve("work/provider/github/Query.java");
+        var shared = ROOT.resolve("work/integrations/Query.java");
+        var adapter = ROOT.resolve("work/integrations/github/Query.java");
         var unit = parse("""
-                import de.tum.cit.aet.hephaestus.connections.provider.gitlab.Client;
+                import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.Client;
                 class Query {
                     Object kind = IntegrationKind.GITHUB;
                     String sql = "select 1 where provider = 'outline'";

@@ -174,7 +174,7 @@ class AssessmentBoundaryArchitectureTest extends HephaestusArchitectureTest {
                     BASE_PACKAGE + ".mentor.memory..",
                     BASE_PACKAGE + ".mentor.plan..",
                     BASE_PACKAGE + ".mentor.relationship..",
-                    BASE_PACKAGE + ".mentor.slack.."));
+                    BASE_PACKAGE + ".mentor.integrations.slack.."));
 
     @Test
     void shouldGiveBoardFeedbackNothingAboutItsRequester() {

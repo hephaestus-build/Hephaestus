@@ -44,7 +44,7 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
     void shouldHoldANewPackageOfTheMentor() {
         assertThat(holds("mentor.unheard")).isTrue();
         assertThat(holds("mentor.slacks")).isTrue();
-        assertThat(holds("mentor.slack.unheard")).isFalse();
+        assertThat(holds("mentor.integrations.slack.unheard")).isFalse();
         assertThat(holds("mentoring")).isFalse();
     }
 
@@ -69,7 +69,8 @@ class MentoringModulesTest extends HephaestusArchitectureTest {
         assertThat(MentoringModules.withoutCode(ARRIVED, names(JavaClass::getName)))
                 .isEmpty();
         assertThat(MentoringModules.withoutCode(
-                        Set.of("mentor.slack", "mentor.gone", "mentor.review.Gone"), names(JavaClass::getName)))
+                        Set.of("mentor.integrations.slack", "mentor.gone", "mentor.review.Gone"),
+                        names(JavaClass::getName)))
                 .containsExactly("mentor.gone", "mentor.review.Gone");
     }
 
