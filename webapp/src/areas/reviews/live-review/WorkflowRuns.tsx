@@ -48,9 +48,13 @@ function spanOf(
 		tone: TONE[state],
 		open: span !== undefined && span.end === undefined && isOpen(state),
 		pending: span === undefined,
-		start: span?.start ?? axis.start,
+		// The axis counts from the start of the review, so a tick is a time since then, not a date.
+		start: (span?.start ?? axis.start) - axis.start,
 		duration: span ? Math.max(0, end - span.start) : 0,
-		segments: span?.model?.map((part) => ({ start: part.start, duration: part.end - part.start })),
+		segments: span?.model?.map((part) => ({
+			start: part.start - axis.start,
+			duration: part.end - part.start,
+		})),
 		children,
 	};
 }
@@ -189,7 +193,7 @@ export function WorkflowRuns({
 						aria-label="Steps"
 						spanLabel="Step"
 						items={items}
-						range={[axis.start, axis.end]}
+						range={[0, axis.end - axis.start]}
 						format={(value) => durationText(value / 1000)}
 						defaultExpanded={review.runs.flatMap((run) => [run.id, ...opened(run, run.steps)])}
 						value={toValue(review, selected)}
