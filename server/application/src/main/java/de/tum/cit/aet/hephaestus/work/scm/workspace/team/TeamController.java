@@ -40,8 +40,8 @@ public class TeamController {
             summary = "List teams",
             description = "Workspace admins can list all teams. The team list for members omits hidden teams and their"
                     + " subteams. Members see a secret team only when they are in it. A private group is not a secret"
-                    + " team. Members see a repository and its labels when Hephaestus confirms that every current"
-                    + " member can read it on the provider.")
+                    + " team. Members see a repository when Hephaestus confirms that every current member can read it"
+                    + " on the provider.")
     public ResponseEntity<List<TeamInfoDTO>> getAllTeams(WorkspaceContext workspaceContext) {
         log.debug("Listing teams: workspaceId={}", workspaceContext.id());
         return ResponseEntity.ok(teamService.getAllTeams(workspaceContext.id()));
@@ -58,28 +58,6 @@ public class TeamController {
 
         if (!teamService.updateTeamVisibility(workspaceContext.id(), id, request.hidden())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "This workspace has no such team.");
-        }
-        return ResponseEntity.ok().build();
-    }
-
-    @PatchMapping("/{teamId}/repositories/{repositoryId}/visibility")
-    @Operation(summary = "Show or hide a repository in this team's activity")
-    @RequireAtLeastWorkspaceAdmin
-    @AuditExempt(reason = "repository visibility is a reporting view; grants no access")
-    public ResponseEntity<Void> updateRepositoryVisibility(
-            WorkspaceContext workspaceContext,
-            @PathVariable Long teamId,
-            @PathVariable Long repositoryId,
-            @Valid @RequestBody VisibilityUpdateDTO request) {
-        log.info(
-                "Updating repository visibility: repositoryId={}, teamId={}, workspaceId={}",
-                repositoryId,
-                teamId,
-                workspaceContext.id());
-
-        if (!teamService.updateRepositoryVisibility(workspaceContext.id(), teamId, repositoryId, request.hidden())) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND, "This workspace has no such team, or the team has no such repository.");
         }
         return ResponseEntity.ok().build();
     }

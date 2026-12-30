@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.team;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team.Privacy;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
@@ -18,7 +16,7 @@ import java.util.Set;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-@Schema(description = "Detailed information about a team including members, repositories, and labels")
+@Schema(description = "Detailed information about a team including members and repositories")
 public record TeamInfoDTO(
         @NonNull @Schema(description = "Unique identifier of the team")
         Long id,
@@ -55,9 +53,6 @@ public record TeamInfoDTO(
         @NonNull @Schema(description = "Repositories the team has access to")
         List<RepositoryInfoDTO> repositories,
 
-        @NonNull @Schema(description = "Labels configured as filters for this team")
-        List<LabelInfoDTO> labels,
-
         @NonNull @Schema(description = "Members of the team (excluding bots)")
         List<UserInfoDTO> members,
 
@@ -69,22 +64,20 @@ public record TeamInfoDTO(
 
         @NonNull @Schema(description = "Count of repository permissions")
         Integer repoPermissionCount) {
-    public record Scope(Set<Long> hiddenRepoIds, Set<Long> monitoredRepoIds, Set<Long> hiddenMemberIds) {}
+    public record Scope(Set<Long> monitoredRepoIds, Set<Long> hiddenMemberIds) {}
 
     /**
      * Creates a TeamInfoDTO from a Team entity using scope-specific settings.
      *
-     * <p>This method applies scope-specific visibility and label settings,
-     * enabling different configurations for the same team across multiple scopes.
+     * <p>The same team can be hidden in one scope and shown in another.
      *
      * @param team the team entity
      * @param isHidden whether the team is hidden in this scope
-     * @param scopeLabels labels configured as filters for this team in this scope
      * @param scope repositories and members visible in this workspace
      * @return the DTO with scope-specific settings applied
      */
     public static TeamInfoDTO fromTeamWithScopeSettings(
-            Team team, boolean isHidden, Set<Label> scopeLabels, Scope scope, ScmReferences.Page page) {
+            Team team, boolean isHidden, Scope scope, ScmReferences.Page page) {
         // A team's permissions span its whole organization; the workspace shows only the repositories it monitors.
         List<TeamRepositoryPermission> monitored = team.getRepoPermissions().stream()
                 .filter(permission -> scope.monitoredRepoIds()
@@ -153,15 +146,7 @@ public record TeamInfoDTO(
                 team.getOrganizationLogin(),
                 isHidden,
                 monitored.stream()
-                        .map(permission -> RepositoryInfoDTO.from(
-                                permission.getRepository(),
-                                page,
-                                true,
-                                scope.hiddenRepoIds()
-                                        .contains(permission.getRepository().getId())))
-                        .toList(),
-                scopeLabels.stream()
-                        .map(label -> LabelInfoDTO.fromLabel(label, page, true))
+                        .map(permission -> RepositoryInfoDTO.from(permission.getRepository(), page))
                         .toList(),
                 own.stream().map(TeamRosterMemberDTO::user).toList(),
                 own.size(),

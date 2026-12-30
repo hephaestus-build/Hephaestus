@@ -1524,4 +1524,16 @@ ALTER TABLE public.slack_monitored_channel
 ALTER TABLE public.slack_thread DROP COLUMN has_unstored_reply;
         </sql></rollback>
     </changeSet>
+
+    <changeSet author="hephaestus" id="1798560698824-46">
+        <comment>A team no longer chooses which repositories and labels count for it. The stored choices go with their tables.</comment>
+        <sql>
+SET LOCAL lock_timeout = '5s';
+DROP TABLE IF EXISTS public.workspace_team_label_filter;
+DROP TABLE IF EXISTS public.workspace_team_repository_settings;
+        </sql>
+        <rollback>
+            <stop>Restore the verified database backup from before the repository connection migration.</stop>
+        </rollback>
+    </changeSet>
 </databaseChangeLog>

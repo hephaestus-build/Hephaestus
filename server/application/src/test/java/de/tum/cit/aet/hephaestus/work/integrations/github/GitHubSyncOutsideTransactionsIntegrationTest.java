@@ -899,7 +899,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "shared-slug-" + repositoryId;
         String member = "renamed-member-" + repositoryId;
         long team = syncedTeam(renamed, slug, member);
-        storeSettings(team);
+        hide(team);
         Organization successor = renameAndPassOnTheName(renamed);
         serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
 
@@ -942,7 +942,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "unclaimed-" + repositoryId;
         String member = "unclaimed-member-" + repositoryId;
         long team = syncedTeam(own, slug, member);
-        storeSettings(team);
+        hide(team);
         jdbc.update("UPDATE team SET organization_id = NULL, organization_missing_since = now() WHERE id = ?", team);
         if (anotherSyncsFirst) {
             Organization other = renameAndPassOnTheName(own);
@@ -951,7 +951,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             teams().syncTeamsForOrganization(workspaceId, other.getLogin());
             assertThat(jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team))
                     .isNull();
-            assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+            assertThat(hidden(team)).isTrue();
         }
         serve(teamListing(
                 own,
@@ -975,10 +975,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "unclaimed-" + repositoryId;
         String member = "unclaimed-member-" + repositoryId;
         long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
-        storeSettings(team);
+        hide(team);
 
         deleteUnclaimedTeamsOnDay(1);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+        assertThat(hidden(team)).isTrue();
 
         if (listedOnDayFive) assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
         finishTeamSyncOnDay(5);
@@ -988,7 +988,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             assertTeamIsWhole(team, own, slug, member);
         } else {
             assertThat(teamExists(team)).isFalse();
-            assertThat(settingsOf(team)).isEmpty();
+            assertThat(hidden(team)).isFalse();
         }
     }
 
@@ -1010,13 +1010,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "unclaimed-" + repositoryId;
         String member = "unclaimed-member-" + repositoryId;
         long team = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
-        storeSettings(team);
+        hide(team);
         finishTeamSyncOnDay(-60);
         var lifecycle = context.getBean(WorkspaceLifecycleService.class);
         lifecycle.suspendWorkspace(workspaceSlug());
 
         deleteUnclaimedTeamsOnDay(40);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+        assertThat(hidden(team)).isTrue();
 
         lifecycle.resumeWorkspace(workspaceSlug());
         assertThat(syncedTeam(own, slug, member)).isEqualTo(team);
@@ -1030,7 +1030,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldDeleteATeamWithTheNextRunWhenItsSuspendedWorkspaceIsPurged() {
         String unique = "unclaimed-" + repositoryId;
         long team = teamThatTheUpgradeLeftWithoutAnOrganization(organization(), unique, unique + "-member");
-        storeSettings(team);
+        hide(team);
         var lifecycle = context.getBean(WorkspaceLifecycleService.class);
         lifecycle.suspendWorkspace(workspaceSlug());
         deleteUnclaimedTeamsOnDay(40);
@@ -1040,6 +1040,49 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         deleteUnclaimedTeamsOnDay(41);
 
         assertThat(teamExists(team)).isFalse();
+    }
+
+    @Test
+    void shouldKeepAHiddenTeamAndEveryPersonAndUsedMembershipWhenTheDailyDeletionTakesAnUnclaimedTeam() {
+        Organization own = organization();
+        String slug = "unclaimed-" + repositoryId;
+        String member = "unclaimed-member-" + repositoryId;
+        long gone = teamThatTheUpgradeLeftWithoutAnOrganization(own, slug, member);
+        long hiddenTeam = teamWithTheMembersOf(gone, 7_920_000L + gitHubId, null);
+        hide(hiddenTeam);
+        long used = teamWithTheMembersOf(gone, 7_930_000L + gitHubId, own.getId());
+
+        deleteUnclaimedTeamsOnDay(31);
+
+        assertThat(teamExists(gone)).isFalse();
+        assertThat(hidden(hiddenTeam)).isTrue();
+        assertThat(membersOf(hiddenTeam)).containsExactly(member);
+        assertThat(membersOf(used)).containsExactly(member);
+    }
+
+    /** Another team with the same members: of the organization, or without one as the upgrade leaves it. */
+    private long teamWithTheMembersOf(long team, long nativeId, @Nullable Long organizationId) {
+        long created = Objects.requireNonNull(
+                jdbc.queryForObject("""
+                INSERT INTO team (name, slug, organization_id, organization_missing_since, privacy, native_id, provider_id,
+                    created_at, updated_at)
+                SELECT name, slug || '-' || ?::text, ?::bigint, CASE WHEN ?::bigint IS NULL THEN now() END, privacy, ?,
+                    provider_id, now(), now()
+                FROM team WHERE id = ? RETURNING id
+                """, Long.class, nativeId, organizationId, organizationId, nativeId, team));
+        jdbc.update(
+                "INSERT INTO team_membership (team_id, user_id, role) SELECT ?, user_id, role FROM team_membership"
+                        + " WHERE team_id = ?",
+                created,
+                team);
+        return created;
+    }
+
+    private List<@Nullable String> membersOf(long team) {
+        return jdbc.queryForList(
+                "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                String.class,
+                team);
     }
 
     private long teamThatTheUpgradeLeftWithoutAnOrganization(Organization organization, String slug, String member) {
@@ -1105,48 +1148,28 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         return organizations.saveAndFlush(successor);
     }
 
-    /** What a person set for the team in the workspace: whether it is hidden, a hidden repository and a label. */
-    private void storeSettings(long team) {
-        serve(labelPage());
-        labels().syncLabelsForRepository(workspaceId, repositoryId);
+    /** What a person set for the team in the workspace: that it is hidden. */
+    private void hide(long team) {
         jdbc.update(
                 "INSERT INTO workspace_team_settings (workspace_id, team_id, hidden) VALUES (?, ?, true)",
                 workspaceId,
                 team);
-        jdbc.update("""
-                INSERT INTO workspace_team_repository_settings
-                    (workspace_id, team_id, repository_id, hidden_from_contributions)
-                VALUES (?, ?, ?, true)
-                """, workspaceId, team, repositoryId);
-        jdbc.update("""
-                INSERT INTO workspace_team_label_filter (workspace_id, team_id, label_id)
-                SELECT ?, ?, id FROM label WHERE repository_id = ?
-                """, workspaceId, team, repositoryId);
     }
 
-    private List<@Nullable String> settingsOf(long team) {
-        return jdbc.queryForList("""
-                SELECT 'label' FROM workspace_team_label_filter WHERE team_id = ?
-                UNION ALL SELECT 'repository' FROM workspace_team_repository_settings WHERE team_id = ?
-                UNION ALL SELECT 'team' FROM workspace_team_settings WHERE team_id = ?
-                ORDER BY 1
-                """, String.class, team, team, team);
+    private boolean hidden(long team) {
+        return !jdbc.queryForList("SELECT 1 FROM workspace_team_settings WHERE team_id = ? AND hidden", team)
+                .isEmpty();
     }
 
     private void assertTeamIsWhole(long team, Organization organization, String slug, String member) {
         assertThat(jdbc.queryForMap("SELECT organization_id, slug FROM team WHERE id = ?", team))
                 .containsEntry("organization_id", organization.getId())
                 .containsEntry("slug", slug);
-        assertThat(jdbc.queryForList(
-                        "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id"
-                                + " = ?",
-                        String.class,
-                        team))
-                .containsExactly(member);
+        assertThat(membersOf(team)).containsExactly(member);
         assertThat(jdbc.queryForList(
                         "SELECT repository_id FROM team_repository_permission WHERE team_id = ?", Long.class, team))
                 .containsExactly(repositoryId);
-        assertThat(settingsOf(team)).containsExactly("label", "repository", "team");
+        assertThat(hidden(team)).isTrue();
     }
 
     @ParameterizedTest

@@ -1,4 +1,4 @@
-import type { LabelInfo, TeamInfo, RepositoryInfo } from "@/api/types.gen";
+import type { TeamInfo } from "@/api/types.gen";
 import { refText } from "@/integrations/items/sentence";
 import { workSourceSettings } from "@/integrations/setup";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -16,8 +16,6 @@ const nestedHeadingLevel = (level: HeadingLevel): HeadingLevel =>
 
 export interface TeamChangesPending {
 	teamVisibility: (teamId: number) => boolean;
-	repositoryVisibility: (teamId: number, repositoryId: number) => boolean;
-	label: (teamId: number, labelId: number) => boolean;
 }
 
 export interface TeamTreeProps {
@@ -27,14 +25,6 @@ export interface TeamTreeProps {
 	headingLevel?: HeadingLevel;
 	pending?: TeamChangesPending;
 	onToggleVisibility: (teamId: number, hidden: boolean) => void | Promise<void>;
-	onToggleRepositoryVisibility: (
-		teamId: number,
-		repositoryId: number,
-		hidden: boolean,
-	) => void | Promise<void>;
-	onAddLabel?: (teamId: number, labelId: number) => Promise<void>;
-	onRemoveLabel?: (teamId: number, labelId: number) => Promise<void>;
-	getCatalogLabels: (repo: RepositoryInfo) => LabelInfo[];
 }
 
 export function TeamTree({
@@ -44,10 +34,6 @@ export function TeamTree({
 	headingLevel = 2,
 	pending,
 	onToggleVisibility,
-	onToggleRepositoryVisibility,
-	onAddLabel,
-	onRemoveLabel,
-	getCatalogLabels,
 }: TeamTreeProps) {
 	const children = (childrenMap.get(team.id) ?? []).filter((c) => displaySet.has(c.id));
 	return (
@@ -68,19 +54,7 @@ export function TeamTree({
 								refText(a.reference, "placed").localeCompare(refText(b.reference, "placed")),
 							)
 							.map((repo) => (
-								<RepositoryCard
-									key={repo.id}
-									repository={repo}
-									team={team}
-									catalogLabels={getCatalogLabels(repo)}
-									visibilityPending={pending?.repositoryVisibility(team.id, repo.id)}
-									isLabelPending={pending && ((labelId) => pending.label(team.id, labelId))}
-									onAddLabel={onAddLabel}
-									onRemoveLabel={onRemoveLabel}
-									onToggleVisibility={async (hidden: boolean) =>
-										onToggleRepositoryVisibility(team.id, repo.id, hidden)
-									}
-								/>
+								<RepositoryCard key={repo.id} repository={repo} muted={team.hidden} />
 							))}
 					</div>
 				) : (
@@ -103,10 +77,6 @@ export function TeamTree({
 							pending={pending}
 							headingLevel={nestedHeadingLevel(headingLevel)}
 							onToggleVisibility={onToggleVisibility}
-							onToggleRepositoryVisibility={onToggleRepositoryVisibility}
-							onAddLabel={onAddLabel}
-							onRemoveLabel={onRemoveLabel}
-							getCatalogLabels={getCatalogLabels}
 						/>
 					))}
 				</div>

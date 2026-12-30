@@ -576,19 +576,9 @@ const appRepository = {
 	name: "app",
 	nameWithOwner: "acme/app",
 	htmlUrl: "https://github.com/acme/app",
-	hiddenFromContributions: false,
-};
-const bugLabel = {
-	id: 9,
-	reference: exampleWireReference({ provider: "GITHUB", kind: "scm.label", id: "9", title: "bug" }),
-	name: "bug",
-	color: "d73a4a",
-	repository: appRepository,
 };
 const teams: TeamInfo[] = mockTeams.map((team, index) =>
-	index === 0
-		? { ...team, repositories: [{ ...appRepository, labels: [bugLabel] }], labels: [] }
-		: team,
+	index === 0 ? { ...team, repositories: [appRepository] } : team,
 );
 
 const slackChannels = [

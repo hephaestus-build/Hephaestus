@@ -1,15 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelInfoDTO;
-import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMemberRole;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
@@ -45,7 +41,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -76,19 +71,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private RepositoryRepository repositoryRepository;
 
     @Autowired
-    private LabelRepository labelRepository;
-
-    @Autowired
     private WorkspaceTeamSettingsRepository teamSettingsRepository;
 
     @Autowired
     private WorkspaceTeamSettingsService teamSettingsService;
-
-    @Autowired
-    private WorkspaceTeamRepositorySettingsRepository repositorySettingsRepository;
-
-    @Autowired
-    private WorkspaceTeamLabelFilterRepository labelFilterRepository;
 
     @Autowired
     private RepositoryToMonitorRepository monitorRepository;
@@ -110,7 +96,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     private Workspace workspace;
     private Team team;
     private Repository repository;
-    private Label label;
 
     @BeforeEach
     void setUp() {
@@ -122,7 +107,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         workspace = workspaceRepository.save(workspace);
         team = createTeam("platform", login);
         repository = createRepository(org + "/service");
-        label = createLabel("backend", repository);
         connectActivitySource(workspace, ensureGitHubProvider());
         WorkspaceTestFixtures.linkOrganization(workspace, organization(login).getId());
         monitor(workspace, repository);
@@ -131,59 +115,19 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
-    void shouldNotFindARepositoryThatOnlyAnotherWorkspaceMonitors() {
+    void shouldListNoRepositoryThatOnlyAnotherWorkspaceMonitors() {
         User otherOwner = persistUser("team-settings-other-" + System.nanoTime());
         String otherOrg = "team-settings-other-org-" + System.nanoTime();
         Workspace other = createWorkspace(
                 "team-settings-other-" + System.nanoTime(), "Other", otherOrg, AccountType.ORG, otherOwner);
         connectActivitySource(other, ensureGitHubProvider());
         Repository unmonitored = createRepository(otherOrg + "/private");
-        Label unmonitoredLabel = createLabel("bug", unmonitored);
         monitor(other, unmonitored);
         permissionRepository.save(
                 new TeamRepositoryPermission(team, unmonitored, TeamRepositoryPermission.PermissionLevel.READ));
-        // A filter that an earlier version stored for that repository.
-        labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace.getId(), team, unmonitoredLabel));
-
-        webTestClient
-                .put()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        unmonitoredLabel.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectHeader()
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
-        webTestClient
-                .patch()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/repositories/{repositoryId}/visibility",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        unmonitored.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("hidden", true))
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectHeader()
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
-
-        assertThat(repositorySettingsRepository.findById(
-                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), unmonitored.getId())))
-                .isEmpty();
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
-                .extracting(filter -> filter.getLabel().getId())
-                .containsExactly(unmonitoredLabel.getId());
         TeamInfoDTO listed = listedTeam();
         assertThat(listed.repositories())
                 .noneSatisfy(info -> assertThat(info.id()).isEqualTo(unmonitored.getId()));
-        assertThat(listed.labels()).extracting(LabelInfoDTO::id).doesNotContain(unmonitoredLabel.getId());
     }
 
     @Test
@@ -196,33 +140,22 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         repository.setPrivate(true);
         repositoryRepository.saveAndFlush(repository);
         var restricted = createRepository(workspace.getAccountLogin() + "/restricted");
-        var restrictedLabel = createLabel("restricted", restricted);
-        var labelOnly = createRepository(workspace.getAccountLogin() + "/label-only");
-        var labelOnlyFilter = createLabel("label-only", labelOnly);
         monitor(workspace, restricted);
-        monitor(workspace, labelOnly);
         for (var permitted : List.of(repository, restricted)) {
             permissionRepository.save(
                     new TeamRepositoryPermission(team, permitted, TeamRepositoryPermission.PermissionLevel.READ));
         }
-        for (var filter : List.of(label, restrictedLabel, labelOnlyFilter)) {
-            labelFilterRepository.save(new WorkspaceTeamLabelFilter(workspace.getId(), team, filter));
-        }
-        WorkspaceTestFixtures.everyMemberReads(jdbc, workspace.getId(), List.of(restricted.getId(), labelOnly.getId()));
+        WorkspaceTestFixtures.everyMemberReads(jdbc, workspace.getId(), List.of(restricted.getId()));
 
         var adminTeam = listedTeam();
         assertThat(adminTeam.repositories())
                 .extracting(RepositoryInfoDTO::id)
                 .containsExactlyInAnyOrder(repository.getId(), restricted.getId());
-        assertThat(adminTeam.labels())
-                .extracting(LabelInfoDTO::id)
-                .containsExactlyInAnyOrder(label.getId(), restrictedLabel.getId(), labelOnlyFilter.getId());
         assertThat(adminTeam.repoPermissionCount()).isEqualTo(2);
 
         Consumer<HttpHeaders> asMember = headers -> headers.setBearerAuth("mock-jwt-user-sub-" + accountId(member));
         assertThat(listedTeams(asMember)).singleElement().satisfies(shown -> {
             assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
-            assertThat(shown.labels()).extracting(LabelInfoDTO::id).containsExactly(label.getId());
             assertThat(shown.repoPermissionCount()).isEqualTo(1);
         });
         webTestClient
@@ -264,10 +197,9 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         // One read of both collections returns a row for every pair of permission and membership.
         assertThat(larger.sql())
                 .noneMatch(sql -> sql.contains("team_repository_permission") && sql.contains("team_membership"));
-        for (TeamInfoDTO shown : List.of(listedTeam(), addLabel())) {
-            assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
-            assertThat(shown.members()).hasSize(2);
-        }
+        var shown = listedTeam();
+        assertThat(shown.repositories()).extracting(RepositoryInfoDTO::id).containsExactly(repository.getId());
+        assertThat(shown.members()).hasSize(2);
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/teams", workspace.getWorkspaceSlug())
@@ -277,45 +209,6 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isOk()
                 .expectBody(String.class)
                 .value(body -> assertThat(body).contains(member.getLogin()).doesNotContain(address, "\"email\""));
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldKeepOneLabelFilterWhenTheSameLabelIsAddedTwice() {
-        addLabel();
-        TeamInfoDTO team = addLabel();
-
-        assertThat(team.labels()).extracting(LabelInfoDTO::id).containsExactly(label.getId());
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
-                .singleElement()
-                .satisfies(filter -> assertThat(filter.getLabel().getId()).isEqualTo(label.getId()));
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldDeleteTheLabelFilterWhenTheLabelIsRemoved() {
-        addLabel();
-
-        for (int attempt = 0; attempt < 2; attempt++) {
-            TeamInfoDTO team = Objects.requireNonNull(webTestClient
-                    .delete()
-                    .uri(
-                            "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                            workspace.getWorkspaceSlug(),
-                            this.team.getId(),
-                            label.getId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(TeamInfoDTO.class)
-                    .returnResult()
-                    .getResponseBody());
-
-            assertThat(team.labels()).isEmpty();
-            assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), this.team.getId()))
-                    .isEmpty();
-        }
     }
 
     @Test
@@ -483,127 +376,39 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     @WithAdminUser
-    void shouldShowRepositoryVisibilityForTheTeamAndWorkspaceThatSetIt() {
-        staff(team, repository);
-        var second = createTeam("data", Objects.requireNonNull(team.getOrganizationLogin()));
-        staff(second, repository);
-
-        var other = createWorkspace(
-                "other-visibility-" + System.nanoTime(),
-                "Other visibility",
-                "other-visibility-org",
-                AccountType.ORG,
-                persistUser("other-visibility-owner"));
-        // A setting stored when the other workspace was bound to this organization.
-        var otherSetting = new WorkspaceTeamRepositorySettings(other.getId(), second, repository);
-        otherSetting.setHiddenFromContributions(true);
-        repositorySettingsRepository.save(otherSetting);
-
-        setRepositoryHidden(true);
-        assertThat(listedTeams(TestAuthUtils.withCurrentUser()))
-                .extracting(
-                        shown -> shown.id(),
-                        shown -> shown.repositories().getFirst().hiddenFromContributions())
-                .containsExactlyInAnyOrder(tuple(team.getId(), true), tuple(second.getId(), false));
-        assertThat(addLabel().repositories())
-                .singleElement()
-                .extracting(RepositoryInfoDTO::hiddenFromContributions)
-                .isEqualTo(true);
-        assertThat(repositorySettingsRepository.findById(
-                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
-                .hasValueSatisfying(settings ->
-                        assertThat(settings.isHiddenFromContributions()).isTrue());
-
-        setRepositoryHidden(false);
-        assertThat(listedTeam().repositories())
-                .singleElement()
-                .extracting(RepositoryInfoDTO::hiddenFromContributions)
-                .isEqualTo(false);
-
-        assertThat(repositorySettingsRepository.findById(
-                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
-                .hasValueSatisfying(settings ->
-                        assertThat(settings.isHiddenFromContributions()).isFalse());
-    }
-
-    @Test
-    @WithAdminUser
     void shouldRejectMissingNullAndPrimitiveVisibilityBodiesWithoutChangingSettings() {
-        for (String suffix : List.of(
-                "/" + team.getId() + "/visibility",
-                "/" + team.getId() + "/repositories/" + repository.getId() + "/visibility")) {
-            String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/teams" + suffix;
-            for (String body : List.of("{}", "{\"hidden\":null}", "true")) {
-                webTestClient
-                        .patch()
-                        .uri(path)
-                        .headers(TestAuthUtils.withCurrentUser())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .bodyValue(body)
-                        .exchange()
-                        .expectStatus()
-                        .isBadRequest()
-                        .expectBody(Void.class);
-            }
+        String path = "/workspaces/" + workspace.getWorkspaceSlug() + "/teams/" + team.getId() + "/visibility";
+        for (String body : List.of("{}", "{\"hidden\":null}", "true")) {
             webTestClient
                     .patch()
-                    .uri(path + "?hidden=true&hiddenFromContributions=true")
+                    .uri(path)
                     .headers(TestAuthUtils.withCurrentUser())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue(body)
                     .exchange()
                     .expectStatus()
                     .isBadRequest()
                     .expectBody(Void.class);
-            webTestClient
-                    .post()
-                    .uri(path)
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .bodyValue(Map.of("hidden", true))
-                    .exchange()
-                    .expectStatus()
-                    .isEqualTo(405)
-                    .expectBody(Void.class);
-        }
-        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
-                .isEmpty();
-        assertThat(repositorySettingsRepository.findById(
-                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
-                .isEmpty();
-    }
-
-    @Test
-    @WithAdminUser
-    void shouldNotAddOrRemoveALabelForAnotherWorkspacesTeam() {
-        Team foreign = createTeam("foreign", "another-org");
-        for (String method : List.of("PUT", "DELETE")) {
-            webTestClient
-                    .method(HttpMethod.valueOf(method))
-                    .uri(
-                            "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                            workspace.getWorkspaceSlug(),
-                            foreign.getId(),
-                            label.getId())
-                    .headers(TestAuthUtils.withCurrentUser())
-                    .exchange()
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
         }
         webTestClient
-                .put()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        Long.MAX_VALUE)
+                .patch()
+                .uri(path + "?hidden=true")
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
-                .isNotFound()
+                .isBadRequest()
                 .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), foreign.getId()))
-                .isEmpty();
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
+        webTestClient
+                .post()
+                .uri(path)
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("hidden", true))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(405)
+                .expectBody(Void.class);
+        assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
                 .isEmpty();
     }
 
@@ -612,45 +417,22 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         User member = persistUser("team-settings-member-" + System.nanoTime());
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         String token = "mock-jwt-member-" + accountId(member);
-        for (String path : List.of(
-                "/teams/" + team.getId() + "/visibility",
-                "/teams/" + team.getId() + "/repositories/" + repository.getId() + "/visibility")) {
-            webTestClient
-                    .patch()
-                    .uri("/workspaces/" + workspace.getWorkspaceSlug() + path)
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .bodyValue(Map.of("hidden", true))
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
-        }
-        for (String method : List.of("PUT", "DELETE")) {
-            webTestClient
-                    .method(HttpMethod.valueOf(method))
-                    .uri(
-                            "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                            workspace.getWorkspaceSlug(),
-                            team.getId(),
-                            label.getId())
-                    .headers(headers -> headers.setBearerAuth(token))
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody(Void.class);
-        }
+        webTestClient
+                .patch()
+                .uri("/workspaces/{slug}/teams/{id}/visibility", workspace.getWorkspaceSlug(), team.getId())
+                .headers(headers -> headers.setBearerAuth(token))
+                .bodyValue(Map.of("hidden", true))
+                .exchange()
+                .expectStatus()
+                .isForbidden()
+                .expectBody(Void.class);
         assertThat(teamSettingsRepository.findById(new WorkspaceTeamSettings.Id(workspace.getId(), team.getId())))
-                .isEmpty();
-        assertThat(repositorySettingsRepository.findById(
-                        new WorkspaceTeamRepositorySettings.Id(workspace.getId(), team.getId(), repository.getId())))
-                .isEmpty();
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
                 .isEmpty();
     }
 
     @Test
     @WithAdminUser
-    void shouldLeaveNoLegacyTeamOrLabelRoute() {
+    void shouldLeaveNoLegacyTeamRoute() {
         webTestClient
                 .get()
                 .uri("/workspaces/{slug}/team", workspace.getWorkspaceSlug())
@@ -659,61 +441,12 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        webTestClient
-                .post()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/labels/{repositoryId}/{label}",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        repository.getId(),
-                        label.getName())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(labelFilterRepository.findByIdWorkspaceIdAndIdTeamId(workspace.getId(), team.getId()))
-                .isEmpty();
-    }
-
-    private TeamInfoDTO addLabel() {
-        return Objects.requireNonNull(webTestClient
-                .put()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/labels/{labelId}",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        label.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(TeamInfoDTO.class)
-                .returnResult()
-                .getResponseBody());
     }
 
     private void setTeamHidden(boolean hidden) {
         webTestClient
                 .patch()
                 .uri("/workspaces/{slug}/teams/{id}/visibility", workspace.getWorkspaceSlug(), team.getId())
-                .headers(TestAuthUtils.withCurrentUser())
-                .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("hidden", hidden))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-    }
-
-    private void setRepositoryHidden(boolean hidden) {
-        webTestClient
-                .patch()
-                .uri(
-                        "/workspaces/{slug}/teams/{teamId}/repositories/{repositoryId}/visibility",
-                        workspace.getWorkspaceSlug(),
-                        team.getId(),
-                        repository.getId())
                 .headers(TestAuthUtils.withCurrentUser())
                 .contentType(MediaType.APPLICATION_JSON)
                 .bodyValue(Map.of("hidden", hidden))
@@ -829,16 +562,5 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setNameWithOwner(monitored.getNameWithOwner());
         created.setNativeId(monitored.getNativeId());
         monitorRepository.save(created);
-    }
-
-    private Label createLabel(String name, Repository owner) {
-        Label created = new Label();
-        created.setNativeId(nativeIds.incrementAndGet());
-        created.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        created.setName(name);
-        created.setColor("0366d6");
-        created.setDescription("Label " + name);
-        created.setRepository(owner);
-        return labelRepository.save(created);
     }
 }

@@ -158,8 +158,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
             "The erasure and the daily deletion keep a team while any workspace that has settings for it can claim it")
     @Query(value = """
         SELECT workspace_id FROM workspace_team_settings WHERE team_id = :teamId
-        UNION SELECT workspace_id FROM workspace_team_label_filter WHERE team_id = :teamId
-        UNION SELECT workspace_id FROM workspace_team_repository_settings WHERE team_id = :teamId
         """, nativeQuery = true)
     List<Long> findWorkspaceIdsWithSettings(@Param("teamId") long teamId);
 
@@ -169,12 +167,6 @@ public interface TeamRepository extends JpaRepository<Team, Long> {
         WITH unclaimed AS (
             SELECT id FROM team WHERE organization_id IS NULL
               AND (CAST(:teamIds AS bigint[]) IS NULL OR id = ANY(CAST(:teamIds AS bigint[])))
-        ), labels AS (
-            DELETE FROM workspace_team_label_filter
-            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
-        ), repositories AS (
-            DELETE FROM workspace_team_repository_settings
-            WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)
         )
         DELETE FROM workspace_team_settings
         WHERE workspace_id = :workspaceId AND team_id IN (SELECT id FROM unclaimed)

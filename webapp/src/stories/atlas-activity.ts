@@ -34,7 +34,6 @@ function at(day: number, hour: number, minute: number) {
 function repository(id: number, provider: string, path: string) {
 	return {
 		id,
-		hiddenFromContributions: false,
 		reference: exampleReference({
 			provider,
 			kind: "scm.repository",
