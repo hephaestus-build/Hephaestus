@@ -3,6 +3,7 @@ import { lazy } from "react";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { expectSettledVisible } from "@/stories/overlay";
+import { deferred } from "@/test/async";
 import {
 	DetailBoundary,
 	type DetailAddress,
@@ -77,7 +78,7 @@ export const Open = meta.story({
 		item.getByRole("button", { name: "Close" });
 	},
 });
-const PendingContent = lazy(async () => new Promise<{ default: () => null }>(() => {}));
+const PendingContent = lazy(async () => deferred<{ default: () => null }>().promise);
 export const Loading = meta.story({
 	args: {
 		resolve: (address) => {

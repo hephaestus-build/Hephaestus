@@ -345,7 +345,7 @@ export function ReviewLevel({
 				</SectionStack>
 			</Body>
 			{(cancellable || onRequestReview !== undefined) && (
-				<Footer>
+				<Footer data-slot="drawer-footer">
 					{cancellable && <ReviewActions {...cancellation} />}
 					{/* While this review still runs, another would only be coalesced into it. */}
 					{!cancellable && onRequestReview !== undefined && (
