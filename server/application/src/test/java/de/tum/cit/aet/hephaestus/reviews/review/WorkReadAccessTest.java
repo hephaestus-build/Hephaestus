@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -10,6 +11,8 @@ import de.tum.cit.aet.hephaestus.practices.contract.Practices;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess.Reviewed;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAnswers;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
+import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
@@ -24,6 +27,7 @@ import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -43,10 +47,13 @@ class WorkReadAccessTest extends BaseUnitTest {
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
     private final RepositoryReadAccess repositories = mock(RepositoryReadAccess.class);
+    private final ReviewRepository reviews = mock(ReviewRepository.class);
+    private final WorkItems rows = mock(WorkItems.class);
+    private final CopiedItems copied = mock(CopiedItems.class);
     private final PullRequestItemDescriptor change = new PullRequestItemDescriptor();
     private final ItemDescriptorRegistry descriptors =
             new ItemDescriptorRegistry(List.of(change, new IssueItemDescriptor(), new RepositoryItemDescriptor()));
-    private final WorkReadAccess access = new WorkReadAccess(items, repositories, descriptors);
+    private final WorkReadAccess access = new WorkReadAccess(items, repositories, descriptors, reviews, rows, copied);
 
     @BeforeEach
     void setUp() {
@@ -159,6 +166,61 @@ class WorkReadAccessTest extends BaseUnitTest {
                 assertThat(cases.confirms(ref, READER, Set.of(REPOSITORY), Set.of()))
                         .isEqualTo(withoutEvidence.contains(ref.itemId()));
         }
+    }
+
+    @Test
+    void shouldOpenOnlyTheReviewsWhoseCopyWasMadeWithoutAnIssueWhenIssuesAreOff() {
+        var root =
+                new ItemRef(WORKSPACE, REPOSITORY_ITEM, new ItemKind("scm.repository"), REPOSITORY, null, 7L, "gitlab");
+        var pull = new ItemRef(WORKSPACE, PULL_REQUEST, change.kind(), 12L, REPOSITORY_ITEM, 7L, "gitlab");
+        when(items.findAll(WORKSPACE, Set.of(PULL_REQUEST))).thenReturn(Map.of(PULL_REQUEST, pull));
+        when(items.findAll(WORKSPACE, Set.of(REPOSITORY_ITEM))).thenReturn(Map.of(REPOSITORY_ITEM, root));
+        item(PULL_REQUEST, "scm.pull_request", 12, REPOSITORY_ITEM);
+        var source = new Source(7, REPOSITORY);
+        when(repositories.features(WORKSPACE, READER))
+                .thenReturn(Map.of(source, Set.of(Feature.CHANGES, Feature.FILES)));
+        var alone = UUID.randomUUID();
+        var linked = UUID.randomUUID();
+        var proven = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var withIssue = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var afterIssue = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var afterUnknown = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var otherWork = new Reviewed(UUID.randomUUID(), PULL_REQUEST);
+        var copies = List.of(
+                copy(proven, PULL_REQUEST, alone),
+                copy(withIssue, PULL_REQUEST, linked),
+                copy(afterIssue, PULL_REQUEST, alone),
+                copy(afterIssue, PULL_REQUEST, linked),
+                copy(afterUnknown, PULL_REQUEST, alone),
+                copy(afterUnknown, PULL_REQUEST, null),
+                copy(otherWork, REPOSITORY_ITEM, alone));
+        when(reviews.readCopies(eq(WORKSPACE), anyCollection())).thenReturn(copies);
+        when(rows.idsOfKinds(WORKSPACE, Set.of("scm.issue"))).thenReturn(List.of(52L));
+        when(copied.without(WORKSPACE, Set.of(alone, linked), List.of(52L))).thenReturn(Set.of(alone));
+        var requested = Set.of(
+                proven,
+                withIssue,
+                afterIssue,
+                afterUnknown,
+                otherWork,
+                new Reviewed(null, PULL_REQUEST),
+                new Reviewed(UUID.randomUUID(), PULL_REQUEST));
+
+        assertThat(access.readable(WORKSPACE, requested, READER)).containsExactly(proven);
+        assertThat(requested.stream().filter(request -> access.permits(WORKSPACE, request, READER)))
+                .containsExactly(proven);
+
+        // The proof replaces only the access to issues.
+        when(repositories.features(WORKSPACE, READER)).thenReturn(Map.of(source, Set.of(Feature.CHANGES)));
+        assertThat(access.readable(WORKSPACE, requested, READER)).isEmpty();
+    }
+
+    private static ReviewRepository.ReadCopy copy(Reviewed review, long item, @Nullable UUID copy) {
+        var row = mock(ReviewRepository.ReadCopy.class);
+        when(row.getReviewId()).thenReturn(Objects.requireNonNull(review.reviewId()));
+        when(row.getItemId()).thenReturn(item);
+        when(row.getCopyId()).thenReturn(copy);
+        return row;
     }
 
     @Test

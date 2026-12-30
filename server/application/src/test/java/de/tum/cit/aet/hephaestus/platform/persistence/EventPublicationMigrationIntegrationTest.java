@@ -67,6 +67,8 @@ class EventPublicationMigrationIntegrationTest extends BaseIntegrationTest {
     /** The last names of listeners that a later release removed. Their moves stay in the fixtures, their handlers do not. */
     private static final Set<String> REMOVED = Set.of(
             READBACK_LISTENER.listener(),
+            Identity.of("reviews.job.ReviewJobCompletionService.cancel", "reviews.spi.ReviewCancellationRequested")
+                    .listener(),
             // No release had this listener or its event.
             Identity.of("workspaces.WorkspaceActivationService.onResumed", "workspaces.contract.WorkspaceResumedEvent")
                     .listener(),

@@ -2,20 +2,16 @@ package de.tum.cit.aet.hephaestus.mentor.together;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import com.google.errorprone.annotations.FormatMethod;
 import com.google.errorprone.annotations.FormatString;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
-import de.tum.cit.aet.hephaestus.work.contract.ItemReaders;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,12 +29,6 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ItemPlans plans;
-
-    @Autowired
-    private SessionItemReadRepository reads;
-
-    @Autowired
-    private SessionPersonRepository appearances;
 
     @Autowired
     private ObjectMapper json;
@@ -90,6 +80,19 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
+    void shouldRefuseTheMentorOfAPersonWhoseRemovalStarted() {
+        jdbc.update(
+                "UPDATE account SET status='DELETING', deleted_at=now() WHERE id=?",
+                Long.valueOf(mentor.split("/", -1)[1]));
+
+        assertThatThrownBy(() -> call(
+                        mentor, "read", "{'session':'%s','messages':[],'items':[{'item':'%d','n':1}]}", mentor, item))
+                .isInstanceOf(SecurityException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM session_item_read WHERE session=?", Long.class, mentor))
+                .isZero();
+    }
+
+    @Test
     void shouldRefuseASessionThatIsNotOnTheItemOrNamesAnother() {
         String matter = "{'session':'%s','matter':{'kind':'item','id':'%d'}}";
 
@@ -123,43 +126,6 @@ class TogetherIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
         assertThat(entry(onWork).path("state").asString()).isEqualTo("planned");
-    }
-
-    @Test
-    void shouldTellAMentorNothingOfAnItemInAHiddenRepository() {
-        String take = "{'item':'%d','mentor':'%s','token':'%s','entries':['%s']}";
-        call(mentor, "take", take, item, mentor, "m1", inPrivate);
-
-        ItemReaders readers = mock(ItemReaders.class);
-        when(readers.hiddenFromContributions(ws, List.of(item))).thenReturn(Set.of(item));
-        together = new Together(plans, reads, appearances, readers, json);
-
-        assertThat(call(mentor, "inbox", "{'session':'%s'}", mentor).path("news"))
-                .isEmpty();
-        assertThatThrownBy(
-                        () -> call(mentor, "look", "{'session':'%s','matter':{'kind':'item','id':'%d'}}", mentor, item))
-                .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> call(mentor, "take", take, item, mentor, "m2", inPrivate))
-                .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> call(
-                        mentor,
-                        "leave",
-                        "{'item':'%d','by':'%s','entry':'%s','reason':'known'}",
-                        item,
-                        mentor,
-                        inPrivate))
-                .isInstanceOf(SecurityException.class);
-        assertThatThrownBy(() -> call(
-                        mentor,
-                        "advise",
-                        "{'key':'a1','item':'%d','mentor':'%s','kind':'wait','conversation':{'kind':'person'}}",
-                        item,
-                        mentor))
-                .isInstanceOf(SecurityException.class);
-        // The review of the work itself goes on, and the Mentor can free what it held.
-        assertThat(call(work, "inbox", "{'session':'%s'}", work).path("news")).hasSize(1);
-        call(mentor, "spoken", "{'item':'%d','mentor':'%s','token':'m1','outcome':'free'}", item, mentor);
-        assertThat(entry(inPrivate).path("state").asString()).isEqualTo("planned");
     }
 
     @Test

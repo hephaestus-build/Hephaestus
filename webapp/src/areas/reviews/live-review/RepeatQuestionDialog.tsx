@@ -22,20 +22,30 @@ export interface RepeatQuestionDialogProps {
 	onOpenChange: (open: boolean) => void;
 	/** Starts the new review. A question of only spaces counts as none. */
 	onAsk: (question?: string) => void;
+	/** The reader opened the form by touch: focus stays off the field, so no on-screen keyboard appears. */
+	touch: boolean;
+	/** The button that opened the form. No trigger part names it, because the form loads after the press. */
+	finalFocus: () => HTMLElement | null;
 }
 
 /** The question that a reader gives to a new review of the same work. */
-export function RepeatQuestionDialog({ open, onOpenChange, onAsk }: RepeatQuestionDialogProps) {
+export function RepeatQuestionDialog({
+	open,
+	onOpenChange,
+	onAsk,
+	touch,
+	finalFocus,
+}: RepeatQuestionDialogProps) {
+	// The question stays after the submit: a request that fails gives the reader the text back.
 	const [question, setQuestion] = useState("");
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
 		event.preventDefault();
 		onOpenChange(false);
 		onAsk(question.trim() === "" ? undefined : question.trim());
-		setQuestion("");
 	};
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent>
+			<DialogContent initialFocus={touch ? "content" : "auto"} finalFocus={finalFocus}>
 				<DialogForm onSubmit={submit}>
 					<DialogHeader>
 						<DialogTitle>Run again with a question</DialogTitle>
@@ -49,7 +59,6 @@ export function RepeatQuestionDialog({ open, onOpenChange, onAsk }: RepeatQuesti
 							<Textarea
 								value={question}
 								rows={3}
-								required
 								maxLength={QUESTION_LIMIT}
 								onChange={(event) => setQuestion(event.target.value)}
 							/>

@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipPageQuery;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,8 +47,7 @@ public interface EmptyMentorHistory {
     default void emptyMentorHistory(
             @Autowired HistoryRuntime runtime,
             @Autowired ObjectProvider<RuntimeClient> clients,
-            @Autowired ObjectMapper mapper,
-            @Autowired MembershipPageQuery people) {
+            @Autowired ObjectMapper mapper) {
         if (clients.getIfAvailable() != null) return;
         var client = mock(RuntimeClient.class);
         when(client.post(
@@ -71,7 +69,6 @@ public interface EmptyMentorHistory {
                     assertThat(body.at("/owner/address").asString()).isEqualTo(address);
                     assertThat(body.required("op").asString()).isEqualTo("export");
                     assertThat(call.getArgument(2, String.class)).isEqualTo("session:" + address);
-                    assertThat(people.isCurrentMember(workspace, account)).isTrue();
                     return mapper.readTree("""
                     {"ok":true,"value":{"state":"finished","rows":[]}}
                     """);

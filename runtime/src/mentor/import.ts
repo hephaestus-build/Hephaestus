@@ -177,7 +177,7 @@ function restoreTurn(
 		} satisfies State);
 	}
 	journal.record(
-		{ source: "version", id: row.id, root: row.id },
+		{ source: "version", id: row.id, at: row.at },
 		row.status === "DONE"
 			? { kind: "act", act: "said", conversation: id, turn: row.id, message: row.id }
 			: {

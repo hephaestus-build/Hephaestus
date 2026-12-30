@@ -1,6 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.together;
 
+import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -21,11 +25,21 @@ public record Problem(
         boolean serious,
         List<Where> where,
         List<String> names) {
-    public enum State {
+    public enum State implements Lifecycle<State> {
         OPEN,
         /** Not seen at a later revision. */
         REPAIRED,
         /** Not seen at the same revision. */
-        WITHDRAWN,
+        WITHDRAWN;
+
+        private static final Map<State, Set<State>> LEGAL = Map.of(
+                OPEN, Set.of(REPAIRED, WITHDRAWN),
+                REPAIRED, Set.of(OPEN, WITHDRAWN),
+                WITHDRAWN, Set.of());
+
+        @Override
+        public boolean canTransitionTo(State next) {
+            return Objects.requireNonNull(LEGAL.get(this)).contains(next);
+        }
     }
 }

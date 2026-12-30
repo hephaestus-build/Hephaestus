@@ -7,20 +7,20 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.evidence.ArtifactsRetiring;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.node.JsonNodeFactory;
 
-@RecordApplicationEvents
 class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ArtifactRecords records;
@@ -38,7 +38,11 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private ApplicationEvents events;
+    private SharedEventRecorder events;
+
+    private List<ArtifactsRetiring> retiring(long workspace) {
+        return events.of(ArtifactsRetiring.class, ArtifactsRetiring::workspaceId, workspace);
+    }
 
     @Test
     void shouldIndexEveryDependencyBeforePublicationAndEraseOnlyTheMatchingWorkspace() {
@@ -117,7 +121,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             var expected = new ArtifactsRetiring(left, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN);
             transactions.executeWithoutResult(status -> {
                 erasure.erased(new SourceErased(left, "origin/thread"));
-                assertThat(events.stream(ArtifactsRetiring.class)).containsExactly(expected);
+                assertThat(retiring(left)).containsExactly(expected);
                 status.setRollbackOnly();
             });
             assertThat(records.hold(left, id)).isTrue();
@@ -141,17 +145,17 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 assertThat(store.select(person).rows()).isEmpty();
             });
             assertThat(records.find(right, key).orElseThrow().metadata()).isNull();
-            assertThat(events.stream(ArtifactsRetiring.class))
-                    .containsExactly(
-                            expected, new ArtifactsRetiring(right, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN));
+            assertThat(retiring(left)).containsExactly(expected);
+            assertThat(retiring(right))
+                    .containsExactly(new ArtifactsRetiring(right, List.of(link), ArtifactsRetiring.Reason.WITHDRAWN));
             events.clear();
             for (long workspace : List.of(left, right)) {
                 var address = new ArtifactRecords.Address(workspace, id);
                 assertThat(records.due(workspace, 20)).containsExactly(address);
                 records.removed(address);
                 assertThat(records.due(workspace, 20)).isEmpty();
+                assertThat(retiring(workspace)).isEmpty();
             }
-            assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
             var traceKey = "history-trace:" + expired;
             var traceData = new ArtifactIndex.Metadata(
                     "input", "history-trace", pin, 42, metadata.accounts(), metadata.dependencies(), null);
@@ -175,7 +179,7 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
             records.removed(address);
             assertThat(records.find(left, expiredKey).orElseThrow().metadata()).isNull();
             assertThat(records.hold(left, trace)).isTrue();
-            assertThat(events.stream(ArtifactsRetiring.class))
+            assertThat(retiring(left))
                     .containsExactly(
                             new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.EXPIRED));
             events.clear();
@@ -183,14 +187,14 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 owners.ofJob(positiveId());
                 erasure.erased(new SourceErased(left, "origin/item"));
             });
-            assertThat(events.stream(ArtifactsRetiring.class)).isEmpty();
+            assertThat(retiring(left)).isEmpty();
             transactions.executeWithoutResult(_ -> {
                 owners.ofJob(contributor);
                 assertThat(store.select(person).rows()).hasSize(2);
                 erasure.erased(new SourceErased(left, "origin/item"));
                 assertThat(store.select(person).rows()).isEmpty();
             });
-            assertThat(events.stream(ArtifactsRetiring.class))
+            assertThat(retiring(left))
                     .containsExactly(
                             new ArtifactsRetiring(left, List.of(expiredLink), ArtifactsRetiring.Reason.WITHDRAWN));
             assertThat(records.find(left, traceKey).orElseThrow().metadata()).isNull();
@@ -212,6 +216,54 @@ class ArtifactRecordsIntegrationTest extends BaseIntegrationTest {
                 jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, "proof-" + workspace);
             }
         }
+    }
+
+    @Test
+    void shouldProveOnlyACopyThatStillNamesItsSourcesAndNoneOfTheItems() {
+        long workspace = positiveId();
+        long issue = positiveId();
+        long change = positiveId();
+        String slug = "proof-" + workspace;
+        UUID linked = UUID.randomUUID();
+        UUID alone = UUID.randomUUID();
+        UUID withdrawn = UUID.randomUUID();
+        var copies = Set.of(linked, alone, withdrawn, UUID.randomUUID());
+        try {
+            jdbc.update("""
+                    INSERT INTO workspace(id,account_login,account_type,display_name,slug,status)
+                    VALUES (?,?,'ORG',?,?,'ACTIVE')
+                    """, workspace, slug, slug, slug);
+            copy(
+                    workspace,
+                    linked,
+                    SourceDependencies.item(workspace, change),
+                    SourceDependencies.item(workspace, issue));
+            copy(workspace, alone, SourceDependencies.item(workspace, change));
+            copy(workspace, withdrawn, "withdrawn");
+            transactions.executeWithoutResult(_ -> erasure.erased(new SourceErased(workspace, "withdrawn")));
+
+            // A reader's request is bound to the account of the reader.
+            transactions.executeWithoutResult(_ -> {
+                owners.ofJob(positiveId());
+                assertThat(records.without(workspace, copies, List.of(issue))).containsExactly(alone);
+            });
+            assertThat(records.without(workspace, copies, List.of(change))).isEmpty();
+            assertThat(records.without(positiveId(), copies, List.of(issue))).isEmpty();
+        } finally {
+            transactions.executeWithoutResult(_ -> {
+                owners.ofWorkspaceJob(workspace);
+                jdbc.update("DELETE FROM artifact WHERE workspace_id=?", workspace);
+            });
+            jdbc.update("DELETE FROM workspace WHERE id=? AND slug=?", workspace, slug);
+        }
+    }
+
+    private void copy(long workspace, UUID id, String... sources) {
+        var pin = JsonNodeFactory.instance.objectNode().put("revision", "private");
+        var metadata = new ArtifactIndex.Metadata("input", "authority", pin, 42, List.of(), List.of(sources), null);
+        assertThat(records.begin(workspace, id.toString(), id, Instant.now().plusSeconds(1200), metadata))
+                .isTrue();
+        assertThat(records.publish(workspace, id, "version")).isTrue();
     }
 
     private static long positiveId() {

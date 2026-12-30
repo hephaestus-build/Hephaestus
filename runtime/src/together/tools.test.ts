@@ -37,6 +37,7 @@ function seat(db: Database, session: Address): Seat<Turn> {
 		cause: async (turn) => ({
 			source: turn.person === true ? "person" : "event",
 			id: turn.turn,
+			at: "2026-12-30T00:00:00Z",
 			root: turn.turn,
 		}),
 		key: async (turn, operation, request) =>
@@ -141,7 +142,12 @@ await test("an answer with a wrong id can be corrected; the same question again 
 	const db = database();
 	const work = together<Turn>({
 		...seat(db, work7),
-		cause: async (turn) => ({ source: "event", id: turn.turn, root: "one event" }),
+		cause: async (turn) => ({
+			source: "event",
+			id: turn.turn,
+			at: "2026-12-30T00:00:00Z",
+			root: "one event",
+		}),
 	});
 	const ask = async (turn: string, answered?: string) =>
 		work.send.run(

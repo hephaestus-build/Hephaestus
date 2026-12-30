@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Look;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Result;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Send;
 import de.tum.cit.aet.hephaestus.mentor.together.ItemPlans.Start;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -48,6 +49,9 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private SharedEventRecorder recorder;
+
     private long ws;
     private long item;
     private long maya;
@@ -77,6 +81,24 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(plans.reply(ws, item, "reply-1", "t1")).isEqualTo(reply);
         assertThat(plans.push(ws, item, "push-1", "B")).isEqualTo(plans.push(ws, item, "push-1", "B"));
         assertThat(plans.picture(ws, item).revision()).isEqualTo("B");
+    }
+
+    @Test
+    void shouldWakeOnlyTheSessionsThatTheNewsConcerns() {
+        String mayas = Sessions.mentor(ws, maya);
+
+        assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya), open(P2, jonas))))
+                .containsExactlyInAnyOrder(work, mayas, Sessions.mentor(ws, jonas));
+        assertThat(wokenBy(() -> review("review-1", "A", open(P1, maya)))).isEmpty();
+        assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-1", P1, Look.CONFIRMED)))
+                .isEmpty();
+        assertThat(wokenBy(() -> plans.resultChanged(ws, item, "look-2", P1, Look.CHANGED)))
+                .containsExactlyInAnyOrder(work, mayas);
+        assertThat(wokenBy(() -> plans.push(ws, item, "push-1", "B"))).containsExactly(work);
+        assertThat(wokenBy(() -> plans.send(ws, item, tell("w1", n(), List.of(), key(P1, maya, Place.WORK)))))
+                .isEmpty();
+        // The tool refused the text after the session had ended its turn, so the session hears it.
+        assertThat(wokenBy(() -> plans.failed(ws, item, "w1", "no access"))).containsExactly(work);
     }
 
     @Test
@@ -694,14 +716,31 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         long seen = n();
         String mentor = Sessions.mentor(ws, maya);
 
-        assertThat(plans.advise(ws, item, "advice-0", mentor, maya, Advice.Kind.WAIT, "until Friday", null, false))
+        assertThat(plans.advise(
+                        ws,
+                        item,
+                        "advice-0",
+                        mentor,
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", null, false)))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_RELEASED));
         assertThat(plans.advise(
-                        ws, item, "advice-0", Sessions.mentor(ws, jonas), maya, Advice.Kind.NOTHING, null, null, true))
+                        ws,
+                        item,
+                        "advice-0",
+                        Sessions.mentor(ws, jonas),
+                        maya,
+                        new ItemPlans.Word(Advice.Kind.NOTHING, null, null, true)))
                 .isInstanceOfSatisfying(
                         Refused.class, refused -> assertThat(refused.reason()).isEqualTo(Reason.NOT_YOURS));
-        plans.advise(ws, item, "advice-1", mentor, maya, Advice.Kind.WAIT, "until Friday", "Friday", true);
+        plans.advise(
+                ws,
+                item,
+                "advice-1",
+                mentor,
+                maya,
+                new ItemPlans.Word(Advice.Kind.WAIT, "until Friday", "Friday", true));
 
         assertThat(plans.picture(ws, item).advice())
                 .extracting(Advice::person, Advice::kind, Advice::text)
@@ -793,6 +832,19 @@ class ItemPlansIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThatThrownBy(() -> plans.reply(other.getId(), item, "reply-1", "t1"))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(plans.picture(other.getId(), item).entries()).isEmpty();
+    }
+
+    private List<String> wokenBy(Runnable step) {
+        int before = woken().size();
+        step.run();
+        List<String> all = woken();
+        return all.subList(before, all.size());
+    }
+
+    private List<String> woken() {
+        return recorder.of(SessionWoken.class, SessionWoken::workspaceId, ws).stream()
+                .map(SessionWoken::session)
+                .toList();
     }
 
     private void review(String id, String revision, Result... results) {

@@ -942,10 +942,11 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         assertComplete(request);
         assertThat(deleted).containsExactlyInAnyOrder(postedReply(CHANNEL, first), postedReply(CHANNEL, second));
-        assertThat(jdbc.queryForList(
-                        "SELECT locator FROM feedback_copy_location WHERE workspace_id=?",
-                        String.class,
-                        workspace.getId()))
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT locator FROM feedback_copy_location WHERE workspace_id=?",
+                                String.class,
+                                workspace.getId()))
                 .hasSize(1)
                 .allMatch(locator -> locator.startsWith("slack:" + TEAM + "/D0UNRELATED/"));
     }
@@ -1239,11 +1240,15 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertComplete(request);
     }
 
-    /** Once the reply step has passed, the reply store freezes no new line, so a Resume does not stop for one again. */
+    /** No page has shown the place of an answer that ended since, so a Resume stops once for it, whichever step passed. */
     @Test
-    void shouldNotStopAResumeForALineAfterTheReplyStepPassed() {
+    void shouldStopAResumeOnceForALineAfterTheReplyStepPassed() {
         var stopped = stoppedAfterItSelectedAgain(false);
         settledReplies(stopped.request());
+
+        assertThatThrownBy(() -> personData.requestErasure(stopped.request(), administrator, false, true))
+                .isInstanceOf(ExternalCopiesFoundOnResume.class);
+        assertListsOnly(stopped);
 
         personData.requestErasure(stopped.request(), administrator, false, true);
         personData.run(stopped.request());
@@ -1679,9 +1684,15 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     /** An answer without feedback that Slack confirmed. */
     private Asked answered(long owner, String channel) {
-        Asked asked = new Asked(UUID.randomUUID(), channel, nextSlackTs(), nextSlackTs());
+        String question = nextSlackTs();
+        String reply = nextSlackTs();
+        Asked asked = new Asked(UUID.randomUUID(), channel, question, reply);
         transactions.executeWithoutResult(_ -> locations.keepSlackAnswer(
-                workspace.getId(), owner, asked.question(), TEAM, channel, asked.slackTs(), asked.replyTs()));
+                workspace.getId(),
+                owner,
+                asked.question(),
+                SlackReplyDeletion.locator(
+                        TEAM, channel, reply, asked.question().toString())));
         return asked;
     }
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Envelope } from "#src/contract/session.ts";
-import { id } from "#src/schema.ts";
+import { cause, id } from "#src/schema.ts";
 import type { Address } from "#src/together/forms.ts";
 
 const positive = z.int().positive();
@@ -19,11 +19,6 @@ export const address = z.custom<Address>(
 );
 export const owner = z.strictObject({ kind: z.literal("session"), address });
 const ref = z.strictObject({ kind: id, id });
-const cause = z.strictObject({
-	source: z.enum(["event", "person", "task", "message", "version", "release"]),
-	id,
-	root: id,
-});
 const surface = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("app") }),
 	z.strictObject({ kind: z.literal("tool"), connection: id, channel: id }),
@@ -37,6 +32,7 @@ const message = z.strictObject({
 	at,
 	replyTo: id.optional(),
 	pageContext: z.string().optional(),
+	unreadFile: z.literal(true).optional(),
 	text,
 	attachments: z.array(z.strictObject({ id, digest: id })),
 });
@@ -82,6 +78,7 @@ export const envelope = z.strictObject({
 			state: z.enum(["confirmed", "pending", "uncertain", "refused", "failed"]),
 		}),
 		z.strictObject({ kind: z.literal("erase"), subject: id }),
+		z.strictObject({ kind: z.literal("forget"), connection: id }),
 	]),
 }) satisfies z.ZodType<Envelope>;
 export const history = z.union([

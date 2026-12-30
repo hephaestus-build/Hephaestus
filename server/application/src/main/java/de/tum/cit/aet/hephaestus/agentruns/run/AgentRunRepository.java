@@ -97,14 +97,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     @Query(value = FACTS + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[]))", nativeQuery = true)
     List<FactsRow> findAllFacts(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** The first runs by {@code available_at}, with every run that ties with the last of them. */
-    @Query(value = FACTS + """
-             WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS uuid[]))
-             ORDER BY available_at FETCH FIRST :runs ROWS WITH TIES
-            """, nativeQuery = true)
-    List<FactsRow> findEarliestAvailable(
-            @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("runs") int runs);
-
     @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM AgentRun r WHERE r.id IN :ids"

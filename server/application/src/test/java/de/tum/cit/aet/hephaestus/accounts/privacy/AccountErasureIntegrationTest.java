@@ -84,18 +84,13 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultMark;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
-import de.tum.cit.aet.hephaestus.reviews.review.CalibrationCleanup;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewPeopleFixtures;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.EmptyMentorHistory;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -107,12 +102,10 @@ import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.RecordedScmWork;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -124,11 +117,8 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSlugService;
 import io.micrometer.core.instrument.MeterRegistry;
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -150,15 +140,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -187,18 +173,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
 
     @Autowired
     private WorkspaceSlugService workspaceSlugs;
-
-    @TempDir
-    private Path evidenceRoot;
-
-    @Autowired
-    private NamedParameterJdbcTemplate namedJdbc;
-
-    @Autowired
-    private RecordedScmWork recordedWork;
-
-    @Autowired
-    private ObjectProvider<ReviewJobLifecycleService> lifecycles;
 
     @Autowired
     private ProviderEventStore providerEvents;
@@ -2689,19 +2663,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         User other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", scm));
         link(targetAccount, scm, "42", null);
         link(otherAccount, scm, "84", null);
-        var evidenceLayout = new FabricLayout(evidenceRoot.toString());
-        var worker = new EvidenceFolderPersonDataCatalog(
-                evidenceLayout,
-                jdbc,
-                namedJdbc,
-                mapper,
-                recordedWork,
-                beans.getBeanProvider(PrivateFeedbackCalls.class),
-                lifecycles,
-                new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class),
-                new DefaultListableBeanFactory().getBeanProvider(CalibrationCleanup.class));
-        List<Path> targetFolders = new ArrayList<>();
-        List<Path> otherFolders = new ArrayList<>();
         List<DerivedConversation> targetDerived = new ArrayList<>();
         List<DerivedConversation> otherDerived = new ArrayList<>();
         List<Long> sharedThreads = new ArrayList<>();
@@ -2753,8 +2714,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
             targetDerived.add(seedDerivedConversation(workspace, shared.getId(), target, index == 1));
             otherDerived.add(seedDerivedConversation(workspace, unrelated.getId(), other));
             copiedFeedback.add(seedFeedbackCopy(targetDerived.getLast(), otherDerived.getLast()));
-            targetFolders.add(capturedEvidence(targetDerived.getLast(), target));
-            otherFolders.add(capturedEvidence(otherDerived.getLast(), other));
+            evidenceReceipt(targetDerived.getLast(), target);
+            evidenceReceipt(otherDerived.getLast(), other);
         }
         Stream.concat(targetDerived.stream(), otherDerived.stream()).forEach(derived -> {});
 
@@ -3063,7 +3024,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                 "slack_monitored_channel",
                 "workspace_onboarding_settings",
                 // A frozen reply makes the erasure wait for Slack's delete, so this all-stores erasure holds none.
-                // UnconfirmedConversationCopyErasureIntegrationTest erases a person with frozen replies.
+                // SlackAnswerErasureIntegrationTest erases a person with frozen replies.
                 SlackReplyDeletion.STORE,
                 // An administrator must resolve a place outside Hephaestus, so this erasure holds none.
                 // FeedbackCopyLocationIntegrationTest erases a person with one.
@@ -3139,10 +3100,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
         for (var row : export.path("stores").path("review_job")) {
             assertThat(row.has("capture")).isFalse();
         }
-        assertThat(export.toString())
-                .doesNotContain("MOUNTED-PROFILE-CANARY", "credential-canary", "unrelated-profile-canary");
-        targetFolders.forEach(path -> assertThat(path).exists());
-        otherFolders.forEach(path -> assertThat(path).exists());
+        assertThat(export.toString()).doesNotContain("credential-canary", "unrelated-profile-canary");
         assertThat(counts.get("feedback")).isEqualTo(6L);
         assertThat(preview.externalDeliveries()).isEmpty();
         // Each delivered feedback has its own conversation copy and the copy in another person's conversation.
@@ -3332,9 +3290,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         Boolean.class,
                         trial))
                 .isTrue();
-        worker.removeErasedFolders();
-        targetFolders.forEach(path -> assertThat(path).doesNotExist());
-        otherFolders.forEach(path -> assertThat(path).exists());
         for (var derived : targetDerived) {
             assertThat(agentJobRepository.findById(derived.jobId())).isEmpty();
         }
@@ -3938,16 +3893,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
     }
 
     /** The folder, the receipt and the open call that an earlier release left of a job that captured the owner's work. */
-    private Path capturedEvidence(DerivedConversation derived, User owner) throws IOException {
+    private void evidenceReceipt(DerivedConversation derived, User owner) {
         var job = agentJobRepository.findById(derived.jobId()).orElseThrow();
         var provider = providers.findById(owner.getProviderId()).orElseThrow();
-        var folder = evidenceRoot
-                .resolve("jobs")
-                .resolve(Long.toString(job.getWorkspaceId()))
-                .resolve(job.getId().toString());
-        var file = folder.resolve(job.getAttempt() + "-" + job.getRunId()).resolve("context/person.json");
-        Files.createDirectories(file.getParent());
-        Files.writeString(file, "MOUNTED-PROFILE-CANARY");
         var receipt = mapper.createObjectNode().put("attempt", job.getAttempt()).put("dependencies", "COMPLETE");
         receipt.putArray("repositories");
         receipt.putArray("identities")
@@ -3970,7 +3918,6 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                   c.id,0,gen_random_uuid(),1,'RUNNING',now(),'{"answer":"STEP-PROFILE-CANARY"}',32
                 FROM person_evidence_copy c WHERE c.job_id=?
                 """, job.getId());
-        return folder;
     }
 
     private record DerivedConversation(

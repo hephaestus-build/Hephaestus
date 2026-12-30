@@ -11,13 +11,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
@@ -29,9 +27,6 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WebTestClient http;
-
-    @Autowired
-    private JdbcClient jdbc;
 
     @Autowired
     private PracticeRepository practices;
@@ -46,11 +41,8 @@ class ReviewHealthControllerIntegrationTest extends BaseIntegrationTest {
         setRole(local, Membership.WorkspaceRole.ADMIN);
         setRole(other, Membership.WorkspaceRole.ADMIN);
         var since = Instant.now().minus(Duration.ofHours(2));
-        var job = data.activeJob(data.result(other, ResultOutcome.MET, since, ReviewStatus.QUEUED), "QUEUED");
-        jdbc.sql("UPDATE agent_run SET available_at=:at WHERE id=(SELECT run_id FROM review_job WHERE id=:job)")
-                .param("at", Timestamp.from(since))
-                .param("job", job)
-                .update();
+        var waiting = data.result(other, ResultOutcome.MET, since, ReviewStatus.QUEUED);
+        data.run(waiting.getWorkspaceId(), waiting.getReviewId(), since, null, null);
 
         getHealth(local)
                 .expectStatus()
