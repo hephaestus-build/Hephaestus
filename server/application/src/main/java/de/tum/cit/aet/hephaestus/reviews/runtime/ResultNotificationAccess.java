@@ -13,13 +13,18 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @ConditionalOnServerRole
@@ -49,34 +54,50 @@ class ResultNotificationAccess implements AcceptedResultAccess {
         var run = transactions.writeOfWorkspace(ws, () -> targets.run(ws, event.reviewId(), event.resultId()));
         if (run.isEmpty()) return Optional.empty();
         try {
-            return authority.held(ws, run.orElseThrow(), locked -> {
-                var review = locked.review();
-                var result =
-                        results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
-                if (result == null
-                        || result.getEndedAt() != null
-                        || !result.getReviewId().equals(review.getId())
-                        || !Objects.equals(recipient(review, result.getDeveloperId()), event.accountId())
-                        || marks.existsByWorkspaceIdAndResultIdAndKindAndRemovedAtIsNull(
-                                ws, event.resultId(), ResultMarkKind.INCORRECT)
-                        || modes.effectiveModes(ws, List.of(result.getPracticeId()))
-                                        .getOrDefault(result.getPracticeId(), FeedbackMode.OFF)
-                                == FeedbackMode.OFF) return Optional.empty();
-                var pin = review.getRuntimePin();
-                if (pin == null
-                        || !evidence.permits(
-                                locked.binding().access("run", locked.run().getRunId()),
-                                review.getId(),
-                                locked.run().getRunId(),
-                                pin)) return Optional.empty();
-                return Optional.of(
-                        new Receipt(result.getRecordedAt(), review.getAudience().name()));
-            });
+            return authority.held(ws, run.orElseThrow(), locked -> check(event, locked));
         } catch (IllegalArgumentException refused) {
             if ("denied".equals(refused.getMessage())
                     || "gone".equals(refused.getMessage())
                     || "stale".equals(refused.getMessage())) return Optional.empty();
             throw refused;
         }
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<DataHandlingTier> holdBoard(ResultAccepted event) {
+        long ws = event.workspaceId();
+        var run = targets.run(ws, event.reviewId(), event.resultId()).orElseThrow(SecurityException::new);
+        return authority.heldInScope(ws, run, locked -> {
+            if (locked.review().getAudience() != ReviewAudience.BOARD
+                    || locked.review().getOrigin() != ReviewOrigin.REQUEST
+                    || check(event, locked).isEmpty()) throw new SecurityException();
+            return Set.copyOf(locked.models());
+        });
+    }
+
+    private Optional<Receipt> check(ResultAccepted event, RunAuthority.Locked locked) {
+        long ws = event.workspaceId();
+        var review = locked.review();
+        var result =
+                results.findByIdAndWorkspaceId(event.resultId(), ws).orElse(null);
+        if (result == null
+                || result.getEndedAt() != null
+                || !result.getReviewId().equals(review.getId())
+                || !Objects.equals(recipient(review, result.getDeveloperId()), event.accountId())
+                || marks.existsByWorkspaceIdAndResultIdAndKindAndRemovedAtIsNull(
+                        ws, event.resultId(), ResultMarkKind.INCORRECT)
+                || modes.effectiveModes(ws, List.of(result.getPracticeId()))
+                                .getOrDefault(result.getPracticeId(), FeedbackMode.OFF)
+                        == FeedbackMode.OFF) return Optional.empty();
+        var pin = review.getRuntimePin();
+        if (pin == null
+                || !evidence.permits(
+                        locked.binding().access("run", locked.run().getRunId()),
+                        review.getId(),
+                        locked.run().getRunId(),
+                        pin)) return Optional.empty();
+        return Optional.of(
+                new Receipt(result.getRecordedAt(), review.getAudience().name(), locked.run().getRunId()));
     }
 }

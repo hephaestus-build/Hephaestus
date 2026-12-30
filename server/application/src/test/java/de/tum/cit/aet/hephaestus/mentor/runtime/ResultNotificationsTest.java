@@ -31,7 +31,7 @@ class ResultNotificationsTest {
         var listener = new ResultNotifications(access, client);
         var event = new ResultAccepted(7, UUID.randomUUID(), UUID.randomUUID(), 4);
         var key = event.resultId() + "/4";
-        var receipt = Optional.of(new AcceptedResultAccess.Receipt(Instant.EPOCH, "BOARD"));
+        var receipt = Optional.of(new AcceptedResultAccess.Receipt(Instant.EPOCH, "BOARD", UUID.randomUUID()));
         when(access.current(event)).thenReturn(receipt).thenReturn(receipt).thenReturn(Optional.empty());
         var json = JsonMapper.builder().build();
         when(client.result(eq(7L), eq(4L), eq("BOARD"), eq(key), ArgumentMatchers.any(JsonNode.class)))

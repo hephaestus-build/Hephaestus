@@ -150,6 +150,19 @@ class RunOutcomesTest {
     }
 
     @Test
+    void shouldPinTheBoardWriterWithTheFirstAcceptedResult() {
+        when(reviews.pinBoardFeedback(7, review.getId())).thenReturn(1);
+        review.setAudience(ReviewAudience.BOARD);
+        var result = Result.builder().id(UUID.randomUUID()).build();
+        when(claims.write(eq(7L), eq(review), any(), any(), any(), isNull())).thenReturn(result);
+        var locked = selected();
+        outcomes.close(locked, answer(), evidence);
+        outcomes.close(locked, answer(), evidence);
+        verify(reviews).pinBoardFeedback(7, review.getId());
+        verify(events).publishEvent(new ResultAccepted(7, review.getId(), result.getId(), 51));
+    }
+
+    @Test
     void shouldAddressTheVerifiedBoardRequesterOnly() {
         review.setAudience(ReviewAudience.BOARD);
         assertThat(ResultNotificationAccess.recipient(review, null)).isEqualTo(51L);

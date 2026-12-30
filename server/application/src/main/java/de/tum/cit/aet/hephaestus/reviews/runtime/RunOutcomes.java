@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -150,8 +151,14 @@ class RunOutcomes {
         var result = claims.write(ws, review, candidate, now, CapturedTextProbe.NONE, null);
         if (item.getState() == ReviewItemState.LISTED) item.judge();
         var person = ResultNotificationAccess.recipient(review, target.getPerson());
-        if (person != null && result.getEndedAt() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF)
+        if (person != null && result.getEndedAt() == null && practice.getSealedFeedbackMode() != FeedbackMode.OFF) {
+            if (review.getAudience() == ReviewAudience.BOARD) {
+                var producer = reviews.findFeedbackProducer(ws, review.getId());
+                if (producer.isEmpty()) require(reviews.pinBoardFeedback(ws, review.getId()) == 1, "stale");
+                else require(producer.get().equals("BOARD"), "denied");
+            }
             events.publishEvent(new ResultAccepted(ws, review.getId(), result.getId(), person));
+        }
         return result.getId();
     }
 

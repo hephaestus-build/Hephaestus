@@ -92,87 +92,90 @@ class RunAuthority {
     }
 
     <T> T held(long workspace, UUID runId, Function<Locked, T> action) {
-        return transactions.writeOfWorkspace(workspace, () -> {
-            if (!transactions.tryShareContext(workspace)) throw new IllegalStateException("Review authority is busy");
-            var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
-            // A projection keeps the unlocked parent out of the persistence context.
-            // Account absorption can change a recipient between the first read and the lock.
-            var before = runs.audience(workspace, reviewId).orElseThrow(() -> new IllegalArgumentException("denied"));
-            var recipients = runs.people(workspace, reviewId);
-            Members.Audience audience;
-            if (before.getAudience() == ReviewAudience.BOARD) {
-                var requester = before.getRequestedById();
-                if (requester == null) throw new IllegalArgumentException("denied");
-                audience = new Members.Board(requester);
-            } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
-            var answer = members.mayServeHeld(
-                    new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
-            if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
-            if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
-            var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
-            if (review.getAudience() != before.getAudience()
-                    || !Objects.equals(review.getRequestedById(), before.getRequestedById())
-                    || !recipients.equals(runs.people(workspace, reviewId)))
-                throw new IllegalStateException("Review recipients changed while locking");
-            if (review.getKind() == ReviewKind.TRIAL) {
-                var requester = review.getRequestedById();
+        return transactions.writeOfWorkspace(workspace, () -> heldInScope(workspace, runId, action));
+    }
+
+    /** The caller already bound a board and its workspace in this transaction. */
+    <T> T heldInScope(long workspace, UUID runId, Function<Locked, T> action) {
+        if (!transactions.tryShareContext(workspace)) throw new IllegalStateException("Review authority is busy");
+        var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
+        // A projection keeps the unlocked parent out of the persistence context.
+        // Account absorption can change a recipient between the first read and the lock.
+        var before = runs.audience(workspace, reviewId).orElseThrow(() -> new IllegalArgumentException("denied"));
+        var recipients = runs.people(workspace, reviewId);
+        Members.Audience audience;
+        if (before.getAudience() == ReviewAudience.BOARD) {
+            var requester = before.getRequestedById();
+            if (requester == null) throw new IllegalArgumentException("denied");
+            audience = new Members.Board(requester);
+        } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
+        var answer = members.mayServeHeld(
+                new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
+        if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
+        if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
+        var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
+        if (review.getAudience() != before.getAudience()
+                || !Objects.equals(review.getRequestedById(), before.getRequestedById())
+                || !recipients.equals(runs.people(workspace, reviewId)))
+            throw new IllegalStateException("Review recipients changed while locking");
+        if (review.getKind() == ReviewKind.TRIAL) {
+            var requester = review.getRequestedById();
+            require(
+                    requester != null && admins.mayAdminister(workspace, requester) && saved.available(review),
+                    "denied");
+            if (review.isSavedTrial())
+                require(review.getSavedCaseId() != null && review.getRuntimePin() != null, "gone");
+        }
+        var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
+        var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
+                .filter(t -> t.getRunId().equals(runId))
+                .toList();
+        require(!selected.isEmpty(), "gone");
+        require(selected.stream().allMatch(target -> target.getItemId() == review.getItemId()), "stale");
+        var pinned = assignments.findForItem(
+                workspace,
+                reviewId,
+                review.getItemId(),
+                selected.stream()
+                        .map(ReviewTarget::getPracticeId)
+                        .distinct()
+                        .toList());
+        var people = new HashSet<Long>();
+        for (var target : selected) {
+            var a = pinned.get(target.getPracticeId());
+            if (a == null
+                    || a.practice().practiceVersionId() != target.getPracticeVersionId()
+                    || !a.version().value().equals(review.getItemVersion()))
+                throw new IllegalArgumentException("stale");
+            var person = target.getPerson();
+            if (person != null) {
                 require(
-                        requester != null && admins.mayAdminister(workspace, requester) && saved.available(review),
+                        a.people().contains(person)
+                                && a.practice().about() != null
+                                && Objects.requireNonNull(a.practice().about())
+                                        .name()
+                                        .equals(target.getRole()),
                         "denied");
-                if (review.isSavedTrial())
-                    require(review.getSavedCaseId() != null && review.getRuntimePin() != null, "gone");
-            }
-            var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
-            var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
-                    .filter(t -> t.getRunId().equals(runId))
-                    .toList();
-            require(!selected.isEmpty(), "gone");
-            require(selected.stream().allMatch(target -> target.getItemId() == review.getItemId()), "stale");
-            var pinned = assignments.findForItem(
-                    workspace,
-                    reviewId,
-                    review.getItemId(),
-                    selected.stream()
-                            .map(ReviewTarget::getPracticeId)
-                            .distinct()
-                            .toList());
-            var people = new HashSet<Long>();
-            for (var target : selected) {
-                var a = pinned.get(target.getPracticeId());
-                if (a == null
-                        || a.practice().practiceVersionId() != target.getPracticeVersionId()
-                        || !a.version().value().equals(review.getItemVersion()))
-                    throw new IllegalArgumentException("stale");
-                var person = target.getPerson();
-                if (person != null) {
-                    require(
-                            a.people().contains(person)
-                                    && a.practice().about() != null
-                                    && Objects.requireNonNull(a.practice().about())
-                                            .name()
-                                            .equals(target.getRole()),
-                            "denied");
-                    people.add(person);
-                } else require(a.practice().about() == null, "denied");
-            }
-            var all = List.copyOf(pinned.values());
-            require(
-                    policy.suppressedAssignment(workspace, reviewId, all) == null
-                            && !policy.requesterLeft(workspace, reviewId)
-                            && policy.permitsSharedWork(workspace, reviewId)
-                            && policy.permitsAi(workspace, reviewId, all),
-                    "denied");
-            var workspaceFacts = workspaces.findById(workspace).orElseThrow();
-            var admission = coverage.admission(workspaceFacts);
-            require(
-                    workspaceFacts.active()
-                            && coverage.admitsWork(workspace, admission.scope(), review.getItemId())
-                            && admission.eligible().containsAll(people)
-                            && people.stream().allMatch(admission.scope()::admitsPerson),
-                    "denied");
-            var models = new HashSet<>(go.models());
-            models.retainAll(policy.modelsOfRequester(workspace, reviewId));
-            return action.apply(new Locked(review, run, selected, pinned, models));
-        });
+                people.add(person);
+            } else require(a.practice().about() == null, "denied");
+        }
+        var all = List.copyOf(pinned.values());
+        require(
+                policy.suppressedAssignment(workspace, reviewId, all) == null
+                        && !policy.requesterLeft(workspace, reviewId)
+                        && policy.permitsSharedWork(workspace, reviewId)
+                        && policy.permitsAi(workspace, reviewId, all),
+                "denied");
+        var workspaceFacts = workspaces.findById(workspace).orElseThrow();
+        var admission = coverage.admission(workspaceFacts);
+        require(
+                workspaceFacts.active()
+                        && coverage.admitsWork(workspace, admission.scope(), review.getItemId())
+                        && admission.eligible().containsAll(people)
+                        && people.stream().allMatch(admission.scope()::admitsPerson),
+                "denied");
+        var models = new HashSet<>(go.models());
+        models.retainAll(policy.modelsOfRequester(workspace, reviewId));
+        return action.apply(new Locked(review, run, selected, pinned, models));
     }
 }
