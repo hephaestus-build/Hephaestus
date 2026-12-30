@@ -72,15 +72,13 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
 
     record RunOfJob(UUID reviewId, UUID jobId, UUID runId) {}
 
-    /** @param heldRuns the workspace's queued runs that wait for its budget */
-    default QueueCounts queueCounts(long workspaceId, Instant asOf, UUID[] heldRuns) {
-        return queueCountsAt(workspaceId, asOf, asOf.minusSeconds(3600), asOf.minusSeconds(86400), heldRuns);
+    default QueueCounts queueCounts(long workspaceId, Instant asOf) {
+        return queueCountsAt(workspaceId, asOf, asOf.minusSeconds(3600), asOf.minusSeconds(86400));
     }
 
     @Query(value = """
         SELECT count(*) FILTER (WHERE j.status='RUNNING'),
-          count(*) FILTER (WHERE j.status='QUEUED' AND j.run_id NOT IN (SELECT unnest(CAST(:heldRuns AS uuid[])))),
-          count(*) FILTER (WHERE j.status='QUEUED' AND (j.run_id IN (SELECT unnest(CAST(:heldRuns AS uuid[])))) IS TRUE),
+          count(*) FILTER (WHERE j.status='QUEUED'),
           count(*) FILTER (WHERE j.completed_at>=:hour AND j.completed_at<=:asOf),
           count(*) FILTER (WHERE j.completed_at>=:day AND j.completed_at<=:asOf)
         FROM review_job j WHERE j.workspace_id=:workspaceId
@@ -89,19 +87,17 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Param("workspaceId") long workspaceId,
             @Param("asOf") Instant asOf,
             @Param("hour") Instant hour,
-            @Param("day") Instant day,
-            @Param("heldRuns") UUID[] heldRuns);
+            @Param("day") Instant day);
 
     /** The runs of the jobs of {@code reviewIds} that wait, as {@link #queueCountsAt} counts them. */
     @Query(value = """
         SELECT j.run_id FROM review_job j
          WHERE j.workspace_id=:workspaceId AND j.review_id=ANY(CAST(:reviewIds AS uuid[]))
-           AND j.status='QUEUED' AND j.run_id NOT IN (SELECT unnest(CAST(:heldRuns AS uuid[])))
+           AND j.status='QUEUED'
         """, nativeQuery = true)
     List<UUID> waitingRuns(
             @Param("workspaceId") long workspaceId,
-            @Param("reviewIds") UUID[] reviewIds,
-            @Param("heldRuns") UUID[] heldRuns);
+            @Param("reviewIds") UUID[] reviewIds);
 
     /** The runs of the jobs of {@code reviewIds} that wait or run. */
     @Query(value = """
@@ -148,5 +144,5 @@ public interface ReviewRuntimeRepository extends Repository<ReviewJob, UUID> {
             @Nullable Instant executionStartedAt,
             @Nullable Instant completedAt) {}
 
-    record QueueCounts(long running, long waiting, long held, long hour, long day) {}
+    record QueueCounts(long running, long waiting, long hour, long day) {}
 }

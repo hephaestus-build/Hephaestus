@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.aimodels.usage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
@@ -34,11 +32,9 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -265,7 +261,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return llmModelRepository.save(LlmCatalogTestFixtures.model(connection, slug + "-model", "gpt-ledger"));
     }
 
-    private ReviewJob queuedJob(Workspace workspace, Instant availableAt, @Nullable AgentRunHold hold) {
+    private ReviewJob queuedJob(Workspace workspace, Instant availableAt) {
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
 
@@ -275,7 +271,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ReviewJob saved = jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
         // The run offers the job no earlier than this.
         jdbc.update("UPDATE agent_run SET available_at=? WHERE id=?", Timestamp.from(availableAt), saved.getRunId());
-        if (hold != null) RuntimeJobTestData.hold(jdbc, saved, hold);
         return jobRepository.findById(saved.getId()).orElseThrow();
     }
 
@@ -402,7 +397,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPersistReviewIdentitySeparatelyFromTheRuntimeSourceAndPreserveUsageFields() {
         var workspace = setupWorkspace("ledger-review-identity");
-        var job = queuedJob(workspace, Instant.now(), null);
+        var job = queuedJob(workspace, Instant.now());
         assertThat(job.getReviewId()).isNotEqualTo(job.getId());
         record(
                 workspace.getId(),
@@ -657,114 +652,6 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /**
-     * Raising a cap takes effect on the next poll rather than up to an hour later. Its precision is
-     * the point — it must not fast-forward a crash-retry backoff, which is a different kind of future
-     * {@code available_at} entirely.
-     */
-    @Nested
-    @DisplayName("Raising a cap releases the jobs it held")
-    class BudgetHoldRelease {
-
-        @Test
-        @DisplayName("raising the workspace's own cap releases its budget-held jobs immediately")
-        void updatingTheOwnProviderCapReleasesBudgetHolds() {
-            Workspace workspace = setupWorkspace("hold-byo");
-            Instant heldUntil = Instant.now().plus(Duration.ofHours(1));
-            ReviewJob held = queuedJob(workspace, heldUntil, AgentRunHold.BUDGET);
-
-            llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
-
-            ReviewJob reloaded = jobRepository.findById(held.getId()).orElseThrow();
-            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
-            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded)).isBefore(heldUntil);
-            assertThat(reloaded.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
-        }
-
-        @Test
-        @DisplayName("raising the instance cap releases that workspace's budget-held jobs too")
-        void updatingTheInstanceCapReleasesBudgetHolds() {
-            Workspace workspace = setupWorkspace("hold-instance");
-            Instant heldUntil = Instant.now().plus(Duration.ofHours(1));
-            ReviewJob held = queuedJob(workspace, heldUntil, AgentRunHold.BUDGET);
-
-            llmUsageAdminService.updateBudget(
-                    workspace.getWorkspaceSlug(), new UpdateLlmBudgetRequestDTO(new BigDecimal("50.00"), null));
-
-            ReviewJob reloaded = jobRepository.findById(held.getId()).orElseThrow();
-            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
-            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded)).isBefore(heldUntil);
-        }
-
-        @Test
-        @DisplayName("a crash-retry backoff is never fast-forwarded by a cap change")
-        void aCrashRetryBackoffIsNeverFastForwardedByACapChange() {
-            // A QUEUED job with a future available_at and NO hold reason is backing off from a failed
-            // attempt. Releasing it would send a crash-looping job straight back at a failing upstream.
-            Workspace workspace = setupWorkspace("hold-retry-backoff");
-            Instant backoffUntil = Instant.now().plus(Duration.ofHours(1));
-            ReviewJob backingOff = queuedJob(workspace, backoffUntil, null);
-
-            llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
-
-            ReviewJob reloaded = jobRepository.findById(backingOff.getId()).orElseThrow();
-            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
-                    .isCloseTo(backoffUntil, within(1, ChronoUnit.MILLIS));
-            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isNull();
-        }
-
-        @Test
-        @DisplayName("only QUEUED jobs are released — a running job is never rewound")
-        void aRunningJobIsNeverReleased() {
-            Workspace workspace = setupWorkspace("hold-running");
-            Instant availableAt = Instant.now().plus(Duration.ofHours(1));
-            ReviewJob running = queuedJob(workspace, availableAt, AgentRunHold.BUDGET);
-            ReviewJobFixtures.withStatus(running, ReviewJobStatus.RUNNING);
-            RuntimeJobTestData.save(transactionTemplate, jdbc, jobRepository, running);
-
-            llmUsageService.updateOwnProviderBudget(workspace.getId(), new BigDecimal("50.00"));
-
-            ReviewJob reloaded = jobRepository.findById(running.getId()).orElseThrow();
-            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
-                    .isCloseTo(availableAt, within(1, ChronoUnit.MILLIS));
-            assertThat(RuntimeJobTestData.hold(jdbc, reloaded))
-                    .as("the claim ended the hold")
-                    .isNull();
-        }
-
-        @Test
-        @DisplayName("the release is scoped to one workspace — another tenant's holds are untouched")
-        void anotherWorkspacesHoldsAreUntouched() {
-            Workspace mine = setupWorkspace("hold-mine");
-            Workspace theirs = setupWorkspace("hold-theirs");
-            Instant heldUntil = Instant.now().plus(Duration.ofHours(1));
-            ReviewJob otherTenantJob = queuedJob(theirs, heldUntil, AgentRunHold.BUDGET);
-
-            llmUsageService.updateOwnProviderBudget(mine.getId(), new BigDecimal("50.00"));
-
-            ReviewJob reloaded = jobRepository.findById(otherTenantJob.getId()).orElseThrow();
-            assertThat(RuntimeJobTestData.availableAt(jdbc, reloaded))
-                    .isCloseTo(heldUntil, within(1, ChronoUnit.MILLIS));
-            assertThat(RuntimeJobTestData.hold(jdbc, reloaded)).isEqualTo(AgentRunHold.BUDGET.name());
-        }
-
-        @Test
-        @DisplayName("choosing no limit releases holds as well — no limit can pause nothing")
-        void clearingTheOwnProviderCapAlsoReleasesHolds() {
-            Workspace workspace = setupWorkspace("hold-clear");
-            BudgetFixtures.choose(jdbc, workspace.getId(), "WORKSPACE", BigDecimal.ZERO);
-            ReviewJob held = queuedJob(workspace, Instant.now().plus(Duration.ofHours(1)), AgentRunHold.BUDGET);
-
-            llmUsageService.updateOwnProviderBudget(workspace.getId(), null);
-
-            assertThat(RuntimeJobTestData.hold(
-                            jdbc, jobRepository.findById(held.getId()).orElseThrow()))
-                    .isNull();
-            assertThat(BudgetFixtures.limit(jdbc, workspace.getId(), "WORKSPACE"))
-                    .isNull();
-        }
-    }
-
-    /**
      * The one UPDATE the ledger allows, against the real table.
      *
      * <p>Its eight assignments are bound out of a single {@link LlmPriceSnapshot} by accessor name, and
@@ -928,7 +815,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldPriceTheReadTokenMeasurementWhenNoLateCallChangedIt() {
             Workspace workspace = setupWorkspace("reprice-search-units-control");
-            ReviewJob job = queuedJob(workspace, Instant.now(), null);
+            ReviewJob job = queuedJob(workspace, Instant.now());
             RuntimeJobTestData.passAttempt(jdbc, job);
             LlmUsageEvent row = rerankingRow(workspace, job, 1_000_000, 0);
             UnpricedLedgerRow read = workList().stream()
@@ -947,7 +834,7 @@ class LlmUsageLedgerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         @Test
         void shouldNeverPriceAMeasurementOfSearchUnitsWithoutTokens() {
             Workspace workspace = setupWorkspace("reprice-search-units-only");
-            ReviewJob job = queuedJob(workspace, Instant.now(), null);
+            ReviewJob job = queuedJob(workspace, Instant.now());
             RuntimeJobTestData.passAttempt(jdbc, job);
             LlmUsageEvent row = rerankingRow(workspace, job, 0, 5);
             UnpricedLedgerRow read = projection(row);

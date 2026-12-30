@@ -9,7 +9,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
@@ -57,7 +56,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         new RunStatistics.Active(run, visible, 1, true, CREATED, TO),
                         new RunStatistics.Active(UUID.randomUUID(), UUID.randomUUID(), 2, true, FROM, null)));
         when(runtime.queueCounts(eq(WORKSPACE), eq(CREATED), any()))
-                .thenReturn(new ReviewRuntimeRepository.QueueCounts(2, 0, 0, 0, 0));
+                .thenReturn(new ReviewRuntimeRepository.QueueCounts(2, 0, 0, 0));
         var queue = adapter.queue(WORKSPACE, CREATED, 5, Set.of(visible));
         assertThat(queue.running()).isEqualTo(2);
         assertThat(queue.waiting()).isEqualTo(2);
@@ -105,7 +104,6 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED.plusSeconds(900),
                 CREATED.plusSeconds(902),
                 CREATED.plusSeconds(904),
-                null,
                 null);
 
         var result = timing(
@@ -144,8 +142,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED.plusSeconds(900),
                 CREATED.plusSeconds(902),
                 CREATED.plusSeconds(904),
-                CREATED.plusSeconds(930),
-                null);
+                CREATED.plusSeconds(930));
 
         var result = timing(
                 List.of(timeline),
@@ -184,8 +181,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED,
                 CREATED.plusSeconds(5),
                 CREATED.plusSeconds(8),
-                CREATED.plusSeconds(20),
-                null);
+                CREATED.plusSeconds(20));
 
         var result = timing(
                 List.of(finished(review)),
@@ -211,8 +207,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED,
                 CREATED.plusSeconds(5),
                 null,
-                CREATED.plusSeconds(20),
-                null);
+                CREATED.plusSeconds(20));
 
         var result = timing(
                 List.of(finished(review)),
@@ -237,8 +232,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         i == 0 ? CREATED.plusSeconds(5) : CREATED,
                         CREATED.plusSeconds(5),
                         CREATED.plusSeconds(8),
-                        CREATED.plusSeconds(20),
-                        null))
+                        CREATED.plusSeconds(20)))
                 .toList();
 
         var result = timing(
@@ -299,12 +293,11 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         var review = UUID.randomUUID();
         var timeline = new ReviewTimingFact(
                 review, ReviewOrigin.REQUEST, CREATED, null, null, null, null, null, null, false, false);
-        var waiting = job(review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, null);
-        var budgetHeld = job(review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null, AgentRunHold.BUDGET);
+        var waiting = job(review, ReviewJobStatus.QUEUED, 1, CREATED, null, null, null);
 
         var result = timing(
                 List.of(timeline),
-                List.of(waiting, budgetHeld),
+                List.of(waiting),
                 new ReviewTimingFacts(0, Set.of(), 0, Set.of(), Set.of(), Set.of(), 0, 0));
 
         assertThat(result.waitingLong()).isOne();
@@ -324,8 +317,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED,
                 CREATED.plusSeconds(5),
                 CREATED.plusSeconds(8),
-                CREATED.plusSeconds(20),
-                null);
+                CREATED.plusSeconds(20));
         var retry = job(
                 continuing,
                 ReviewJobStatus.RUNNING,
@@ -333,7 +325,6 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                 CREATED.plusSeconds(900),
                 CREATED.plusSeconds(902),
                 CREATED.plusSeconds(904),
-                null,
                 null);
 
         var result = timing(
@@ -360,7 +351,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
         return adapter.timing(WORKSPACE, FROM, TO, CREATED.plusSeconds(600));
     }
 
-    /** A job whose run shows {@code attempt}, was offered to a claim at {@code availableAt} and waits for {@code hold}. */
+    /** A job whose run shows {@code attempt} and was offered to a claim at {@code availableAt}. */
     private ReviewRuntimeRepository.TimingJob job(
             UUID review,
             ReviewJobStatus status,
@@ -368,8 +359,7 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
             Instant availableAt,
             @Nullable Instant startedAt,
             @Nullable Instant executionStartedAt,
-            @Nullable Instant completedAt,
-            @Nullable AgentRunHold hold) {
+            @Nullable Instant completedAt) {
         var run = UUID.randomUUID();
         var state = switch (status) {
             case QUEUED -> AgentRunState.QUEUED;
@@ -387,7 +377,6 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
                         state == AgentRunState.QUEUED ? attempt : attempt + 1,
                         0,
                         availableAt,
-                        hold,
                         null,
                         availableAt,
                         startedAt));

@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -854,16 +853,11 @@ public class ReviewIntegrationData {
         };
     }
 
-    /** An unfinished job of the result's review: QUEUED (waiting, or held by {@code hold}) or RUNNING. */
+    /** An unfinished job of the result's review: QUEUED or RUNNING. */
     @Transactional
-    public UUID activeJob(Result result, String status, @Nullable AgentRunHold hold) {
+    public UUID activeJob(Result result, String status) {
         var id = UUID.randomUUID();
         UUID run = RuntimeJobTestData.insertRun(jdbc, result.getWorkspaceId(), result.getReviewId(), status, 0);
-        if (hold != null)
-            jdbc.sql("UPDATE agent_run SET hold_reason=:hold WHERE id=:run AND state='QUEUED'")
-                    .param("hold", hold.name())
-                    .param("run", run)
-                    .update();
         jdbc.sql("""
             INSERT INTO review_job(id,review_id,workspace_id,status,run_id,attempt,processing_status,trace_id,input,config_snapshot,submitted_at,started_at)
             VALUES(:id,:review,:ws,:status,:run,(SELECT lease_epoch-1 FROM agent_run WHERE id=:run),'NONE',:trace,CAST(:input AS jsonb),'{}'::jsonb,:at,:started)

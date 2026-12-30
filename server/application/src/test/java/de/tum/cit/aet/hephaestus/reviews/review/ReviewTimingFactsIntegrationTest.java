@@ -224,7 +224,7 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
         var ids = List.of(result.getReviewId());
         when(models.models(anyLong(), any())).thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, null)));
         when(runtime.queue(anyLong(), any(), anyInt(), any()))
-                .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), 0, List.of(), 0, 0));
+                .thenReturn(new ReviewQueueSnapshot(at, 0, 1, at.minusSeconds(3600), List.of(), 0, 0));
         // A separate connection commits a post after the timing query reads the review.
         var afterReviewRead = mock(ReviewTimingRepository.class);
         when(afterReviewRead.timelines(ws, ids)).thenAnswer(call -> {

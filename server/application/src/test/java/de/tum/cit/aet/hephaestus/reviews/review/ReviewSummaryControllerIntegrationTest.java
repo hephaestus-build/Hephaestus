@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -640,11 +639,9 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     void shouldListOnlyReviewsWhoseJobIsInTheQueueStateAsTheQueueCountsIt() {
         var at = Instant.parse("2026-10-20T00:00:00Z");
         var waiting = data.result(scenario, ResultOutcome.MET, at);
-        data.activeJob(waiting, "QUEUED", null);
-        var held = data.result(scenario, ResultOutcome.MET, at.plusSeconds(60));
-        data.activeJob(held, "QUEUED", AgentRunHold.BUDGET);
+        data.activeJob(waiting, "QUEUED");
         var running = data.result(scenario, ResultOutcome.MET, at.plusSeconds(120));
-        data.activeJob(running, "RUNNING", null);
+        data.activeJob(running, "RUNNING");
         var finished = data.result(scenario, ResultOutcome.MET, at.plusSeconds(180));
         data.job(finished);
         get("/practices/reviews/queue")
@@ -653,13 +650,10 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.waiting")
                 .isEqualTo(1)
-                .jsonPath("$.heldForBudget")
-                .isEqualTo(1)
                 .jsonPath("$.running")
                 .isEqualTo(1);
         for (var expected : List.of(
                 List.of("WAITING", waiting.getReviewId().toString()),
-                List.of("HELD", held.getReviewId().toString()),
                 List.of("RUNNING", running.getReviewId().toString()))) {
             get("/practices/reviews?queueState=" + expected.getFirst())
                     .expectStatus()
@@ -676,7 +670,7 @@ class ReviewSummaryControllerIntegrationTest extends BaseIntegrationTest {
     @EnumSource(ReviewStatus.class)
     void shouldExposeEachPersistedStateInReviewDetailListAndCounts(ReviewStatus status) {
         var result = data.result(scenario, ResultOutcome.MET, Instant.now(), status);
-        if (!status.isTerminal()) data.activeJob(result, status.name(), null);
+        if (!status.isTerminal()) data.activeJob(result, status.name());
 
         get("/practices/reviews/" + result.getReviewId())
                 .expectStatus()

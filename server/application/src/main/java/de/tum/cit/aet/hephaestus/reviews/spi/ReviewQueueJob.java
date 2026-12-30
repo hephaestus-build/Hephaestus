@@ -4,4 +4,4 @@ import java.time.Instant;
 import java.util.UUID;
 
 public record ReviewQueueJob(
-        UUID jobId, UUID reviewId, long itemId, ReviewJobStatus status, boolean heldForBudget, Instant since) {}
+        UUID jobId, UUID reviewId, long itemId, ReviewJobStatus status, Instant since) {}

@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.RunStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
@@ -59,13 +58,6 @@ public class ReviewHealthService {
         var stall = stalled(workspaceId, totals);
         if (stall != null) {
             problems.add(stall);
-        }
-        if (snapshot.heldForBudget() > 0) {
-            problems.add(new Problem(
-                    Code.QUEUE_HELD_FOR_BUDGET,
-                    Severity.WARNING,
-                    new QueueBudgetEvidenceDTO(snapshot.heldForBudget()),
-                    "get_review_queue"));
         }
         var practicesInUse = practices.inUse(workspaceId).stream()
                 .filter(practice -> !practice.stopped())

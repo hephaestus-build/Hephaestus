@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -76,11 +75,6 @@ public final class RuntimeJobTestData {
         Timestamp available =
                 jdbc.queryForObject("SELECT available_at FROM agent_run WHERE id=?", Timestamp.class, job.getRunId());
         return Objects.requireNonNull(available).toInstant();
-    }
-
-    /** What the job's queued run waits for, as its row says now. */
-    public static @Nullable String hold(JdbcTemplate jdbc, ReviewJob job) {
-        return jdbc.queryForObject("SELECT hold_reason FROM agent_run WHERE id=?", String.class, job.getRunId());
     }
 
     /** The fence of the claim that the job's run holds now. */
@@ -469,11 +463,6 @@ public final class RuntimeJobTestData {
                 "UPDATE agent_run SET leased_until=? WHERE id=? AND state='LEASED'",
                 Timestamp.from(until),
                 job.getRunId());
-    }
-
-    /** Holds the job's queued run for {@code reason}, as a claim that finds no budget or no sandbox room does. */
-    public static void hold(JdbcTemplate jdbc, ReviewJob job, AgentRunHold reason) {
-        jdbc.update("UPDATE agent_run SET hold_reason=? WHERE id=? AND state='QUEUED'", reason.name(), job.getRunId());
     }
 
     /** The job's run state, or {@code null} when it has none. */

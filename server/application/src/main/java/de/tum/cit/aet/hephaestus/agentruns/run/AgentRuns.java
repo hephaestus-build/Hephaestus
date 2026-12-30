@@ -113,12 +113,6 @@ public class AgentRuns {
         return rows.stream().map(AgentRunRepository.FactsRow::facts).toList();
     }
 
-    /** The workspace's queued runs that wait for {@code hold}. */
-    @Transactional(readOnly = true)
-    public UUID[] queuedHeld(long workspaceId, AgentRunHold hold) {
-        return runs.findQueuedHeld(workspaceId, hold).getIds();
-    }
-
     /**
      * Ends the run and settles the model calls it left open.
      *

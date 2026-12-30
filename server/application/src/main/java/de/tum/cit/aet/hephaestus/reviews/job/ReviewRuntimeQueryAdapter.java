@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFacts;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ReviewCallUsage;
@@ -235,17 +234,10 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 attempts);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * <p>The held runs and the jobs are read in two statements, each at its own moment. For a run that got or lost its
-     * hold in between, one answer can count the job as waiting instead of held, or as held instead of waiting.
-     */
     @Override
     public ReviewQueueSnapshot queue(long workspaceId, Instant asOf, int headLimit, Set<UUID> readableReviewIds) {
         if (headLimit < 0 || headLimit > 100) throw new IllegalArgumentException("Invalid queue head limit");
-        var held = runs.queuedHeld(workspaceId, AgentRunHold.BUDGET);
-        var totals = runtime.queueCounts(workspaceId, asOf, held);
+        var totals = runtime.queueCounts(workspaceId, asOf);
         var readable = readableReviewIds.toArray(UUID[]::new);
         var active = statistics.activeRuns(workspaceId);
         long waiting = active.stream().filter(RunStatistics.Active::waiting).count();
@@ -258,7 +250,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .filter(due -> !due.isAfter(asOf))
                 .min(Comparator.naturalOrder())
                 .orElse(null);
-        var other = readable.length == 0 ? null : oldestWait(workspaceId, readable, held);
+        var other = readable.length == 0 ? null : oldestWait(workspaceId, readable);
         if (other != null && (oldest == null || other.isBefore(oldest))) oldest = other;
         var head = headLimit == 0 || readable.length == 0
                 ? List.<ReviewQueueJob>of()
@@ -271,7 +263,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                                         r.review(),
                                         r.item(),
                                         r.waiting() ? ReviewJobStatus.QUEUED : ReviewJobStatus.RUNNING,
-                                        false,
                                         r.since())))
                 .sorted(Comparator.comparing(ReviewQueueJob::since).thenComparing(ReviewQueueJob::jobId, UUID_ORDER))
                 .limit(headLimit)
@@ -281,15 +272,14 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 totals.running() + active.size() - waiting,
                 totals.waiting() + waiting,
                 oldest,
-                totals.held(),
                 combined,
                 totals.hour() + statistics.finishedRuns(workspaceId, asOf.minusSeconds(3600), asOf),
                 totals.day() + statistics.finishedRuns(workspaceId, asOf.minusSeconds(86400), asOf));
     }
 
     /** When the longest waiting job of {@code reviewIds} became available. */
-    private @Nullable Instant oldestWait(long workspaceId, UUID[] reviewIds, UUID[] held) {
-        return runs.earliestAvailable(workspaceId, runtime.waitingRuns(workspaceId, reviewIds, held), 1).stream()
+    private @Nullable Instant oldestWait(long workspaceId, UUID[] reviewIds) {
+        return runs.earliestAvailable(workspaceId, runtime.waitingRuns(workspaceId, reviewIds), 1).stream()
                 .findFirst()
                 .map(AgentRunFacts::availableAt)
                 .orElse(null);
@@ -311,8 +301,6 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                         row.job().reviewId(),
                         row.job().input().itemId(),
                         row.job().status(),
-                        row.job().status() == ReviewJobStatus.QUEUED
-                                && row.run().hold() == AgentRunHold.BUDGET,
                         row.run().availableAt()))
                 .toList();
     }
@@ -337,9 +325,7 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
         for (var jobWithRun : rows) {
             var row = jobWithRun.job();
             var run = jobWithRun.run();
-            if (row.status() == ReviewJobStatus.QUEUED
-                    && run.hold() != AgentRunHold.BUDGET
-                    && run.availableAt().isBefore(longWaitThreshold)) longWait++;
+            if (row.status() == ReviewJobStatus.QUEUED && run.availableAt().isBefore(longWaitThreshold)) longWait++;
             var fact = Objects.requireNonNull(byReview.get(row.reviewId()));
             if (run.reviewAttempt() > 0) {
                 // Requeue replaces these timestamps; the earlier intervals are not retained.

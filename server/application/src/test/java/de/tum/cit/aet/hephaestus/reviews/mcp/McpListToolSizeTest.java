@@ -15,10 +15,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewSignals;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DeliveryEvidenceDTO;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.DispatchHoldEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.FeedbackModeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
-import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
@@ -137,10 +135,10 @@ class McpListToolSizeTest {
                                 null)));
         var rows = IntStream.range(0, 5)
                 .mapToObj(index -> new ReviewQueueItemDTO(
-                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, true, item, AT, null))
+                        UUID.randomUUID(), UUID.randomUUID(), ReviewJobStatus.QUEUED, item, AT, null))
                 .toList();
         var queue = new ReviewQueueDTO(
-                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, Long.MAX_VALUE, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
+                AT, Long.MAX_VALUE, Long.MAX_VALUE, AT, rows, Long.MAX_VALUE, Long.MAX_VALUE, 1e17);
 
         assertThat(McpResultSize.bytes(queue)).isLessThan(McpResultSize.BUDGET_BYTES);
     }
@@ -148,19 +146,13 @@ class McpListToolSizeTest {
     @Test
     void shouldFitEveryHealthProblemThatCanHoldTogetherInTheBudget() {
         long count = Long.MAX_VALUE;
-        var dispatch = new DispatchHoldEvidenceDTO(count, count, count, count, count);
         // A practice slug is at most 64 characters, and a problem names at most 20 practices.
         var stopped = new StoppedPracticesEvidenceDTO(count, Collections.nCopies(20, "s".repeat(64)));
         var result = new GetReviewHealthTool.Result(List.of(
                 new Problem(
                         Code.QUEUE_STALLED,
                         Severity.CRITICAL,
-                        new QueueStallEvidenceDTO(count, Double.MAX_VALUE, 0, Double.MAX_VALUE, dispatch),
-                        "get_review_queue"),
-                new Problem(
-                        Code.QUEUE_HELD_FOR_BUDGET,
-                        Severity.WARNING,
-                        new QueueBudgetEvidenceDTO(count),
+                        new QueueStallEvidenceDTO(count, Double.MAX_VALUE, 0, Double.MAX_VALUE),
                         "get_review_queue"),
                 new Problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, stopped, "list_practices"),
                 new Problem(Code.NO_MODEL, Severity.CRITICAL, stopped, "list_practices"),

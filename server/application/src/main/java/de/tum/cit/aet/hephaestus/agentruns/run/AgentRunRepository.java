@@ -60,7 +60,7 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     /** The columns of {@link FactsRow}, in its order. */
     String FACTS = """
-            SELECT id, kind, band, concurrency_key, state, lease_epoch, attempt, available_at, hold_reason, deadline,
+            SELECT id, kind, band, concurrency_key, state, lease_epoch, attempt, available_at, deadline,
                    created_at, started_at
               FROM agent_run
             """;
@@ -75,7 +75,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             int leaseEpoch,
             int attempt,
             Instant availableAt,
-            @Nullable String holdReason,
             @Nullable Instant deadline,
             Instant createdAt,
             @Nullable Instant startedAt) {
@@ -89,7 +88,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
                     leaseEpoch,
                     attempt,
                     availableAt,
-                    holdReason == null ? null : AgentRunHold.valueOf(holdReason),
                     deadline,
                     createdAt,
                     startedAt);
@@ -106,17 +104,6 @@ interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             """, nativeQuery = true)
     List<FactsRow> findEarliestAvailable(
             @Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids, @Param("runs") int runs);
-
-    @Query(value = """
-            SELECT COALESCE(array_agg(id), CAST('{}' AS uuid[])) AS ids FROM agent_run
-             WHERE workspace_id = :workspaceId AND state = 'QUEUED' AND hold_reason = :#{#hold.name()}
-            """, nativeQuery = true)
-    HeldRuns findQueuedHeld(@Param("workspaceId") long workspaceId, @Param("hold") AgentRunHold hold);
-
-    /** One array and not a row for each run: a workspace can hold all its queued runs at once. */
-    interface HeldRuns {
-        UUID[] getIds();
-    }
 
     @WorkspaceAgnostic("Retention deletes the ended runs of the domain rows it deleted, in every workspace")
     @Modifying(flushAutomatically = true)
