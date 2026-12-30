@@ -347,6 +347,52 @@ BEGIN
         WHERE (m.workspace_id,m.id)=(d.workspace_id,d.id);
 END $$;
 
+-- A disconnected source can never find an import that has no owner. Keep its decision as
+-- cleared history, the same shape that personal erasure leaves on a migrated result.
+CREATE TABLE public.retired_results AS
+SELECT r.workspace_id,r.id,r.review_id,r.item_id
+FROM public.result r JOIN public.retired_imports d ON (d.workspace_id,d.id)=(r.workspace_id,r.item_id);
+ALTER TABLE public.retired_results ADD PRIMARY KEY (workspace_id,id);
+DO $$
+BEGIN
+    RAISE NOTICE 'Practice results to keep without their text: %', (SELECT count(*) FROM public.retired_results);
+END $$;
+
+ALTER TABLE public.result DISABLE TRIGGER result_facts;
+UPDATE public.result r SET evidence_version=0,summary=CASE WHEN r.summary IS NOT NULL THEN 'Erased text' END,
+    explanation=NULL,example=NULL,facts=NULL,evidence_copy_id=NULL,
+    evidence=CASE WHEN r.source_kinds IS NULL THEN '{"citations":[{}]}'::jsonb END
+FROM public.retired_results d WHERE (r.workspace_id,r.id)=(d.workspace_id,d.id);
+SET CONSTRAINTS public.result_children IMMEDIATE;
+ALTER TABLE public.result ENABLE TRIGGER result_facts;
+SET CONSTRAINTS public.result_children DEFERRED;
+
+UPDATE public.problem p SET summary='Erased text',explanation='',basis=NULL,next_step=NULL,
+    identity=CASE WHEN p.identity LIKE 'key:%' THEN p.identity END,
+    citations=coalesce((SELECT jsonb_agg(jsonb_build_object('sourceKind',c->'sourceKind') ORDER BY n)
+        FROM jsonb_array_elements(p.citations) WITH ORDINALITY e(c,n)),'[]'::jsonb)
+FROM public.retired_results d WHERE (p.workspace_id,p.result_id)=(d.workspace_id,d.id);
+
+-- Keep a shared job intact if it also covered work that stays. An unsettled job still
+-- needs its inputs, steps and outcome, but its output can quote the retired work.
+CREATE TABLE public.retired_jobs AS
+SELECT j.workspace_id,j.id,j.processing_status IN ('DONE','FAILED') AS settled FROM public.review_job j
+WHERE EXISTS (SELECT FROM public.retired_results d JOIN public.review_item m
+    ON (m.workspace_id,m.review_id,m.item_id)=(d.workspace_id,d.review_id,d.item_id)
+    WHERE (m.workspace_id,m.job_id)=(j.workspace_id,j.id))
+AND NOT EXISTS (SELECT FROM public.review_item m
+    WHERE (m.workspace_id,m.job_id)=(j.workspace_id,j.id)
+      AND NOT EXISTS (SELECT FROM public.retired_imports d WHERE (d.workspace_id,d.id)=(m.workspace_id,m.item_id)));
+DELETE FROM public.review_attempt_input a USING public.retired_jobs j
+WHERE j.settled AND (a.workspace_id,a.job_id)=(j.workspace_id,j.id);
+UPDATE public.person_evidence_copy c SET state='ERASED',
+    payload=jsonb_strip_nulls(jsonb_build_object('sandboxId',c.payload->'sandboxId'))
+FROM public.retired_jobs j WHERE j.settled AND (c.workspace_id,c.job_id)=(j.workspace_id,j.id);
+SELECT public.clear_review_steps(workspace_id,array_agg(id),NULL) FROM public.retired_jobs WHERE settled GROUP BY workspace_id;
+UPDATE public.review_job j SET output=NULL,capture=j.capture-'unreadIssues'
+FROM public.retired_jobs d WHERE (j.workspace_id,j.id)=(d.workspace_id,d.id);
+DROP TABLE public.retired_jobs,public.retired_results;
+
 ALTER TABLE public.repository_to_monitor ADD COLUMN connection_id bigint, ADD COLUMN provider_id bigint;
 UPDATE public.repository_to_monitor m SET connection_id=a.connection_id,provider_id=a.provider_id
 FROM public.monitor_owners a WHERE (m.workspace_id,m.id)=(a.workspace_id,a.id);
