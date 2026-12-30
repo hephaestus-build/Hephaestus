@@ -34,6 +34,7 @@ class ReviewOperations {
     private final RuntimePayments payments;
     private final ReviewMemberAiPolicy policy;
     private final ReviewMethodVerifier methods;
+    private final ReviewRunRepository runs;
 
     JsonNode invoke(RuntimeBinding binding, String op, JsonNode body) {
         return switch (op) {
@@ -179,6 +180,12 @@ class ReviewOperations {
 
     private JsonNode context(RunAuthority.Locked locked, JsonNode body) {
         fields(body, "owner op id");
+        if (text(body, "op").equals("step")) {
+            var step = runs.step(locked.review().getWorkspaceId(), locked.run().getRunId(), text(body, "id"));
+            if (step.isEmpty()) return object().put("state", "unavailable");
+            return object().put("state", "available")
+                    .set("value", step.orElseThrow().getEvent().at("/progress/detail"));
+        }
         require(text(body, "op").equals("workflow"), "unsupported");
         locked.active();
         var version = packages.published(locked.review().getWorkspaceId(), Long.parseLong(text(body, "id")))

@@ -47,4 +47,16 @@ class RuntimeProtocolTest {
                     .isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    void shouldRequireTheTrustedCoverageShapeEvenOnAnUncheckedTarget() {
+        var body = json.createObjectNode().put("kind", "unchecked").put("reason", "WORKFLOW_FAILED");
+        var first = body.putArray("coverage").addObject();
+        assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
+        first.put("step", "root");
+        for (String key : new String[] {"receipts", "read", "presented", "omitted"}) first.putArray(key);
+        RuntimeProtocol.closure(body);
+        first.put("override", "complete");
+        assertThatThrownBy(() -> RuntimeProtocol.closure(body)).hasMessage("invalid");
+    }
 }

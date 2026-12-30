@@ -4,10 +4,12 @@ import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.require;
 import static de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeProtocol.text;
 
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
+import de.tum.cit.aet.hephaestus.reviews.spi.InapplicabilityWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.OpenQuestion;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
@@ -16,6 +18,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultExample;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
@@ -58,19 +61,29 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
         return complete.containsAll(required(assignment.practice()));
     }
 
+    private static String readerText(JsonNode node, String key) {
+        return CredentialForm.withoutValues(text(node, key).strip());
+    }
+
     ResultCandidate candidate(ReviewTarget target, ReviewAssignmentSnapshot assignment, JsonNode judgment) {
         var outcome = ResultOutcome.valueOf(text(judgment, "outcome"));
-        var summary = text(judgment, "summary");
+        var summary = readerText(judgment, "summary");
+        var missing = new StringJoiner(", ");
+        var scopes = new StringJoiner(", ");
         var citations = new ArrayList<EvidenceCitation>();
         var problems = new ArrayList<ProblemCandidate>();
         var explanation = new StringJoiner("\n");
         for (var claim : judgment.path(outcome == ResultOutcome.NOT_MET ? "problems" : "evidence")) {
             var quotes = claim.path("quotes").valueStream().map(this::citation).toList();
             citations.addAll(quotes);
-            String statement = text(claim, "statement");
+            String statement = readerText(claim, "statement");
+            if (text(claim, "kind").equals("missing")) {
+                missing.add(readerText(claim, "expected"));
+                scopes.add(readerText(claim, "scope"));
+            }
             explanation.add(statement);
             if (outcome == ResultOutcome.NOT_MET) {
-                String why = claim.path("why").asString(statement);
+                String why = claim.has("why") ? readerText(claim, "why") : statement;
                 problems.add(new ProblemCandidate(
                         problems.size(),
                         null,
@@ -84,8 +97,8 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
         }
         require(explanation.length() <= 10000, "invalid");
         var questions = outcome == ResultOutcome.COULD_NOT_DETERMINE
-                ? List.of(
-                        new OpenQuestion(text(judgment, "question"), text(judgment, "settledBy"), citations.getFirst()))
+                ? List.of(new OpenQuestion(
+                        readerText(judgment, "question"), readerText(judgment, "settledBy"), citations.getFirst()))
                 : List.<OpenQuestion>of();
         return new ResultCandidate(
                 target.getPracticeId(),
@@ -96,7 +109,16 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                 outcome,
                 summary,
                 explanation.toString(),
-                new ResultEvidence(citations, null, null, questions),
+                new ResultEvidence(
+                        citations,
+                        missing.length() == 0
+                                ? null
+                                : new SearchWarrant(List.of(), missing.toString(), scopes.toString(), null),
+                        outcome == ResultOutcome.DOES_NOT_APPLY
+                                ? new InapplicabilityWarrant(
+                                        List.of(), "The practice applies", explanation.toString(), null)
+                                : null,
+                        questions),
                 judgment.has("example") ? new ResultExample(citation(judgment.path("example")), summary) : null,
                 null,
                 problems);

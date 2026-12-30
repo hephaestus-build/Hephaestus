@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import java.time.Instant;
@@ -56,7 +57,8 @@ final class RuntimeProtocol {
         require(
                 value.isString()
                         && !value.asString().isBlank()
-                        && value.asString().length() <= 4096,
+                        && value.asString().length() <= 4096
+                        && StorableText.isStorable(value.asString()),
                 "invalid");
         return value.asString();
     }
@@ -183,13 +185,27 @@ final class RuntimeProtocol {
         require(
                 list.isArray()
                         && list.valueStream()
-                                .allMatch(item ->
-                                        item.isString() && !item.asString().isBlank()),
+                                .allMatch(item -> item.isString()
+                                        && !item.asString().isBlank()
+                                        && item.asString().length() <= 512
+                                        && StorableText.isStorable(item.asString())),
                 "invalid");
     }
 
     static void closure(JsonNode body) {
-        some(body, "coverage");
+        for (var coverage : some(body, "coverage")) {
+            fields(coverage, "step receipts read presented omitted observations");
+            text(coverage, "step");
+            for (var array : new String[] {"receipts", "read", "presented", "omitted"})
+                require(coverage.path(array).isArray(), "invalid");
+            if (coverage.has("observations"))
+                require(coverage.path("observations").isArray(), "invalid");
+            for (var omission : coverage.path("omitted")) {
+                fields(omission, "reason source");
+                require(REASONS.contains(text(omission, "reason")), "invalid");
+                if (omission.has("source")) text(omission, "source");
+            }
+        }
         String base = "review run version pin target coverage kind ";
         switch (text(body, "kind")) {
             case "result" -> {

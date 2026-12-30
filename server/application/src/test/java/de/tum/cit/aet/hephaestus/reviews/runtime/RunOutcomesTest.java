@@ -199,4 +199,21 @@ class RunOutcomesTest {
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
         verifyNoInteractions(events, claims);
     }
+
+    @Test
+    void shouldPreserveTheSearchBoundaryAndMaskCredentialsInReaderText() {
+        var judgment = (ObjectNode) answer().required("judgment");
+        var marker = "alice:example";
+        judgment.put("summary", "Look at https://" + marker + "@example.org");
+        ((ObjectNode) judgment.at("/evidence/0"))
+                .put("kind", "missing")
+                .put("scope", "discussion")
+                .put("expected", "reviewed");
+        var candidate = evidence.candidate(target, selected().assignment(target), judgment);
+        assertThat(candidate.summary()).doesNotContain(marker);
+        var warrant = candidate.evidence().search();
+        assertThat(warrant).isNotNull();
+        assertThat(warrant.lookedFor()).isEqualTo("reviewed");
+        assertThat(warrant.boundary()).isEqualTo("discussion");
+    }
 }

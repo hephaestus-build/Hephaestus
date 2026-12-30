@@ -155,9 +155,10 @@ class RunOutcomes {
 
     @EventListener
     public void canceled(ReviewCancellationRequested event) {
-        owners.ofWorkspaceJob(event.workspaceId());
         var review = reviews.lockByIdAndWorkspaceId(event.reviewId(), event.workspaceId())
                 .orElseThrow();
+        if (!review.getKind().checksOneItem() || review.isSavedTrial()) return;
+        owners.ofWorkspaceJob(event.workspaceId());
         controls.request(review, false);
         for (var run : runs.findByWorkspaceIdAndReviewId(event.workspaceId(), event.reviewId()))
             if (run.getEndedAt() == null) run.record(run.getLastPosition(), true, clock.instant());

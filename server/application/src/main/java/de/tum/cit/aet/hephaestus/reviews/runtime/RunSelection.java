@@ -37,13 +37,17 @@ class RunSelection {
 
     @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT)
     public void select(ReviewRequested event) {
-        owners.ofWorkspaceJob(event.workspaceId());
         long ws = event.workspaceId();
         var id = event.reviewId();
         var review = reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow();
-        if (!review.getKind().checksOneItem()
-                || review.getStatus().isTerminal()
-                || !runs.findByWorkspaceIdAndReviewId(ws, id).isEmpty()) return;
+        if (!review.getKind().checksOneItem() || review.getStatus().isTerminal()) return;
+        // A saved comparison has an account owner. It cannot grant a workspace worker a live capture.
+        if (review.isSavedTrial()) {
+            closure.finish(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());
+            return;
+        }
+        owners.ofWorkspaceJob(ws);
+        if (!runs.findByWorkspaceIdAndReviewId(ws, id).isEmpty()) return;
         var selected = assignments.executable(ws, id, review.getItemId());
         var snapshots = assignments.findForItem(
                 ws,

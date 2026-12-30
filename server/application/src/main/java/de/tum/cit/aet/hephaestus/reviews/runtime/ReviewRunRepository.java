@@ -56,6 +56,13 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
     @Query("select e.digest from RunEvent e where e.workspaceId=:workspaceId and e.runId=:run and e.position=:position")
     Optional<String> digest(long workspaceId, UUID run, long position);
 
+    @Query(value = """
+        SELECT * FROM run_event WHERE workspace_id=:workspaceId AND run_id=:run
+          AND event->>'kind'='progress' AND event->'progress'->'detail'->>'id'=:detail
+        ORDER BY position DESC LIMIT 1
+        """, nativeQuery = true)
+    Optional<RunEvent> step(long workspaceId, UUID run, String detail);
+
     interface Address {
         UUID getReviewId();
 
