@@ -85,6 +85,7 @@ import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.version.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.version.ReviewOn;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.reviews.context.CapturedCopies;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
@@ -3957,12 +3958,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest implements Empty
                         owner.getNativeId().toString(),
                         null)));
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
+        var copy = UUID.randomUUID();
         ownerJdbc.update(
                 "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
-                        + " VALUES (gen_random_uuid(),?,?,'READY',CAST(? AS jsonb))",
+                        + " VALUES (?,?,?,'READY',CAST(? AS jsonb))",
+                copy,
                 job.getWorkspaceId(),
                 job.getId(),
                 receipt.toString());
+        CapturedCopies.storeFile(ownerJdbc, job.getWorkspaceId(), job.getId(), copy);
         ownerJdbc.update("""
                 INSERT INTO review_step(id,workspace_id,job_id,call_key,kind,model,evidence_copy_id,
                   job_attempt,run_id,lease_epoch,status,asked_at,content,content_bytes)

@@ -121,11 +121,12 @@ public class FeedbackDeliveryPolicy {
         var evaluated = gate.evaluate(row, FeedbackCheckStage.COMPOSITION);
         // Reviews answered under its locks, so its answer decides, also when the gate read the results otherwise.
         var check = record(row, ended ? evaluated.withEndedResult(workChanged) : evaluated);
+        // A copy on the work that rests on a marked result names the mark, whatever stops the others.
+        if (marked && row.getDestination() == FeedbackDestination.ON_WORK)
+            copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
         if (!check.allowed()) {
             withhold(row, Objects.requireNonNull(check.reason()));
         } else if (row.getDestination() == FeedbackDestination.ON_WORK) {
-            // The piece has a copy that rests on no marked result; the others end, as a later mark ends them.
-            if (marked) copies.withholdIncorrect(row.getWorkspaceId(), row.getId());
             var automatic = check(row, FeedbackCheckStage.AUTOMATIC);
             if (!automatic.allowed()) withhold(row, Objects.requireNonNull(automatic.reason()));
             else if (!sendQueue.queueBySeal(row, deadline)) withhold(row, FeedbackStopReason.ITEM_NOT_VISIBLE);
