@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 import { publish } from "#src/graph/publish.ts";
@@ -56,6 +55,9 @@ export function packages() {
 	});
 }
 
+// Compile only the pinned release once, independently of the number of workspaces.
+export const release = packages();
+
 // Use one immutable snapshot. The writer resolves each selected original ID through its successor.
 export function migrate(input: unknown) {
 	const parsed = inventory.safeParse(input);
@@ -82,7 +84,7 @@ export function migrate(input: unknown) {
 	);
 	return {
 		workspace,
-		packages: packages(),
+		packages: release,
 		versions: rows.map((row) => {
 			const { id, key, version, digest } = row.original;
 			const original = { id, key, version, digest };
@@ -93,17 +95,4 @@ export function migrate(input: unknown) {
 		heads,
 		pins: pins.map((pin) => ({ ...pin, ...(pin.script ? { reason: "LEGACY_SCRIPT" } : {}) })),
 	};
-}
-
-if (import.meta.main) {
-	try {
-		const input: unknown = JSON.parse(readFileSync(0, "utf8"));
-		process.stdout.write(`${JSON.stringify(migrate(input))}\n`);
-	} catch {
-		// Parser errors can contain private source text.
-		console.error(
-			"Could not convert the workspace. Check the inventory and the shipped workflow packages.",
-		);
-		process.exitCode = 1;
-	}
 }

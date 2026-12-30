@@ -30,3 +30,43 @@ The engine checks the model digest against the grant before dispatch.
 If the engine reports `UNCERTAIN`, keep the reservation. Check the provider receipt for that attempt before reconciliation.
 A repeated dispatch cannot authorize a second purchase.
 If it reports `MODEL_UNBOUND`, check the workspace prefix, binding ID and upstream model against the Java configuration.
+
+## Convert stored workflows during the upgrade
+
+Stop the servers, workers and other database writers. Back up the database.
+Apply the schema migration first. Keep the system stopped until conversion is complete.
+
+Use a separate job with the runtime image. Override its entrypoint with `node` for this job only.
+Use a direct or session-pooled PostgreSQL connection. Transaction pooling can lose the migration lock.
+Set `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the application role.
+Mount the PostgreSQL password file and set `PGPASSFILE` to its path.
+Keep the credentials out of the command and the running engine.
+
+Run these commands in the image. The first checks the 15 source packages and their compiled JavaScript without a database.
+The second reads all workspaces in one read-only transaction.
+
+```sh
+node /app/dist/converter/convert.mjs --check-release
+node /app/dist/converter/convert.mjs --inspect
+```
+
+Record the JSON report and check the counts before you write.
+`originals` counts stored versions. `successors` includes the default when a practice needs it.
+`pins` counts selected practice versions, including the `drafts` subset.
+`refusals` counts read-only versions by reason, retired scripts and conflicting active or draft selections.
+A refused version keeps its source. The converter does not run the source or substitute the default.
+
+Set `DIGEST` to the `digest` from the report. Use the same image and database.
+
+```sh
+node /app/dist/converter/convert.mjs --apply "$DIGEST"
+```
+
+The job takes the migration and practice catalog locks, checks the inspection again and commits one workspace at a time.
+It verifies the saved packages, selections and refusal records before it skips a completed workspace.
+A successful run returns the same digest and `pending` equal to zero.
+
+If the command fails, keep the system stopped. Check database access, the schema and lock holders.
+Run `--inspect` again. If the digest is unchanged, repeat `--apply` with that digest.
+If the digest changed, investigate the change before approving another inspection.
+If a workspace has incomplete or inconsistent output, restore the backup before you retry.

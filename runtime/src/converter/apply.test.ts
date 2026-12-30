@@ -34,23 +34,20 @@ const report = migrate({
 	pins: [pin, { ...pin, practiceVersion: "9", state: "DRAFT", workflow: changed.id }],
 });
 
-await test("roll back before reading the catalog when a start holds the migration lock", async (t) => {
+await test("stop before reading the catalog when a start holds the migration lock", async (t) => {
 	const client = new Client();
 	const calls: string[] = [];
 	t.mock.method(client, "query", async (sql: string) => {
 		calls.push(sql);
 		if (
-			sql.includes(
-				"pg_try_advisory_xact_lock(hashtext('hephaestus'), hashtext('database-migration'))",
-			)
+			sql.includes("pg_try_advisory_lock(hashtext('hephaestus'), hashtext('database-migration'))")
 		) {
 			return { rows: [{ locked: false }] };
 		}
-		assert.ok(sql === "BEGIN" || sql.startsWith("SET LOCAL") || sql === "ROLLBACK");
-		return { rows: [] };
+		assert.fail("The writer continued without the migration lock.");
 	});
-	await assert.rejects(apply(client, workspace), /migration lock/u);
-	assert.equal(calls.at(-1), "ROLLBACK");
+	await assert.rejects(apply(client, "a".repeat(64)), /migration lock/u);
+	assert.equal(calls.length, 1);
 });
 
 await test("keep the refusal for each original even without a current practice", () => {
@@ -75,6 +72,17 @@ await test("preserve the original key, advance past unpublished versions and kee
 	assert.equal(row.pkg.workflow, "commit-subjects-explain-each-change");
 	assert.equal(successors(report).length, 1);
 	assert.throws(() => successors({ ...report, packages: [] }));
+});
+
+await test("reject an exhausted version number or a duplicate successor digest during inspection", () => {
+	const [row] = successors(report);
+	assert.ok(row);
+	for (const change of [{ version: 2_147_483_647 }, { digest: row.pkg.digest }]) {
+		const versions = report.versions.map((item) =>
+			item.id === changed.id ? { ...item, ...change } : item,
+		);
+		assert.throws(() => successors({ ...report, versions }), /allocate/u);
+	}
 });
 
 await test("resolve the draft independently and refuse the wrong key or an unknown successor", () => {
