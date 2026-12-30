@@ -5,7 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { conversation, diff, feedback, header } from "./fixtures";
 import { EvidenceReaderContext, type OwnReaderProps } from "./readers";
-import { ResultEvidence } from "./ResultEvidence";
+import { ResultEvidence, ResultExcerpt } from "./ResultEvidence";
 
 function ExampleReader({ request: { locator }, children }: OwnReaderProps) {
 	switch (locator.piece) {
@@ -80,5 +80,17 @@ export const Phone = meta.story({
 	},
 });
 
-export const StoredWork = meta.story({ args: { locator: { piece: "HEADER" } } });
-export const Feedback = meta.story({ args: { locator: { piece: "COMMENT" } } });
+export const StoredWork = meta.story({
+	args: { locator: { piece: "HEADER" } },
+	render: ({ resultId }) => <ResultExcerpt resultId={resultId} piece="HEADER" />,
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText(header.source.title)).toBeVisible();
+	},
+});
+export const Feedback = meta.story({
+	args: { locator: { piece: "COMMENT" } },
+	render: ({ resultId }) => <ResultExcerpt resultId={resultId} piece="COMMENT" />,
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByRole("figure")).toBeVisible();
+	},
+});

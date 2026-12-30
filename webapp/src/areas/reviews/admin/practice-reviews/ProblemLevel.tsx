@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { EvidenceOrigin } from "@/areas/reviews/vocabulary/evidence-origin";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { CitationLocation } from "@/integrations/citations/CitationEvidence";
 
 import type { ReviewProblemDetail } from "@/api/types.gen";
 import {
@@ -87,7 +88,7 @@ export function ProblemLevel({ nested, path, problem: state }: ProblemLevelProps
 							</DescriptionListRow>
 							{location !== undefined && (
 								<DescriptionListRow label="Location">
-									<span className="font-mono text-xs break-all">{location}</span>
+									<CitationLocation reference={state.problem.item.reference} location={location} />
 								</DescriptionListRow>
 							)}
 							<DescriptionListRow label="Observation">

@@ -12,6 +12,7 @@ import {
 	CodeBlockLine,
 } from "@/components/ui/code-block";
 import { CopyButton } from "@/components/ui/copy-button";
+import { ItemReference } from "@/integrations/items/ItemReference";
 import { byProvider, useWorkGlyph } from "@/integrations/registry";
 import { isAvailableReference } from "@/lib/item-reference";
 import { rendersContent } from "@/lib/react-node";
@@ -30,6 +31,50 @@ interface CitationEvidenceProps {
 	children?: ReactNode;
 }
 
+export function CitationLocation({
+	reference,
+	location,
+}: {
+	reference?: ProviderReference;
+	location: string;
+}) {
+	const File = useWorkGlyph(
+		"scm.file",
+		isAvailableReference(reference) ? reference.origin.provider : undefined,
+	);
+	return (
+		<span className="inline-flex max-w-full items-baseline gap-1 align-middle">
+			<File aria-hidden className="size-3.5 shrink-0 self-center" />
+			<code dir="ltr" className="min-w-0 break-all">
+				{location}
+			</code>
+		</span>
+	);
+}
+
+function groupKey([index, citation]: [number, EvidenceCitation]) {
+	const { piece, path, sourcePath, sourceKind, commit } = citation;
+	if (piece?.kind === "DIFF" && isAvailableReference(piece.source) && hasText(piece.path)) {
+		return JSON.stringify([
+			piece.source.origin.provider,
+			piece.source.origin.sourceKey,
+			piece.source.kind,
+			piece.source.id,
+			piece.path,
+			piece.version ?? commit,
+		]);
+	}
+	if (
+		!piece &&
+		hasText(path) &&
+		hasText(sourcePath) &&
+		evidenceSourceDef(sourceKind).locator === "code"
+	) {
+		return JSON.stringify([sourceKind, sourcePath, path, commit]);
+	}
+	return index;
+}
+
 /** The order of occurrences in the result determines which passage a reader can open. */
 export function CitationEvidence({
 	citations,
@@ -43,76 +88,131 @@ export function CitationEvidence({
 	if (citations.length === 0) {
 		return children ?? null;
 	}
+
+	function occurrence([index, citation]: [number, EvidenceCitation], grouped: boolean) {
+		const note = index === citations.length - 1 ? children : undefined;
+		const target =
+			locator ??
+			(problemId === undefined
+				? { piece: "CITATION" as const, index }
+				: { piece: "PROBLEM" as const, problemId, index });
+		const own =
+			scope !== null &&
+			hasText(resultId) &&
+			isAvailableReference(reference) &&
+			hasText(citation.quote);
+		const discussion = own && (
+			<ResultEvidence resultId={resultId} locator={{ ...target, discussion: true }} />
+		);
+		function stored(quote: string | null, omissions: readonly string[] = []) {
+			return (
+				<div key={index} className="min-w-0">
+					<StoredPassage citation={{ ...citation, quote }} reference={reference}>
+						{note}
+					</StoredPassage>
+					{omissions.map((text, i) => (
+						<p key={i} className="text-xs text-muted-foreground">
+							{text}
+						</p>
+					))}
+				</div>
+			);
+		}
+		const { piece } = citation;
+		if (piece?.kind === "QUOTE") {
+			return stored(piece.quote, piece.omissions);
+		}
+		if (piece) {
+			return (
+				<EvidenceExcerpt
+					grouped={grouped}
+					copyQuote={citation.quote}
+					key={index}
+					state={{ status: "ready", piece }}
+					discussion={discussion}
+				>
+					{note}
+				</EvidenceExcerpt>
+			);
+		}
+		if (!own) {
+			return stored(citation.quote);
+		}
+		const { Reader, workspaceSlug, reader } = scope;
+		return (
+			<Reader
+				key={JSON.stringify([workspaceSlug, reader, resultId, target])}
+				workspaceSlug={workspaceSlug}
+				reader={reader}
+				request={{ resultId, locator: target }}
+			>
+				{(state) =>
+					state.status === "ready" && state.piece.kind === "QUOTE" ? (
+						stored(state.piece.quote, state.piece.omissions)
+					) : (
+						<EvidenceExcerpt
+							state={
+								state.status === "ready" && state.piece.kind === "SECTION"
+									? { status: "ready", piece: { kind: "UNAVAILABLE" } }
+									: state
+							}
+							discussion={discussion}
+						>
+							{note}
+						</EvidenceExcerpt>
+					)
+				}
+			</Reader>
+		);
+	}
+	const groups = new Map<string | number, [number, EvidenceCitation][]>();
+	for (const entry of citations.entries()) {
+		const key = groupKey(entry);
+		const group = groups.get(key);
+		if (group) {
+			group.push(entry);
+		} else {
+			groups.set(key, [entry]);
+		}
+	}
 	return (
 		<div className="grid min-w-0 grid-cols-1 gap-2">
-			{citations.map((citation, index) => {
-				const note = index === citations.length - 1 ? children : undefined;
-				const target =
-					locator ??
-					(problemId === undefined
-						? { piece: "CITATION" as const, index }
-						: { piece: "PROBLEM" as const, problemId, index });
-				const own =
-					scope !== null &&
-					hasText(resultId) &&
-					isAvailableReference(reference) &&
-					hasText(citation.quote);
-				const discussion = own && (
-					<ResultEvidence resultId={resultId} locator={{ ...target, discussion: true }} />
-				);
-				function stored(quote: string | null, omissions: readonly string[] = []) {
+			{[...groups.values()].map((group) => {
+				const first = group[0];
+				if (!first) {
+					return null;
+				}
+				if (group.length === 1) {
+					return occurrence(first, false);
+				}
+				const [index, { piece, path }] = first;
+				const file = piece?.kind === "DIFF" ? piece.path : path;
+				if (!piece) {
 					return (
-						<div key={index} className="min-w-0">
-							<StoredPassage citation={{ ...citation, quote }} reference={reference}>
-								{note}
-							</StoredPassage>
-							{omissions.map((text, i) => (
-								<p key={i} className="text-xs text-muted-foreground">
-									{text}
-								</p>
-							))}
+						<div
+							key={index}
+							role="group"
+							aria-label={file ?? undefined}
+							className="grid min-w-0 grid-cols-1 gap-1"
+						>
+							{group.map((entry) => occurrence(entry, true))}
 						</div>
 					);
 				}
-				const { piece } = citation;
-				if (piece?.kind === "QUOTE") {
-					return stored(piece.quote, piece.omissions);
-				}
-				if (piece) {
-					return (
-						<EvidenceExcerpt key={index} state={{ status: "ready", piece }} discussion={discussion}>
-							{note}
-						</EvidenceExcerpt>
-					);
-				}
-				if (!own) {
-					return stored(citation.quote);
-				}
-				const { Reader, workspaceSlug, reader } = scope;
 				return (
-					<Reader
-						key={JSON.stringify([workspaceSlug, reader, resultId, target])}
-						workspaceSlug={workspaceSlug}
-						reader={reader}
-						request={{ resultId, locator: target }}
+					<div
+						role="group"
+						key={index}
+						aria-label={file ?? undefined}
+						className="grid min-w-0 grid-cols-1 divide-y overflow-hidden rounded-lg border"
 					>
-						{(state) =>
-							state.status === "ready" && state.piece.kind === "QUOTE" ? (
-								stored(state.piece.quote, state.piece.omissions)
-							) : (
-								<EvidenceExcerpt
-									state={
-										state.status === "ready" && state.piece.kind === "SECTION"
-											? { status: "ready", piece: { kind: "UNAVAILABLE" } }
-											: state
-									}
-									discussion={discussion}
-								>
-									{note}
-								</EvidenceExcerpt>
-							)
-						}
-					</Reader>
+						{piece.kind === "DIFF" && (
+							<div className="p-3">
+								<ItemReference to={piece.source} level="placed" />
+							</div>
+						)}
+						{group.map((entry) => occurrence(entry, true))}
+					</div>
 				);
 			})}
 		</div>

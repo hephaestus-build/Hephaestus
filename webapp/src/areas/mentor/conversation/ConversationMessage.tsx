@@ -13,8 +13,8 @@ import { detailStackKey } from "@/components/patterns/details/drawer/detail-stac
 import { practiceLevel } from "@/components/practice-vocabulary/practice-profile-address";
 import { InlineLink } from "@/components/ui/inline-link";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
-import { EvidenceExcerpt } from "@/integrations/citations/EvidenceFrame";
 import { EvidenceReaderContext } from "@/integrations/citations/readers";
+import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { conversationSource } from "@/integrations/items/conversation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import { rendersContent } from "@/lib/react-node";
@@ -104,22 +104,7 @@ function LinkBody({ link, workspaceSlug }: { link: ConversationLink; workspaceSl
 			</span>
 			<MessageText>{text}</MessageText>
 			{workspace !== undefined && observation && scope && (
-				<scope.Reader
-					key={JSON.stringify([workspace, scope.reader, link.id])}
-					workspaceSlug={workspace}
-					reader={scope.reader}
-					request={{ resultId: link.id, locator: { piece: "HEADER" } }}
-				>
-					{(state) => (
-						<EvidenceExcerpt
-							state={
-								state.status === "ready" && state.piece.kind !== "HEADER"
-									? { status: "ready", piece: { kind: "UNAVAILABLE" } }
-									: state
-							}
-						/>
-					)}
-				</scope.Reader>
+				<ResultExcerpt resultId={link.id} piece="HEADER" />
 			)}
 			{workspace !== undefined && (hasText(itemId) || hasText(practice)) && (
 				<div className="flex flex-wrap gap-x-4 gap-y-1 text-sm">

@@ -1,4 +1,4 @@
-import { expect, fn, spyOn } from "storybook/test";
+import { expect, fn, spyOn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { CitationEvidence } from "./CitationEvidence";
@@ -199,5 +199,31 @@ export const LongLines = meta.story({
 		).toHaveFocus();
 		await userEvent.tab();
 		await expect(document.activeElement).toHaveTextContent("SELECT r.review_id");
+	},
+});
+
+export const SeveralPlaces = meta.story({
+	args: {
+		citations: [
+			{ ...citation, piece: structured },
+			{
+				...citation,
+				startLine: 57,
+				endLine: 57,
+				quote: "return discount(6);",
+				piece: {
+					...structured,
+					startLine: 57,
+					endLine: 57,
+					lines: [{ newLine: 57, text: "return discount(6);" }],
+				},
+			},
+		],
+	},
+	play: async ({ canvas }) => {
+		const file = within(canvas.getByRole("group", { name: "src/fares.ts" }));
+		await expect(await file.findByText(/return discount\(6\)/u)).toBeVisible();
+		await expect(file.getAllByText("Selected new line")).toHaveLength(2);
+		await expect(file.getAllByText(/Check the discount/u)).toHaveLength(1);
 	},
 });

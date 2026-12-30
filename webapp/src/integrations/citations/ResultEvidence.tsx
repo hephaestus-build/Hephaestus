@@ -70,6 +70,35 @@ function labelFor(locator: EvidenceLocator) {
 
 const unavailable: EvidenceState = { status: "ready", piece: { kind: "UNAVAILABLE" } };
 
+/** Reads a released header or posted comment only while the result is in view. */
+export function ResultExcerpt({
+	resultId,
+	piece,
+}: {
+	resultId: string;
+	piece: "HEADER" | "COMMENT";
+}) {
+	const scope = use(EvidenceReaderContext);
+	if (!scope) {
+		return null;
+	}
+	const { workspaceSlug, reader, Reader } = scope;
+	return (
+		<Reader
+			key={JSON.stringify([workspaceSlug, reader, resultId, piece])}
+			workspaceSlug={workspaceSlug}
+			reader={reader}
+			request={{ resultId, locator: { piece } }}
+		>
+			{(state) => (
+				<EvidenceExcerpt
+					state={state.status === "ready" && state.piece.kind !== piece ? unavailable : state}
+				/>
+			)}
+		</Reader>
+	);
+}
+
 /** Place beside a citation on the signed-in developer’s own result. Opening it checks access again. */
 export function ResultEvidence({ resultId, locator }: ResultEvidenceProps) {
 	const scope = use(EvidenceReaderContext);

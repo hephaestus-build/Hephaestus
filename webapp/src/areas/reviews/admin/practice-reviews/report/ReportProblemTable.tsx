@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { CircleCheckIcon, CircleDashedIcon, HourglassIcon, SearchXIcon } from "lucide-react";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { CitationLocation } from "@/integrations/citations/CitationEvidence";
 import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ProblemChanges, ScanReportProblem } from "@/api/types.gen";
@@ -205,6 +206,7 @@ function ReportProblemResults({
 					<ItemScope items={state.rows.map(({ item }) => item.reference)}>
 						<TableBody>
 							{state.rows.map((entry) => {
+								const location = citationText(entry);
 								const comparison =
 									entry.baselineState === null
 										? undefined
@@ -214,7 +216,7 @@ function ReportProblemResults({
 										key={entry.problem.id}
 										link={{
 											text: "Open problem",
-											name: `${entry.problem.summary}, ${citationText(entry) ?? refText(entry.item.reference, "placed")}, ${entry.practiceName}`,
+											name: `${entry.problem.summary}, ${location ?? refText(entry.item.reference, "placed")}, ${entry.practiceName}`,
 											render: (
 												<Link
 													to="/w/$workspaceSlug/admin/practices/reviews/problems"
@@ -234,12 +236,14 @@ function ReportProblemResults({
 										</TableCell>
 										<TableCell className="max-w-xs">
 											<span className="block truncate font-mono text-xs">
-												{citationText(entry) ?? (
+												{location === undefined ? (
 													<ItemReference
 														to={entry.item.reference}
 														level="named"
 														interactive={false}
 													/>
+												) : (
+													<CitationLocation reference={entry.item.reference} location={location} />
 												)}
 											</span>
 										</TableCell>

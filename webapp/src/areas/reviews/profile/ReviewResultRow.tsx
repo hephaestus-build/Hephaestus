@@ -5,7 +5,7 @@ import { ConversationIcon } from "@/components/icons/concept-icons";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { CitationEvidence } from "@/integrations/citations/CitationEvidence";
-import { ResultEvidence } from "@/integrations/citations/ResultEvidence";
+import { ResultExcerpt } from "@/integrations/citations/ResultEvidence";
 import { ITEM_KIND } from "@/lib/item-kinds";
 import { type ProviderReference, isAvailableReference } from "@/lib/item-reference";
 
@@ -389,7 +389,10 @@ export function ReviewResultDetails({
 	const feedback = deliveredFeedback(result, renderFeedback);
 	const resultId =
 		ownEvidence === true && isAvailableReference(result.item.reference) ? result.id : undefined;
-	const showHeader = ownEvidence === true && hasHeader(result);
+	const showHeader =
+		ownEvidence === true &&
+		hasHeader(result) &&
+		!reasons.citations.some(({ piece }) => piece?.kind === "HEADER");
 	const readable = resultId !== undefined && isResultDetail(result) && hasText(result.summary);
 	if (
 		!showHeader &&
@@ -423,7 +426,7 @@ export function ReviewResultDetails({
 			<CurrentnessNotice freshness={result} />
 			{readable && practiceGuide}
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
-			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
+			{showHeader && <ResultExcerpt resultId={result.id} piece="HEADER" />}
 
 			<ReasonSections
 				reasons={reasons}
@@ -455,7 +458,7 @@ export function ReviewResultDetails({
 					{renderFeedback?.(feedback)}
 					{resultId !== undefined &&
 						feedback.some(({ destination }) => destination === "ON_WORK") && (
-							<ResultEvidence resultId={resultId} locator={{ piece: "COMMENT" }} />
+							<ResultExcerpt resultId={resultId} piece="COMMENT" />
 						)}
 				</DetailSection>
 			)}
