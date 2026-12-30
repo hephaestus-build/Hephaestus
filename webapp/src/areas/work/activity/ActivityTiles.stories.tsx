@@ -252,3 +252,11 @@ export const IssuedReviews = meta.story({
 		);
 	},
 });
+
+export const LocalCategory = meta.story({
+	args: { onCategory: fn() },
+	play: async ({ canvas, userEvent, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: /^Reviews/u }));
+		await expect(args.onCategory).toHaveBeenCalledWith("reviews");
+	},
+});
