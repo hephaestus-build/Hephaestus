@@ -10,7 +10,7 @@ import { TOOLS } from "./world/world-types";
 
 /** The reads behind the charts of the Work page, for the stories of both of its scopes. */
 
-export const OVERVIEW_PERIOD = { label: "Last 90 days", previous: "The previous 90 days" };
+export const OVERVIEW_PERIOD = { label: "Last 90 days", previous: "Previous 90 days" };
 const SPAN = spanOf("90d");
 /** The server counts by UTC day. */
 const utcDay = (days: number) => {

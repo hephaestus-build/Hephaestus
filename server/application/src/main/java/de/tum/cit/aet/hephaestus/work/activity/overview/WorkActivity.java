@@ -117,7 +117,8 @@ class WorkActivity {
                 workspaceId,
                 events.stream()
                         .flatMap(event -> Stream.ofNullable(event.actor()))
-                        .toList());
+                        .toList(),
+                accountId);
         var codes = filter.types() == null
                 ? null
                 : filter.types().stream().map(WorkTypes.Type::code).collect(Collectors.toSet());

@@ -1401,7 +1401,7 @@ WHERE entry_type = 'PRACTICE' AND ((definition->'definition') ? 'scan' OR (base-
         <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
     </changeSet>
     <changeSet id="1798604671463-9" author="hephaestus">
-        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. The upgrade stopped before this change. Start the previous release again.">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. Restore the backup from before the upgrade before you start the previous release again.">
             <sqlCheck expectedResult="0">SELECT (SELECT count(*) FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file'))
                 + (SELECT count(*) FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
                 + (SELECT count(*) FROM public.review_schedule WHERE kind IN ('scm.repository', 'scm.file'))

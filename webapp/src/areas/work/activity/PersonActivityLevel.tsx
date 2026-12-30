@@ -93,7 +93,7 @@ export function PersonActivityBody({
 }: PersonActivityBodyProps) {
 	return (
 		<>
-			<DrawerBody className="flex flex-col gap-8 pt-2">
+			<DrawerBody className="space-y-8 pt-2">
 				{scope !== undefined && <p className="text-sm text-muted-foreground">{scope}</p>}
 				{absent === false ? (
 					<PersonActivitySections

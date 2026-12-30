@@ -190,7 +190,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     row.getReadersListedAt(),
                     oldest,
                     now);
-            if (!monitor.gitLab()) {
+            if (!monitor.featureLevelsRequired()) {
                 monitored.add(new MonitoredRepository(row.getId(), monitor, facts, Feature.ALL, null));
                 continue;
             }

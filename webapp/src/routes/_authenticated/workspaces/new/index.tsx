@@ -30,7 +30,7 @@ function CreateWorkspaceRoute() {
 		},
 		onError: (error) => {
 			if (!stepUpChallengeOf(error)) {
-				toast.error(problemDetailOf(error, "We could not create the workspace. Try again."));
+				toast.error(problemDetailOf(error, "Couldn’t create the workspace. Try again."));
 			}
 		},
 	});

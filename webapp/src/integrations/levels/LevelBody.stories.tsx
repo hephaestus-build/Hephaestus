@@ -164,6 +164,23 @@ export const LongContent = meta.story({
 	},
 });
 
+/** A block that hides its overflow keeps its whole height in a level taller than the window. */
+export const ClippedBlock = meta.story({
+	args: {
+		children: (
+			<div role="group" aria-label="Open work" className="overflow-hidden rounded-lg border">
+				<WorkRows items={manyWorkRows(40)} />
+			</div>
+		),
+	},
+	play: async () => {
+		const level = await settledDrawerPanel();
+		const block = within(level).getByRole("group", { name: "Open work" });
+		await expect(block.clientHeight).toBe(block.scrollHeight);
+		await expectNoPanelOverflow(level);
+	},
+});
+
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	parameters: { chromatic: { viewports: [390] } },

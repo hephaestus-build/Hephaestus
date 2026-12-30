@@ -127,7 +127,7 @@ describe("Slack removed in Slack", () => {
 			await user.click(await screen.findByRole("button", { name: "Erase Slack data" }));
 			await waitFor(() => expect(requests).toStrictEqual(sent));
 		}
-		expect(refused).toHaveBeenCalledWith("We could not erase the Slack data", {
+		expect(refused).toHaveBeenCalledWith("Couldn’t erase the Slack data", {
 			description: "The connection changed.",
 		});
 	});

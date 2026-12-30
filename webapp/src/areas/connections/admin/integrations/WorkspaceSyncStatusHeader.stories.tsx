@@ -589,7 +589,7 @@ export const LoadError = meta.story({
 		},
 	},
 	play: async ({ args, canvas }) => {
-		canvas.getByText(/could not load the github connection/iu);
+		canvas.getByText(/couldn’t load the github connection/iu);
 		await userEvent.click(canvas.getByRole("button", { name: /retry/iu }));
 		await expect(args.state.status === "error" && args.state.onRetry).toHaveBeenCalledTimes(1);
 	},
@@ -607,7 +607,7 @@ export const StatusLoadError = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText(/could not load github sync status/iu);
+		canvas.getByText(/couldn’t load github sync status/iu);
 	},
 });
 

@@ -13,7 +13,7 @@ import {
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
-	previousPeriodName,
+	previousPeriodLabel,
 } from "@/areas/work/activity/activity-period";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
@@ -166,7 +166,7 @@ export function WorkspaceActivity() {
 	// Each tool names its own counts, so the overview takes the words from the tools.
 	const artwork = useArtworks(selection.choices.map((source) => source.provider));
 	const workOverview = overviewFromReads({
-		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
+		period: { label: periodLabel(period), previous: previousPeriodLabel(period) },
 		people: ready,
 		summary: countsOfSources(overviewReads?.summary.data, selection.otherSources),
 		year: countsOfSources(overviewReads?.year.data, selection.otherSources),

@@ -43,4 +43,8 @@ it("counts the days of a mark, else the period of the switch, which starts as th
 		period: { kind: "custom", from: new Date(2026, 2, 2), to: new Date(2026, 2, 8) },
 	});
 	expect(chartDays({ query: {} }, { kind: "preset", preset: "all" }, today).named).toBe("quarter");
+	// The calendar counts a year, whatever the page or an old link says.
+	expect(chartDays({ chart: "years", period: "month", query: {} }, page, today)).toStrictEqual({
+		period: { kind: "preset", preset: "1y" },
+	});
 });

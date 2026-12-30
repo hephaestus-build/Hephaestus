@@ -150,7 +150,7 @@ export function AddChannelDialog({
 					<FieldGroup>
 						{candidatesFailure !== undefined && (
 							<QueryErrorAlert
-								title="We could not load the channels from Slack"
+								title="Couldn’t load the channels from Slack"
 								{...candidatesFailure}
 							/>
 						)}

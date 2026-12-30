@@ -31,6 +31,18 @@ public class PersonKeys {
      * question answers which of them are being removed.
      */
     public Standing standing(long workspaceId, Collection<Person> accounts) {
+        return standing(workspaceId, accounts, null);
+    }
+
+    /**
+     * The same for one reader, who sees their own work also while the workspace hides them. Somebody who is being
+     * removed is shown to nobody.
+     */
+    public Standing standing(long workspaceId, Collection<Person> accounts, long readerAccountId) {
+        return standing(workspaceId, accounts, Long.valueOf(readerAccountId));
+    }
+
+    private Standing standing(long workspaceId, Collection<Person> accounts, @Nullable Long reader) {
         var members = memberships.shown(workspaceId);
         var linking = accounts.stream()
                 .map(Person::accountId)
@@ -38,8 +50,9 @@ public class PersonKeys {
                 .collect(Collectors.toCollection(HashSet::new));
         linking.addAll(members.keySet());
         var withheld = new HashSet<>(memberships.hidden(workspaceId));
+        boolean own = reader != null && withheld.remove(reader);
         withheld.addAll(removals.removedAccounts(linking));
-        return new Standing(members, Set.copyOf(withheld));
+        return new Standing(members, Set.copyOf(withheld), own ? reader : null);
     }
 
     public static String ofMember(long accountId) {
@@ -50,14 +63,18 @@ public class PersonKeys {
      * @param members the members that the work pages show, by account id; a hidden or removed one stays in
      *     {@code withheld}
      * @param withheld the accounts of hidden members and of everybody who is being removed
+     * @param own the account of the reader if the workspace hides them; null otherwise
      */
-    public record Standing(Map<Long, AccountRefDTO> members, Set<Long> withheld) {
+    public record Standing(
+            Map<Long, AccountRefDTO> members,
+            Set<Long> withheld,
+            @Nullable Long own) {
         /** The key of the person, or null for an account of a hidden member or of somebody who is being removed. */
         public @Nullable String key(Person account) {
             var linkedBy = account.accountId();
             if (linkedBy == null) return account.key();
             if (withheld.contains(linkedBy)) return null;
-            return members.containsKey(linkedBy) ? ofMember(linkedBy) : account.key();
+            return members.containsKey(linkedBy) || linkedBy.equals(own) ? ofMember(linkedBy) : account.key();
         }
     }
 }

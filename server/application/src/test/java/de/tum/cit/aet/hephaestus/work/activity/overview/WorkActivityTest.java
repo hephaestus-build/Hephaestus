@@ -53,7 +53,8 @@ class WorkActivityTest {
     }
 
     private WorkActivity.Found read(WorkActivity.Filter filter, WorkActivityReader... tools) {
-        when(keys.standing(anyLong(), any())).thenReturn(new PersonKeys.Standing(Map.of(), Set.of(66L)));
+        when(keys.standing(anyLong(), any(), anyLong()))
+                .thenReturn(new PersonKeys.Standing(Map.of(), Set.of(66L), null));
         when(types.key(anyString())).thenAnswer(call -> call.getArgument(0));
         return new WorkActivity(List.of(tools), keys, types).read(1, 9, filter, FROM, TO);
     }
