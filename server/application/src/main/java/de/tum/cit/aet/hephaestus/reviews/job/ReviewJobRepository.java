@@ -832,19 +832,14 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
     // A list result runs as a query, which neither flushes nor clears; Hibernate flushes before a native statement.
-    @Query(value = """
-                WITH due AS (
-                    SELECT id, workspace_id FROM review_job
-                    WHERE status IN ('COMPLETED','FAILED','TIMED_OUT','CANCELLED')
-                      AND completed_at < :cutoff AND processing_status IN ('DONE','FAILED')
-                    ORDER BY id LIMIT :batchSize FOR UPDATE
-                ), detached AS (
-                    UPDATE review_item i SET job_id=NULL, failed_step_id=NULL FROM due
-                    WHERE i.job_id=due.id AND i.workspace_id=due.workspace_id AND i.failed_step_id IS NOT NULL
-                )
-                DELETE FROM review_job j USING due WHERE j.id=due.id AND j.workspace_id=due.workspace_id
-                RETURNING j.run_id AS "runId", j.handed_off_run_id AS "handedOffRunId"
-                """, nativeQuery = true)
+    @Query(
+            value = "DELETE FROM review_job WHERE id IN (" + "  SELECT j.id FROM review_job j "
+                    + "  WHERE j.status IN ('COMPLETED','FAILED','TIMED_OUT','CANCELLED') "
+                    + "  AND j.completed_at < :cutoff "
+                    + "  AND j.processing_status IN ('DONE','FAILED') "
+                    + "  LIMIT :batchSize"
+                    + ") RETURNING run_id AS \"runId\", handed_off_run_id AS \"handedOffRunId\"",
+            nativeQuery = true)
     List<DeletedJob> deleteUnreferencedTerminalRowsOlderThan(
             @Param("cutoff") Instant cutoff, @Param("batchSize") int batchSize);
 
