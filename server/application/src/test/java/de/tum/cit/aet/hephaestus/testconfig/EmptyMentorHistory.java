@@ -55,7 +55,7 @@ public interface EmptyMentorHistory {
         when(client.post(
                         eq("control"),
                         anyLong(),
-                        startsWith("mentor:"),
+                        startsWith("session:mentor:"),
                         startsWith("account:"),
                         eq(1L),
                         eq("PERSONAL"),
@@ -63,13 +63,15 @@ public interface EmptyMentorHistory {
                         any()))
                 .thenAnswer(call -> {
                     JsonNode body = call.getArgument(7);
-                    long account = Long.parseLong(body.at("/owner/person").asString());
-                    assertThat(body.at("/owner/kind").asString()).isEqualTo("mentor");
+                    long workspace = call.getArgument(1);
+                    long account =
+                            Long.parseLong(call.getArgument(3, String.class).substring("account:".length()));
+                    String address = "mentor:" + workspace + "/" + account;
+                    assertThat(body.at("/owner/kind").asString()).isEqualTo("session");
+                    assertThat(body.at("/owner/address").asString()).isEqualTo(address);
                     assertThat(body.required("op").asString()).isEqualTo("export");
-                    assertThat(call.getArgument(2, String.class)).isEqualTo("mentor:" + account);
-                    assertThat(call.getArgument(3, String.class)).isEqualTo("account:" + account);
-                    assertThat(people.isCurrentMember(call.getArgument(1), account))
-                            .isTrue();
+                    assertThat(call.getArgument(2, String.class)).isEqualTo("session:" + address);
+                    assertThat(people.isCurrentMember(workspace, account)).isTrue();
                     return mapper.readTree("""
                     {"ok":true,"value":{"state":"finished","rows":[]}}
                     """);

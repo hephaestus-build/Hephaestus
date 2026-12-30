@@ -149,7 +149,14 @@ class ReviewOperations {
         boolean needsDecision = roles.valueStream()
                 .anyMatch(r -> "decision".equals(r.path("kind").asString("")));
         return payments.reserve(
-                attempt, route, version, role, RuntimeProtocol.positive(body, "maxInput"), deciding, needsDecision);
+                attempt,
+                route,
+                version,
+                role,
+                RuntimeProtocol.positive(body, "maxInput"),
+                deciding,
+                needsDecision,
+                null);
     }
 
     private record Read(UUID review, PinnedSources.Access access) {}

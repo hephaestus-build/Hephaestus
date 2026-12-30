@@ -1,0 +1,75 @@
+package de.tum.cit.aet.hephaestus.mentor.memory;
+
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+/** A learning goal of a person, in words. It goes with the person to every workspace. */
+@Entity
+@PersonOwned
+@Table(name = "learning_goal", indexes = @Index(name = "ix_learning_goal_account", columnList = "account_id"))
+@Getter(AccessLevel.PACKAGE)
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+class LearningGoal {
+    @Schema(name = "LearningGoalStartedBy")
+    enum StartedBy {
+        PERSON,
+        MENTOR
+    }
+
+    @Schema(name = "LearningGoalState")
+    enum State {
+        ACTIVE,
+        REACHED,
+        ENDED
+    }
+
+    @Id
+    private UUID id;
+
+    private long accountId;
+
+    @Column(columnDefinition = "text")
+    private String words;
+
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "text")
+    private StartedBy startedBy;
+
+    @Enumerated(EnumType.STRING)
+    @Column(columnDefinition = "text")
+    private State state;
+
+    private long revision;
+
+    private Instant createdAt;
+
+    LearningGoal(UUID id, long accountId, StartedBy startedBy, String words, State state, Instant createdAt) {
+        this.id = id;
+        this.accountId = accountId;
+        this.startedBy = startedBy;
+        this.words = words;
+        this.state = state;
+        this.createdAt = createdAt;
+        revision = 1;
+    }
+
+    /** The same words and state change nothing, so a repeated request keeps the revision. */
+    void change(String newWords, State newState) {
+        if (words.equals(newWords) && state == newState) return;
+        words = newWords;
+        state = newState;
+        revision++;
+    }
+}

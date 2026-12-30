@@ -333,9 +333,9 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
         Set<String> required = tableNames();
         required.removeAll(NOT_PERSONAL_DATA);
         required.removeAll(SECURITY_RETENTION.keySet());
-        // The personal goal uses account export and purge. A staff preview must not identify it.
+        // The personal goal and the profile use account export and purge. A staff preview must not identify them.
         required.remove("personal_goal");
-        required.remove("mentor_profile");
+        required.removeAll(Set.of("learning_goal", "feedback_preference", "own_note"));
         // The copy store exports and deletes both rows together. A second store would freeze a second selection.
         assertThat(required).contains("comment_placement", "feedback_copy");
         assertThat(TestDataOwner.contributors(catalogs)).anySatisfy(store -> {
@@ -352,12 +352,14 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
                     .contains("thread_actor_receipt");
         });
         required.remove("thread_message");
-        assertThat(declared).doesNotContain("personal_goal", "mentor_profile");
+        assertThat(declared).doesNotContain("personal_goal", "learning_goal", "feedback_preference", "own_note");
         assertThat(beans.getBeansWithAnnotation(ErasesColumns.class).values().stream()
                         .flatMap(bean -> declared(bean).stream()))
                 .contains(
                         "personal_goal.account_id",
-                        "mentor_profile.account_id",
+                        "learning_goal.account_id",
+                        "feedback_preference.account_id",
+                        "own_note.account_id",
                         "connection_audit.actor_account_id",
                         "connection_audit.actor_ref",
                         "connection_audit.detail",

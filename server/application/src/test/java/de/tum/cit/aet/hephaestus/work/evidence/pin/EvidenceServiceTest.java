@@ -309,7 +309,7 @@ class EvidenceServiceTest {
                 .put("audience", "PERSONAL")
                 .put("work", "4")
                 .putNull("revision");
-        request.putObject("owner").put("kind", "mentor").put("person", "3");
+        request.putObject("owner").put("kind", "session").put("address", "mentor:7/3");
         var entry = new SourceOperations.Entry(
                 "page",
                 "a",

@@ -1,20 +1,9 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
-import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
-import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnGoal;
-import de.tum.cit.aet.hephaestus.mentor.feedback.WorkflowFeedbackStore;
-import de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles;
-import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlans;
+import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.AcceptedResultAccess;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
-import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
@@ -22,48 +11,39 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.NonNull;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
+/** What a Mentor asks of Java. The person must be an active member at each call, and the door has checked the address. */
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 public class MentorCallbacks implements SessionCallbacks {
-    public interface Messaging {
-        JsonNode handle(Binding binding, JsonNode action, boolean write);
-    }
+    /** The session reports an end that it owes. It gets no content back, so a person who left does not hold it up. */
+    private static final Set<String> ENDS = Set.of("read", "spoken", "removed");
 
     private final MentorAbsorption absorption;
-    private final ObjectProvider<Messaging> messaging;
-    private final BoardSession boards;
     private final Members members;
-    private final RunModelRoutes routes;
     private final Clock clock;
     private final TransactionTemplate transactions;
-    private final MentorProfiles profiles;
-    private final OwnMentoringPlans plans;
-    private final TurnGoal goals;
-    private final ObjectMapper json;
-    private final AcceptedResultAccess access;
-    private final Results results;
-    private final ResultRepository rows;
-    private final WorkflowFeedbackStore feedback;
+    private final SessionModel models;
+    private final SessionProfile profiles;
+    private final SessionRetention retention;
     private final PinnedEvidence evidence;
-    private final ActiveConnections.ConnectionStatus connections;
-    private final List<ConnectableTool> providers;
+    private final TogetherCalls together;
+    private final ObjectProvider<SessionReplies> replies;
 
     @Override
     public String kind() {
@@ -71,11 +51,6 @@ public class MentorCallbacks implements SessionCallbacks {
     }
 
     private ServingAnswer.Go hold(Binding b) {
-        if (!b.owner().equals("mentor:" + b.account())
-                || b.account() <= 0
-                || b.workspace() <= 0
-                || b.generation() != 1
-                || !"PERSONAL".equals(b.audience())) throw new SecurityException();
         var decision = members.mayServeHeld(new Members.Work(
                 b.workspace(), new Members.People(Set.of(b.account())), ServingUse.PERSONAL_QUESTION, clock.instant()));
         absorption.check(b.workspace(), b.account());
@@ -86,129 +61,109 @@ public class MentorCallbacks implements SessionCallbacks {
 
     @Override
     @Transactional
-    public JsonNode pay(Binding binding, String op, Function<ModelRoute, JsonNode> charge) {
-        if ("BOARD".equals(binding.audience())) {
-            absorption.check(binding.workspace(), binding.account());
-            return boards.pay(binding, op, charge);
-        }
-        var grant = hold(binding);
-        var route = routes.route(binding.workspace(), RunModelUse.CONVERSATION, binding.account())
-                .filter(model -> grant.models().contains(model.tier()))
-                .orElseThrow(() -> new IllegalArgumentException("unbound"));
-        return charge.apply(route);
+    public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
+        return charge.apply(models.route(b.workspace(), b.account(), hold(b).models()));
+    }
+
+    private JsonNode held(Binding b, Function<ServingAnswer.Go, JsonNode> work) {
+        return Objects.requireNonNull(transactions.execute(status -> work.apply(hold(b))));
     }
 
     @Override
     public JsonNode invoke(Binding b, String op, JsonNode body) {
-        if (!body.path("owner").equals(json.valueToTree(Map.of("kind", kind(), "person", Long.toString(b.account())))))
-            throw new SecurityException();
-        if ("BOARD".equals(b.audience())) {
-            absorption.check(b.workspace(), b.account());
-            return boards.invoke(b, op, body);
-        }
-        if (op.equals("resolve") || op.equals("read")) {
-            transactions.executeWithoutResult(status -> hold(b));
-            var source = new PinnedSources.Access(
-                    b.workspace(), b.account(), kind(), Long.toString(b.account()), b.generation(), b.audience());
-            var value = op.equals("read")
-                    ? evidence.read(source, body)
-                    : evidence.resolve(source, UUID.randomUUID().toString(), body);
-            transactions.executeWithoutResult(status -> hold(b));
-            return value;
-        }
+        long workspace = b.workspace();
+        long account = b.account();
+        String session = MentorOperations.address(workspace, account);
+        return switch (op) {
+            case "model" -> held(b, go -> models.describe(models.route(workspace, account, go.models())));
+            // A person who left asks nothing any more, but what they wrote still ends by age.
+            case "retention" -> retention.answer(workspace);
+            case "profile" -> profile(b, body);
+            case "resolve", "read" -> read(b, op, body);
+            case "together" -> together(b, session, body);
+            case "opens" ->
+                held(b, go -> {
+                    var answer = JsonNodeFactory.instance.objectNode();
+                    var open = answer.putArray("open");
+                    together.opens(workspace, session, body.path("circle"), list(body.path("of")))
+                            .forEach(open::add);
+                    return answer;
+                });
+            case "appears" ->
+                held(b, go -> {
+                    together.appears(
+                            workspace,
+                            session,
+                            list(body.path("subjects")).stream()
+                                    .map(JsonNode::asString)
+                                    .toList());
+                    return JsonNodeFactory.instance.objectNode().put("recorded", true);
+                });
+            case "reply" -> held(b, go -> reply(b, body));
+            default -> throw new IllegalArgumentException("unsupported");
+        };
+    }
+
+    private JsonNode together(Binding b, String session, JsonNode body) {
+        String op = text(body, "op");
+        String key = text(body, "key");
         return Objects.requireNonNull(transactions.execute(status -> {
-            hold(b);
-            return switch (op) {
-                case "profile" -> json.valueToTree(profiles.forSession(b.account()));
-                case "tools" -> json.valueToTree(Map.of("tools", tools(b.workspace())));
-                case "context" -> {
-                    if ("app".equals(body.path("op").asString())) {
-                        var app = json.createObjectNode();
-                        goals.appWords(b.workspace(), b.account()).ifPresent(words -> app.put("goal", words));
-                        app.set("plans", json.valueToTree(plans.forAnswer(b.workspace(), b.account())));
-                        yield app;
-                    }
-                    if ("thread".equals(body.path("op").asString()))
-                        yield messaging.getObject().handle(b, body, false);
-                    if (!"result".equals(body.path("op").asString())) throw new SecurityException();
-                    yield result(b, body, false);
-                }
-                case "deliver" -> deliver(b, body.required("action"));
-                default -> throw new IllegalArgumentException("unsupported");
-            };
+            if (!ENDS.contains(op)) hold(b);
+            return together.call(b.workspace(), session, op, key, body.path("request"));
         }));
     }
 
-    public record ConnectedToolDTO(
-            @NonNull String connection,
-            @NonNull String provider,
-            @NonNull List<String> capabilities) {}
-
-    public List<ConnectedToolDTO> tools(long workspace) {
-        return providers.stream()
-                .filter(ConnectableTool::turnedOn)
-                .map(ConnectableTool::kind)
-                .sorted()
-                .flatMap(kind -> connections.findActiveId(workspace, kind).stream()
-                        .map(id -> new ConnectedToolDTO(id.toString(), kind.path(), List.of("connect"))))
-                .toList();
+    private JsonNode profile(Binding b, JsonNode body) {
+        if (!body.has("change")) return held(b, go -> profiles.read(b.account()));
+        return Objects.requireNonNull(transactions.execute(status -> {
+            // The write fence of the person comes before the member's rows. A refusal below takes the change back.
+            var saved = profiles.change(b.account(), text(body, "key"), body.path("change"));
+            hold(b);
+            return saved;
+        }));
     }
 
-    private JsonNode result(Binding b, JsonNode body, boolean write) {
-        long workspace = b.workspace();
-        var review = UUID.fromString(body.required("review").asString());
-        var id = UUID.fromString(body.required(write ? "result" : "id").asString());
-        var event = new ResultAccepted(workspace, review, id, b.account());
-        var receipt = access.current(event)
-                .filter(r -> r.audience().equals(b.audience()))
-                .orElseThrow(SecurityException::new);
-        if (!(results.hold(workspace, List.of(id)).get(id) instanceof Results.Held.Stands))
-            throw new SecurityException();
-        var row = rows.findByIdAndWorkspaceId(id, workspace).orElseThrow(SecurityException::new);
-        if (!Objects.equals(row.getDeveloperId(), b.account())
-                || !row.getReviewId().equals(review)) throw new SecurityException();
-        String work = Long.toString(row.getItemId());
-        if (write) {
-            var cause = body.required("cause");
-            if (!cause.required("source").asString().equals("review")
-                    || !cause.required("id").asString().equals(id + "/" + b.account())
-                    || !cause.required("at")
-                            .asString()
-                            .equals(receipt.recordedAt().toString())) throw new SecurityException();
-            feedback.accepted(event, words(body, "text"));
-            return confirmed(body);
-        }
-        return json.createObjectNode()
-                .put("review", review.toString())
-                .put("run", receipt.runId().toString())
-                .put("result", id.toString())
-                .put("work", work)
-                .put("revision", row.getItemVersion())
-                .put("outcome", row.getOutcome().name())
-                .put("summary", row.getSummary())
-                .put("explanation", row.getExplanation());
+    private JsonNode read(Binding b, String op, JsonNode body) {
+        var source = new PinnedSources.Access(
+                b.workspace(), b.account(), kind(), Long.toString(b.account()), b.generation(), b.audience());
+        Supplier<JsonNode> work = op.equals("read")
+                ? () -> evidence.read(source, body)
+                : () -> evidence.resolve(source, UUID.randomUUID().toString(), body);
+        // The source can answer slowly, so no transaction stays open meanwhile.
+        transactions.executeWithoutResult(status -> hold(b));
+        var value = work.get();
+        transactions.executeWithoutResult(status -> hold(b));
+        return value;
     }
 
-    private static String words(JsonNode body, String field) {
-        var value = body.required(field);
-        if (!value.isString() || value.asString().isBlank() || value.asString().length() > 12000)
-            throw new IllegalArgumentException("invalid");
+    private JsonNode reply(Binding b, JsonNode body) {
+        var tool = replies.getIfAvailable();
+        if (tool == null)
+            return JsonNodeFactory.instance
+                    .objectNode()
+                    .put("state", "refused")
+                    .put("reason", "This tool is not connected");
+        var to = body.path("to");
+        return tool.reply(
+                b.workspace(),
+                b.account(),
+                new SessionReplies.Reply(
+                        text(body, "key"),
+                        text(to, "connection"),
+                        text(to, "channel"),
+                        text(body, "answers"),
+                        body.has("replyTo") ? text(body, "replyTo") : null,
+                        text(body, "text")));
+    }
+
+    private static List<JsonNode> list(JsonNode value) {
+        if (!value.isArray()) throw new IllegalArgumentException("invalid");
+        return value.valueStream().toList();
+    }
+
+    private static String text(JsonNode body, String field) {
+        var value = body.path(field);
+        if (!value.isString() || value.asString().isBlank()) throw new IllegalArgumentException("invalid");
         return value.asString();
-    }
-
-    private JsonNode deliver(Binding b, JsonNode action) {
-        if (action.has("workComment")) throw new SecurityException();
-        words(action, "text");
-        String kind = action.required("destination").required("kind").asString();
-        if ("dm".equals(kind) || "shared".equals(kind))
-            return messaging.getObject().handle(b, action, true);
-        if (!"app".equals(kind)) throw new SecurityException();
-        if (action.has("result")) return result(b, action, true);
-        if ("review".equals(action.required("cause").required("source").asString())) throw new SecurityException();
-        return confirmed(action);
-    }
-
-    private JsonNode confirmed(JsonNode action) {
-        return json.createObjectNode().put("state", "confirmed").put("nativeId", "reply:" + words(action, "decision"));
     }
 }

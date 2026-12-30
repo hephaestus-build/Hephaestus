@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -90,51 +91,59 @@ class RuntimeControllerTest {
         assertThat(accepted.at("/value/position").intValue()).isEqualTo(1);
     }
 
-    private MockHttpServletRequest session(String audience, String principal) {
+    private MockHttpServletRequest session(String owner, String audience, String principal) {
         var request = new MockHttpServletRequest();
         request.addHeader("X-Runtime-Workspace", "7");
-        request.addHeader("X-Runtime-Owner", "mentor:4");
+        request.addHeader("X-Runtime-Owner", "session:" + owner);
         request.addHeader("X-Runtime-Principal", principal);
         request.addHeader("X-Runtime-Audience", audience);
         request.addHeader("X-Runtime-Generation", "1");
         request.setContent("""
-            {"op":"context","key":"1","workspace":"7","body":{"owner":{"kind":"mentor","person":"4"}}}
+            {"op":"profile","key":"1","workspace":"7","body":{"owner":{"kind":"session","address":"mentor:7/4"}}}
             """.getBytes(StandardCharsets.UTF_8));
         return request;
     }
 
     @Test
-    void shouldRequireTheCurrentBoardReviewAndResultAndRefusePersonalAliases() throws IOException {
-        var result = UUID.randomUUID();
-        var board = session("BOARD", "account:4");
-        board.addHeader("X-Runtime-Review", run.toString());
-        var personal = session("PERSONAL", "account:4");
-        personal.addHeader("X-Runtime-Result", result.toString());
-        for (var req :
-                List.of(board, personal, session("PERSONAL", "account:3"), session("OPERATIONAL", "account:4"))) {
-            assertThat(controller.invoke("context", req).path("ok").asBoolean()).isFalse();
-        }
-        verifyNoInteractions(mentor, operations);
-        board = session("BOARD", "account:4");
-        board.addHeader("X-Runtime-Review", run.toString());
-        board.addHeader("X-Runtime-Result", result.toString());
-        var exact = new Binding(7, "mentor:4", 4, 1, "BOARD", run, result);
+    void shouldServeAMentorOnlyInItsOwnWorkspaceAndForItsOwnPerson() throws IOException {
         when(mentor.kind()).thenReturn("mentor");
-        when(mentor.invoke(eq(exact), eq("context"), any())).thenReturn(RuntimeProtocol.object());
-        assertThat(controller.invoke("context", board).path("ok").asBoolean()).isTrue();
-        verify(mentor).invoke(eq(exact), eq("context"), any());
+        for (var request : List.of(
+                session("mentor:7/4", "PERSONAL", "account:3"),
+                session("mentor:7/4", "PERSONAL", "system"),
+                session("mentor:7/4", "PERSONAL", "account:04"),
+                session("mentor:7/4", "OPERATIONAL", "account:4"),
+                session("mentor:7/4", "BOARD", "account:4"),
+                session("mentor:8/4", "PERSONAL", "account:4"),
+                session("mentor:7/3", "PERSONAL", "account:3"),
+                session("work:4", "PERSONAL", "account:4"))) {
+            assertThat(controller.invoke("profile", request).path("reason").asString(""))
+                    .isEqualTo("denied");
+        }
+        verify(mentor, never()).invoke(any(), any(), any());
+        verifyNoInteractions(operations);
+
+        var binding = new Binding(7, "session:mentor:7/4", 4, 1, "PERSONAL");
+        when(mentor.invoke(eq(binding), eq("profile"), any())).thenReturn(RuntimeProtocol.object());
+        assertThat(controller
+                        .invoke("profile", session("mentor:7/4", "PERSONAL", "account:4"))
+                        .path("ok")
+                        .asBoolean())
+                .isTrue();
     }
 
     @Test
-    void shouldKeepTheSameReceiptOnReplayAndSeparateDifferentBoardResults() {
-        var first = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
-        var second = new Binding(7, "mentor:4", 4, 1, "BOARD", run, UUID.randomUUID());
+    void shouldGiveARepeatedModelCallTheSamePurchaseAndEachSessionItsOwn() {
         var body = RuntimeProtocol.object()
                 .put("call", "a".repeat(64))
                 .put("attempt", 1)
                 .put("inputDigest", "b".repeat(64));
+        var first = new Binding(7, "session:mentor:7/4", 4, 1, "PERSONAL");
         var purchase = SessionOperations.attempt(first, body);
         assertThat(SessionOperations.attempt(first, body)).isEqualTo(purchase);
-        assertThat(SessionOperations.attempt(second, body).run()).isNotEqualTo(purchase.run());
+        assertThat(SessionOperations.attempt(new Binding(7, "session:mentor:7/5", 5, 1, "PERSONAL"), body)
+                        .run())
+                .isNotEqualTo(purchase.run());
+        assertThat(SessionOperations.attempt(first, body.deepCopy().put("attempt", 2)))
+                .isNotEqualTo(purchase);
     }
 }

@@ -7,6 +7,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaCodeUnitAccess;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
 import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportRepository;
@@ -98,7 +99,9 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
-                        "mentor_profile",
+                        "learning_goal",
+                        "feedback_preference",
+                        "own_note",
                         "calibration_capture",
                         "calibration_session",
                         "calibration_file",
@@ -111,7 +114,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
-                .doesNotContain(PERSONAL_GOAL_TABLE, "mentor_profile");
+                .doesNotContain(PERSONAL_GOAL_TABLE, "learning_goal", "feedback_preference", "own_note");
     }
 
     @Test
@@ -202,18 +205,21 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
     @Test
     void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
         var profiles = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles");
-        var lock = profiles.getMethod("lock", String.class);
-        assertThat(lock.getMethodCallsFromSelf())
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(profiles.getMethod("lock", long.class)));
+        assertThat(profiles.getMethod("lockOwn").getMethodCallsFromSelf())
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"));
-        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(lock));
-        for (var name : List.of("save", "clear")) {
-            assertThat(profiles.getMethods().stream()
-                            .filter(method -> method.getName().equals(name)))
-                    .singleElement()
-                    .satisfies(method -> assertThat(method.getMethodCallsFromSelf())
-                            .anyMatch(call -> call.getTargetOwner().equals(profiles)
-                                    && call.getName().equals("lock")));
+                        && call.getName().equals("fromPrincipal"))
+                .anyMatch(call -> call.getName().equals("lock"));
+        var writers = profiles.getMethods().stream()
+                .filter(method -> method.getModifiers().contains(JavaModifier.PUBLIC))
+                .filter(method -> method.getName().matches("(save|remove|mentorSets|mentorRemoves).*"))
+                .toList();
+        assertThat(writers).hasSize(9);
+        for (var writer : writers) {
+            String fence = writer.getName().startsWith("mentor") ? "lock" : "lockOwn";
+            assertThat(writer.getMethodCallsFromSelf())
+                    .as(writer.getFullName())
+                    .anyMatch(call -> call.getName().equals(fence));
         }
     }
 

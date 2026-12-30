@@ -50,10 +50,6 @@ public class RuntimeClient {
                 body);
     }
 
-    public JsonNode result(long workspace, long person, String audience, String key, JsonNode body) {
-        return post("event", workspace, "mentor:" + person, "account:" + person, 1, audience, key, body);
-    }
-
     public JsonNode control(
             long workspace, UUID run, String principal, long generation, String audience, boolean erase) {
         return control(workspace, run, principal, generation, audience, erase ? "erase" : "stop");

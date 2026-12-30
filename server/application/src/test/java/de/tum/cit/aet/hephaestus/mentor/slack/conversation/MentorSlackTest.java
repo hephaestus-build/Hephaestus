@@ -3,17 +3,17 @@ package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageUse;
@@ -23,133 +23,111 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionRevisions;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.LaneAction;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorOperations;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
-import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadMessageRow;
-import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
+import de.tum.cit.aet.hephaestus.mentor.runtime.SessionReplies.Reply;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.domain.PageRequest;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Tag("unit")
 class MentorSlackTest {
-    @Test
-    void shouldRejectTheOldSubjectWhenAClaimMovesTheNoticeButKeepsItsKey() {
-        var actions = mock(AgentActions.class);
-        var notices = new SlackNoticeActions(
-                actions, mock(ActionRevisions.class), new JsonMapper(), mock(GitProviderRegistry.class));
-        String ts = "1700000000.000001";
-        String prefix = "slack_notice:11:T:D:" + ts + ":mentor:";
-        var row = mock(LaneAction.class);
-        var id = UUID.randomUUID();
-        when(row.id()).thenReturn(id);
-        when(row.idempotencyKey()).thenReturn(prefix + "8:3");
-        when(actions.newestWithKeyPrefix(11, prefix)).thenReturn(Optional.of(row));
-        when(actions.subjectAccount(11, id)).thenReturn(Optional.of(7L));
+    private static final String TS = "1700000000.000001";
+    private static final String KEY = "a".repeat(64);
 
-        var identities = mock(SlackConversationIdentityResolver.class);
-        var operations = mock(MentorOperations.class);
-        var slack = new MentorSlack(
-                mock(MessageTeams.class),
-                mock(ConnectionLocks.class),
-                identities,
-                notices,
-                mock(SlackMessageRepository.class),
-                mock(SlackChannelConsentGate.class),
-                operations,
-                new JsonMapper(),
-                mock(ApplicationEventPublisher.class));
-        when(identities.resolveActiveAccountId(11, "T", "U"))
-                .thenReturn(Optional.of(8L))
-                .thenReturn(Optional.of(7L));
+    private final JsonMapper json = new JsonMapper();
+    private final AgentActions actions = mock(AgentActions.class);
+    private final MessageTeams teams = mock(MessageTeams.class);
+    private final ConnectionLocks locks = mock(ConnectionLocks.class);
+    private final SlackConversationIdentityResolver identities = mock(SlackConversationIdentityResolver.class);
+    private final MentorOperations operations = mock(MentorOperations.class);
+    private final ConnectionFencingToken token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
+    private final MentorSlack slack = new MentorSlack(
+            teams,
+            locks,
+            identities,
+            new SlackNoticeActions(actions, mock(ActionRevisions.class), json, mock(GitProviderRegistry.class)),
+            operations,
+            mock(ApplicationEventPublisher.class));
 
-        slack.revise(11, "T", "D", "U", ts, "1700000001.000001", "Old subject");
-        verifyNoInteractions(operations);
-        verify(actions, never()).withdrawWithKeyPrefix(11, prefix);
-        slack.revise(11, "T", "D", "U", ts, "1700000001.000001", "Current subject");
-        verify(actions).withdrawWithKeyPrefix(11, prefix);
-        verify(operations)
-                .submit(
-                        eq(11L),
-                        eq(7L),
-                        any(),
-                        argThat(event ->
-                                "7".equals(event.path("message").path("sender").asString(""))));
-
-        slack.settled(new MentorSlack.Settlement(11, 8, 3, id, Instant.EPOCH, "confirmed", ts));
-        verify(operations)
-                .submit(
-                        eq(11L),
-                        eq(7L),
-                        any(),
-                        argThat(event -> "reply:8:3".equals(event.path("copy").asString(""))));
-    }
-
-    @Test
-    void rejectsAnotherPersonAndStopsAReplyAfterTheDiscussionOrConsentChanges() {
-        var teams = mock(MessageTeams.class);
-        var locks = mock(ConnectionLocks.class);
-        var identities = mock(SlackConversationIdentityResolver.class);
-        var posts = mock(SlackNoticeActions.class);
-        var messages = mock(SlackMessageRepository.class);
-        var consent = mock(SlackChannelConsentGate.class);
-        var mapper = new JsonMapper();
-        var slack = new MentorSlack(
-                teams,
-                locks,
-                identities,
-                posts,
-                messages,
-                consent,
-                mock(MentorOperations.class),
-                mapper,
-                mock(ApplicationEventPublisher.class));
-        var token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
+    @BeforeEach
+    void person() {
+        when(operations.input(any()))
+                .thenAnswer(call -> json.createObjectNode().put("kind", call.getArgument(0, String.class)));
         when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(locks.share(11, token)).thenReturn(true);
         when(identities.resolveSlackUserId(7, "T")).thenReturn(Optional.of("U"));
         when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(7L));
-        when(consent.ingestAllowed(11, "T", "C")).thenReturn(true);
-        String ts = "1700000000.000001";
-        var first = new SlackThreadMessageRow(1, ts, "T", "U", 7L, "<@B> Was this tried?", null);
-        var latest = new SlackThreadMessageRow(2, "1700000001.000001", "T", "U", 7L, "It failed.", null);
-        var page = PageRequest.of(0, 101);
-        when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first));
-        var action = mapper.readTree("""
-             {"cause":{"source":"slack","id":"slack:T:C:1700000000.000001"},
-              "destination":{"kind":"shared","connection":"T","channel":"C","thread":"1700000000.000001","id":"shared:T:C:1700000000.000001"}}
-             """);
-        var binding = new Binding(11, "mentor:7", 7, 1, "PERSONAL", null, null);
-        var other = new Binding(11, "mentor:8", 8, 1, "PERSONAL", null, null);
-        assertThatThrownBy(() -> slack.handle(other, action, false)).isInstanceOf(SecurityException.class);
-        String digest = slack.handle(binding, action, false).required("digest").asString();
-        var notice = new SlackNotice(
-                "C",
-                ts,
-                ts,
-                "Please check the test log.",
-                false,
-                null,
-                new SlackNotice.MentorSource("T", "U", 7, 2, digest, ts));
-        assertThat(slack.current(11, notice)).isTrue();
-        var otherThread = new SlackNotice(
-                "C",
-                ts,
-                ts,
-                "Check the test log.",
-                false,
-                null,
-                new SlackNotice.MentorSource("T", "U", 7, 2, digest, "1700000002.000001"));
-        assertThat(slack.current(11, otherThread)).isFalse();
-        when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first, latest));
-        assertThat(slack.current(11, notice)).isFalse();
-        when(messages.findThreadMessages(11, "T", "C", ts, page)).thenReturn(List.of(first));
-        when(consent.ingestAllowed(11, "T", "C")).thenReturn(false);
-        assertThat(slack.current(11, notice)).isFalse();
+    }
+
+    @Test
+    void shouldTakeBackTheAnswerAndPassAnEditOnOnlyForThePersonWhoHoldsIt() {
+        String prefix = "slack_notice:11:T:D:" + TS + ":mentor:";
+        var id = UUID.randomUUID();
+        var row = mock(LaneAction.class);
+        when(row.id()).thenReturn(id);
+        when(actions.newestWithKeyPrefix(11, prefix)).thenReturn(Optional.of(row));
+        when(actions.subjectAccount(11, id)).thenReturn(Optional.of(7L));
+        when(identities.resolveActiveAccountId(11, "T", "U"))
+                .thenReturn(Optional.of(8L))
+                .thenReturn(Optional.of(7L));
+
+        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Not mine");
+        verify(actions, never()).withdrawWithKeyPrefix(11, prefix);
+        verify(operations, never()).submit(anyLong(), anyLong(), any(), any(), any());
+
+        slack.revise(11, "T", "D", "U", TS, "1700000001.000001", "Corrected");
+        slack.revise(11, "T", "D", "", TS, null, null);
+        var sent = ArgumentCaptor.forClass(ObjectNode.class);
+        var keys = ArgumentCaptor.forClass(String.class);
+        verify(operations, times(2)).submit(eq(11L), eq(7L), keys.capture(), any(), sent.capture());
+        assertThat(keys.getAllValues()).doesNotHaveDuplicates();
+        assertThat(sent.getAllValues().getFirst()).isEqualTo(json.readTree("""
+                {"kind":"edited","surface":{"kind":"tool","connection":"T","channel":"D"},
+                 "nativeId":"1700000000.000001","revision":"1700000001.000001","text":"Corrected"}
+                """));
+        assertThat(sent.getAllValues().getLast().required("text").isNull()).isTrue();
+    }
+
+    @Test
+    void shouldTellTheMentorWhoHoldsTheAnswerNowHowItsDeliveryEnded() {
+        var id = UUID.randomUUID();
+        var erased = UUID.randomUUID();
+        when(actions.subjectAccount(11, id)).thenReturn(Optional.of(7L));
+        when(actions.subjectAccount(11, erased)).thenReturn(Optional.empty());
+
+        slack.settled(new MentorSlack.Settlement(11, erased, KEY, "confirmed"));
+        slack.settled(new MentorSlack.Settlement(11, id, KEY, "confirmed"));
+
+        verify(operations).receipt(11, 7, id + "/confirmed", KEY, "confirmed");
+        verifyNoMoreInteractions(operations);
+    }
+
+    @Test
+    void shouldSendAnAnswerOnlyToTheSamePersonInTheirDirectMessage() {
+        slack.reply(11, 7, new Reply(KEY, "T", "D", TS, null, "Look at the test log."));
+        verify(actions).enqueue(any());
+
+        assertThatThrownBy(() -> slack.reply(11, 7, new Reply(KEY, "T", "C", TS, null, "Text")))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> slack.reply(11, 7, new Reply(KEY, "T", "D", "not a time", null, "Text")))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> slack.reply(11, 8, new Reply(KEY, "T", "D", TS, null, "Text")))
+                .isInstanceOf(SecurityException.class);
+        var waiting =
+                new SlackNotice("D", null, TS, "Text", false, null, new SlackNotice.MentorSource("T", "U", 7, KEY));
+        assertThat(slack.current(11, waiting)).isTrue();
+        when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(9L));
+        assertThat(slack.current(11, waiting)).isFalse();
+        when(identities.resolveActiveAccountId(11, "T", "U")).thenReturn(Optional.of(7L));
+        when(teams.findUse(11))
+                .thenReturn(new MessageUse(
+                        new MessageTeam(11, "T", "B", token, Instant.parse("2026-01-01T00:00:00Z")), false));
+        assertThat(slack.current(11, waiting)).isFalse();
     }
 }

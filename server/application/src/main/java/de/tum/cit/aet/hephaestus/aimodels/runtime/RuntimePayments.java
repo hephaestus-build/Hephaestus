@@ -82,7 +82,8 @@ public class RuntimePayments {
             String role,
             int input,
             boolean deciding,
-            boolean needsDecision) {
+            boolean needsDecision,
+            @Nullable JsonNode cause) {
         var prior = existing(attempt, attempt.attempt());
         var request = json.createObjectNode()
                 .put("version", version)
@@ -175,6 +176,7 @@ public class RuntimePayments {
                 .put("id", scope.name().toLowerCase(Locale.ROOT) + ":" + target.modelId())
                 .put("digest", CanonicalDigest.sha256Hex(frozen.upstreamModelId()));
         request.set("frozen", frozen.json());
+        if (cause != null) request.set("cause", cause);
         row.setRuntimeAttempt(request);
         row.setRuntimeCall(attempt.call());
         row.setRuntimePoolId(pool);
