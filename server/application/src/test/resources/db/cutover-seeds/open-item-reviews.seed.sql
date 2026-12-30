@@ -7,7 +7,7 @@ INSERT INTO practice (id, workspace_id, slug, kind, current_version_id)
 VALUES (978512, 978510, 'explain-why', 'scm.pull_request', 978513);
 INSERT INTO practice_version (id, workspace_id, practice_id, number, definition)
 VALUES (978513, 978510, 978512, 1, (SELECT CASE
-        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN d #- '{reads,contract}' - 'scan'
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN (d #- '{reads,contract}') - 'scan'
         WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1') THEN d #- '{reads,contract}'
         ELSE d END FROM (VALUES ('{
     "name":"Explain why", "criteria":"Explain the purpose of the change.", "about":"AUTHOR",

@@ -49,8 +49,8 @@ BEGIN
                                     target_id, workflow_key) ORDER BY id)
             FROM result WHERE workspace_id = 981700),
         ARRAY['19/v0/981703/AUTHOR', '20/v0/981703/AUTHOR/slack.thread',
-              '21/v1/981703/AUTHOR/slack.thread,slack.linked-thread',
-              '22/v2/981703/AUTHOR/slack.thread,slack.linked-thread',
+              '21/v1/981703/AUTHOR/slack.linked-thread,slack.thread',
+              '22/v2/981703/AUTHOR/slack.linked-thread,slack.thread',
               '23/v3/981703/AUTHOR/slack.thread']);
     PERFORM pg_temp.same('Feedback must cite the one row of its problem',
         (SELECT concat_ws('/', right(result_id::text, 2), right(problem_id::text, 2)) FROM text_source

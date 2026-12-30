@@ -3,6 +3,20 @@ INSERT INTO workspace (id,slug,display_name,account_login,account_type,status)
 VALUES (984100,'comments-984100','Comments','comments-984100','ORG','ACTIVE');
 INSERT INTO account (id,display_name) VALUES (984100,'Earlier feedback developer');
 INSERT INTO membership (workspace_id,account_id,role) VALUES (984100,984100,'MEMBER');
+INSERT INTO practice (id,workspace_id,slug,kind,current_version_id)
+VALUES (984100,984100,'explain-why','scm.pull_request',984100);
+INSERT INTO practice_version (id,workspace_id,practice_id,number,definition)
+VALUES (984100,984100,984100,1,(SELECT CASE
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798604671463-8') THEN (d #- '{reads,contract}') - 'scan'
+        WHEN EXISTS (SELECT FROM databasechangelog WHERE id = '1798502432000-1') THEN d #- '{reads,contract}'
+        ELSE d END FROM (VALUES ('{
+    "name":"Explain why", "criteria":"Explain the purpose of the change.", "about":"AUTHOR",
+    "reviewOn":{"state":{"state":["OPEN"]},"events":["scm.pull_request.opened"]},
+    "reads":{"sources":[{"need":"REQUIRED","source":"scm.pull-request.core"}],"contract":"1.3.0"},
+    "reviewedBy":{"by":"HEPHAESTUS","limits":[],"humanReason":null},
+    "guidance":{"guide":null,"visual":null,"goingWell":null,"whyItMatters":null,"whatGoodLooksLike":null},
+    "script":null, "scan":null, "lineNotes":false, "appliesWhen":null
+}'::jsonb)) AS practice(d)));
 -- The review and the result need no input from a provider.
 SET session_replication_role = replica;
 INSERT INTO item (id, workspace_id, kind, source_id)
