@@ -274,6 +274,7 @@ export class Journal {
 		let cursor: string | undefined;
 		for (const [, m] of this.kv.list<Posted>({ prefix: "message:", reverse: true })) {
 			if (
+				m.deleted ||
 				!scope.includes(m.conversation.id) ||
 				(query.cursor && m.position >= Number(query.cursor)) ||
 				(query.from && Date.parse(m.at) < Date.parse(query.from)) ||
@@ -282,7 +283,7 @@ export class Journal {
 			)
 				continue;
 			const { conversation, nativeId, revision, at } = m;
-			matches.push({ conversation, nativeId, revision, at });
+			matches.push({ conversation, nativeId, revision, at, ...this.timeline.location(m) });
 			if (matches.length === 50) {
 				cursor = String(m.position);
 				break;

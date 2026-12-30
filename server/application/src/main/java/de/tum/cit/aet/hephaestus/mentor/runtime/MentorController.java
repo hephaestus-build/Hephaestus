@@ -97,7 +97,14 @@ public class MentorController {
 
     public record MentorNoteDTO(String id, String revision, String text) {}
 
-    public record MentorMatchDTO(MentorRoomDTO conversation, String nativeId, String revision, String at) {}
+    public record MentorMatchDTO(
+            MentorRoomDTO conversation,
+            String nativeId,
+            String revision,
+            String at,
+            @Nullable UUID entryId,
+            @Nullable UUID parentEntryId,
+            @Nullable String roomId) {}
 
     public record MentorSearchDTO(
             List<MentorMatchDTO> matches,

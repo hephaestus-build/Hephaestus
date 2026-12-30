@@ -54,6 +54,16 @@ export class Timeline {
 		const key = "conversation:" + root(room);
 		if (!this.kv.get(key)) this.kv.put(key, original ?? crypto.randomUUID());
 	}
+	location(m: Posted) {
+		if (m.conversation.kind === "shared") return {};
+		const room = m.conversation.id;
+		const parentEntryId = parent(room);
+		return {
+			entryId: m.id,
+			parentEntryId,
+			roomId: parentEntryId ? this.kv.get<string>("parent:" + room) : root(room),
+		};
+	}
 	private conversation(room: string) {
 		return this.kv.get<string>("conversation:" + root(room));
 	}

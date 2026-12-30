@@ -628,6 +628,27 @@ assert.ok(
 		.object({ room: z.literal(side.id), status: z.literal("DONE") })
 		.safeParse(await timeline("turn", { id: sideTurn.turn.id })).success,
 );
+const searchPage = await post(
+	"inspect",
+	"search",
+	{ owner, query: { op: "search", query: "retry" } },
+	"20",
+);
+const searchMatches = z
+	.object({
+		value: z.object({
+			page: z.object({
+				value: z.object({
+					matches: z.array(
+						z.object({ roomId: z.string(), entryId: z.uuid(), parentEntryId: z.uuid().optional() }),
+					),
+				}),
+			}),
+		}),
+	})
+	.parse(searchPage).value.page.value.matches;
+assert.ok(searchMatches.some((m) => m.roomId === side.id && m.parentEntryId === answer.id));
+assert.ok(searchMatches.some((m) => m.entryId === sideTurn.question.id && m.roomId === side.id));
 await submit(randomUUID(), { kind: "mark", conversation: side.id, message: request, op: "erase" });
 const erased = await list();
 assert.equal(erased.scopeEpoch, page.scopeEpoch + 1);
