@@ -33,19 +33,9 @@ public class ReviewFeedbackWriting {
 
     @NamedInterface(name = "review", propagate = false)
     public enum Failure {
-        WORKFLOW_FAILED(0),
-        TIME(1),
-        LIMIT(2);
-
-        private final int priority;
-
-        Failure(int priority) {
-            this.priority = priority;
-        }
-
-        public boolean outranks(@Nullable Failure other) {
-            return other == null || priority > other.priority;
-        }
+        WORKFLOW_FAILED,
+        TIME,
+        LIMIT;
 
         public static Failure of(String reason) {
             return switch (reason) {

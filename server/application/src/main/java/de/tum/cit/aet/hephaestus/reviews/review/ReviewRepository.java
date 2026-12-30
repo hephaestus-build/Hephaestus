@@ -270,15 +270,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     boolean existsByWorkspaceIdAndItemIdAndStatusInAndKindNot(
             long workspaceId, long itemId, Collection<ReviewStatus> statuses, ReviewKind kind);
 
-    long countByWorkspaceIdAndKindAndStatusIn(long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);
-
-    /** Lets one server at a time start a trial of the workspace. It does not wait, and it ends with the transaction. */
-    @Query(
-            value =
-                    "SELECT pg_try_advisory_xact_lock(hashtextextended('trial-start:' || CAST(:workspaceId AS text), 0))",
-            nativeQuery = true)
-    boolean tryHoldTrialStart(@Param("workspaceId") long workspaceId);
-
     @WorkspaceAgnostic("Hashes the supplied model snapshot without reading tenant rows")
     @Query(value = "SELECT review_model_digest(CAST(:models AS jsonb))", nativeQuery = true)
     String modelDigest(@Param("models") String models);
@@ -294,20 +285,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             + " WHERE r.id = :reviewId AND r.workspaceId = :workspaceId")
     Optional<ReviewAudienceRow> findAudienceRow(
             @Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
-
-    interface BoardRequester {
-        @Nullable
-        Long getRequestedById();
-
-        Instant getCreatedAt();
-    }
-
-    @Query("""
-        SELECT r.requestedById as requestedById, r.createdAt as createdAt FROM Review r
-        WHERE r.id = :reviewId AND r.workspaceId = :workspaceId
-        AND r.audience = de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience.BOARD
-        """)
-    Optional<BoardRequester> boardRequester(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     Optional<Review> findByIdAndWorkspaceId(UUID id, long workspaceId);
 

@@ -80,9 +80,8 @@ public class AgentSandbox {
     private Instant shutdownAt;
 
     /**
-     * Whether a conversation turn received context or repository content here. Such a sandbox
-     * serves no later run ({@link AgentSandboxes#lease}): its tool user can keep the content in a process or a file, and
-     * a later attempt that read it would carry no record of the source.
+     * Whether a conversation turn received context or repository content here. Its
+     * tool user could keep the content in a process or a file, so no later run used the sandbox.
      */
     @ColumnDefault("false")
     @Column(name = "carries_source", nullable = false)

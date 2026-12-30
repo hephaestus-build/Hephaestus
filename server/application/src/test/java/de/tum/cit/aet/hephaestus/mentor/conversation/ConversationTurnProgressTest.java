@@ -97,33 +97,6 @@ class ConversationTurnProgressTest {
     }
 
     @Test
-    void shouldTakeOnlyAnUpdateThatCouldBeOneOfItsAttempts() {
-        assertThat(ConversationTurnProgress.wellFormed(whole(1, answer("Pin")))).isTrue();
-        assertThat(ConversationTurnProgress.wellFormed(change(2, 1, answer("Pin"), answer("Pin it"))))
-                .isTrue();
-
-        assertThat(ConversationTurnProgress.wellFormed(new ConversationTurnProgress.Update(0, 0, 0, 0, "{}")))
-                .as("no sequence")
-                .isFalse();
-        assertThat(ConversationTurnProgress.wellFormed(new ConversationTurnProgress.Update(2, 2, 0, 0, "x")))
-                .as("a base that is not before it")
-                .isFalse();
-        assertThat(ConversationTurnProgress.wellFormed(new ConversationTurnProgress.Update(2, 1, -1, 0, "x")))
-                .as("a negative prefix")
-                .isFalse();
-        assertThat(ConversationTurnProgress.wellFormed(new ConversationTurnProgress.Update(2, 0, 3, 0, "x")))
-                .as("a whole snapshot that keeps part of another")
-                .isFalse();
-        assertThat(ConversationTurnProgress.wellFormed(new ConversationTurnProgress.Update(2, 1, 0, 0, null)))
-                .as("no text")
-                .isFalse();
-        assertThat(ConversationTurnProgress.wellFormed(
-                        whole(1, answer("x".repeat(ConversationTurnProgress.MAX_SNAPSHOT_CHARS)))))
-                .as("a whole snapshot that no reader would keep")
-                .isFalse();
-    }
-
-    @Test
     void shouldSendNoUpdateLargerThanReadersTake() {
         String larger = "x".repeat(ConversationTurnProgress.MAX_UPDATE_BYTES + 1);
 

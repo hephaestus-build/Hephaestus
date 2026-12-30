@@ -87,12 +87,8 @@ const serverInputsOfTheWebapp = [
 	/^server\/application\/src\/main\/java\/de\/tum\/cit\/aet\/hephaestus\/practices\/version\/PracticeGuidanceRules\.java$/u,
 ];
 
-// The docs page the server packages into its jar (`processResources` in `server/application/build.gradle.kts`):
-// the composers and Hephaestus read its feedback writing guide. Keep in step with the server filters in `cicd.yml`.
-export const FEEDBACK_WRITING_GUIDE = "docs/contributor/practice-feedback-language.mdx";
-/** The guide, and the pages that server tests read. */
+/** The pages that server tests read. */
 export const serverDocs: ReadonlySet<string> = new Set([
-	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
 	"docs/admin/upgrade.mdx",
 	"docs/admin/webhook-ingestion-operations.mdx",
@@ -189,7 +185,7 @@ export function scopesFor(paths: string[]): Scope[] {
 			if (serverInputsOfTheWebapp.some((pattern) => pattern.test(file))) {
 				scopes.add("server");
 				scopes.add("webapp");
-			} else if (/\/resources\/agent\//u.test(file)) {
+			} else if (/\/main\/resources\/agent\//u.test(file)) {
 				scopes.add("agents");
 			} else {
 				scopes.add("server");

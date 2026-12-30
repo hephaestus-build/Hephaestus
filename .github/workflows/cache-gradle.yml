@@ -17,8 +17,6 @@ on:
       - ".java-version"
       - "package.json"
       - "pnpm-lock.yaml"
-      - "tsconfig.agent-runtime.json"
-      - "scripts/compile-agent-runtime.ts"
       - "runtime/package.json"
       - "runtime/src/contract/**"
       - "runtime/src/converter/**"

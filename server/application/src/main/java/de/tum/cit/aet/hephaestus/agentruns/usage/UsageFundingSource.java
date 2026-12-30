@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.agentruns.usage;
 
-import org.jspecify.annotations.Nullable;
 import org.springframework.modulith.NamedInterface;
 
 /**
@@ -19,14 +18,5 @@ public enum UsageFundingSource {
                         + "an amount or No limit under AI models → Usage and budget."
                 : "Nobody has chosen a monthly budget for this workspace's shared AI models. An instance admin "
                         + "chooses an amount or No limit under AI models → Usage and budget.";
-    }
-
-    /**
-     * The {@code cap} tag of a budget refusal counter for this purse: {@code instance} or {@code
-     * byo}. A purse that is not known is the instance's. Dashboards read the same values on {@code
-     * llm.budget.blocked} and {@code llm.proxy.budget.blocked}.
-     */
-    public static String capTag(@Nullable UsageFundingSource purse) {
-        return purse == WORKSPACE ? "byo" : "instance";
     }
 }

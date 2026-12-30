@@ -13,13 +13,6 @@ public interface ReviewStart {
     boolean start(long workspaceId, UUID reviewId);
 
     /**
-     * Turns a running review back to queued when its job goes back to the queue: nothing of it runs until the next
-     * claim starts it again. A review in any other state stays as it is. The caller's transaction requeues the job and
-     * locked the review before the job.
-     */
-    void requeue(long workspaceId, UUID reviewId);
-
-    /**
      * Ends a queued event review whose work has moved: a newer occasion of the item that joins a window waits at another
      * version. Its practices end withheld as {@code REPLACED}, and the next readiness edge of the item selects them again.
      * When every newer occasion continues, a practice in feedback mode Off that those occasions leave out until a
@@ -32,15 +25,7 @@ public interface ReviewStart {
     ReviewStopReason replaceByNewerOccasion(long workspaceId, UUID reviewId);
 
     /**
-     * Why the review was cancelled, read under the parent's lock: the stop reason of a cancelled review, {@code CANCELLED}
-     * when a person asked to cancel it and it has not closed yet, or null otherwise. A job that finds its review ended
-     * takes the job reason of that stop.
-     */
-    @Nullable
-    ReviewStopReason stopReason(long workspaceId, UUID reviewId);
-
-    /**
-     * Ends a queued event review, before its claim spends a sandbox, when what changed around it left it without a
+     * Ends a queued event review, before it starts, when what changed around it left it without a
      * purpose. First it asks {@link #replaceByNewerOccasion}. When that ends nothing, it ends a review that is provably
      * obsolete. The review scope no longer covers its work, or the person of each listed practice: each ends withheld
      * {@code OUTSIDE_REVIEW_SCOPE}, as admission would withhold it after the run, and the review ends with
@@ -55,26 +40,4 @@ public interface ReviewStart {
      */
     @Nullable
     ReviewStopReason endIfUnwanted(long workspaceId, UUID reviewId);
-
-    /**
-     * Ends a review that never started and whose every listed practice is about a hidden person. The review ends as it
-     * would end after a run: each listed practice is withheld with {@code ROLE_UNAVAILABLE}, and the review is partial
-     * with {@code READINESS_REFUSED}. The caller asked {@link #endIfUnwanted} first and must cancel the job in the same
-     * commit.
-     *
-     * @return false, and nothing changes, when the review has ended or its cancellation was requested
-     * @throws IllegalStateException when the review started and has not ended, or lists no practice
-     */
-    boolean endForHiddenPeople(long workspaceId, UUID reviewId);
-
-    /** Why a review of the item waits for its tool now, or null when it need not wait. */
-    @Nullable
-    SourceWait sourceWait(long workspaceId, long itemId);
-
-    enum SourceWait {
-        /** The tool refuses this server's access to the item, and can accept it again. */
-        REFUSED,
-        /** Access to the source is paused. The review checks whether it may still use stored work. */
-        PAUSED
-    }
 }

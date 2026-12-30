@@ -37,8 +37,6 @@ public final class ConfigurationReadinessEvaluator {
     public List<ConfigurationFactDTO> evaluateDeployment() {
         BooleanSetting serverRole = booleanSetting(RuntimeRole.SERVER_PROPERTY, true);
         boolean server = serverRole.value();
-        BooleanSetting agentJobs = booleanSetting(RuntimeRole.AGENT_ENABLED_PROPERTY, false);
-        boolean agents = server && agentJobs.valid() && agentJobs.value();
         List<ConfigurationFactDTO> facts = new ArrayList<>();
 
         add(
@@ -146,10 +144,10 @@ public final class ConfigurationReadinessEvaluator {
                 "hephaestus.llm.egress.allow-loopback",
                 roles(RuntimeRole.SERVER),
                 ConfigurationRequirement.REQUIRED,
-                agents,
+                server,
                 validFalse("hephaestus.llm.egress.allow-loopback", false),
                 "Loopback LLM provider egress must be disabled in production.",
-                "llm-proxy");
+                "model-connections");
         // Why the description is off: application.yml § springdoc. Swagger UI registers only with it.
         add(
                 facts,

@@ -12,8 +12,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.connections.contract.Event;
@@ -53,7 +53,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -266,10 +265,18 @@ class EvaluationIntegrationTest {
                 runListener.release();
             }
 
-            AgentRunLease lease = await().atMost(5, TimeUnit.SECONDS)
+            UUID run = await().atMost(5, TimeUnit.SECONDS)
                     .until(
-                            () -> Objects.requireNonNull(transactions.execute(
-                                    tx -> runs.claimSubject(workspace, SUBJECT, Set.of(AgentRunKind.REVIEW)))),
+                            () -> jdbc.sql("""
+                                    UPDATE agent_run SET state = 'LEASED', lease_epoch = 1, started_at = clock_timestamp(),
+                                        leased_until = clock_timestamp() + interval '5 minutes'
+                                    WHERE workspace_id = :workspace AND concurrency_key = :subject AND state = 'QUEUED'
+                                    RETURNING id
+                                    """)
+                                    .param("workspace", workspace)
+                                    .param("subject", SUBJECT)
+                                    .query(UUID.class)
+                                    .optional(),
                             Optional::isPresent)
                     .orElseThrow();
 
@@ -280,12 +287,13 @@ class EvaluationIntegrationTest {
                     .jsonPath("$.settled")
                     .isEqualTo(false)
                     .jsonPath("$.blocking[0].id")
-                    .isEqualTo(lease.fence().runId().toString())
+                    .isEqualTo(run.toString())
                     .jsonPath("$.blocking[0].state")
                     .isEqualTo("LEASED");
             assertThat(awaiting).isNotDone();
 
-            transactions.executeWithoutResult(tx -> runs.end(lease.fence(), AgentRunStopReason.COMPLETED));
+            transactions.executeWithoutResult(
+                    tx -> runs.end(new AgentRunFence(run, workspace, 1), AgentRunStopReason.COMPLETED));
 
             awaiting.get(12, TimeUnit.SECONDS)
                     .expectStatus()

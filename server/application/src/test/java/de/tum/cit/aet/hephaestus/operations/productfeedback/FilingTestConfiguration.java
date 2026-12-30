@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProdu
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -22,7 +20,6 @@ import org.springframework.test.context.bean.override.mockito.MockReset;
 @Configuration(proxyBeanMethods = false)
 @Profile("test")
 @ConditionalOnServerRole
-@ConditionalOnProperty(name = RuntimeRole.AGENT_ENABLED_PROPERTY, havingValue = "false")
 @Import(ReportDraftFixture.class)
 class FilingTestConfiguration {
     private volatile boolean capturing;

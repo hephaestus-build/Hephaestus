@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
-import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -209,7 +208,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 turn.getId(),
                 turn.getAttempt(),
                 Objects.requireNonNull(turn.getRunId()),
-                ConversationTurnStarter.admission(ADMITTED).toJson()));
+                ConversationTurnClaims.admission(ADMITTED)));
     }
 
     /** The developer's feedback that the attempt claimed through {@code show_feedback}. */

@@ -184,7 +184,7 @@ interface AgentRuntime {
 /** The previous release's server and agent runtime in one JVM, as the release runs them. */
 function agentRuntimeEnvironment(agentRuntime: AgentRuntime | undefined): string[] {
 	if (agentRuntime === undefined) {
-		// Exercise the server/database upgrade without sandboxes: the agent runtime stays off.
+		// Exercise the server/database upgrade without sandboxes. Only a release with sandboxes reads this name.
 		return ["--env", "AGENT_ENABLED=false"];
 	}
 	return [

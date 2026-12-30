@@ -162,7 +162,7 @@ export const FilteredToNothing = meta.story({
 		await expect(canvas.queryByText(/leaks the ledger’s table name/u)).not.toBeInTheDocument();
 		await pickFacet(canvas, userEvent, "Outcome", /Met/u);
 		await canvas.findByText("No observations match these filters");
-		canvas.getByRole("button", { name: "Reset" });
+		canvas.getByRole("button", { name: "Clear" });
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await canvas.findByText("16 observations.");
 	},

@@ -11,9 +11,6 @@ import org.jspecify.annotations.Nullable;
 /**
  * The one line that tells a reader what a capture left out, such as "Hidden layers and images were not read." Hephaestus
  * says it, never the model. Only this class puts a limitation code in the words of a result's reader.
- *
- * <p>The line never shows that a person refused AI processing, because {@link ReviewCaptureDecision#leftOutCodes} records
- * an ordinary gap of the source in place of the refusal.
  */
 final class NotReadLine {
     private static final String MESSAGES = "some messages";

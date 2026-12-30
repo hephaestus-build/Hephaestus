@@ -21,7 +21,7 @@ class ReviewQueueStateFilterTest extends BaseUnitTest {
     @DisplayName("each queue state filters on the condition the queue counts it by")
     void shouldMatchTheQueueCounts(ReviewQueueState state) throws NoSuchMethodException {
         String counts = ReviewRuntimeRepository.class
-                .getMethod("queueCountsAt", long.class, Instant.class, Instant.class, Instant.class, UUID[].class)
+                .getMethod("queueCountsAt", long.class, Instant.class, Instant.class, Instant.class)
                 .getAnnotation(Query.class)
                 .value();
         String condition = ReviewQueriesImpl.queueStatePredicate(state);
@@ -34,7 +34,7 @@ class ReviewQueueStateFilterTest extends BaseUnitTest {
     @DisplayName("the oldest wait reads waiting jobs on the condition that the list filters them by")
     void shouldReadTheOldestWaitOnTheWaitingCondition() throws NoSuchMethodException {
         String oldest = ReviewRuntimeRepository.class
-                .getMethod("waitingRuns", long.class, UUID[].class, UUID[].class)
+                .getMethod("waitingRuns", long.class, UUID[].class)
                 .getAnnotation(Query.class)
                 .value();
         String condition = ReviewQueriesImpl.queueStatePredicate(ReviewQueueState.WAITING);

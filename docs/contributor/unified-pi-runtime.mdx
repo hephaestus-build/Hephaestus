@@ -13,8 +13,6 @@ The image build compiles the shared toolkit and program child.
 The source remains TypeScript.
 Stored custom practice programs can still use TypeScript.
 
-[Release qualification](./testing.mdx#deterministic-sandbox-release-qualification) checks the packaged runtime with its matching agent image.
-
 ## The ledger
 
 [Practice feedback language § Conversation](./practice-feedback-language.mdx#conversation) defines the conversation, the thread and the message.
@@ -87,7 +85,7 @@ Two facts decide the reason, and both are rows:
 The capacity is the number of turns that the whole installation runs at once.
 The Helm chart sets it from `sandbox.conversationTurns` on each server.
 The chart helper `hephaestus.conversationTurns` resolves the value once, so the numbers agree.
-Each turn has a run of kind `TURN` whose subject is its conversation ([Agent runs](./agent-runs.mdx)).
+Each turn has a run of kind `TURN` whose subject is its conversation.
 A claim takes the nonblocking turn-claim lock and counts the leased TURN runs in the installation (`AgentRuns.claimSubject`).
 It claims no turn while that count is at the capacity.
 
@@ -174,7 +172,7 @@ For later turns, the path builder removes the tool calls from the cut-off answer
 The deadline of a turn is the LLM timeout of the conversation model binding, at most 15 minutes (`ModelAssignmentLimits.MAX_CONVERSATION_TURN_SECONDS`).
 The deadline is the hard ceiling of a turn that keeps making progress.
 A stall ends a turn earlier: the server's LLM proxy cuts a silent model call (`LlmProxyService`, `upstream_stalled`), and the loop ends the turn as `STALLED`.
-The proxy cuts a review's streamed call on the same bounds, and the review runner retries it ([Stalled model calls](./agent-runs#stalled-model-calls)).
+The proxy cuts a review's streamed call on the same bounds, and the review runner retries it.
 Set the ceiling above the time of a few of the slowest model calls, because an answer takes a few calls.
 An installation runs few turns at once, so a turn as long as a review would keep every question queued behind it waiting.
 
@@ -220,8 +218,7 @@ Its question stays in the path with a marker ([The path](#the-path)), and the de
 | After a claim, the server cannot start the attempt, for example it cannot issue the attempt's token. | The server (`ConversationTurns.begin`). | "Hephaestus could not start. Try again in a moment." |
 | The deadline passes. | The loop, with the reason `DEADLINE`. If the loop does not end it within `STOP_GRACE`, the next lease call. | "Hephaestus took too long to reply and stopped. Try again." |
 | The model requests a tool on its last call. | The loop, with the reason `ERROR` and the detail `call_limit`. | "Hephaestus could not finish this reply. Try again." |
-| The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`, or its breaker refuses the call. The proxy answers with the code `upstream_stalled` or `upstream_paused`. The call can also lose its place in the model call pool. The code is then `capacity_lease_ended`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
-| The provider breaker of the admitted model's connection is open ([Server runtime](/admin/runtime-roles#provider-breaker)). | The server, before the loop runs the turn (`ConversationTurnStarter`). | "Hephaestus's AI model is not responding right now, so Hephaestus did not start this reply. Try again in a few minutes." |
+| The provider of a model call sends no response headers within `hephaestus.conversation.turn.model-first-byte-timeout`, or its stream sends no byte for `model-idle-timeout`. The proxy answers with the code `upstream_stalled`. The call can also lose its place in the model call pool. The code is then `capacity_lease_ended`. | The loop, with the reason `STALLED`. | "Hephaestus's AI model stopped responding, so Hephaestus could not finish this reply. Try again in a moment." |
 | Pi writes no answer, or the model call fails. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
 | The conversation stays too long after compaction. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
 | The server refuses the end with `400`, for example for too many entries. | The loop, with the reason `ERROR` and a `detail`. | "Hephaestus could not finish this reply. Try again." |
@@ -360,9 +357,9 @@ The factory adds nothing that the descriptor does not name:
 
 A report draft opens no Pi session. [Product feedback architecture](./product-feedback.mdx#the-draft-run) describes its text run.
 
-The server's capability probes enter the model proxy directly.
-`ModelCallBoundaryArchTest` refuses any other caller of that in-process route.
-`ModelEgressConfig` refuses a model request on every client built from the application's Spring builders, unless the proxy sent it.
+The server's capability probes send their own requests from `LlmModelProbeGateway`, in the package of the model proxy.
+`ModelCallBoundaryArchTest` lets only the mentor's calls enter the model proxy without a run.
+`ModelEgressConfig` refuses a model request on every client built from the application's Spring builders, unless that package sent it.
 A model request is told by its shape, not by its address: a POST whose body parses as JSON, whatever content type it declares.
 The body, or an object nested at most six levels below its root, asks a model when it has one of these:
 
@@ -566,38 +563,15 @@ After the turn, the results follow the rules of [Tool results](#tool-results).
 
 ## Live updates
 
-The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`ConversationLiveHub`).
+The server role serves `GET /workspaces/{slug}/conversation/events` as server-sent events (`MentorMessagesController`).
 The browser authenticates the stream with its cookie, and a native client with `Authorization: Bearer`.
 
-- On each connect, the stream sends a `snapshot` of the conversation.
-- Then it sends `turn` and `entry` events. Each event carries the full DTO that the server reads after the notification.
-- The end of a turn sends one `entry` notification with the ids of the messages that it appended.
-  Tool results, summaries, and system entries are never shown, so the notification does not list them.
-- An erasure sends one notification for each conversation that shows a changed message.
-- A large end or erasure splits its notification, so that each payload stays below the 8000-byte limit of PostgreSQL.
-  The app does not show tool results and summaries, so their erasure sends no notification.
-- A comment `ping` keeps a quiet stream open through the proxy ([Server runtime](/admin/runtime-roles#live-answers)).
+- The server asks the runtime for the changes of the conversation once each second.
+- When the position of the session moved, the stream sends a `snapshot`, then `turn`, `entry` and `read` events.
+- Each `turn` and `entry` event carries the full DTO.
 - A stream belongs to the account that opened it.
-  When the stream opens, the server stamps the authority of the account (`MentorAuthorization.captureApp`).
-  If the account cannot read the conversation, the stream request gets 404.
-- The server admits each frame on its own: each snapshot, each event, and each `ping`.
-  In the transaction that sends the frame, it rechecks the stamp (`MentorAuthorization.recheck`).
-  The stamp needs an active account and a current membership in any role.
-  The server takes these guards after the history lock, and keeps them until the frame is sent.
-  Thus a revocation commits only after a frame that the server already admitted.
-- The server tries the account and workspace rows without a wait.
-  Any write to one of these rows holds it, for example an item event or a settings save.
-  While a writer holds a row, the frame waits and tries again, for about 2 seconds.
-  After that, the stream closes, and the client opens a new one.
-  A stream that opens while a writer holds a row gets `503` after the same wait, and the client tries again.
-- After a revocation, the server sends no frame and closes the stream.
-  A queued frame that the server read before the revocation is not sent.
-  Each server checks its own streams, so a removed member gets no more content on any server.
-- Each notification names the account whose conversation changed.
-  A server reads the change only when that account has a stream open on it.
-- Each snapshot and each read of a change runs in a read-only transaction.
-  That transaction binds the account of the stream with `OwnerScope.ofJob` ([Person-owned tables](/contributor/workspace-context#person-owned-tables)).
-  The read then returns only rows of that account.
+  The server checks the membership before and after each read (`MentorOperations.request`).
+  When the membership is gone, the server closes the stream.
 
 The stream has no replay log and ignores `Last-Event-ID`.
 The snapshot on each connect is the resume.
@@ -610,7 +584,6 @@ The snapshot carries `lastAnswerAt` and `lastReadAt`.
 The conversation has an unread answer when `lastAnswerAt` is later than `lastReadAt`.
 `PUT /workspaces/{slug}/conversation/read` moves `lastReadAt` of the main conversation forward.
 An earlier time changes nothing, so each device of the developer can send its own time.
-When the marker moves, the developer's other open streams get a `read` event with the new `lastReadAt` (`ConversationRead`).
 
 A message deletion or retention removal advances the main conversation's scope epoch in the transaction that removes the entries.
 A thread can search the whole tree, so the transaction cancels the tree's running attempts and revokes its sandbox credentials.
@@ -626,21 +599,13 @@ The server reads the epoch before the rows, in the same transaction.
 Thus a read never names a newer epoch than its rows.
 The client drops a read of an older epoch, so a late response cannot show withdrawn messages again.
 
-A live send shares the owner's history lock from its epoch check through one transport handoff.
-The removal transaction takes the exclusive form of that lock before it advances the epoch.
-A removal therefore commits before the check or after the writer releases the lock.
-
-The SSE writer holds the lock for one event or reconnect snapshot.
-It stops the connection if the socket write takes more than one second.
+The server stops the connection if a socket write takes more than one second.
 The client reconnects to get a new snapshot.
-If a live read fails, the server sends a retry time and closes the stream so the client reconnects after that delay.
 
 The model proxy hands one buffered request to the connected channel under the lock.
 The lock ends when the handoff returns, without waiting for the response.
 
 One `LISTEN` connection serves each server replica.
-`ConversationLiveHub` limits the streams of each account in a workspace ([Server runtime](/admin/runtime-roles#live-answers)).
-A stream whose queue of 256 events overflows gets a new snapshot.
 
 ## Context of a turn
 
@@ -648,7 +613,7 @@ The loop rebuilds the Pi session of a turn from rows.
 Nothing about a conversation stays in the loop after the turn.
 The request has four parts, in this order:
 
-1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
+1. The system prompt and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
 2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
@@ -1026,8 +991,6 @@ The model read the words when the claim returned them, so the receipt does not l
 ## Limits
 
 This table gives the fixed limits that only contributors change.
-[Server runtime § Turn limits](/admin/runtime-roles#turn-limits) gives the operator settings and their defaults, and [Live answers](/admin/runtime-roles#live-answers) the stream limits.
-[Sandbox gateway](/admin/runtime-roles#sandbox-gateway) gives the request bound of the gateway (`SANDBOX_API_MAX_REQUEST_BYTES`).
 
 | Limit | Value | Where |
 | --- | --- | --- |

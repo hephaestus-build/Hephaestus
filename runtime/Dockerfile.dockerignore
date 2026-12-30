@@ -3,7 +3,6 @@
 !pnpm-lock.yaml
 !pnpm-workspace.yaml
 !patches/*.patch
-!docker/agents/pi/patches/*.patch
 !runtime/package.json
 !runtime/*.capnp
 !runtime/build.ts

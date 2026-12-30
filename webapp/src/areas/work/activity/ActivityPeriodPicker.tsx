@@ -60,14 +60,14 @@ export function ActivityPeriodPicker({
 						<Button
 							variant={custom ? "secondary" : "outline"}
 							size="sm"
-							aria-label={custom ? `${periodLabel(custom)}, custom range` : undefined}
+							aria-label={custom ? `${periodLabel(custom)}, custom period` : undefined}
 						>
 							<CalendarIcon aria-hidden />
 							{custom ? (
 								periodLabel(custom)
 							) : (
 								<span>
-									Custom <span className="@max-md/activity:sr-only">range</span>
+									Custom <span className="@max-md/activity:sr-only">period</span>
 								</span>
 							)}
 						</Button>

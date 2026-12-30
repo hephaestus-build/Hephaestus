@@ -52,8 +52,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         var finished = oldTerminalJob(workspace);
         ReviewJobFixtures.storedReport(finished, objectMapper.createObjectNode().put("receipt", "delivered"));
         var refused = oldTerminalJob(workspace);
-        refused.dropReport(RefusalOutcome.AUTHORITY_CHANGED);
         jobRepository.saveAllAndFlush(List.of(pending, unsettled, finished, refused));
+        runtimeJdbc.update("UPDATE review_job SET outcome = 'AUTHORITY_CHANGED' WHERE id = ?", refused.getId());
         owners.ofWorkspaceJob(workspace.getId());
         var keptCopy = CapturedCopies.store(runtimeJdbc, workspace.getId(), pending.getId());
         CapturedCopies.store(runtimeJdbc, workspace.getId(), finished.getId());

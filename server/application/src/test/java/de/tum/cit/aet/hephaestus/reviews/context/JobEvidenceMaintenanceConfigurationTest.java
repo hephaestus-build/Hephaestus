@@ -21,8 +21,8 @@ class JobEvidenceMaintenanceConfigurationTest extends BaseUnitTest {
             .withBean(EvidenceErasureNotifications.class, () -> mock(EvidenceErasureNotifications.class));
 
     @Test
-    void shouldScheduleEvidenceReconciliationOnTheServerWithoutAgentJobs() {
-        context.withPropertyValues("hephaestus.agent.enabled=false").run(app -> {
+    void shouldScheduleEvidenceReconciliationOnTheServer() {
+        context.run(app -> {
             assertThat(app).hasNotFailed();
             assertThat(app.getBeansOfType(ScheduledTaskHolder.class).values().stream()
                             .flatMap(holder -> holder.getScheduledTasks().stream()))

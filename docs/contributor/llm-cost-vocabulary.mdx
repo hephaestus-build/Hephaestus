@@ -237,7 +237,7 @@ This distinction does not establish complete call coverage.
 
 ## Rule 10 — Each model call is one ledger row
 
-The proxy measures every model call, and each call has one `llm_usage_event` row ([agent runs](agent-runs#model-calls)).
+Each model call has one `llm_usage_event` row ([model calls](./practice-review-runtime.mdx#model-calls)).
 The row freezes the model, the funding source and the rates of the call's model kind when the call opens. A call is dated by its start, so a call that ends after midnight on the 1st stays in the month it started in.
 The runner's own usage report is not a billing source.
 

@@ -36,7 +36,6 @@
             "platform::errors",
             "platform::evaluation",
             "platform::logging",
-            "platform::metric-names",
             "platform::persistence",
             "platform::ratelimit",
             "platform::runtime",

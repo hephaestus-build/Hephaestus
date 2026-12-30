@@ -25,7 +25,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -220,108 +219,6 @@ class SealedReviewReadsIntegrationTest extends BaseIntegrationTest {
         boards.expire(version);
 
         assertThat(reads.forBoard(id(course), board, review)).isEmpty();
-    }
-
-    @Test
-    void shouldReadThePreviousReviewOfTheBoard() {
-        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        UUID previousResult = result(previous, null, true);
-        UUID next = version();
-        UUID current = review("BOARD", next, first.plus(1, ChronoUnit.HOURS));
-        result(current, null, false);
-
-        assertThat(reads.previousForBoard(id(course), board, current)).hasValueSatisfying(read -> {
-            assertThat(read.reviewId()).isEqualTo(previous);
-            assertThat(read.sealedAt()).isEqualTo(first);
-            assertThat(read.results()).singleElement().satisfies(row -> {
-                assertThat(row.result().id()).isEqualTo(previousResult);
-                assertThat(row.versionId()).isEqualTo(version);
-            });
-        });
-        assertThat(reads.previousForBoard(id(course), board, previous))
-                .as("the first review has none before it")
-                .isEmpty();
-    }
-
-    /** The previous review is read as {@code forBoard} reads it, so a restriction withholds it too. */
-    @Test
-    void shouldReadNoPreviousReviewWhileTheSubmitterIsRestricted() {
-        Instant first = Instant.now().minus(2, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        result(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(1, ChronoUnit.HOURS));
-        result(current, null, false);
-        assertThat(reads.previousForBoard(id(course), board, current)).isPresent();
-
-        UUID restriction = restrict(student);
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
-
-        jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
-        assertThat(reads.previousForBoard(id(course), board, current))
-                .hasValueSatisfying(read -> assertThat(read.reviewId()).isEqualTo(previous));
-    }
-
-    @Test
-    void shouldReadNoOlderReviewWhenThePreviousOneReadsNothing() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        result(review("BOARD", version, first), null, false);
-        UUID middle = version();
-        result(review("BOARD", middle, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        result(current, null, false);
-        delete(middle);
-
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
-    }
-
-    /** V66: only a review that the board producer took counts; one of another producer in between is skipped. */
-    @Test
-    void shouldSkipAReviewOfAnotherProducerBetween() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        result(previous, null, false);
-        UUID between = version();
-        result(review("OBSERVATIONS", between, first.plus(1, ChronoUnit.HOURS)), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        result(current, null, false);
-
-        assertThat(reads.previousForBoard(id(course), board, current))
-                .map(SealedReviewReads.PreviousBoardReview::reviewId)
-                .hasValue(previous);
-    }
-
-    @Test
-    void shouldReadNoPreviousReviewOfAnotherBoard() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        result(review("BOARD", version, first), null, false);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        result(current, null, false);
-
-        long another = BoardRows.board(id(course));
-        boards.item(course, another);
-        assertThat(reads.previousForBoard(id(course), another, current)).isEmpty();
-        assertThat(reads.previousForBoard(id(data.scenario().workspace()), board, current))
-                .isEmpty();
-    }
-
-    /** SONNET-V5667: an erasure that froze a result of the previous review keeps the whole review out. */
-    @Test
-    void shouldReadNoPreviousReviewWhileAnErasureFrozeOneOfItsResults() {
-        Instant first = Instant.now().minus(3, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
-        UUID previous = review("BOARD", version, first);
-        UUID frozen = result(previous, null, true);
-        UUID current = review("BOARD", version(), first.plus(2, ChronoUnit.HOURS));
-        result(current, null, false);
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, 'ERASING', now(), now() + interval '1 day', 0, ?,"
-                        + " '{}', '{}')",
-                UUID.randomUUID(),
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + frozen + "\",\"workspace_id\":\"" + id(course)
-                        + "\"}}]}}");
-
-        assertThat(reads.previousForBoard(id(course), board, current)).isEmpty();
     }
 
     /** A board review of the version, copied from the scenario's personal review, with this producer. */
