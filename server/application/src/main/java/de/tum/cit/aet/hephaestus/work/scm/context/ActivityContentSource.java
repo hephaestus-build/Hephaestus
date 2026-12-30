@@ -120,13 +120,13 @@ public class ActivityContentSource implements ContentSource {
         for (PullRequest pr : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_WORK,
-                scope -> queryRepository.findAuthoredPullRequestsActiveSince(
-                        workspaceId, scope.providerId(), scope.userIds(), since, workPage),
+                scope -> queryRepository.findAuthoredPullRequestsActiveSince(workspaceId, scope, since, workPage),
                 pr -> pr.getMergedAt() != null
                         ? pr.getMergedAt()
                         : pr.getClosedAt() != null ? pr.getClosedAt() : pr.getCreatedAt())) {
             ObjectNode node = workNode(pullRequests.addObject(), pr);
-            node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
+            if (ScmConversationWorkQuery.canReadCode(actors, pr))
+                node.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
             node.put("isDraft", pr.isDraft());
             ArrayNode actions = node.putArray("actions");
             action(actions, "OPENED", pr.getCreatedAt(), since);
@@ -138,8 +138,7 @@ public class ActivityContentSource implements ContentSource {
         for (Issue issue : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_WORK,
-                scope -> queryRepository.findAuthoredIssuesActiveSince(
-                        workspaceId, scope.providerId(), scope.userIds(), since, workPage),
+                scope -> queryRepository.findAuthoredIssuesActiveSince(workspaceId, scope, since, workPage),
                 issue -> issue.getClosedAt() != null ? issue.getClosedAt() : issue.getCreatedAt())) {
             ObjectNode node = workNode(issues.addObject(), issue);
             node.put("resource", IssueDetailSource.resourceOf(issue.getId()));
@@ -150,8 +149,7 @@ public class ActivityContentSource implements ContentSource {
         for (PullRequestReview review : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_ROWS,
-                scope -> queryRepository.findReviewsGivenSince(
-                        workspaceId, scope.providerId(), scope.userIds(), scope.confirmed(), since, rows),
+                scope -> queryRepository.findReviewsGivenSince(workspaceId, scope, since, rows),
                 PullRequestReview::getSubmittedAt)) {
             ObjectNode node = reviews.addObject();
             PullRequest reviewed = Objects.requireNonNull(review.getPullRequest());
@@ -167,8 +165,7 @@ public class ActivityContentSource implements ContentSource {
         for (IssueComment comment : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_ROWS,
-                scope -> queryRepository.findCommentsWrittenSince(
-                        workspaceId, scope.providerId(), scope.userIds(), scope.confirmed(), since, rows),
+                scope -> queryRepository.findCommentsWrittenSince(workspaceId, scope, since, rows),
                 IssueComment::getCreatedAt)) {
             ObjectNode node = comments.addObject();
             Issue on = Objects.requireNonNull(comment.getIssue());
@@ -181,8 +178,7 @@ public class ActivityContentSource implements ContentSource {
         for (PullRequestReviewComment comment : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_ROWS,
-                scope -> queryRepository.findInlineCommentsWrittenSince(
-                        workspaceId, scope.providerId(), scope.userIds(), scope.confirmed(), since, rows),
+                scope -> queryRepository.findInlineCommentsWrittenSince(workspaceId, scope, since, rows),
                 PullRequestReviewComment::getCreatedAt)) {
             ObjectNode node = inline.addObject();
             workNode(node.putObject("pullRequest"), Objects.requireNonNull(comment.getPullRequest()));
@@ -195,8 +191,7 @@ public class ActivityContentSource implements ContentSource {
         for (Commit commit : ScmConversationWorkQuery.recent(
                 actors,
                 MAX_ROWS,
-                scope -> queryRepository.findCommitsAuthoredSince(
-                        workspaceId, scope.providerId(), scope.userIds(), since, rows),
+                scope -> queryRepository.findCommitsAuthoredSince(workspaceId, scope, since, rows),
                 Commit::getAuthoredAt)) {
             ObjectNode node = commits.addObject();
             node.put("repository", commit.getRepository().getNameWithOwner());

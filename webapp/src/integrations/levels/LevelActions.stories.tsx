@@ -1,31 +1,34 @@
-import { CopyIcon, FilterIcon, PanelRightOpenIcon, PrinterIcon } from "lucide-react";
-import { expect, fn, screen, userEvent } from "storybook/test";
+import { expect, fn, userEvent } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
-import { expectSettledVisible } from "@/stories/overlay";
 import { GitHubIcon } from "@/stories/tool-marks";
 
 import { LevelActions } from "./LevelActions";
 
-const GITHUB = { name: "GitHub", mark: GitHubIcon };
-const copyLink = fn();
+const showOnly = fn();
 
 const meta = preview.meta({
 	component: LevelActions,
 	parameters: { docs: isolatedDocs },
 	args: {
-		tool: { ...GITHUB, href: "https://github.example/tidewater-project/tidewater/pull/775" },
-		actions: [
-			{ label: "Copy link", icon: CopyIcon, onSelect: copyLink },
-			{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-			{ label: "Show only this repository", icon: FilterIcon, render: <a href="#where" /> },
-		],
+		work: <a href="#work" />,
+		only: { kind: "team", onSelect: showOnly },
+		tool: {
+			name: "GitHub",
+			mark: GitHubIcon,
+			href: "https://github.example/orgs/tidewater-project/teams/ingest",
+		},
 	},
-	argTypes: { tool: { control: false }, actions: { control: false } },
+	argTypes: {
+		work: { control: false },
+		only: { control: false },
+		tool: { control: false },
+		page: { control: false },
+	},
 	// The actions read the width of the header that holds them, so the story gives them one.
 	decorators: [
 		(Story) => (
-			<div className="@container w-2xl max-w-full">
+			<div className="@container w-3xl max-w-full">
 				<div className="flex items-center justify-end gap-1">
 					<Story />
 				</div>
@@ -34,75 +37,57 @@ const meta = preview.meta({
 	],
 });
 
-/** A wide header: the tool's link in words, the first two actions as buttons, the rest in a menu. */
+/** A place in a wide header: its work, the filter of the list under the level, and the tool. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		const work = canvas.getByRole("link", { name: "Work" });
+		await expect(work).toHaveTextContent("Work");
 		const tool = canvas.getByRole("link", { name: /^Open in GitHub/u });
 		await expect(tool).toHaveAttribute("target", "_blank");
 		await expect(tool).toHaveAttribute("rel", "noopener noreferrer");
-		await userEvent.click(canvas.getByRole("button", { name: "Copy link" }));
-		await expect(copyLink).toHaveBeenCalledOnce();
-		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
-		await userEvent.click(canvas.getByRole("button", { name: "More actions" }));
-		const rest = await screen.findAllByRole("menuitem");
-		await expect(rest.map((item) => item.textContent)).toEqual(["Show only this repository"]);
+		const only = canvas.getByRole("button", { name: "Show only this team" });
+		await expect(work.compareDocumentPosition(only)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		await expect(only.compareDocumentPosition(tool)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+		await userEvent.click(only);
+		await expect(showOnly).toHaveBeenCalledOnce();
 	},
 });
 
-/** Two actions need no menu. */
-export const TwoActions = meta.story({
+/** A person has work and a page, and no single address in a tool. */
+export const Person = meta.story({
 	args: {
-		actions: [
-			{ label: "Copy link", icon: CopyIcon, onSelect: copyLink },
-			{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-		],
+		work: <a href="#work" />,
+		only: undefined,
+		tool: undefined,
+		page: <a href="#page" />,
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Copy link" })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "More actions" })).toBeNull();
+		await expect(canvas.getByRole("link", { name: "Work" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
+		await expect(canvas.queryByRole("link", { name: /^Open in/u })).toBeNull();
 	},
 });
 
-/** A level whose record has no address in a tool, such as a list. */
-export const WithoutATool = meta.story({
-	args: { tool: undefined },
+/** An item has its page. Its own header in the body holds the link to the tool. */
+export const PageOnly = meta.story({
+	args: { work: undefined, only: undefined, tool: undefined, page: <a href="#page" /> },
 	play: async ({ canvas }) => {
-		await expect(canvas.queryByRole("link", { name: /^Open in/u })).toBeNull();
-		await expect(canvas.getByRole("button", { name: "Copy link" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
 	},
 });
 
 /** A part has one action: the same place in its tool. */
 export const ToolOnly = meta.story({
-	args: { actions: undefined },
+	args: { work: undefined, only: undefined },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /^Open in GitHub/u })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "More actions" })).toBeNull();
+		await expect(canvas.getAllByRole("link")).toHaveLength(1);
 	},
 });
 
-/** The menu holds what the row has no room for, however much that is. */
-export const ManyActions = meta.story({
-	args: {
-		actions: [
-			{ label: "Copy link", icon: CopyIcon, onSelect: copyLink },
-			{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-			{ label: "Show only this repository", icon: FilterIcon, render: <a href="#where" /> },
-			{ label: "Show as table", icon: CopyIcon, onSelect: copyLink },
-			{ label: "Print", icon: PrinterIcon, onSelect: copyLink },
-		],
-	},
-	play: async ({ canvas }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "More actions" }));
-		await expect(await screen.findAllByRole("menuitem")).toHaveLength(3);
-	},
-});
-
-/**
- * A narrow header: the tool's link stays as its mark, and one menu holds every other action in the
- * same order.
- */
+/** A narrow header shows the icons in the same order. Each icon has its words as its name. */
 export const Narrow = meta.story({
+	args: { page: <a href="#page" /> },
 	decorators: [
 		(Story) => (
 			<div className="@container w-80 max-w-full">
@@ -113,15 +98,11 @@ export const Narrow = meta.story({
 		),
 	],
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("link", { name: /^Open in GitHub/u })).toBeVisible();
-		await expect(canvas.queryByRole("button", { name: "Copy link" })).toBeNull();
-		await userEvent.click(canvas.getByRole("button", { name: "More actions" }));
-		const all = await screen.findAllByRole("menuitem");
-		await expectSettledVisible(all[0] ?? document.body);
-		await expect(all.map((item) => item.textContent)).toEqual([
-			"Copy link",
-			"Open as page",
-			"Show only this repository",
-		]);
+		const tool = canvas.getByRole("link", { name: /^Open in GitHub \(opens in a new tab\)/u });
+		await expect(tool).not.toHaveTextContent("Open in GitHub");
+		await expect(canvas.getByRole("button", { name: "Show only this team" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Open as page" })).toBeVisible();
+		await userEvent.hover(tool);
+		await expect(await canvas.findByRole("tooltip")).toHaveTextContent("Open in GitHub");
 	},
 });

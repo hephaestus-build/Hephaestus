@@ -35,7 +35,6 @@ export const ownPractice = (slug: string, kind: string, sources: readonly string
 		reviewedBy: { by: "HEPHAESTUS", humanReason: null, limits: [] },
 		criteria: "The author explains why.",
 		script: null,
-		scan: null,
 		lineNotes: kind === KIND,
 		guidance: {
 			whyItMatters: null,

@@ -244,6 +244,7 @@ class RuntimeRoleContextIntegrationTest {
     private static void assertPrivacyJobsStartAtZero(MeterRegistry meters) {
         var jobs = List.of(
                 "account_erasure",
+                "artifact_expiry",
                 "auth_event_retention",
                 "board_result_cleanup",
                 "captured_work_expiry",

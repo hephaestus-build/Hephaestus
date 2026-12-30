@@ -1,10 +1,4 @@
-import {
-	CopyIcon,
-	HourglassIcon,
-	MessagesSquareIcon,
-	PanelRightOpenIcon,
-	TagIcon,
-} from "lucide-react";
+import { HourglassIcon, MessagesSquareIcon, TagIcon } from "lucide-react";
 import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
@@ -36,14 +30,7 @@ const meta = preview.meta({
 			link: <WorkLevelLink level={placeLevel("gh:a/tidewater")} />,
 		},
 		period: "This week",
-		actions: (
-			<LevelActions
-				actions={[
-					{ label: "Copy link", icon: CopyIcon, onSelect: fn() },
-					{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-				]}
-			/>
-		),
+		actions: <LevelActions page={<a href="#page" />} />,
 	},
 	argTypes: {
 		path: { control: false },

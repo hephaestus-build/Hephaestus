@@ -3,10 +3,14 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Source;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.LongFunction;
@@ -48,7 +52,7 @@ public class WorkReadAccess {
             level = next.values().stream().toList();
         }
         var allowed = new HashSet<Long>();
-        var byItem = new HashMap<Long, ItemRef>();
+        Map<Source, Set<Feature>> grants = null;
         for (long id : itemIds) {
             var item = found.get(id);
             if (item == null) continue;
@@ -57,17 +61,9 @@ public class WorkReadAccess {
                 continue;
             }
             var owner = repository(item, found::get);
-            if (owner != null) byItem.put(id, owner);
-        }
-        if (!byItem.isEmpty()) {
-            var confirmed = repositories.confirmedByConnection(workspaceId, accountId);
-            byItem.forEach((id, owner) -> {
-                var connection = owner.connectionId();
-                var source = owner.sourceId();
-                if (connection != null
-                        && source != null
-                        && confirmed.getOrDefault(connection, Set.of()).contains(source)) allowed.add(id);
-            });
+            if (owner == null) continue;
+            if (grants == null) grants = repositories.features(workspaceId, accountId);
+            if (permits(item, owner, grants)) allowed.add(id);
         }
         return allowed;
     }
@@ -84,14 +80,7 @@ public class WorkReadAccess {
         if (item == null) return false;
         var owner =
                 repository(item, id -> items.findAlsoRemoved(workspaceId, id).orElse(null));
-        if (owner == null) return false;
-        var connection = owner.connectionId();
-        var source = owner.sourceId();
-        return connection != null
-                && source != null
-                && repositories
-                        .proof(workspaceId, connection, source, accountId)
-                        .isPresent();
+        return owner != null && permits(item, owner, repositories.features(workspaceId, accountId));
     }
 
     private static @Nullable ItemRef repository(ItemRef first, LongFunction<@Nullable ItemRef> lookup) {
@@ -107,5 +96,24 @@ public class WorkReadAccess {
             item = lookup.apply(parent);
         }
         return null;
+    }
+
+    private static boolean permits(ItemRef work, ItemRef owner, Map<Source, Set<Feature>> grants) {
+        var connection = owner.connectionId();
+        var repository = owner.sourceId();
+        return connection != null
+                && repository != null
+                && covers(work.kind(), grants.getOrDefault(new Source(connection, repository), Set.of()));
+    }
+
+    /** A review of a change can quote its diff. */
+    static boolean covers(ItemKind kind, Set<Feature> granted) {
+        return switch (kind.value()) {
+            case "scm.issue" -> granted.contains(Feature.ISSUES);
+            case "scm.pull_request", "scm.pull_request_review" ->
+                granted.contains(Feature.CHANGES) && granted.contains(Feature.FILES);
+            case "scm.repository" -> granted.contains(Feature.FILES);
+            default -> false;
+        };
     }
 }

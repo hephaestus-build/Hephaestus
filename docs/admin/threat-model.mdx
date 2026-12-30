@@ -160,7 +160,7 @@ Reviews and conversation turns use one agent container per subject.
 The driver, Pi, commands, search, Git, and custom programs share that container.
 There is no conversation-loop Deployment or separate tools Pod.
 
-A tool can alter files in the writable workspace. On a node that meets the [sandbox prerequisites](./sandboxes#sandbox-prerequisites), it cannot read the sandbox token ([The sandbox token](./sandboxes#the-sandbox-token)).
+A tool can alter files in the writable workspace. On a node that meets the [sandbox prerequisites](./sandboxes#sandbox-prerequisites), it cannot read the sandbox token.
 The server checks the sandbox subject, current run epoch, unexpired lease, and turn state on every gateway write.
 It checks review coverage against server-held evidence at admission.
 The sandbox has no provider key or Kubernetes API credential.

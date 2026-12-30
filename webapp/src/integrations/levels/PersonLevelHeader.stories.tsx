@@ -1,4 +1,3 @@
-import { FilterIcon, PanelRightOpenIcon } from "lucide-react";
 import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 
@@ -12,18 +11,13 @@ import { daysBefore, hoursBefore } from "@/stories/story-clock";
 import { GitHubIcon } from "@/stories/tool-marks";
 
 import { personLevel, placeLevel } from "./level-kinds";
-import { type LevelAction, LevelActions } from "./LevelActions";
+import { LevelActions } from "./LevelActions";
 import type { PersonIdentity } from "./person-header-parts";
 import { PersonLevelHeader } from "./PersonLevelHeader";
 import { WorkLevelLink } from "./WorkLevelLink";
 
 const PERSON = personLevel("p1");
 const GITHUB = { name: "GitHub", mark: GitHubIcon };
-
-const PERSON_ACTIONS: LevelAction[] = [
-	{ label: "Work by Ilse Brandvold", icon: FilterIcon, render: <a href="#work" /> },
-	{ label: "Open as page", icon: PanelRightOpenIcon, render: <a href="#page" /> },
-];
 
 /** A maintainer of the Tidewater workspace. */
 const ILSE: PersonIdentity = {
@@ -62,8 +56,9 @@ const meta = preview.meta({
 		step: { noun: "person", next: <WorkLevelLink level={personLevel("p3")} /> },
 		actions: (
 			<LevelActions
+				work={<a href="#work" />}
 				tool={{ ...GITHUB, href: "https://github.example/ilse-brandvold" }}
-				actions={PERSON_ACTIONS}
+				page={<a href="#page" />}
 			/>
 		),
 	},
@@ -180,7 +175,7 @@ export const Loading = meta.story({
 	},
 });
 
-/** On a phone each fact takes a line with its label, and the actions share one menu. */
+/** On a phone each fact takes a line with its label, and the actions show as icons. */
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
 	play: async () => {
@@ -188,8 +183,7 @@ export const Phone = meta.story({
 		await expectNoPanelOverflow(panel);
 		await expect(within(panel).getByText("Accounts")).toBeVisible();
 		await expect(within(panel).getByText("Last activity")).toBeVisible();
-		await userEvent.click(within(panel).getByRole("button", { name: "More actions" }));
-		await expectSettledVisible(await screen.findByRole("menuitem", { name: "Open as page" }));
+		await expect(within(panel).getByRole("link", { name: "Open as page" })).toBeVisible();
 	},
 });
 

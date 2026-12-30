@@ -118,10 +118,7 @@ public class IssueDetailSource implements ContentSource {
         record Match(ScmConversationWorkQuery.Actors scope, Issue issue) {}
         var matches = work.actors(workspaceId, accountId).stream()
                 .filter(scope -> !scope.userIds().isEmpty())
-                .flatMap(scope -> queryRepository
-                        .findOwnIssueOnInstance(
-                                workspaceId, scope.userIds(), scope.providerId(), scope.confirmed(), issueId)
-                        .stream()
+                .flatMap(scope -> queryRepository.findOwnIssueOnInstance(workspaceId, scope, issueId).stream()
                         .map(issue -> new Match(scope, issue)))
                 .toList();
         if (matches.size() != 1) {
@@ -216,11 +213,7 @@ public class IssueDetailSource implements ContentSource {
         node.put("commentsTotal", issue.getCommentsCount());
 
         PageRequest related = PageRequest.of(0, MAX_RELATED + 1);
-        long providerId = scope.providerId();
-        Set<Long> confirmed = scope.confirmed();
-        queryRepository
-                .findParentInScope(workspaceId, providerId, developer, confirmed, issue.getId(), related)
-                .stream()
+        queryRepository.findParentInScope(workspaceId, scope, issue.getId(), related).stream()
                 .findFirst()
                 .ifPresent(parent -> putRelated(node.putObject("parentIssue"), parent, held));
         ObjectNode subIssues = node.putObject("subIssues");
@@ -239,29 +232,18 @@ public class IssueDetailSource implements ContentSource {
         putRelatedList(
                 subIssues,
                 "items",
-                queryRepository.findSubIssuesInScope(
-                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
+                queryRepository.findSubIssuesInScope(workspaceId, scope, issue.getId(), related),
                 held);
         putRelatedList(
                 node,
                 "blockedBy",
-                queryRepository.findBlockersInScope(
-                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
+                queryRepository.findBlockersInScope(workspaceId, scope, issue.getId(), related),
                 held);
         putRelatedList(
-                node,
-                "blocking",
-                queryRepository.findBlockedInScope(
-                        workspaceId, providerId, developer, confirmed, issue.getId(), related),
-                held);
+                node, "blocking", queryRepository.findBlockedInScope(workspaceId, scope, issue.getId(), related), held);
 
         List<PullRequest> closing = queryRepository.findPullRequestsClosingIssue(
-                workspaceId,
-                providerId,
-                developer,
-                confirmed,
-                issue.getId(),
-                PageRequest.of(0, MAX_CLOSING_PULL_REQUESTS + 1));
+                workspaceId, scope, issue.getId(), PageRequest.of(0, MAX_CLOSING_PULL_REQUESTS + 1));
         ArrayNode closedBy = node.putArray("closingPullRequests");
         for (PullRequest pr : closing.subList(0, Math.min(closing.size(), MAX_CLOSING_PULL_REQUESTS))) {
             ObjectNode entry = closedBy.addObject();
@@ -272,7 +254,7 @@ public class IssueDetailSource implements ContentSource {
             entry.put("state", pr.getState().name());
             User prAuthor = pr.getAuthor();
             entry.put("author", prAuthor == null ? null : prAuthor.getLogin());
-            if (isDeveloper(prAuthor, developer)) {
+            if (isDeveloper(prAuthor, developer) && ScmConversationWorkQuery.canReadCode(List.of(scope), pr)) {
                 entry.put("resource", MergeReadinessContentSource.resourceOf(pr.getId()));
             }
         }

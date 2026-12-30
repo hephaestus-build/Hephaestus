@@ -201,7 +201,6 @@ public class AccountService implements AccountDeletion {
                     "You cannot disconnect this account because you have no other account to sign in with."
                             + " Connect another one first, or delete your account.");
         }
-        accountRepository.retainPublicActivityObjections(accountId);
         Long gitProviderId = target.getProviderId();
         target.setDisabledAt(clock.instant());
         // A disconnected identity serves no team placement, so its identifier is not kept (J5).

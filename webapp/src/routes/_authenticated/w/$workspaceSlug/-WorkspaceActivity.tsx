@@ -338,6 +338,7 @@ export function WorkspaceActivity() {
 				removedFocusId={HEADING_ID}
 				pageLabel={entryLabel("workspace-activity")}
 				period={period}
+				pageWorkLog={timeline}
 				owner={{
 					user: person?.person,
 					// Only the people of this period say who is not among them.

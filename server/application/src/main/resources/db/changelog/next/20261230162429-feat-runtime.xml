@@ -884,7 +884,7 @@ CREATE TABLE public.calibration_session (
     stopped boolean NOT NULL,
     CONSTRAINT sfk_calibration_session_case FOREIGN KEY (case_id,workspace_id,account_id) REFERENCES public.calibration_capture(id,workspace_id,account_id) ON DELETE CASCADE
 );
-CREATE INDEX idx_calibration_session_owner ON public.calibration_session(workspace_id,account_id,case_id);
+CREATE INDEX idx_calibration_session_owner ON public.calibration_session(account_id,workspace_id,case_id);
 ALTER TABLE public.calibration_session ENABLE ROW LEVEL SECURITY;
 CREATE POLICY calibration_session_owner ON public.calibration_session TO hephaestus_app
  USING(account_id=public.current_owner_account()) WITH CHECK(account_id=public.current_owner_account());
@@ -1126,5 +1126,320 @@ BEGIN
 END $$;
 ]]></sql>
         </rollback>
+    </changeSet>
+    <changeSet id="1798604671463-8" author="hephaestus">
+        <comment>A practice describes one item and no whole repository. Remove that part from the stored definitions and from their comparison bases. PostgreSQL computes each review digest again.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+CREATE OR REPLACE FUNCTION public.practice_definition_complete(d jsonb) RETURNS boolean
+    LANGUAGE plpgsql IMMUTABLE STRICT
+    AS $_$
+DECLARE
+  e jsonb;
+  read_policy jsonb;
+  k text;
+  seen text[];
+  clause_count integer;
+  policy text;
+BEGIN
+  IF jsonb_typeof(d)<>'object' OR NOT d ?& ARRAY[
+    'name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','lineNotes','guidance'] THEN RETURN false; END IF;
+  IF d - ARRAY['name','reviewOn','appliesWhen','about','reads','reviewedBy','criteria',
+    'script','lineNotes','guidance'] <> '{}'::jsonb THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'name')<>'string' OR nullif(btrim(d->>'name'),'') IS NULL
+    OR length(d->>'name')>128 OR jsonb_typeof(d->'criteria')<>'string'
+    OR nullif(btrim(d->>'criteria'),'') IS NULL THEN RETURN false; END IF;
+  IF d->'about'<>'null'::jsonb AND
+    (jsonb_typeof(d->'about')<>'string' OR d->>'about' NOT IN ('AUTHOR','REVIEWER','ASSIGNEE','MERGER'))
+    THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'reviewOn')<>'object'
+    OR NOT (d->'reviewOn') ?& ARRAY['events','state']
+    OR (d->'reviewOn')-ARRAY['events','state']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewOn'->'events')<>'array'
+    OR jsonb_typeof(d->'reviewOn'->'state')<>'object' THEN RETURN false; END IF;
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewOn'->'events') LOOP
+    IF jsonb_typeof(e)<>'string' OR nullif(btrim(e#>>'{}'),'') IS NULL THEN RETURN false; END IF;
+  END LOOP;
+  FOR k,e IN SELECT key,value FROM jsonb_each(d->'reviewOn'->'state') LOOP
+    IF nullif(btrim(k),'') IS NULL OR jsonb_typeof(e)<>'array' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_array_elements(e) x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END LOOP;
+  IF d->'appliesWhen'<>'null'::jsonb THEN
+    IF jsonb_typeof(d->'appliesWhen')<>'object'
+      OR NOT (d->'appliesWhen') ?& ARRAY['anyOf','otherwise']
+      OR (d->'appliesWhen')-ARRAY['anyOf','otherwise']<>'{}'::jsonb
+      OR jsonb_typeof(d->'appliesWhen'->'anyOf')<>'array'
+      OR jsonb_array_length(d->'appliesWhen'->'anyOf')=0
+      OR jsonb_typeof(d->'appliesWhen'->'otherwise')<>'string' THEN RETURN false; END IF;
+    FOR e IN SELECT value FROM jsonb_array_elements(d->'appliesWhen'->'anyOf') LOOP
+      IF jsonb_typeof(e)<>'object' OR e-ARRAY['changedPath','diffContains','hasItems','merged']<>'{}'::jsonb
+        THEN RETURN false; END IF;
+      SELECT count(*) INTO clause_count FROM jsonb_object_keys(e);
+      IF clause_count<>1 THEN RETURN false; END IF;
+      IF e ? 'merged' THEN
+        IF e->'merged'<>'true'::jsonb THEN RETURN false; END IF;
+      ELSIF e ? 'hasItems' THEN
+        IF jsonb_typeof(e->'hasItems')<>'string' THEN RETURN false; END IF;
+      ELSE
+        FOR k IN SELECT jsonb_object_keys(e) LOOP
+          IF jsonb_typeof(e->k)<>'array' OR jsonb_array_length(e->k)=0
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(e->k) x
+              WHERE jsonb_typeof(x.value)<>'string' OR nullif(btrim(x.value#>>'{}'),'') IS NULL)
+            THEN RETURN false; END IF;
+        END LOOP;
+      END IF;
+    END LOOP;
+  END IF;
+  read_policy:=d->'reads';
+  IF jsonb_typeof(read_policy)<>'object' OR NOT (read_policy) ?& ARRAY['contract','sources']
+    OR (read_policy)-ARRAY['contract','sources']<>'{}'::jsonb
+    OR jsonb_typeof(read_policy->'contract')<>'string'
+    OR jsonb_typeof(read_policy->'sources')<>'array' THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(read_policy->'sources') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['source','need']
+      OR e-ARRAY['source','need']<>'{}'::jsonb OR jsonb_typeof(e->'source')<>'string'
+      OR jsonb_typeof(e->'need')<>'string' OR e->>'need' NOT IN ('REQUIRED','COMPLETE','OPTIONAL')
+      OR nullif(btrim(e->>'source'),'') IS NULL OR e->>'source'=ANY(seen)
+      THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'source');
+  END LOOP;
+  IF jsonb_typeof(d->'reviewedBy')<>'object'
+    OR NOT (d->'reviewedBy') ?& ARRAY['by','humanReason','limits']
+    OR (d->'reviewedBy')-ARRAY['by','humanReason','limits']<>'{}'::jsonb
+    OR jsonb_typeof(d->'reviewedBy'->'by')<>'string'
+    OR jsonb_typeof(d->'reviewedBy'->'limits')<>'array' THEN RETURN false; END IF;
+  policy:=d->'reviewedBy'->>'by';
+  IF policy NOT IN ('HEPHAESTUS','PEOPLE','NOBODY') THEN RETURN false; END IF;
+  IF (policy='PEOPLE') <> (d->'reviewedBy'->'humanReason'<>'null'::jsonb) THEN RETURN false; END IF;
+  seen:=ARRAY[]::text[];
+  FOR e IN SELECT value FROM jsonb_array_elements(d->'reviewedBy'->'limits') LOOP
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string'
+      OR nullif(btrim(e->>'code'),'') IS NULL OR e->>'code'=ANY(seen) THEN RETURN false; END IF;
+    seen:=array_append(seen,e->>'code');
+  END LOOP;
+  IF policy='PEOPLE' THEN
+    e:=d->'reviewedBy'->'humanReason';
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['code','description']
+      OR e-ARRAY['code','description']<>'{}'::jsonb
+      OR jsonb_typeof(e->'code')<>'string' OR jsonb_typeof(e->'description')<>'string' THEN RETURN false; END IF;
+  END IF;
+  IF policy='HEPHAESTUS' AND NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(d->'reads'->'sources') x
+      WHERE x.value->>'need' IN ('REQUIRED','COMPLETE')) THEN RETURN false; END IF;
+  IF d->'script'<>'null'::jsonb AND (jsonb_typeof(d->'script')<>'string'
+    OR length(d->>'script')>100000 OR nullif(btrim(d->>'script'),'') IS NULL) THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'lineNotes')<>'boolean' THEN RETURN false; END IF;
+  IF jsonb_typeof(d->'guidance')<>'object'
+    OR NOT (d->'guidance') ?& ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']
+    OR (d->'guidance')-ARRAY['whyItMatters','whatGoodLooksLike','goingWell','visual','guide']<>'{}'::jsonb
+    THEN RETURN false; END IF;
+  FOREACH k IN ARRAY ARRAY['whyItMatters','whatGoodLooksLike','goingWell'] LOOP
+    IF d->'guidance'->k<>'null'::jsonb AND jsonb_typeof(d->'guidance'->k)<>'string' THEN RETURN false; END IF;
+  END LOOP;
+  e:=d->'guidance'->'visual';
+  IF e<>'null'::jsonb AND (jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['svg','alt']
+    OR e-ARRAY['svg','alt']<>'{}'::jsonb OR jsonb_typeof(e->'svg')<>'string'
+    OR jsonb_typeof(e->'alt')<>'string') THEN RETURN false; END IF;
+  e:=d->'guidance'->'guide';
+  IF e<>'null'::jsonb THEN
+    IF jsonb_typeof(e)<>'object' OR NOT e ?& ARRAY['markdown','figures']
+      OR e-ARRAY['markdown','figures']<>'{}'::jsonb OR jsonb_typeof(e->'markdown')<>'string'
+      OR jsonb_typeof(e->'figures')<>'object' THEN RETURN false; END IF;
+    IF EXISTS (SELECT 1 FROM jsonb_each(e->'figures') x WHERE jsonb_typeof(x.value)<>'string')
+      THEN RETURN false; END IF;
+  END IF;
+  RETURN true;
+EXCEPTION WHEN invalid_parameter_value OR invalid_text_representation OR numeric_value_out_of_range
+  THEN RETURN false;
+END
+$_$;
+CREATE OR REPLACE FUNCTION public.practice_review_digest(d jsonb) RETURNS character varying
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    AS $$
+ SELECT (CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN 'v8:' ELSE 'v7:' END
+  || encode(sha256(convert_to((jsonb_build_object(
+  'name',d->'name','whyItMatters',d#>'{guidance,whyItMatters}',
+  'knownFields',jsonb_build_object('name',d ? 'name','whyItMatters',coalesce((d->'guidance') ? 'whyItMatters',false),
+    'appliesWhen',d ? 'appliesWhen','about',d ? 'about',
+    'reads',d ? 'reads','reviewedBy',d ? 'reviewedBy','criteria',d ? 'criteria','script',d ? 'script'),
+  'appliesWhen',d->'appliesWhen','about',d->'about','reads',d->'reads',
+  'reviewedBy',d->'reviewedBy','criteria',d->'criteria','script',d->'script'
+ )
+  || CASE WHEN jsonb_typeof(d->'questions') = 'array' AND d->'questions' <> '[]'::jsonb THEN
+   jsonb_build_object('questions', (
+    SELECT jsonb_agg(jsonb_build_object('key', question->'key',
+      'text', btrim(question->>'text', E'\u0009\u000A\u000B\u000C\u000D\u0020\u0085\u00A0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u2028\u2029\u202F\u205F\u3000\uFEFF')) ORDER BY position)
+    FROM jsonb_array_elements(d->'questions') WITH ORDINALITY AS asked(question, position)))
+   ELSE '{}'::jsonb END
+ )::text,'UTF8')),'hex'))::varchar(96)
+$$;
+
+SET CONSTRAINTS ALL IMMEDIATE;
+-- PostgreSQL refreshes the generated digest on write, including for historical versions without a scan key.
+ALTER TABLE public.practice_version DISABLE TRIGGER practice_version_immutable;
+UPDATE public.practice_version SET definition = definition - 'scan';
+ALTER TABLE public.practice_version ENABLE TRIGGER practice_version_immutable;
+UPDATE public.practice SET catalog_base = catalog_base #- '{definition,scan}'
+WHERE (catalog_base->'definition') ? 'scan';
+UPDATE public.catalog_entry
+SET definition = definition #- '{definition,scan}', base = base #- '{definition,scan}'
+WHERE entry_type = 'PRACTICE' AND ((definition->'definition') ? 'scan' OR (base->'definition') ? 'scan');
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798604671463-9" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="A repository review is stored. The upgrade stopped before this change. Start the previous release again.">
+            <sqlCheck expectedResult="0">SELECT (SELECT count(*) FROM public.review WHERE kind = 'SCAN' OR item_kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.review_batch WHERE kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.review_schedule WHERE kind IN ('scm.repository', 'scm.file'))
+                + (SELECT count(*) FROM public.item WHERE kind = 'scm.file')</sqlCheck>
+        </preConditions>
+        <comment>A review reads one item. Remove the columns, the states and the checks of a repository review. Stop the upgrade when such a review is stored.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP INDEX public.uk_review_scan_active_workspace;
+ALTER TABLE public.review
+    DROP COLUMN budget_usd,
+    DROP COLUMN inventory_receipt,
+    DROP CONSTRAINT ck_review_kind,
+    DROP CONSTRAINT ck_review_version_kind,
+    DROP CONSTRAINT ck_review_version_kind_scan,
+    DROP CONSTRAINT ck_review_report,
+    DROP CONSTRAINT ck_review_stop_reason,
+    ADD CONSTRAINT ck_review_kind CHECK (kind IN ('ITEM', 'TRIAL')),
+    ADD CONSTRAINT ck_review_version_kind CHECK (version_kind IN ('ITEM_REVISION', 'SUBMITTED_VERSION')),
+    ADD CONSTRAINT ck_review_report CHECK (report IS NULL OR (kind = 'TRIAL' AND jsonb_typeof(report) = 'object')),
+    ADD CONSTRAINT ck_review_stop_reason CHECK (stop_reason IN (
+        'TIMED_OUT', 'EXECUTION_FAILED', 'PREPARATION_FAILED', 'PROCESSING_FAILED',
+        'PERSON_DATA_ERASED', 'STALE_ROLLOUT_REVISION', 'CANCELLED_BY_ADMIN', 'REPLACED',
+        'LEGACY_FAILURE', 'EXECUTION_INCOMPLETE', 'RESULT_WITHHELD', 'READINESS_REFUSED',
+        'BUDGET', 'DEADLINE', 'CANCELLED', 'MODEL_UNAVAILABLE', 'LEGACY_SCOPE_UNKNOWN',
+        'CONTRACT_CHANGED', 'NO_SANDBOX_ROOM', 'COMPOSITION_UNCONFIRMED', 'PROVIDER_UNAVAILABLE',
+        'EVIDENCE_TOO_LARGE', 'SOURCES_MOVED', 'NOT_RUN', 'AUTHORITY_CHANGED', 'BOARD_REVIEWS_OFF',
+        'PERSON_ATTRIBUTION_UNKNOWN', 'PRACTICES_DISABLED', 'LINKED_WORK_NOT_ACCESSIBLE',
+        'CALL_UNKNOWN', 'WORKFLOW_FAILED', 'EVIDENCE_NOT_READ', 'ENGINE_CHANGED'));
+ALTER TABLE public.review_job DROP COLUMN scan_call_lease, DROP COLUMN scan_call_until;
+ALTER TABLE public.review_practice DROP COLUMN level, DROP COLUMN items_listed, DROP COLUMN listing_complete;
+ALTER TABLE public.review_item DROP COLUMN item_path;
+ALTER TABLE public.result DROP COLUMN item_path;
+
+-- The claim check compares the stored model options with the current ones.
+-- An item review never used this limit. Preserve slot order and all judgment options.
+WITH pins AS (
+    SELECT p.workspace_id, p.review_id, p.practice_id,
+           jsonb_agg(slot #- '{model,options,practiceModelCalls}' ORDER BY position) AS models
+    FROM public.review_practice p
+    CROSS JOIN LATERAL jsonb_array_elements(p.method->'models') WITH ORDINALITY AS slots(slot, position)
+    WHERE jsonb_path_exists(p.method, '$.models[*].model.options.practiceModelCalls')
+    GROUP BY p.workspace_id, p.review_id, p.practice_id
+)
+UPDATE public.review_practice p
+SET method = p.method || jsonb_build_object('models', pins.models, 'modelDigest', public.review_model_digest(pins.models))
+FROM pins
+WHERE (p.workspace_id,p.review_id,p.practice_id) = (pins.workspace_id,pins.review_id,pins.practice_id);
+
+DROP INDEX public.idx_item_provider_source;
+ALTER TABLE public.item DROP COLUMN path, ALTER COLUMN source_id SET NOT NULL;
+CREATE INDEX idx_item_provider_source ON public.item (kind, source_id);
+
+ALTER TABLE public.review_schedule DROP COLUMN budget_usd, ALTER COLUMN lookback_days SET NOT NULL,
+    DROP CONSTRAINT ck_review_schedule_lookback,
+    ADD CONSTRAINT ck_review_schedule_lookback CHECK (
+        lookback_days BETWEEN 1 AND CASE cadence WHEN 'DAILY' THEN 2 WHEN 'WEEKLY' THEN 7 END);
+ALTER TABLE public.review_batch DROP COLUMN budget_usd, ALTER COLUMN from_at SET NOT NULL, ALTER COLUMN to_at SET NOT NULL,
+    DROP CONSTRAINT ck_review_batch_status,
+    ADD CONSTRAINT ck_review_batch_status CHECK (status IN ('AWAITING_CONFIRMATION', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED')),
+    DROP CONSTRAINT ck_review_batch_window,
+    ADD CONSTRAINT ck_review_batch_window CHECK (from_at < to_at),
+    DROP CONSTRAINT ck_review_batch_skip_reason_counts,
+    ADD CONSTRAINT ck_review_batch_skip_reason_counts CHECK (
+        CASE WHEN jsonb_typeof(skip_reason_counts) = 'object' THEN
+            (skip_reason_counts - ARRAY[
+                'BOT_AUTHOR', 'BOT_REVIEWER', 'GATE_WITHHELD', 'ITEM_INELIGIBLE', 'ITEM_NOT_VISIBLE',
+                'NO_ACTIVE_PRACTICE', 'OUT_OF_REVIEW_SCOPE', 'PRACTICES_DISABLED',
+                'REQUEST_CONFLICT', 'SOURCE_UNAVAILABLE'
+            ]::text[]) = '{}'::jsonb
+            AND NOT jsonb_path_exists(
+                skip_reason_counts,
+                'strict $.* ? (@.type() != "number" || @ < 1 || @ > 2147483647 || @ != @.floor())'
+            )
+        ELSE false END
+    );
+
+CREATE OR REPLACE FUNCTION public.check_review_item_scope(p_review uuid, p_practice bigint, p_item bigint) RETURNS void
+    LANGUAGE plpgsql
+    AS $$
+DECLARE a public.review_item%ROWTYPE; v public.review%ROWTYPE;
+BEGIN
+ SELECT * INTO a FROM public.review_item WHERE review_id=p_review AND practice_id=p_practice AND item_id=p_item;
+ IF NOT FOUND THEN RETURN; END IF;
+ SELECT * INTO v FROM public.review WHERE id=a.review_id AND workspace_id=a.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'assignment review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF a.item_id<>v.item_id THEN
+  RAISE EXCEPTION 'assignment is outside review scope' USING ERRCODE='23514'; END IF;
+ IF a.job_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.review_job j WHERE j.id=a.job_id
+   AND j.workspace_id=a.workspace_id AND j.review_id=a.review_id) THEN
+  RAISE EXCEPTION 'assignment job belongs to another review' USING ERRCODE='23514'; END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.guard_result_insert() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE v public.review%ROWTYPE;
+BEGIN
+ IF NEW.evidence_version<>1 THEN RAISE EXCEPTION 'new results require evidence version 1' USING ERRCODE='23514'; END IF;
+ SELECT * INTO v FROM public.review WHERE id=NEW.review_id AND workspace_id=NEW.workspace_id;
+ IF NOT FOUND THEN RAISE EXCEPTION 'result review is outside workspace' USING ERRCODE='23503'; END IF;
+ IF v.kind='TRIAL' THEN RAISE EXCEPTION 'a trial review has no results' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_practice p WHERE p.review_id=NEW.review_id
+      AND p.practice_id=NEW.practice_id AND p.workspace_id=NEW.workspace_id
+      AND p.practice_version_id=NEW.practice_version_id) THEN
+  RAISE EXCEPTION 'result does not match pinned practice version' USING ERRCODE='23514'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.review_item a WHERE a.review_id=NEW.review_id AND a.practice_id=NEW.practice_id
+  AND a.item_id=NEW.item_id AND a.workspace_id=NEW.workspace_id AND a.item_version=NEW.item_version) THEN
+  RAISE EXCEPTION 'result has no frozen review assignment' USING ERRCODE='23514'; END IF;
+ IF (NEW.item_id<>v.item_id OR NEW.item_version IS DISTINCT FROM v.item_version) THEN
+  RAISE EXCEPTION 'item result differs from review scope/version' USING ERRCODE='23514'; END IF;
+ RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.copy_review_facts_to_feedback() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    SELECT CASE WHEN r.audience = 'OPERATIONAL'
+            OR (r.audience = 'PERSONAL' AND r.version_kind = 'ITEM_REVISION') THEN 'OPEN' END, r.item_id
+      INTO NEW.audience, NEW.reviewed_item_id
+      FROM public.review r WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id;
+    IF FOUND AND NEW.audience IS NULL THEN
+        RAISE EXCEPTION 'this review has no feedback for one person' USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE OR REPLACE FUNCTION public.admit_feedback_basis_audience() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    SELECT s.practice_id, s.review_id, sr.audience
+      INTO NEW.practice_id, NEW.review_id, NEW.review_audience
+    FROM public.feedback f
+    JOIN public.result s ON s.id = NEW.result_id AND s.workspace_id = NEW.workspace_id
+    JOIN public.review sr ON sr.id = s.review_id AND sr.workspace_id = s.workspace_id
+    WHERE f.id = NEW.feedback_id AND f.workspace_id = NEW.workspace_id
+        AND (sr.audience = 'OPERATIONAL'
+            OR (sr.audience = 'PERSONAL' AND sr.version_kind = 'ITEM_REVISION'));
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feedback rests only on results that its readers may read'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END $$;
+]]></sql>
+        <rollback><stop>Stop every role and restore the verified database backup from before the upgrade.</stop></rollback>
     </changeSet>
 </databaseChangeLog>
