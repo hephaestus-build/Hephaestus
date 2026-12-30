@@ -160,7 +160,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
                 "document body",
                 CanonicalDigest.sha256Hex("Complete document body"));
         var request = new EvidenceReader.Request(item, account, version, now, Map.of(), citation, false);
-        var access = new Access(workspace, account, "mentor", "turn", 1, "PERSONAL");
+        var access = new Access(workspace, account, "review", "review", 1, "PERSONAL");
         assertThat(references.read(request)).isEqualTo(EvidencePiece.UNAVAILABLE);
         assertThat(selection.confirmReader(
                         listing,
