@@ -346,26 +346,20 @@ public class WorkspaceRepositoryMonitorService {
 
     @Transactional
     public Optional<SyncedWorkspace> removeAllRepositoriesFromMonitor(long installationId, boolean deleteRepositories) {
-        return removeAllRepositoriesInTransaction(installationId, deleteRepositories);
-    }
-
-    private Optional<SyncedWorkspace> removeAllRepositoriesInTransaction(
-            long installationId, boolean deleteRepositories) {
         var workspaceOpt = recorded.findInstallationWorkspaceId(installationId).flatMap(workspaceLocks::lockActive);
-        workspaceOpt.ifPresent(workspace -> recorded.findAll(workspace.id()).stream()
-                .filter(source -> IntegrationKind.GITHUB.equals(source.kind())
-                        && source.authMode() == AuthMode.INSTALLATION_APP
-                        && Long.toString(installationId).equals(source.providerAccountId()))
-                .findFirst()
-                .ifPresent(source -> removeMonitors(
-                        workspace.id(),
-                        monitors.monitors(workspace.id()).stream()
-                                .filter(monitor -> monitor.getConnectionId() == source.connectionId())
-                                .map(monitor -> deleteRepositories
-                                        ? removalOf(monitor, false)
-                                        : new MonitorRemoval(
-                                                monitor.getId(), monitor.getConnectionId(), List.of(), false))
-                                .toList())));
+        workspaceOpt.ifPresent(workspace -> installations
+                .fenceActiveInstallation(workspace.id(), installationId)
+                .ifPresent(grant -> {
+                    var removals = monitors.monitors(workspace.id()).stream()
+                            .filter(monitor -> monitor.getConnectionId() == grant.connectionId())
+                            .map(monitor -> removalOf(monitor, false))
+                            .toList();
+                    if (deleteRepositories) {
+                        removeMonitors(workspace.id(), removals);
+                    } else {
+                        removals.forEach(removal -> deleteRepositoryMonitor(workspace.id(), removal, false));
+                    }
+                }));
         return workspaceOpt;
     }
 
@@ -610,14 +604,13 @@ public class WorkspaceRepositoryMonitorService {
 
     private void deleteRepositoryMonitor(long workspaceId, MonitorRemoval removal, boolean retainIndex) {
         long monitorId = removal.monitorId();
-        List<Long> repositoryIds = monitorSources.removalRepositoryIds(monitorId);
         monitorCommands.remove(workspaceId, monitorId);
         if (!retainIndex) {
             journal.record(
                     PrivacyJournalKind.REPOSITORY_REMOVED, Map.of("workspaceId", workspaceId, "monitorId", monitorId));
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, removal.connectionId(), repositoryIds, retainIndex));
+        eventPublisher.publishEvent(new RepositoryMonitoringChangedEvent(
+                workspaceId, removal.connectionId(), removal.repositoryIds(), retainIndex));
     }
 
     /**
