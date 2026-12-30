@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackOAut
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewStarts;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
+import de.tum.cit.aet.hephaestus.work.evidence.pin.InMemoryEvidenceObjects;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -35,6 +37,19 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class SharedTestDoubles {
+    @Bean
+    @Primary
+    @ConditionalOnProperty("hephaestus.review.test")
+    SourceOperations reviewSources() {
+        return mock(SourceOperations.class, MockReset.after());
+    }
+
+    @Bean
+    @ConditionalOnProperty("hephaestus.review.test")
+    InMemoryEvidenceObjects reviewObjects() {
+        return new InMemoryEvidenceObjects();
+    }
+
     /**
      * Every save tests the model it saved, so an unstubbed probe answers as one without an agent runtime: the test does
      * not finish and stores nothing. A reset keeps this answer, so a test stubs only the result it needs.
