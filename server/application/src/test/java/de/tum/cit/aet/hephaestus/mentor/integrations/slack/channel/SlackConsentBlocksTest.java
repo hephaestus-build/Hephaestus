@@ -63,7 +63,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "record observations about software practices, such as code reviews, tests, issues, questions,"
                                 + " and collaboration, on each person's private Practice profile",
                         "It does not reply here",
-                        "deletes your collected channel messages and any review results and feedback about you",
+                        "deletes the messages it collected from you across all monitored channels in this workspace",
+                        "People with access to the thread can still read other people",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
                 .doesNotContainPattern("\\bConversation\\b");
