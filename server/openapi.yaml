@@ -203,6 +203,7 @@ tags:
 - name: review-batch
 - name: review-request
 - name: review-schedule
+- name: work-item
 - name: workspace
 - description: "Nonmembers prove access with the token and slug together, outside\
     \ the member-only workspace filter."
@@ -23479,8 +23480,350 @@ paths:
         \ day"
       tags:
       - admitted-work
+  /workspaces/{workspaceSlug}/work/counts:
+    get:
+      operationId: getWorkCounts
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Key of a place; includes the places inside it
+        in: query
+        name: place
+        required: false
+        schema:
+          type: string
+          description: Key of a place; includes the places inside it
+      - description: "Key of a person, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: string
+          description: "Key of a person, or `me`"
+      - in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          enum:
+          - author
+          - reviewer
+          - reviewed
+          - assignee
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "Key of a tool, as the list of tools gives it"
+        in: query
+        name: tool
+        required: false
+        schema:
+          type: string
+          description: "Key of a tool, as the list of tools gives it"
+      - description: "A kind of work, as the list of tools gives it"
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+          description: "A kind of work, as the list of tools gives it"
+      - description: The tool's own state code in lower case
+        in: query
+        name: state
+        required: false
+        schema:
+          type: string
+          description: The tool's own state code in lower case
+      - in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          enum:
+          - opened
+          - review
+          - merged
+      - in: query
+        name: waits
+        required: false
+        schema:
+          type: string
+          enum:
+          - review
+          - author
+          - checks
+      - description: "Key of the person whose review is requested, with waits=review"
+        in: query
+        name: waitsFor
+        required: false
+        schema:
+          type: string
+          description: "Key of the person whose review is requested, with waits=review"
+      - description: "An ISO 8601 duration such as P7D, with waits=review"
+        in: query
+        name: olderThan
+        required: false
+        schema:
+          type: string
+          description: "An ISO 8601 duration such as P7D, with waits=review"
+      - description: The one thing an open pull or merge request waits for; `open`
+          is every open one
+        in: query
+        name: lane
+        required: false
+        schema:
+          type: string
+          description: The one thing an open pull or merge request waits for; `open`
+            is every open one
+          enum:
+          - draft
+          - changes
+          - failed
+          - review
+          - merge
+          - none
+          - open
+      - description: The address of the item in its tool
+        in: query
+        name: url
+        required: false
+        schema:
+          type: string
+          description: The address of the item in its tool
+      - description: Only items that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only items that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "One or two of person, place, tool, kind, state, stage, lane,\
+          \ day, week"
+        in: query
+        name: by
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkCounts"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Count the work that a query selects; each number carries the query
+        that lists its items
+      tags:
+      - work-item
+  /workspaces/{workspaceSlug}/work/durations:
+    get:
+      operationId: getWorkDurations
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Key of a place; includes the places inside it
+        in: query
+        name: place
+        required: false
+        schema:
+          type: string
+          description: Key of a place; includes the places inside it
+      - description: "Key of a person, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: string
+          description: "Key of a person, or `me`"
+      - in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          enum:
+          - author
+          - reviewer
+          - reviewed
+          - assignee
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "Key of a tool, as the list of tools gives it"
+        in: query
+        name: tool
+        required: false
+        schema:
+          type: string
+          description: "Key of a tool, as the list of tools gives it"
+      - description: "A kind of work, as the list of tools gives it"
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+          description: "A kind of work, as the list of tools gives it"
+      - description: The tool's own state code in lower case
+        in: query
+        name: state
+        required: false
+        schema:
+          type: string
+          description: The tool's own state code in lower case
+      - in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          enum:
+          - opened
+          - review
+          - merged
+      - in: query
+        name: waits
+        required: false
+        schema:
+          type: string
+          enum:
+          - review
+          - author
+          - checks
+      - description: "Key of the person whose review is requested, with waits=review"
+        in: query
+        name: waitsFor
+        required: false
+        schema:
+          type: string
+          description: "Key of the person whose review is requested, with waits=review"
+      - description: "An ISO 8601 duration such as P7D, with waits=review"
+        in: query
+        name: olderThan
+        required: false
+        schema:
+          type: string
+          description: "An ISO 8601 duration such as P7D, with waits=review"
+      - description: The one thing an open pull or merge request waits for; `open`
+          is every open one
+        in: query
+        name: lane
+        required: false
+        schema:
+          type: string
+          description: The one thing an open pull or merge request waits for; `open`
+            is every open one
+          enum:
+          - draft
+          - changes
+          - failed
+          - review
+          - merge
+          - none
+          - open
+      - description: The address of the item in its tool
+        in: query
+        name: url
+        required: false
+        schema:
+          type: string
+          description: The address of the item in its tool
+      - description: Only items that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only items that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "One or two of place, tool, kind"
+        in: query
+        name: by
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkDurations"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Give the median and quartiles of a step for the work that a query\
+        \ selects, never for one person"
+      tags:
+      - work-item
   /workspaces/{workspaceSlug}/work/items:
     get:
+      description: "Without a tool and a kind the list holds pull requests, merge\
+        \ requests and issues. Threads, documents and boards take only tool and kind.\
+        \ The counts of the same query give the number of the items."
       operationId: listWorkItems
       parameters:
       - description: Workspace slug
@@ -23492,6 +23835,138 @@ paths:
           maxLength: 51
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - description: Key of a place; includes the places inside it
+        in: query
+        name: place
+        required: false
+        schema:
+          type: string
+          description: Key of a place; includes the places inside it
+      - description: "Key of a person, or `me`"
+        in: query
+        name: person
+        required: false
+        schema:
+          type: string
+          description: "Key of a person, or `me`"
+      - in: query
+        name: role
+        required: false
+        schema:
+          type: string
+          enum:
+          - author
+          - reviewer
+          - reviewed
+          - assignee
+      - description: First UTC day of the period
+        in: query
+        name: from
+        required: false
+        schema:
+          type: string
+          description: First UTC day of the period
+      - description: The UTC day after the last day of the period
+        in: query
+        name: to
+        required: false
+        schema:
+          type: string
+          description: The UTC day after the last day of the period
+      - description: "Key of a tool, as the list of tools gives it"
+        in: query
+        name: tool
+        required: false
+        schema:
+          type: string
+          description: "Key of a tool, as the list of tools gives it"
+      - description: "A kind of work, as the list of tools gives it"
+        in: query
+        name: kind
+        required: false
+        schema:
+          type: string
+          description: "A kind of work, as the list of tools gives it"
+      - description: The tool's own state code in lower case
+        in: query
+        name: state
+        required: false
+        schema:
+          type: string
+          description: The tool's own state code in lower case
+      - in: query
+        name: stage
+        required: false
+        schema:
+          type: string
+          enum:
+          - opened
+          - review
+          - merged
+      - in: query
+        name: waits
+        required: false
+        schema:
+          type: string
+          enum:
+          - review
+          - author
+          - checks
+      - description: "Key of the person whose review is requested, with waits=review"
+        in: query
+        name: waitsFor
+        required: false
+        schema:
+          type: string
+          description: "Key of the person whose review is requested, with waits=review"
+      - description: "An ISO 8601 duration such as P7D, with waits=review"
+        in: query
+        name: olderThan
+        required: false
+        schema:
+          type: string
+          description: "An ISO 8601 duration such as P7D, with waits=review"
+      - description: The one thing an open pull or merge request waits for; `open`
+          is every open one
+        in: query
+        name: lane
+        required: false
+        schema:
+          type: string
+          description: The one thing an open pull or merge request waits for; `open`
+            is every open one
+          enum:
+          - draft
+          - changes
+          - failed
+          - review
+          - merge
+          - none
+          - open
+      - description: The address of the item in its tool
+        in: query
+        name: url
+        required: false
+        schema:
+          type: string
+          description: The address of the item in its tool
+      - description: Only items that have this step
+        in: query
+        name: measure
+        required: false
+        schema:
+          type: string
+          description: Only items that have this step
+          enum:
+          - first-review
+          - merge
+      - description: "`-lastEventAt`, the default: latest change first. `openedAt`:\
+          \ oldest opening first"
+        in: query
+        name: sort
+        required: false
+        schema:
+          type: string
       - in: query
         name: cursor
         required: false
@@ -23509,7 +23984,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CursorPageDTOAdmittedWorkItem"
+                $ref: "#/components/schemas/CursorPageDTOWorkItemRow"
           description: OK
         "4XX":
           content:
@@ -23523,9 +23998,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: "List work you can read, newest additions first"
+      summary: List the work that a query selects and that you can open in its tool
       tags:
-      - admitted-work
+      - work-item
   /workspaces/{workspaceSlug}/work/items/{itemId}:
     get:
       operationId: getWorkItem
@@ -27653,19 +28128,6 @@ components:
           description: Pass as cursor to read the next page; absent on the last page
       required:
       - content
-    CursorPageDTOAdmittedWorkItem:
-      type: object
-      description: One page of a list that a client reads forward with a cursor
-      properties:
-        content:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdmittedWorkItem"
-        nextCursor:
-          type: string
-          description: Pass as cursor to read the next page; absent on the last page
-      required:
-      - content
     CursorPageDTOAuthEventView:
       type: object
       description: One page of a list that a client reads forward with a cursor
@@ -27830,6 +28292,19 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SourceActivity"
+        nextCursor:
+          type: string
+          description: Pass as cursor to read the next page; absent on the last page
+      required:
+      - content
+    CursorPageDTOWorkItemRow:
+      type: object
+      description: One page of a list that a client reads forward with a cursor
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkItemRow"
         nextCursor:
           type: string
           description: Pass as cursor to read the next page; absent on the last page
@@ -29890,6 +30365,10 @@ components:
         additions:
           type: integer
           format: int32
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserInfo"
         body:
           type: string
         changedFiles:
@@ -29899,8 +30378,18 @@ components:
           $ref: "#/components/schemas/WorkChanges"
         checkRuns:
           $ref: "#/components/schemas/WorkCheckRuns"
+        closedAt:
+          type: string
+          format: date-time
+        closedBy:
+          $ref: "#/components/schemas/UserInfo"
+          description: who closed work that is closed now; null when the tool named
+            nobody
         commitUrl:
           type: string
+        commits:
+          $ref: "#/components/schemas/WorkCommits"
+          description: null on an issue
         deletions:
           type: integer
           format: int32
@@ -29912,6 +30401,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LabelInfo"
+        merge:
+          $ref: "#/components/schemas/GitHubMerge"
+          description: null on an issue
+        milestone:
+          $ref: "#/components/schemas/WorkMilestone"
         sourceBranch:
           type: string
         targetBranch:
@@ -30005,12 +30499,36 @@ components:
       - APPROVAL
       - CONNECTION
       - DELETION
+    GitHubMerge:
+      type: object
+      description: What GitHub says about merging a pull request. Each null value
+        is not known.
+      properties:
+        mergeCommitSha:
+          type: string
+        mergeCommitUrl:
+          type: string
+        mergeStateStatus:
+          $ref: "#/components/schemas/MergeStateStatus"
+          description: GitHub's <code>mergeStateStatus</code>
+        mergeable:
+          type: boolean
+          description: "GitHub's <code>mergeable</code>: false when the branches conflict"
+        mergedAt:
+          type: string
+          format: date-time
+        mergedBy:
+          $ref: "#/components/schemas/UserInfo"
     GitLabDetail:
       type: object
       properties:
         additions:
           type: integer
           format: int32
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserInfo"
         body:
           type: string
         changedFiles:
@@ -30020,8 +30538,18 @@ components:
           $ref: "#/components/schemas/WorkChanges"
         checkRuns:
           $ref: "#/components/schemas/WorkCheckRuns"
+        closedAt:
+          type: string
+          format: date-time
+        closedBy:
+          $ref: "#/components/schemas/UserInfo"
+          description: who closed work that is closed now; null when the tool named
+            nobody
         commitUrl:
           type: string
+        commits:
+          $ref: "#/components/schemas/WorkCommits"
+          description: null on an issue
         deletions:
           type: integer
           format: int32
@@ -30033,6 +30561,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LabelInfo"
+        merge:
+          $ref: "#/components/schemas/GitLabMerge"
+          description: null on an issue
+        milestone:
+          $ref: "#/components/schemas/WorkMilestone"
         pipelineStatus:
           type: string
         pipelineUrl:
@@ -30077,6 +30610,20 @@ components:
       - fullPath
       - id
       - name
+    GitLabMerge:
+      type: object
+      description: What GitLab says about the merge of a merge request. Each null
+        value is not known.
+      properties:
+        mergeCommitSha:
+          type: string
+        mergeCommitUrl:
+          type: string
+        mergeUser:
+          $ref: "#/components/schemas/UserInfo"
+        mergedAt:
+          type: string
+          format: date-time
     GitLabProject:
       type: object
       description: GitLab project of a group that the provided access token can read
@@ -32471,6 +33018,16 @@ components:
       required:
       - number
       - publishedAt
+    MergeStateStatus:
+      type: string
+      enum:
+      - BEHIND
+      - BLOCKED
+      - CLEAN
+      - DIRTY
+      - HAS_HOOKS
+      - UNKNOWN
+      - UNSTABLE
     ModelAssignment:
       type: object
       description: A workspace's model assignment for one purpose
@@ -34033,6 +34590,24 @@ components:
           description: A role code of the place's kind; absent if it is not known
       required:
       - placeKey
+    PersonRef:
+      type: object
+      description: A pointer to a person of this workspace
+      properties:
+        account:
+          $ref: "#/components/schemas/VisibleReference"
+          description: The account that did this work
+        avatarUrl:
+          type: string
+        key:
+          type: string
+          description: "Key of the person, as the list of people gives it"
+        name:
+          type: string
+      required:
+      - account
+      - key
+      - name
     PersonalAiModel:
       type: object
       description: "A model of the instance, as personal conversations can use it"
@@ -42957,6 +43532,10 @@ components:
           $ref: "#/components/schemas/VisibleReference"
         decision:
           type: string
+        id:
+          type: string
+          description: names the entry among the occurrences of its work; null where
+            the source gives none
         kind:
           type: string
         line:
@@ -44960,6 +45539,7 @@ components:
       - type
     WorkChanges:
       type: object
+      description: "The changed files between two commits, read from the Git mirror."
       properties:
         baseSha:
           type: string
@@ -44971,6 +45551,11 @@ components:
           type: string
         partial:
           type: boolean
+        totalFiles:
+          type: integer
+          format: int32
+          description: "how many files changed, also when <code>files</code> is cut\
+            \ (<code>partial</code>)"
       required:
       - baseSha
       - files
@@ -45018,6 +45603,132 @@ components:
       - observedAt
       - runs
       - sha
+    WorkCommit:
+      type: object
+      properties:
+        author:
+          $ref: "#/components/schemas/UserInfo"
+          description: the account that the tool names as the author; null when it
+            names none
+        authoredAt:
+          type: string
+          format: date-time
+        sha:
+          type: string
+        title:
+          type: string
+          description: the first line of the message
+        url:
+          type: string
+      required:
+      - authoredAt
+      - sha
+      - title
+    WorkCommits:
+      type: object
+      description: The commits of a pull request or merge request at its current head.
+      properties:
+        commits:
+          type: array
+          description: "oldest first, read from the Git mirror; empty when the mirror\
+            \ could not be read"
+          items:
+            $ref: "#/components/schemas/WorkCommit"
+        partial:
+          type: boolean
+          description: whether <code>commits</code> holds fewer commits than the work
+            has
+        total:
+          type: integer
+          format: int32
+          description: |-
+            the commit count: counted in the Git mirror when <code>commits</code> was read there, otherwise the count
+                 that the tool reported; null when neither is known
+      required:
+      - commits
+      - partial
+    WorkCount:
+      type: object
+      description: A number of work items with the query that lists exactly those
+        items
+      properties:
+        before:
+          $ref: "#/components/schemas/WorkCountBefore"
+          description: The same question for the period of equal length before; absent
+            without a period
+        count:
+          type: integer
+          format: int32
+        query:
+          type: string
+          description: "Pass unchanged to the list of work items. Its keys are sorted,\
+            \ so one question has one text"
+      required:
+      - count
+      - query
+    WorkCountBefore:
+      type: object
+      properties:
+        count:
+          type: integer
+          format: int32
+        query:
+          type: string
+      required:
+      - count
+      - query
+    WorkCountGroup:
+      type: object
+      properties:
+        by:
+          type: object
+          additionalProperties:
+            type: string
+          description: The value of each key in `by`. A key is absent where the item
+            has no value for it
+        count:
+          $ref: "#/components/schemas/WorkCount"
+        latest:
+          type: string
+          format: date-time
+          description: When the latest item of the group was opened
+        oldest:
+          type: string
+          format: date-time
+          description: When the oldest item of the group was opened
+      required:
+      - by
+      - count
+    WorkCounts:
+      type: object
+      description: "The work that a query selects, counted as a whole and by the asked\
+        \ keys"
+      properties:
+        asOf:
+          type: string
+          format: date-time
+          description: When the stored work was read
+        from:
+          type: string
+          format: date
+          description: First UTC day of the period; absent if the query has none
+        groups:
+          type: array
+          description: One entry for each value of the keys in `by`; empty without
+            `by`
+          items:
+            $ref: "#/components/schemas/WorkCountGroup"
+        to:
+          type: string
+          format: date
+          description: The UTC day after the last day of the period
+        total:
+          $ref: "#/components/schemas/WorkCount"
+          description: "Absent if you can read no project with this kind of work,\
+            \ which is not the same as zero"
+      required:
+      - asOf
+      - groups
     WorkDiscussion:
       type: object
       description: The permitted part of the current thread. It is not evidence for
@@ -45049,6 +45760,46 @@ components:
       required:
       - partial
       - threads
+    WorkDurationGroup:
+      type: object
+      properties:
+        by:
+          type: object
+          additionalProperties:
+            type: string
+        median:
+          type: integer
+          format: int64
+          description: Seconds; absent if no item of the group has the step
+        "n":
+          $ref: "#/components/schemas/WorkCount"
+          description: "The items that have the step, with the query that lists them"
+        quartiles:
+          $ref: "#/components/schemas/WorkQuartiles"
+      required:
+      - by
+      - "n"
+    WorkDurations:
+      type: object
+      description: "How long a step of the work took, for the work that a query selects"
+      properties:
+        asOf:
+          type: string
+          format: date-time
+          description: When the stored work was read
+        groups:
+          type: array
+          description: One entry for each value of the keys in `by`; one entry for
+            all without `by`
+          items:
+            $ref: "#/components/schemas/WorkDurationGroup"
+        measure:
+          type: string
+          description: The measured step
+      required:
+      - asOf
+      - groups
+      - measure
     WorkEvent:
       type: object
       properties:
@@ -45068,9 +45819,20 @@ components:
         additions:
           type: integer
           format: int32
+        binary:
+          type: boolean
+          description: whether Git treats the file as binary; null when the file is
+            too large to tell
         deletions:
           type: integer
           format: int32
+        hunks:
+          type: array
+          description: |-
+            the hunks of <code>lines</code> in order; each one owns its next <code>lines</code> entries. Null if
+                 the hunks are not known
+          items:
+            $ref: "#/components/schemas/WorkHunk"
         lines:
           type: array
           items:
@@ -45079,8 +45841,12 @@ components:
           type: boolean
         path:
           type: string
+        previousPath:
+          type: string
+          description: "the path before a rename, otherwise null"
         status:
           type: string
+          description: "ADDED, MODIFIED, DELETED or RENAMED"
         url:
           type: string
       required:
@@ -45088,6 +45854,35 @@ components:
       - partial
       - path
       - status
+    WorkHunk:
+      type: object
+      description: "One hunk header as Git writes it, and how many of the file's lines\
+        \ follow it."
+      properties:
+        header:
+          type: string
+        lines:
+          type: integer
+          format: int32
+        newLines:
+          type: integer
+          format: int32
+        newStart:
+          type: integer
+          format: int32
+        oldLines:
+          type: integer
+          format: int32
+        oldStart:
+          type: integer
+          format: int32
+      required:
+      - header
+      - lines
+      - newLines
+      - newStart
+      - oldLines
+      - oldStart
     WorkInWorkspace:
       type: object
       description: A workspace of the caller that knows a piece of work
@@ -45183,11 +45978,94 @@ components:
       required:
       - content
       - hasMore
+    WorkItemRow:
+      type: object
+      description: One item of work with the facts its tool shows in a list
+      properties:
+        closedAt:
+          type: string
+          format: date-time
+        commentCount:
+          type: integer
+          format: int32
+          description: Absent if the tool did not report a count
+        draft:
+          type: boolean
+          description: Absent for an issue
+        id:
+          type: string
+        kind:
+          type: string
+          description: The stored kind of the item
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkLabel"
+        lastEventAt:
+          type: string
+          format: date-time
+          description: When the tool last recorded a change of the item
+        lastEventKind:
+          type: string
+          description: "What that change was, where the tool told it"
+        mergedAt:
+          type: string
+          format: date-time
+        milestone:
+          type: string
+          description: Title of the milestone
+        openedAt:
+          type: string
+          format: date-time
+        people:
+          type: array
+          description: "The author, assignees and requested reviewers. A person you\
+            \ cannot see is left out"
+          items:
+            $ref: "#/components/schemas/WorkPerson"
+        place:
+          type: string
+          description: "Key of the place that holds the item, as the list of places\
+            \ gives it"
+        reference:
+          $ref: "#/components/schemas/VisibleReference"
+        reviewRequestedAt:
+          type: string
+          format: date-time
+          description: The earliest open review request with a stored time; absent
+            if none is open or no time is stored
+        sourceBranch:
+          type: string
+        state:
+          type: string
+          description: "The tool's own state code in lower case; absent for a thread,\
+            \ document or board"
+        targetBranch:
+          type: string
+        tool:
+          type: string
+          description: The tool that holds the item
+      required:
+      - id
+      - kind
+      - labels
+      - people
+      - reference
+      - tool
     WorkItemType:
       type: string
       enum:
       - PULL_REQUEST
       - ISSUE
+    WorkLabel:
+      type: object
+      properties:
+        color:
+          type: string
+        name:
+          type: string
+      required:
+      - name
     WorkMessage:
       type: object
       properties:
@@ -45236,6 +46114,25 @@ components:
       - files
       - observedAt
       - reactions
+    WorkMilestone:
+      type: object
+      description: "The milestone of a pull request, merge request or issue."
+      properties:
+        dueOn:
+          type: string
+          format: date-time
+        state:
+          type: string
+          description: OPEN or CLOSED
+        title:
+          type: string
+        url:
+          type: string
+          description: "null for a milestone that is not in the repository of the\
+            \ work, such as a GitLab group milestone"
+      required:
+      - state
+      - title
     WorkNoun:
       type: object
       properties:
@@ -45299,6 +46196,20 @@ components:
             $ref: "#/components/schemas/WorkOption"
       required:
       - kinds
+    WorkPerson:
+      type: object
+      properties:
+        person:
+          $ref: "#/components/schemas/PersonRef"
+        role:
+          type: string
+          enum:
+          - author
+          - assignee
+          - reviewer
+      required:
+      - person
+      - role
     WorkPlace:
       type: object
       description: A place of a connected tool that you can see
@@ -45333,6 +46244,19 @@ components:
       - membersVisible
       - reference
       - tool
+    WorkQuartiles:
+      type: object
+      description: The lower and upper quartile in seconds
+      properties:
+        lower:
+          type: integer
+          format: int64
+        upper:
+          type: integer
+          format: int64
+      required:
+      - lower
+      - upper
     WorkRelation:
       type: object
       properties:

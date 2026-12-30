@@ -12,10 +12,12 @@ import type {
 } from "../../types.gen.js";
 
 export const listWorkItemsQueryKey = (options: Options<ListWorkItemsData>) =>
-	createQueryKey("listWorkItems", options, false, ["admitted-work"]);
+	createQueryKey("listWorkItems", options, false, ["work-item"]);
 
 /**
- * List work you can read, newest additions first
+ * List the work that a query selects and that you can open in its tool
+ *
+ * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
  */
 export const listWorkItemsOptions = (options: Options<ListWorkItemsData>) =>
 	queryOptions<
@@ -41,7 +43,9 @@ export const listWorkItemsInfiniteQueryKey = (
 ): QueryKey<Options<ListWorkItemsData>> => createQueryKey("listWorkItems", options, true);
 
 /**
- * List work you can read, newest additions first
+ * List the work that a query selects and that you can open in its tool
+ *
+ * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
  */
 export const listWorkItemsInfiniteOptions = (options: Options<ListWorkItemsData>) => {
 	const opts = infiniteQueryOptions<

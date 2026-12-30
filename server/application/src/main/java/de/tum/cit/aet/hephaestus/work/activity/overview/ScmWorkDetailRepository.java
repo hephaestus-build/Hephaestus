@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.MergeStateStatus;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.Collection;
@@ -237,6 +238,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           SELECT c.id,'review_comment',c.author_id,c.body,c.path,CASE WHEN c.line>0 THEN c.line END,CAST(thread.id AS text),NULL,c.html_url FROM pull_request_review_comment c
           LEFT JOIN pull_request_review_thread thread ON thread.id=c.thread_id AND thread.pull_request_id=c.pull_request_id AND thread.provider_id=c.provider_id
           WHERE c.pull_request_id=:sourceId AND c.provider_id=:providerId AND NOT c.authored_text_erased
+            AND\s""" + PullRequestReviewCommentRepository.SUBMITTED + """
           UNION ALL
           SELECT r.id,'review',r.author_id,r.body,NULL,NULL,NULL,CASE WHEN NOT r.is_dismissed THEN r.state END,r.html_url FROM pull_request_review r
           WHERE r.pull_request_id=:sourceId AND r.provider_id=:providerId AND NOT r.authored_text_erased
@@ -302,7 +304,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
           AND e.target_type='review_comment' AND e.event_type='REVIEW_COMMENT_CREATED'
           AND c.body IS NOT NULL AND a.login IS NOT NULL
           AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
-          AND NOT EXISTS (SELECT 1 FROM pull_request_review r WHERE r.id=c.review_id AND r.state='PENDING')
+          AND\s""" + PullRequestReviewCommentRepository.SUBMITTED + """
         ORDER BY COALESCE(c.created_at,e.occurred_at) DESC,c.id DESC LIMIT :maximum
         """)
     List<Reply> replies(long workspaceId, long connectionId, long sourceId, long providerId, int maximum);

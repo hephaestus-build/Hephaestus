@@ -2440,17 +2440,6 @@ export type CursorPageDtoActivityWork = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export type CursorPageDtoAdmittedWorkItem = {
-	content: Array<AdmittedWorkItem>;
-	/**
-	 * Pass as cursor to read the next page; absent on the last page
-	 */
-	nextCursor?: string;
-};
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
 export type CursorPageDtoAuthEventView = {
 	content: Array<AuthEventView>;
 	/**
@@ -2585,6 +2574,17 @@ export type CursorPageDtoScanReportProblem = {
  */
 export type CursorPageDtoSourceActivity = {
 	content: Array<SourceActivity>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoWorkItemRow = {
+	content: Array<WorkItemRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3643,15 +3643,30 @@ export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 export type GitHubDetail = {
 	additions?: number;
+	assignees?: Array<UserInfo>;
 	body?: string;
 	changedFiles?: number;
 	changes?: WorkChanges;
 	checkRuns?: WorkCheckRuns;
+	closedAt?: string;
+	/**
+	 * who closed work that is closed now; null when the tool named nobody
+	 */
+	closedBy?: UserInfo;
 	commitUrl?: string;
+	/**
+	 * null on an issue
+	 */
+	commits?: WorkCommits;
 	deletions?: number;
 	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
+	/**
+	 * null on an issue
+	 */
+	merge?: GitHubMerge;
+	milestone?: WorkMilestone;
 	sourceBranch?: string;
 	targetBranch?: string;
 	work: WorkItem;
@@ -3713,17 +3728,50 @@ export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
+/**
+ * What GitHub says about merging a pull request. Each null value is not known.
+ */
+export type GitHubMerge = {
+	mergeCommitSha?: string;
+	mergeCommitUrl?: string;
+	/**
+	 * GitHub's <code>mergeStateStatus</code>
+	 */
+	mergeStateStatus?: MergeStateStatus;
+	/**
+	 * GitHub's <code>mergeable</code>: false when the branches conflict
+	 */
+	mergeable?: boolean;
+	mergedAt?: string;
+	mergedBy?: UserInfo;
+};
+
 export type GitLabDetail = {
 	additions?: number;
+	assignees?: Array<UserInfo>;
 	body?: string;
 	changedFiles?: number;
 	changes?: WorkChanges;
 	checkRuns?: WorkCheckRuns;
+	closedAt?: string;
+	/**
+	 * who closed work that is closed now; null when the tool named nobody
+	 */
+	closedBy?: UserInfo;
 	commitUrl?: string;
+	/**
+	 * null on an issue
+	 */
+	commits?: WorkCommits;
 	deletions?: number;
 	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
+	/**
+	 * null on an issue
+	 */
+	merge?: GitLabMerge;
+	milestone?: WorkMilestone;
 	pipelineStatus?: string;
 	pipelineUrl?: string;
 	sourceBranch?: string;
@@ -3760,6 +3808,16 @@ export type GitLabGroup = {
 	 * Group web URL
 	 */
 	webUrl?: string;
+};
+
+/**
+ * What GitLab says about the merge of a merge request. Each null value is not known.
+ */
+export type GitLabMerge = {
+	mergeCommitSha?: string;
+	mergeCommitUrl?: string;
+	mergeUser?: UserInfo;
+	mergedAt?: string;
 };
 
 /**
@@ -5309,6 +5367,15 @@ export type MentoringPlanVersionSummary = {
 	publishedAt: string;
 };
 
+export type MergeStateStatus =
+	| "BEHIND"
+	| "BLOCKED"
+	| "CLEAN"
+	| "DIRTY"
+	| "HAS_HOOKS"
+	| "UNKNOWN"
+	| "UNSTABLE";
+
 /**
  * A workspace's model assignment for one purpose
  */
@@ -6287,6 +6354,22 @@ export type PersonPlace = {
 	 * A role code of the place's kind; absent if it is not known
 	 */
 	role?: string;
+};
+
+/**
+ * A pointer to a person of this workspace
+ */
+export type PersonRef = {
+	/**
+	 * The account that did this work
+	 */
+	account: VisibleReference;
+	avatarUrl?: string;
+	/**
+	 * Key of the person, as the list of people gives it
+	 */
+	key: string;
+	name: string;
 };
 
 /**
@@ -10346,6 +10429,10 @@ export type SourceActivitySummary = {
 export type SourceOccurrence = {
 	actor?: VisibleReference;
 	decision?: string;
+	/**
+	 * names the entry among the occurrences of its work; null where the source gives none
+	 */
+	id?: string;
 	kind: string;
 	line?: number;
 	occurredAt: string;
@@ -11671,11 +11758,18 @@ export type WorkAttachment = {
 	type: string;
 };
 
+/**
+ * The changed files between two commits, read from the Git mirror.
+ */
 export type WorkChanges = {
 	baseSha: string;
 	files: Array<WorkFile>;
 	headSha: string;
 	partial: boolean;
+	/**
+	 * how many files changed, also when <code>files</code> is cut (<code>partial</code>)
+	 */
+	totalFiles?: number;
 };
 
 export type WorkCheckRun = {
@@ -11695,6 +11789,103 @@ export type WorkCheckRuns = {
 	sha: string;
 };
 
+export type WorkCommit = {
+	/**
+	 * the account that the tool names as the author; null when it names none
+	 */
+	author?: UserInfo;
+	authoredAt: string;
+	sha: string;
+	/**
+	 * the first line of the message
+	 */
+	title: string;
+	url?: string;
+};
+
+/**
+ * The commits of a pull request or merge request at its current head.
+ */
+export type WorkCommits = {
+	/**
+	 * oldest first, read from the Git mirror; empty when the mirror could not be read
+	 */
+	commits: Array<WorkCommit>;
+	/**
+	 * whether <code>commits</code> holds fewer commits than the work has
+	 */
+	partial: boolean;
+	/**
+	 * the commit count: counted in the Git mirror when <code>commits</code> was read there, otherwise the count
+	 * that the tool reported; null when neither is known
+	 */
+	total?: number;
+};
+
+/**
+ * A number of work items with the query that lists exactly those items
+ */
+export type WorkCount = {
+	/**
+	 * The same question for the period of equal length before; absent without a period
+	 */
+	before?: WorkCountBefore;
+	count: number;
+	/**
+	 * Pass unchanged to the list of work items. Its keys are sorted, so one question has one text
+	 */
+	query: string;
+};
+
+export type WorkCountBefore = {
+	count: number;
+	query: string;
+};
+
+export type WorkCountGroup = {
+	/**
+	 * The value of each key in `by`. A key is absent where the item has no value for it
+	 */
+	by: {
+		[key: string]: string;
+	};
+	count: WorkCount;
+	/**
+	 * When the latest item of the group was opened
+	 */
+	latest?: string;
+	/**
+	 * When the oldest item of the group was opened
+	 */
+	oldest?: string;
+};
+
+/**
+ * The work that a query selects, counted as a whole and by the asked keys
+ */
+export type WorkCounts = {
+	/**
+	 * When the stored work was read
+	 */
+	asOf: string;
+	/**
+	 * First UTC day of the period; absent if the query has none
+	 */
+	from?: string;
+	/**
+	 * One entry for each value of the keys in `by`; empty without `by`
+	 */
+	groups: Array<WorkCountGroup>;
+	/**
+	 * The UTC day after the last day of the period
+	 */
+	to?: string;
+	/**
+	 * Absent if you can read no project with this kind of work, which is not the same as zero
+	 */
+	total?: WorkCount;
+};
+
 /**
  * The permitted part of the current thread. It is not evidence for a past review.
  */
@@ -11712,6 +11903,39 @@ export type WorkDiscussions = {
 	threads: Array<WorkReviewThread>;
 };
 
+export type WorkDurationGroup = {
+	by: {
+		[key: string]: string;
+	};
+	/**
+	 * Seconds; absent if no item of the group has the step
+	 */
+	median?: number;
+	/**
+	 * The items that have the step, with the query that lists them
+	 */
+	n: WorkCount;
+	quartiles?: WorkQuartiles;
+};
+
+/**
+ * How long a step of the work took, for the work that a query selects
+ */
+export type WorkDurations = {
+	/**
+	 * When the stored work was read
+	 */
+	asOf: string;
+	/**
+	 * One entry for each value of the keys in `by`; one entry for all without `by`
+	 */
+	groups: Array<WorkDurationGroup>;
+	/**
+	 * The measured step
+	 */
+	measure: string;
+};
+
 export type WorkEvent = {
 	key: string;
 	label: string;
@@ -11720,12 +11944,40 @@ export type WorkEvent = {
 
 export type WorkFile = {
 	additions?: number;
+	/**
+	 * whether Git treats the file as binary; null when the file is too large to tell
+	 */
+	binary?: boolean;
 	deletions?: number;
+	/**
+	 * the hunks of <code>lines</code> in order; each one owns its next <code>lines</code> entries. Null if
+	 * the hunks are not known
+	 */
+	hunks?: Array<WorkHunk>;
 	lines: Array<EvidenceLine>;
 	partial: boolean;
 	path: string;
+	/**
+	 * the path before a rename, otherwise null
+	 */
+	previousPath?: string;
+	/**
+	 * ADDED, MODIFIED, DELETED or RENAMED
+	 */
 	status: string;
 	url?: string;
+};
+
+/**
+ * One hunk header as Git writes it, and how many of the file's lines follow it.
+ */
+export type WorkHunk = {
+	header: string;
+	lines: number;
+	newLines: number;
+	newStart: number;
+	oldLines: number;
+	oldStart: number;
 };
 
 /**
@@ -11813,7 +12065,70 @@ export type WorkItemList = {
 	hasMore: boolean;
 };
 
+/**
+ * One item of work with the facts its tool shows in a list
+ */
+export type WorkItemRow = {
+	closedAt?: string;
+	/**
+	 * Absent if the tool did not report a count
+	 */
+	commentCount?: number;
+	/**
+	 * Absent for an issue
+	 */
+	draft?: boolean;
+	id: string;
+	/**
+	 * The stored kind of the item
+	 */
+	kind: string;
+	labels: Array<WorkLabel>;
+	/**
+	 * When the tool last recorded a change of the item
+	 */
+	lastEventAt?: string;
+	/**
+	 * What that change was, where the tool told it
+	 */
+	lastEventKind?: string;
+	mergedAt?: string;
+	/**
+	 * Title of the milestone
+	 */
+	milestone?: string;
+	openedAt?: string;
+	/**
+	 * The author, assignees and requested reviewers. A person you cannot see is left out
+	 */
+	people: Array<WorkPerson>;
+	/**
+	 * Key of the place that holds the item, as the list of places gives it
+	 */
+	place?: string;
+	reference: VisibleReference;
+	/**
+	 * The earliest open review request with a stored time; absent if none is open or no time is stored
+	 */
+	reviewRequestedAt?: string;
+	sourceBranch?: string;
+	/**
+	 * The tool's own state code in lower case; absent for a thread, document or board
+	 */
+	state?: string;
+	targetBranch?: string;
+	/**
+	 * The tool that holds the item
+	 */
+	tool: string;
+};
+
 export type WorkItemType = "PULL_REQUEST" | "ISSUE";
+
+export type WorkLabel = {
+	color?: string;
+	name: string;
+};
 
 export type WorkMessage = {
 	author: string;
@@ -11833,6 +12148,22 @@ export type WorkMessageDetails = {
 	reactions: {
 		[key: string]: number;
 	};
+};
+
+/**
+ * The milestone of a pull request, merge request or issue.
+ */
+export type WorkMilestone = {
+	dueOn?: string;
+	/**
+	 * OPEN or CLOSED
+	 */
+	state: string;
+	title: string;
+	/**
+	 * null for a milestone that is not in the repository of the work, such as a GitLab group milestone
+	 */
+	url?: string;
 };
 
 export type WorkNoun = {
@@ -11855,6 +12186,11 @@ export type WorkOption = {
 
 export type WorkOptions = {
 	kinds: Array<WorkOption>;
+};
+
+export type WorkPerson = {
+	person: PersonRef;
+	role: "author" | "assignee" | "reviewer";
 };
 
 /**
@@ -11884,6 +12220,14 @@ export type WorkPlace = {
 	parentKey?: string;
 	reference: VisibleReference;
 	tool: IntegrationKind;
+};
+
+/**
+ * The lower and upper quartile in seconds
+ */
+export type WorkQuartiles = {
+	lower: number;
+	upper: number;
 };
 
 export type WorkRelation = {
@@ -31969,6 +32313,186 @@ export type GetSourceActivitySummaryResponses = {
 export type GetSourceActivitySummaryResponse =
 	GetSourceActivitySummaryResponses[keyof GetSourceActivitySummaryResponses];
 
+export type GetWorkCountsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Key of a place; includes the places inside it
+		 */
+		place?: string;
+		/**
+		 * Key of a person, or `me`
+		 */
+		person?: string;
+		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * Key of a tool, as the list of tools gives it
+		 */
+		tool?: string;
+		/**
+		 * A kind of work, as the list of tools gives it
+		 */
+		kind?: string;
+		/**
+		 * The tool's own state code in lower case
+		 */
+		state?: string;
+		stage?: "opened" | "review" | "merged";
+		waits?: "review" | "author" | "checks";
+		/**
+		 * Key of the person whose review is requested, with waits=review
+		 */
+		waitsFor?: string;
+		/**
+		 * An ISO 8601 duration such as P7D, with waits=review
+		 */
+		olderThan?: string;
+		/**
+		 * The one thing an open pull or merge request waits for; `open` is every open one
+		 */
+		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
+		/**
+		 * The address of the item in its tool
+		 */
+		url?: string;
+		/**
+		 * Only items that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * One or two of person, place, tool, kind, state, stage, lane, day, week
+		 */
+		by?: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/counts";
+};
+
+export type GetWorkCountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkCountsError = GetWorkCountsErrors[keyof GetWorkCountsErrors];
+
+export type GetWorkCountsResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkCounts;
+};
+
+export type GetWorkCountsResponse = GetWorkCountsResponses[keyof GetWorkCountsResponses];
+
+export type GetWorkDurationsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * Key of a place; includes the places inside it
+		 */
+		place?: string;
+		/**
+		 * Key of a person, or `me`
+		 */
+		person?: string;
+		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * Key of a tool, as the list of tools gives it
+		 */
+		tool?: string;
+		/**
+		 * A kind of work, as the list of tools gives it
+		 */
+		kind?: string;
+		/**
+		 * The tool's own state code in lower case
+		 */
+		state?: string;
+		stage?: "opened" | "review" | "merged";
+		waits?: "review" | "author" | "checks";
+		/**
+		 * Key of the person whose review is requested, with waits=review
+		 */
+		waitsFor?: string;
+		/**
+		 * An ISO 8601 duration such as P7D, with waits=review
+		 */
+		olderThan?: string;
+		/**
+		 * The one thing an open pull or merge request waits for; `open` is every open one
+		 */
+		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
+		/**
+		 * The address of the item in its tool
+		 */
+		url?: string;
+		/**
+		 * Only items that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * One or two of place, tool, kind
+		 */
+		by?: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/durations";
+};
+
+export type GetWorkDurationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkDurationsError = GetWorkDurationsErrors[keyof GetWorkDurationsErrors];
+
+export type GetWorkDurationsResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkDurations;
+};
+
+export type GetWorkDurationsResponse = GetWorkDurationsResponses[keyof GetWorkDurationsResponses];
+
 export type ListWorkItemsData = {
 	body?: never;
 	path: {
@@ -31978,6 +32502,61 @@ export type ListWorkItemsData = {
 		workspaceSlug: string;
 	};
 	query?: {
+		/**
+		 * Key of a place; includes the places inside it
+		 */
+		place?: string;
+		/**
+		 * Key of a person, or `me`
+		 */
+		person?: string;
+		role?: "author" | "reviewer" | "reviewed" | "assignee";
+		/**
+		 * First UTC day of the period
+		 */
+		from?: string;
+		/**
+		 * The UTC day after the last day of the period
+		 */
+		to?: string;
+		/**
+		 * Key of a tool, as the list of tools gives it
+		 */
+		tool?: string;
+		/**
+		 * A kind of work, as the list of tools gives it
+		 */
+		kind?: string;
+		/**
+		 * The tool's own state code in lower case
+		 */
+		state?: string;
+		stage?: "opened" | "review" | "merged";
+		waits?: "review" | "author" | "checks";
+		/**
+		 * Key of the person whose review is requested, with waits=review
+		 */
+		waitsFor?: string;
+		/**
+		 * An ISO 8601 duration such as P7D, with waits=review
+		 */
+		olderThan?: string;
+		/**
+		 * The one thing an open pull or merge request waits for; `open` is every open one
+		 */
+		lane?: "draft" | "changes" | "failed" | "review" | "merge" | "none" | "open";
+		/**
+		 * The address of the item in its tool
+		 */
+		url?: string;
+		/**
+		 * Only items that have this step
+		 */
+		measure?: "first-review" | "merge";
+		/**
+		 * `-lastEventAt`, the default: latest change first. `openedAt`: oldest opening first
+		 */
+		sort?: string;
 		cursor?: string;
 		size?: number;
 	};
@@ -32001,7 +32580,7 @@ export type ListWorkItemsResponses = {
 	/**
 	 * OK
 	 */
-	200: CursorPageDtoAdmittedWorkItem;
+	200: CursorPageDtoWorkItemRow;
 };
 
 export type ListWorkItemsResponse = ListWorkItemsResponses[keyof ListWorkItemsResponses];

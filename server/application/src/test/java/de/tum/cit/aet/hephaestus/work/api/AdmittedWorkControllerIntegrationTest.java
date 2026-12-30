@@ -55,7 +55,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         long privateBoard = BoardRows.board(workspace.getId());
         boards.version(workspace, privateBoard, theirs, "Private");
         var hidden = item(workspace, privateBoard);
-        get(http, workspace, "?size=1")
+        get(http, workspace, "?tool=FIGMA&size=1")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -65,7 +65,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(id)
                 .jsonPath("$.content[0].reference.title")
                 .isEqualTo("My copy")
-                .jsonPath("$.content[0].lastActivityKind")
+                .jsonPath("$.content[0].lastEventKind")
                 .isEqualTo("SUBMITTED")
                 .jsonPath("$.nextCursor")
                 .doesNotExist();
@@ -83,7 +83,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         unavailable(other, id);
         boards.expire(version);
         unavailable(workspace, id);
-        get(http, workspace, "")
+        get(http, workspace, "?tool=FIGMA")
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -99,7 +99,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         submit(workspace, account);
         var one = requests.measure(
                 http,
-                client -> get(client, workspace, "")
+                client -> get(client, workspace, "?tool=FIGMA")
                         .expectStatus()
                         .isOk()
                         .expectBody()
@@ -108,7 +108,7 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         for (int i = 1; i < 20; i++) submit(workspace, account);
         var many = requests.measure(
                 http,
-                client -> get(client, workspace, "")
+                client -> get(client, workspace, "?tool=FIGMA")
                         .expectStatus()
                         .isOk()
                         .expectBody()
@@ -123,7 +123,10 @@ class AdmittedWorkControllerIntegrationTest extends AbstractWorkspaceIntegration
         var workspace =
                 createWorkspace("work-input", "Work input", "work-input", AccountType.ORG, persistUser("testuser"));
         for (var input : new String[] {"size=0", "size=51", "size=no", "cursor=x", "cursor=" + "a".repeat(300)}) {
-            get(http, workspace, "?" + input).expectStatus().isBadRequest().expectBody(Void.class);
+            get(http, workspace, "?tool=FIGMA&" + input)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
         }
         for (var input : new String[] {
             "size=0",

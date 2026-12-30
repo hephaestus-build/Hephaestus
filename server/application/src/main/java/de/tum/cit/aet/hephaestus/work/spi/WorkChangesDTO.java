@@ -19,7 +19,8 @@ public record WorkChangesDTO(
      * @param status ADDED, MODIFIED, DELETED or RENAMED
      * @param previousPath the path before a rename, otherwise null
      * @param binary whether Git treats the file as binary; null when the file is too large to tell
-     * @param hunks the hunks of {@code lines} in order; each one owns its next {@code lines} entries
+     * @param hunks the hunks of {@code lines} in order; each one owns its next {@code lines} entries. Null if
+     *     the hunks are not known
      */
     public record WorkFileDTO(
             @NonNull String path,
@@ -31,7 +32,7 @@ public record WorkChangesDTO(
             @NonNull Boolean partial,
             @Nullable String previousPath,
             @Nullable Boolean binary,
-            @NonNull List<WorkHunkDTO> hunks) {}
+            @Nullable List<WorkHunkDTO> hunks) {}
 
     /** One hunk header as Git writes it, and how many of the file's lines follow it. */
     public record WorkHunkDTO(

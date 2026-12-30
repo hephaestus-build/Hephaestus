@@ -39,12 +39,6 @@ erDiagram
         TIMESTAMPTZ work_visited_at
     }
 
-    PublicActivityPolicy {
-        BIGINT id PK
-        BOOLEAN allowed
-        BIGINT version "NOT NULL"
-    }
-
     Workspace {
         BIGINT id PK
         VARCHAR(255) account_login

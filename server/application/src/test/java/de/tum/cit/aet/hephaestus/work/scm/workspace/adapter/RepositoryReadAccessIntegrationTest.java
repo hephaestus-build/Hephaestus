@@ -385,7 +385,11 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                 INSERT INTO pull_request_review_thread(native_id,provider_id,pull_request_id,state,outdated)
                 VALUES (?,?,?,'RESOLVED',false) RETURNING id
                 """, Long.class, nativeIds.incrementAndGet(), repo.getProviderId(), stored.getId());
-        for (int i = 0; i < 3; i++) {
+        long submitted = review(stored, "COMMENTED");
+        long pending = review(stored, "PENDING");
+        // On GitHub, Turn 3 belongs to a review that its author did not submit. Turn 4 belongs to no stored review.
+        // GitLab has no unsubmitted reviews, so there Turn 3 belongs to none either.
+        for (int i = 0; i < 5; i++) {
             long owner = i == 2 ? id(other) : space;
             var comment = jdbc.queryForObject(
                     """
@@ -415,7 +419,23 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
             if (i == 0) {
                 jdbc.update("UPDATE pull_request_review_thread SET root_comment_id=? WHERE id=?", comment, thread);
             }
+            if (i < 3 || (i == 3 && type == IdentityProviderType.GITHUB)) {
+                jdbc.update(
+                        "UPDATE pull_request_review_comment SET review_id=? WHERE id=?",
+                        i == 3 ? pending : submitted,
+                        comment);
+            }
         }
+        var shown = type == IdentityProviderType.GITHUB
+                ? List.of("Turn 0", "Turn 1")
+                : List.of("Turn 0", "Turn 1", "Turn 3", "Turn 4");
+        assertThat(details.read(item, account, ref, revision).orElseThrow().history())
+                .extracting(SourceOccurrenceDTO::text)
+                .containsAll(shown)
+                .doesNotContain(
+                        type == IdentityProviderType.GITHUB
+                                ? new String[] {"Turn 2", "Turn 3", "Turn 4"}
+                                : new String[] {"Turn 2"});
         var discussions =
                 details.read(item, account, ref, revision).orElseThrow().discussions();
         assertThat(discussions.partial()).isFalse();
@@ -427,7 +447,7 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
             assertThat(position.path()).isEqualTo("Route.java");
             assertThat(position.side().name()).isEqualTo("LEFT");
             assertThat(position.line()).isEqualTo(7);
-            assertThat(discussion.comments()).extracting(reply -> reply.body()).containsExactly("Turn 0", "Turn 1");
+            assertThat(discussion.comments()).extracting(reply -> reply.body()).containsExactlyElementsOf(shown);
         });
         jdbc.update("UPDATE pull_request_review_comment SET side='UNKNOWN' WHERE thread_id=?", thread);
         assertThat(details.read(item, account, ref, revision)
@@ -476,6 +496,18 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .extracting(
                         event -> event.actor() == null ? null : event.actor().id())
                 .containsExactly(merger.getId().toString(), null);
+        if (type == IdentityProviderType.GITLAB) {
+            jdbc.update("UPDATE repository SET repository_access='DISABLED' WHERE id=?", id(repo));
+            // GitLab gives no revision to a reader without the repository files.
+            var withoutFiles = details.read(item, account, ref, null).orElseThrow();
+            assertThat(withoutFiles.commits()).isNull();
+            assertThat(withoutFiles.changes()).isNull();
+            var kept = Objects.requireNonNull(withoutFiles.merge());
+            assertThat(kept.mergeCommitSha()).isNull();
+            assertThat(kept.mergedAt()).isEqualTo(merged);
+            assertThat(withoutFiles.discussions().threads()).isEmpty();
+            jdbc.update("UPDATE repository SET repository_access='ENABLED' WHERE id=?", id(repo));
+        }
         assertThatThrownBy(() -> details.read(item, account, ref, "b".repeat(40)))
                 .isInstanceOf(EntityNotFoundException.class);
         listed(workspace, repo);
@@ -516,6 +548,14 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
                 VALUES (?,?,CAST(? AS timestamptz),?)
                 """, pull.getId(), team, requested.toString(), id(reader));
         return team;
+    }
+
+    private long review(PullRequest pull, String state) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                """
+                INSERT INTO pull_request_review(native_id,provider_id,pull_request_id,author_id,state,is_dismissed,body)
+                VALUES (?,?,?,?,?,false,'') RETURNING id
+                """, Long.class, nativeIds.incrementAndGet(), pull.getProviderId(), pull.getId(), id(reader), state));
     }
 
     private User user(String login) {

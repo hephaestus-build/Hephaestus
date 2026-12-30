@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.NEVER)
-class AdmittedWorkService {
+public class AdmittedWorkService {
     private static final int MAX_SIZE = 50;
     private static final int MAX_RELATIONS = 10;
     private final WorkDirectoryIndex index;
@@ -58,11 +58,24 @@ class AdmittedWorkService {
     private final SystemSecrets secrets;
     private final Clock clock;
 
-    public CursorPageDTO<AdmittedWorkItemDTO> list(long workspaceId, PersonAct act, @Nullable String cursor, int size) {
+    /**
+     * Work of one tool or one kind, newest additions first. Each batch is admitted by its tool, so the list has no
+     * count.
+     *
+     * @param tool the stored code of a tool, or null for every tool
+     */
+    public CursorPageDTO<AdmittedWorkItemDTO> list(
+            long workspaceId,
+            PersonAct act,
+            @Nullable String tool,
+            @Nullable String kind,
+            @Nullable String cursor,
+            int size) {
         if (size < 1 || size > MAX_SIZE) throw new InvalidInputException("Choose a page size from 1 to 50.");
         long accountId = act.requireSelf();
         long before = cursor == null ? Long.MAX_VALUE : position(workspaceId, accountId, cursor);
-        var visible = collect(workspaceId, accountId, before, size + 1, key -> index.page(workspaceId, act, key));
+        var visible = collect(
+                workspaceId, accountId, before, size + 1, tool, key -> index.page(workspaceId, act, key, tool, kind));
         var current = recheck(workspaceId, act, visible, List.of());
         visible.removeIf(row -> !current.containsKey(row.ref().itemId()));
         var page =
@@ -111,6 +124,7 @@ class AdmittedWorkService {
                         act.requireSelf(),
                         Long.MAX_VALUE,
                         MAX_RELATIONS - relations.size(),
+                        null,
                         key -> index.children(workspaceId, act, id, connection, key));
                 for (var child : children) {
                     if (sameOrigin(root, child)) {
@@ -198,13 +212,21 @@ class AdmittedWorkService {
 
     // Only an admitted row can fill a page, prove another page exists or supply a cursor.
     private List<Admitted> collect(
-            long workspaceId, long accountId, long before, int limit, LongFunction<List<Candidate>> fetch) {
+            long workspaceId,
+            long accountId,
+            long before,
+            int limit,
+            @Nullable String tool,
+            LongFunction<List<Candidate>> fetch) {
         long cursor = before;
         var result = new ArrayList<Admitted>();
         while (result.size() < limit) {
             var rows = fetch.apply(cursor);
             if (rows.isEmpty()) break;
             for (var admitted : admit(workspaceId, accountId, rows)) {
+                // A submission stores no tool: its kind names it, and only the admitted row carries that name.
+                if (tool != null
+                        && !admitted.item().reference().origin().provider().equals(tool)) continue;
                 result.add(admitted);
                 if (result.size() == limit) break;
             }

@@ -122,33 +122,33 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         var withheld = LongStream.range(0, WorkDirectoryIndex.BATCH)
                 .mapToObj(i -> row(200 - i, null))
                 .toList();
-        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(withheld);
+        when(index.page(4, person, Long.MAX_VALUE, null, null)).thenReturn(withheld);
         var rows = List.of(row(90, null), row(88, null), row(87, null));
-        when(index.page(4, person, withheld.getLast().id())).thenReturn(rows);
+        when(index.page(4, person, withheld.getLast().id(), null, null)).thenReturn(rows);
         when(reader.preview(4, 9, rows.stream().map(Candidate::ref).toList()))
                 .thenReturn(Map.of(90L, preview(7), 88L, preview(8), 87L, preview(7)));
         when(reader.preview(4, 9, List.of(row(90, null).ref(), row(87, null).ref())))
                 .thenReturn(Map.of(90L, preview(7), 87L, preview(7)));
         when(reader.preview(4, 9, List.of(row(87, null).ref()))).thenReturn(Map.of(87L, preview(7)));
         when(reader.preview(4, 9, List.of(row(90, null).ref()))).thenReturn(Map.of(90L, preview(7)));
-        var page = work.list(4, person, null, 1);
+        var page = work.list(4, person, null, null, null, 1);
         assertThat(page.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("90");
         var cursor = Objects.requireNonNull(page.nextCursor());
-        assertThatThrownBy(() -> work.list(5, person, cursor, 1)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> work.list(5, person, null, null, cursor, 1)).isInstanceOf(InvalidInputException.class);
         var other = mock(PersonAct.class);
         when(other.requireSelf()).thenReturn(10L);
-        assertThatThrownBy(() -> work.list(4, other, cursor, 1)).isInstanceOf(InvalidInputException.class);
+        assertThatThrownBy(() -> work.list(4, other, null, null, cursor, 1)).isInstanceOf(InvalidInputException.class);
         var rest = rows.subList(1, 3);
-        when(index.page(4, person, 90)).thenReturn(rest);
+        when(index.page(4, person, 90, null, null)).thenReturn(rest);
         when(reader.preview(4, 9, rest.stream().map(Candidate::ref).toList()))
                 .thenReturn(Map.of(88L, preview(8), 87L, preview(7)))
                 .thenReturn(Map.of());
-        var next = work.list(4, person, cursor, 1);
+        var next = work.list(4, person, null, null, cursor, 1);
         assertThat(next.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("87");
         assertThat(next.nextCursor()).isNull();
-        assertThat(work.list(4, person, cursor, 1).content()).isEmpty();
+        assertThat(work.list(4, person, null, null, cursor, 1).content()).isEmpty();
         when(index.current(4, person, List.of(90L, 87L))).thenReturn(Map.of(90L, row(90, null)));
-        var withdrawn = work.list(4, person, null, 1);
+        var withdrawn = work.list(4, person, null, null, null, 1);
         assertThat(withdrawn.content()).hasSize(1);
         assertThat(withdrawn.nextCursor()).isNull();
     }
@@ -222,11 +222,11 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     @Test
     void shouldNeverUseARevokedPreviewToProveAnotherPage() {
         var rows = List.of(row(9, null), row(8, null));
-        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(rows);
+        when(index.page(4, person, Long.MAX_VALUE, null, null)).thenReturn(rows);
         when(reader.preview(4, 9, rows.stream().map(Candidate::ref).toList()))
                 .thenReturn(Map.of(9L, preview(7), 8L, preview(7)))
                 .thenReturn(Map.of(9L, preview(7)));
-        var page = work.list(4, person, null, 1);
+        var page = work.list(4, person, null, null, null, 1);
         assertThat(page.content()).extracting(AdmittedWorkItemDTO::id).containsExactly("9");
         assertThat(page.nextCursor()).isNull();
     }
@@ -235,7 +235,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
     void shouldOpenOnlyTheCurrentDiscussionOfAnAdmittedItemAndKeepMissingObservationsAbsent() {
         var item = row(7, null);
         var ref = item.ref();
-        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(List.of(item));
+        when(index.page(4, person, Long.MAX_VALUE, null, null)).thenReturn(List.of(item));
         when(index.item(4, person, 7)).thenReturn(Optional.of(item));
         when(reader.preview(4, 9, List.of(ref))).thenReturn(Map.of(7L, preview(7)));
         var messages = mock(ThreadDiscussion.class);
@@ -267,7 +267,7 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty())
                 .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(), true)))
                 .thenReturn(Optional.of(new ThreadDiscussion.Discussion("1", List.of(absent, empty, observed), true)));
-        assertThat(work.list(4, person, null, 20).content()).hasSize(1);
+        assertThat(work.list(4, person, null, null, null, 20).content()).hasSize(1);
         assertThat(work.detail(4, person, "7").discussion()).isNull();
         assertThat(work.detail(4, person, "7").discussion()).isNull();
         assertThat(work.detail(4, person, "7").discussion()).isNull();
@@ -295,14 +295,14 @@ class AdmittedWorkServiceTest extends BaseUnitTest {
         when(words.submission(kind))
                 .thenReturn(Optional.of(new ItemOrigins.Submission(
                         "submission:DRAW", "DRAW", "Draw", new ItemOrigins.Name("board", "boards"))));
-        when(index.page(4, person, Long.MAX_VALUE)).thenReturn(List.of(original));
+        when(index.page(4, person, Long.MAX_VALUE, null, null)).thenReturn(List.of(original));
         when(index.current(4, person, List.of(101L)))
                 .thenReturn(Map.of(101L, original))
                 .thenReturn(Map.of(101L, changed));
-        assertThat(work.list(4, person, null, 20).content())
+        assertThat(work.list(4, person, null, null, null, 20).content())
                 .singleElement()
                 .satisfies(item -> assertThat(item.reference().title()).isEqualTo("Earlier"));
-        assertThat(work.list(4, person, null, 20).content()).isEmpty();
+        assertThat(work.list(4, person, null, null, null, 20).content()).isEmpty();
     }
 
     @Test

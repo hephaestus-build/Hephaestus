@@ -96,7 +96,7 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         link(connection, accountId(peer), "peer");
         var id = listedDocument(connection);
 
-        get("", true)
+        get("?tool=OUTLINE", true)
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -116,7 +116,12 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isEqualTo(TITLE)
                 .jsonPath("$.revision")
                 .isEqualTo("3");
-        get("", false).expectStatus().isOk().expectBody().jsonPath("$.content").isEmpty();
+        get("?tool=OUTLINE", false)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content")
+                .isEmpty();
         get("/" + id, false)
                 .expectStatus()
                 .isNotFound()

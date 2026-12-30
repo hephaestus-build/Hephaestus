@@ -767,6 +767,12 @@ import type {
 	GetUsersWithTeamsData,
 	GetUsersWithTeamsErrors,
 	GetUsersWithTeamsResponses,
+	GetWorkCountsData,
+	GetWorkCountsErrors,
+	GetWorkCountsResponses,
+	GetWorkDurationsData,
+	GetWorkDurationsErrors,
+	GetWorkDurationsResponses,
 	GetWorkItemData,
 	GetWorkItemErrors,
 	GetWorkItemResponses,
@@ -12678,7 +12684,45 @@ export const getSourceActivitySummary = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List work you can read, newest additions first
+ * Count the work that a query selects; each number carries the query that lists its items
+ */
+export const getWorkCounts = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkCountsData, ThrowOnError>,
+): RequestResult<GetWorkCountsResponses, GetWorkCountsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkCountsResponses, GetWorkCountsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/counts",
+		...options,
+	});
+
+/**
+ * Give the median and quartiles of a step for the work that a query selects, never for one person
+ */
+export const getWorkDurations = <ThrowOnError extends boolean = false>(
+	options: Options<GetWorkDurationsData, ThrowOnError>,
+): RequestResult<GetWorkDurationsResponses, GetWorkDurationsErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetWorkDurationsResponses, GetWorkDurationsErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/work/durations",
+		...options,
+	});
+
+/**
+ * List the work that a query selects and that you can open in its tool
+ *
+ * Without a tool and a kind the list holds pull requests, merge requests and issues. Threads, documents and boards take only tool and kind. The counts of the same query give the number of the items.
  */
 export const listWorkItems = <ThrowOnError extends boolean = false>(
 	options: Options<ListWorkItemsData, ThrowOnError>,

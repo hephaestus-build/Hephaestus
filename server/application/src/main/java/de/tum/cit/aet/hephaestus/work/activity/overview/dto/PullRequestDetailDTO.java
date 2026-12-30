@@ -34,7 +34,7 @@ public record PullRequestDetailDTO(
         @NonNull WorkDiscussionsDTO discussions,
         @Nullable WorkChangesDTO changes,
         @Nullable WorkCommitsDTO commits,
-        @NonNull List<UserInfoDTO> assignees,
+        @Nullable List<UserInfoDTO> assignees,
         @Nullable Instant closedAt,
         @Nullable UserInfoDTO closedBy,
         @Nullable GitHubMergeDTO merge,
