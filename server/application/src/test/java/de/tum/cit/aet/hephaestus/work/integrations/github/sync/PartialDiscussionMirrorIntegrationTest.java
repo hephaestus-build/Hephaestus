@@ -1185,7 +1185,7 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         var monitor = monitors.findById(monitorId).orElseThrow();
         monitor.setBackfillLastRunAt(AT.toInstant());
         monitors.saveAndFlush(monitor);
-        runScheduledBatch();
+        runScheduledBatch(0);
         verifyRequests("GetPullRequestReviews", 1);
     }
 

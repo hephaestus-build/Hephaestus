@@ -171,6 +171,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     /** GitHub's answers, in the order the sync asks. */
     private final Queue<String> answers = new ConcurrentLinkedQueue<>();
 
+    /** What happens between the first answer and the second one. */
+    private Runnable beforeSecondAnswer = () -> {};
+
     private long workspaceId;
     private SourceGrant grant;
     private long repositoryId;
@@ -225,6 +228,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                     requests.add(new Request(
                             Thread.currentThread().getName(),
                             TransactionSynchronizationManager.isActualTransactionActive()));
+                    if (requests.size() == 2) beforeSecondAnswer.run();
                     String body = Objects.requireNonNull(answers.poll(), "GitHub was asked more than the test answers");
                     if ("timeout".equals(body)) return Mono.error(new TimeoutException());
                     var status = switch (body) {
@@ -552,7 +556,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         }
         OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).hasValue(1);
+        // A list without an end can be of another team, so the time of the last sync stays.
+        assertThat(synced).isEqualTo("failedNextPage".equals(cut) ? OptionalInt.of(1) : OptionalInt.empty());
         long team = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
         assertSoftly(softly -> {
@@ -649,8 +654,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
                 .isEqualTo(sameTeam ? OptionalInt.of(1) : OptionalInt.empty());
 
-        // A mismatched page must abort before even checking whether a rate-limit wait is needed.
-        verify(clients, times("members".equals(changedPage) ? 2 : 3)).isRateLimitCritical(workspaceId);
         long stored = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
         assertThat(jdbc.queryForList(
@@ -1499,12 +1502,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},\"totalCount\":2",
                 collaborator("remaining-" + repositoryId, 2)));
         // A removal can arrive before the first listing has stored any collaborator row.
-        when(clients.isRateLimitCritical(workspaceId)).thenAnswer(call -> {
-            removals.removedFromRepository(providerId, readerId(1), repositoryNativeId);
-            return false;
-        });
+        beforeSecondAnswer = () -> removals.removedFromRepository(providerId, readerId(1), repositoryNativeId);
 
         var listing = sync.listCollaborators(workspaceId, repositoryId, repositoryNativeId);
+        assertThat(requests).hasSize(2);
         assertThat(listing.outcome()).isEqualTo(CollaboratorListing.Outcome.COMPLETE);
         sync.storeCollaborators(repositoryId, listing);
 
