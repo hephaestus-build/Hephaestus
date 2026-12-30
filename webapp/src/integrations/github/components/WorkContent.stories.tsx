@@ -121,6 +121,8 @@ export const PullRequest = meta.story({
 		const feedback = canvas.getByRole("heading", { name: "Practice feedback" });
 		await expect(canvas.getByText("Route tests")).toAppearBefore(feedback);
 		await expect(feedback).toAppearBefore(canvas.getByRole("heading", { name: "Description" }));
+		await expect(canvas.getByText("2 successful checks")).toBeVisible();
+		await expect(canvas.getByText("ari-r")).toBeVisible();
 		await expect(canvas.getByText("All checks have passed")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Copy checked commit hash" })).toBeVisible();
 		await expect(canvas.getByText("Changes approved")).toBeVisible();
@@ -168,6 +170,7 @@ export const PartialChecks = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Some checks may be missing.")).toBeVisible();
+		await expect(canvas.getByText("1 pending check")).toBeVisible();
 		await expect(canvas.getByText("In progress")).toBeVisible();
 		await expect(canvas.getByText("State unknown")).toBeVisible();
 		await expect(canvas.getByText("Lint").closest("a")).toBeNull();

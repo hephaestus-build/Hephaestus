@@ -655,6 +655,7 @@ export interface GitHubDiffData {
 	selection?: { side: "OLD" | "NEW"; startLine: number; endLine: number };
 }
 export function GitHubDiff({
+	metadata,
 	children,
 	diff,
 	review,
@@ -662,6 +663,7 @@ export function GitHubDiff({
 	register = "native",
 }: {
 	diff: GitHubDiffData;
+	metadata?: ReactNode;
 	children?: ReactNode;
 	review?: LineReview;
 	layout?: "unified" | "split";
@@ -679,6 +681,7 @@ export function GitHubDiff({
 								<ProviderLink href={diff.url}>{location}</ProviderLink>
 							</code>
 						)}
+						{metadata}
 						{changes && <GitHubDiffStat changes={changes} />}
 						{viewed === true && (
 							<span className={s.line}>
@@ -688,20 +691,26 @@ export function GitHubDiff({
 						)}
 					</div>
 				)}
-				<DiffLines
-					linkSide={diff.linkSide}
-					lines={diff.lines}
-					thread={thread}
-					location={location}
-					review={review}
-					register={register}
-					split={layout === "split"}
-					text={text}
-					annotation={diff.annotation}
-					selection={diff.selection}
-				>
-					{children}
-				</DiffLines>
+				{(diff.lines?.length !== 0 ||
+					text !== "" ||
+					thread != null ||
+					review != null ||
+					children != null) && (
+					<DiffLines
+						linkSide={diff.linkSide}
+						lines={diff.lines}
+						thread={thread}
+						location={location}
+						review={review}
+						register={register}
+						split={layout === "split"}
+						text={text}
+						annotation={diff.annotation}
+						selection={diff.selection}
+					>
+						{children}
+					</DiffLines>
+				)}
 			</div>
 		</div>
 	);

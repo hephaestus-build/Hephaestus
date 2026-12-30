@@ -12,10 +12,12 @@ export const Default = meta.story({
 		const failing = canvas.getByText("Failing after 42s");
 		const success = canvas.getByText("Successful in 18s");
 		await expect(failing.compareDocumentPosition(success)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-		await userEvent.click(canvas.getByText("1 failing check"));
+		const disclosure = canvas.getByText("1 failing check");
+		await userEvent.click(disclosure);
 		await expect(failing).not.toBeVisible();
 		await expect(success).toBeVisible();
-		await userEvent.keyboard("{Enter}");
+		await expect(disclosure).toHaveFocus();
+		await userEvent.click(disclosure);
 		await expect(failing).toBeVisible();
 	},
 });

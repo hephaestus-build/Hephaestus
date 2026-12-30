@@ -21,6 +21,7 @@ import { GitHubBranch } from "@/integrations/github/components/Reference";
 import { State } from "@/integrations/github/components/State";
 import {
 	checks,
+	suiteChecks,
 	decisions,
 	deployments,
 	merge,
@@ -97,13 +98,14 @@ export interface GitHubRun {
 	required?: boolean;
 }
 
-const runStates = { ...checks, ERROR: deployments.ERROR };
+type CheckRun = Omit<GitHubRun, "state"> & { state: string; group?: string; href?: string };
+const runStates = { ...suiteChecks, ERROR: deployments.ERROR };
 
 export function GitHubCheckRun({
 	run,
 	register = "native",
 }: {
-	run: Omit<GitHubRun, "state"> & { state: string; group?: string; href?: string };
+	run: CheckRun;
 	register?: Register;
 }) {
 	const compact = register === "compact";
@@ -141,8 +143,8 @@ export interface GitHubMergeData {
 	autoMerge?: { method: "squash" | "rebase" | "merge"; actor: string };
 }
 
-const outcomes: readonly { label: string; states: readonly GitHubRun["state"][] }[] = [
-	{ label: "failing", states: ["FAILURE", "TIMED_OUT"] },
+const outcomes: readonly { label: string; states: readonly string[] }[] = [
+	{ label: "failing", states: ["FAILURE", "TIMED_OUT", "ERROR", "STARTUP_FAILURE"] },
 	{ label: "action required", states: ["ACTION_REQUIRED"] },
 	{
 		label: "pending",
@@ -155,6 +157,45 @@ const outcomes: readonly { label: string; states: readonly GitHubRun["state"][] 
 	{ label: "completed", states: ["COMPLETED"] },
 	{ label: "successful", states: ["SUCCESS"] },
 ];
+function groupChecks(runs: readonly CheckRun[]) {
+	const groups = outcomes.flatMap(({ label, states }) => {
+		const jobs = runs.filter((run) => states.includes(run.state));
+		const first = jobs[0];
+		return first ? [{ label, jobs, ink: definitionFor(runStates, first.state, unseen).ink }] : [];
+	});
+	const unknown = runs.filter((run) => !outcomes.some(({ states }) => states.includes(run.state)));
+	if (unknown.length > 0) {
+		groups.push({ label: "unknown", jobs: unknown, ink: unseen.ink });
+	}
+	return groups;
+}
+export function GitHubCheckGroups({ runs }: { runs: readonly CheckRun[] }) {
+	return <CheckGroups groups={groupChecks(runs)} register="native" />;
+}
+function CheckGroups({
+	groups,
+	register,
+}: {
+	groups: ReturnType<typeof groupChecks>;
+	register: Register;
+}) {
+	return (
+		<div className={cn(s.box, r.outcomes)}>
+			{groups.map(({ label, jobs }) => (
+				<details open={jobs.length <= 5 || label !== "successful"} key={label}>
+					<summary>
+						{label === "action required"
+							? "Action required"
+							: `${formatNumber(jobs.length)} ${label} ${jobs.length === 1 ? "check" : "checks"}`}
+					</summary>
+					{jobs.map((run, index) => (
+						<GitHubCheckRun register={register} key={index} run={run} />
+					))}
+				</details>
+			))}
+		</div>
+	);
+}
 function CheckSummary({
 	data,
 	register,
@@ -166,11 +207,7 @@ function CheckSummary({
 	if (!runs || runs.length === 0) {
 		return <State state={rollup[state]} register={register} />;
 	}
-	const groups = outcomes.flatMap(({ label, states }) => {
-		const jobs = runs.filter((run) => states.includes(run.state));
-		const first = jobs[0];
-		return first ? [{ label, jobs, ink: checks[first.state].ink }] : [];
-	});
+	const groups = groupChecks(runs);
 	const summary = groups
 		.map(({ label, jobs }, index) => {
 			const count = formatNumber(jobs.length);
@@ -220,20 +257,7 @@ function CheckSummary({
 					<div className={s.muted}>{summary}</div>
 				</div>
 			</div>
-			<div className={cn(s.box, r.outcomes)}>
-				{groups.map(({ label, jobs }) => (
-					<details open key={label}>
-						<summary>
-							{label === "action required"
-								? "Action required"
-								: `${formatNumber(jobs.length)} ${label} ${jobs.length === 1 ? "check" : "checks"}`}
-						</summary>
-						{jobs.map((run) => (
-							<GitHubCheckRun register={register} key={run.name} run={run} />
-						))}
-					</details>
-				))}
-			</div>
+			<CheckGroups groups={groups} register={register} />
 		</>
 	);
 }
