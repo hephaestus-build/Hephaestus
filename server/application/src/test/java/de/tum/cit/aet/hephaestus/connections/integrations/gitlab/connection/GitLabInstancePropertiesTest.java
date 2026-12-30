@@ -13,6 +13,7 @@ import org.springframework.boot.validation.autoconfigure.ValidationAutoConfigura
 @Tag("unit")
 class GitLabInstancePropertiesTest {
     private static final String DEFAULT_SERVER_URL = "hephaestus.integration.gitlab.default-server-url=";
+    private static final String FURTHER_SERVER_URLS = "hephaestus.integration.gitlab.further-server-urls=";
 
     @EnableConfigurationProperties(GitLabInstanceProperties.class)
     static class TestConfiguration {}
@@ -44,5 +45,34 @@ class GitLabInstancePropertiesTest {
     void shouldRefuseToStartWhenTheServerUrlHasAPath(String url) {
         context.withPropertyValues(DEFAULT_SERVER_URL + url)
                 .run(started -> assertThat(started).getFailure().rootCause().hasMessageContaining("without a path"));
+    }
+
+    @Test
+    void shouldStartWithFurtherServers() {
+        context.withPropertyValues(FURTHER_SERVER_URLS + "https://gitlab.example.com,https://gitlab.example.org:8443/")
+                .run(started -> assertThat(
+                                started.getBean(GitLabInstanceProperties.class).furtherServerUrls())
+                        .hasSize(2));
+    }
+
+    @Test
+    void shouldStartWhenTheFurtherServersAreEmpty() {
+        context.withPropertyValues(FURTHER_SERVER_URLS)
+                .run(started -> assertThat(
+                                started.getBean(GitLabInstanceProperties.class).furtherServerUrls())
+                        .isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "https://host.example/gitlab",
+                "gitlab.example.com",
+                "https://GitLab.com:443/",
+                "https://gitlab.example.com,https://GITLAB.example.com/"
+            })
+    void shouldRefuseToStartWhenAFurtherServerIsNoOriginOrNamedTwice(String urls) {
+        context.withPropertyValues(FURTHER_SERVER_URLS + urls)
+                .run(started -> assertThat(started).getFailure().rootCause().hasMessageContaining("each server once"));
     }
 }

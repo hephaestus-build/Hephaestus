@@ -20,7 +20,7 @@ final class ConnectableKinds {
         this.strategies = strategies;
         // A disabled source still needs its lifecycle strategy to erase a previous installation.
         var enabledSources = sources.stream()
-                .filter(source -> source.setupUrl().isPresent())
+                .filter(source -> !source.setupUrls().isEmpty())
                 .map(FirstSourceRules::kind)
                 .collect(Collectors.toSet());
         this.kinds = strategies.kinds().stream()

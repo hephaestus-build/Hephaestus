@@ -1,18 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.SignedJWT;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.integrations.WebhookSet;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabWebhookSecretToken;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -23,11 +27,15 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.text.ParseException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 
 class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private static final long GROUP = 42L;
+    private static final String OTHER_SERVER = "https://gitlab.example.org";
 
     @Autowired
     private GitLabWebhookSecretToken routes;
@@ -36,7 +44,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
     private String presentKey;
 
     @Autowired
-    private GitLabCalls gitLab;
+    private GitLabServers gitLabServers;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -54,7 +62,10 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
 
     @Override
     Connection connection(Workspace workspace) {
-        String origin = gitLab.defaultServerUrl();
+        return connection(workspace, gitLabServers.require(null));
+    }
+
+    private Connection connection(Workspace workspace, String origin) {
         var connection = connection(workspace, new GitLabConfig(origin, GROUP, null));
         ConnectionFixtures.confirmRoot(
                 connection,
@@ -103,8 +114,9 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 workspace, Objects.requireNonNull(connection.getId()), path, nativeId));
         var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, gitLab.defaultServerUrl())
-                .orElseThrow();
+                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, serverUrl(connection))
+                .orElseGet(() -> providers.saveAndFlush(
+                        new IdentityProvider(IdentityProviderType.GITLAB, serverUrl(connection))));
         return MilestoneChange.inRepository(
                 jdbc,
                 repositories,
@@ -114,10 +126,58 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 (title, updatedAt, id) -> signed(presentKey, connection, "Milestone Hook", id, """
                         {"object_kind":"milestone","event_type":"milestone","action":"update",
                          "project":{"id":%d,"name":"app","path_with_namespace":"%s"},
-                         "object_attributes":{"id":801,"iid":1,"project_id":%d,"title":"%s","state":"active",
+                         "object_attributes":{"id":%d,"iid":1,"project_id":%d,"title":"%s","state":"active",
                           "created_at":"2026-01-01T00:00:00Z","updated_at":"%s"}}
                         """.formatted(
-                                nativeId, path, nativeId, title, updatedAt)));
+                                nativeId, path, nativeId, nativeId, title, updatedAt)));
+    }
+
+    private static String serverUrl(Connection connection) {
+        return ((GitLabConfig) connection.getConfig()).serverUrl();
+    }
+
+    /** Each GitLab server counts from one, so two groups, projects, milestones and deliveries can have the same id. */
+    @Test
+    void shouldApplyEachDeliveryToTheProjectOnItsOwnServerWhenTheIdsAreTheSame() {
+        var first = connect(ConnectionState.ACTIVE);
+        var second = connect(ConnectionState.ACTIVE, connection(workspace(first), OTHER_SERVER), hooks());
+        var atFirst = change(first);
+        var atSecond = change(second);
+        String id = UUID.randomUUID().toString();
+
+        apply(first, atFirst.delivery(1, id));
+        assertThat(atFirst.stored()).isEqualTo(atFirst.expected(1));
+        assertThat(atSecond.stored()).isNull();
+
+        apply(second, atSecond.delivery(2, id));
+        assertThat(atFirst.stored()).isEqualTo(atFirst.expected(1));
+        assertThat(atSecond.stored()).isEqualTo(atSecond.expected(2));
+
+        var withTheTokenOfTheFirst = new Delivery(
+                atSecond.delivery(3, id).path(),
+                atFirst.delivery(3, id).headers(),
+                atSecond.delivery(3, id).body());
+        assertThat(post(withTheTokenOfTheFirst)).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        disconnect(first);
+        double refused = rejected("connection-not-active");
+        assertThat(post(atFirst.delivery(3, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(rejected("connection-not-active")).isEqualTo(refused + 1);
+        apply(second, atSecond.delivery(3, UUID.randomUUID().toString()));
+        assertThat(atFirst.stored()).isEqualTo(atFirst.expected(1));
+        assertThat(atSecond.stored()).isEqualTo(atSecond.expected(3));
+    }
+
+    private void disconnect(Connection connection) {
+        transactions.executeWithoutResult(status -> {
+            long id = Objects.requireNonNull(connection.getId());
+            connections.acquireLifecycleLock(id, connection.getWorkspaceId());
+            var ended = connections
+                    .findByIdAndWorkspaceId(id, connection.getWorkspaceId())
+                    .orElseThrow();
+            ConnectionFixtures.reachState(ended, ConnectionState.DISCONNECTED);
+            connections.saveAndFlush(ended);
+        });
     }
 
     private Delivery signed(String key, Connection connection, String hook, String id, String body) {
@@ -127,7 +187,7 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
         var route = GitLabProofFixture.route(
                 connectionId,
                 Objects.requireNonNull(workspace.getId()),
-                gitLab.defaultServerUrl(),
+                serverUrl(connection),
                 GROUP,
                 Objects.requireNonNull(held.registration()),
                 held.single().orElseThrow().id());

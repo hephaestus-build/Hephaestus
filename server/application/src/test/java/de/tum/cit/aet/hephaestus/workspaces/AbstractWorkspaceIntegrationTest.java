@@ -24,8 +24,8 @@ import de.tum.cit.aet.hephaestus.connections.integrations.github.connection.GitH
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubAccountType;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.integrations.github.installation.InstallationData;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.ConfiguredGitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -99,7 +99,7 @@ public abstract class AbstractWorkspaceIntegrationTest extends BaseIntegrationTe
     private WorkspaceCreationService workspaceCreation;
 
     @Autowired
-    private ConfiguredGitLabInstance gitLabWorkspaces;
+    private GitLabServers gitLabWorkspaces;
 
     private final AtomicLong userIdGenerator = new AtomicLong(50_000);
 

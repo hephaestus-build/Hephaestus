@@ -492,6 +492,9 @@ config:
     oauthClientId: ""
     oauthBaseUrl: https://gitlab.com
     oauthDisplayName: GitLab
+    # Further GitLab servers for sign-in and for workspaces, keyed by registration ID: docs/admin/connect-gitlab.mdx.
+    # Each entry needs baseUrl, oauthClientId and displayName, and the Secret key GITLAB_<ID>_CLIENT_SECRET.
+    servers: {}
   slack:
     enabled: false
     clientId: ""
