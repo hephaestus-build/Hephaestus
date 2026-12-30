@@ -11,12 +11,14 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.time.Instant;
 import java.util.List;
@@ -47,7 +49,9 @@ class RunAuthorityTest {
                 policy,
                 members,
                 mock(PracticeReviewCoverageService.class),
-                mock(WorkspaceQueries.class));
+                mock(WorkspaceQueries.class),
+                mock(SavedTrialInputs.class),
+                mock(StandingWorkspaceAccess.class));
         var id = UUID.randomUUID();
         var review = Review.builder()
                 .workspaceId(7)
@@ -59,7 +63,8 @@ class RunAuthorityTest {
         var run = new ReviewRun(7, id, RuntimeProtocol.object(), RuntimeProtocol.object(), Instant.EPOCH);
         var target = new ReviewTarget(run, 5, 6, 10, null, null);
         var audience = mock(ReviewRunRepository.Audience.class);
-        when(tx.writeOfWorkspace(eq(7L), any())).thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
+        when(tx.writeOfWorkspace(eq(7L), any()))
+                .thenAnswer(i -> i.<Supplier<?>>getArgument(1).get());
         when(tx.tryShareContext(7)).thenReturn(true);
         when(runs.review(7, run.getRunId())).thenReturn(Optional.of(id));
         when(runs.audience(7, id)).thenReturn(Optional.of(audience));

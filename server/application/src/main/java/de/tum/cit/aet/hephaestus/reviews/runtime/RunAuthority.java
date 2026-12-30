@@ -7,14 +7,18 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
+import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.HashSet;
 import java.util.List;
@@ -40,6 +44,9 @@ class RunAuthority {
     private final PracticeReviewCoverageService coverage;
     private final WorkspaceQueries workspaces;
 
+    private final SavedTrialInputs saved;
+    private final StandingWorkspaceAccess admins;
+
     record Locked(
             Review review,
             ReviewRun run,
@@ -48,6 +55,10 @@ class RunAuthority {
             Set<DataHandlingTier> models) {
         RuntimeBinding binding() {
             return RuntimeBinding.of(review, run.getRunId());
+        }
+
+        PinnedSources.Access access() {
+            return binding().access("run", run.getRunId()).forCase(review.getSavedCaseId());
         }
 
         ReviewTarget target(String id) {
@@ -103,6 +114,14 @@ class RunAuthority {
                     || !Objects.equals(review.getRequestedById(), before.getRequestedById())
                     || !recipients.equals(runs.people(workspace, reviewId)))
                 throw new IllegalStateException("Review recipients changed while locking");
+            if (review.getKind() == ReviewKind.TRIAL) {
+                var requester = review.getRequestedById();
+                require(
+                        requester != null && admins.mayAdminister(workspace, requester) && saved.available(review),
+                        "denied");
+                if (review.isSavedTrial())
+                    require(review.getSavedCaseId() != null && review.getRuntimePin() != null, "gone");
+            }
             var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
             var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
                     .filter(t -> t.getRunId().equals(runId))

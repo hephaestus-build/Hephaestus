@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -72,8 +73,10 @@ class RuntimeStarts {
 
     void start(long workspace, UUID run) {
         // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
-        if (!transactions.writeOfWorkspace(workspace, () -> transactions.maintenanceBarrierLifted()
-                && runs.rotate(workspace, run, clock.instant()) == 1)) return;
+        if (!transactions.writeOfWorkspace(
+                workspace,
+                () -> transactions.maintenanceBarrierLifted() && runs.rotate(workspace, run, clock.instant()) == 1))
+            return;
         Optional<Request> proposed;
         try {
             proposed = authority.held(workspace, run, held -> {
@@ -81,10 +84,6 @@ class RuntimeStarts {
                 var review = held.review();
                 if (held.run().getVersion().has("blocked")) {
                     outcomes.fail(workspace, run, text(held.run().getVersion(), "blocked"));
-                    return Optional.empty();
-                }
-                if (review.isSavedTrial()) {
-                    outcomes.fail(workspace, run, "UNSUPPORTED");
                     return Optional.empty();
                 }
                 var stop = starts.endIfUnwanted(workspace, review.getId());
@@ -153,10 +152,7 @@ class RuntimeStarts {
                 }
                 require(
                         evidence.permits(
-                                binding.access("run", run),
-                                review.getId(),
-                                run,
-                                Objects.requireNonNull(review.getRuntimePin())),
+                                held.access(), review.getId(), run, Objects.requireNonNull(review.getRuntimePin())),
                         "denied");
                 require(review.start(clock.instant()), "stale");
                 return Optional.of(body(held, Objects.requireNonNull(review.getRuntimePin())));
@@ -212,9 +208,21 @@ class RuntimeStarts {
                 .put("digest", RuntimeProtocol.digest(published.content().required("roles")));
         if (review.getKind() == ReviewKind.TRIAL) {
             body.put("mode", "trial");
-            var trial = body.putObject("trial").put("mode", "full");
+            var spec = review.getChecks().path("experiment");
+            var mode = spec.path("mode").asString("full");
+            var trial = body.putObject("trial").put("mode", mode);
             trial.set("version", version);
-            trial.set("pin", pin);
+            if (spec.hasNonNull("sessionId")) body.set("session", spec.path("sessionId"));
+            if (mode.equals("full") || mode.equals("probe")) {
+                trial.set("pin", pin);
+                if (mode.equals("probe")) {
+                    var probe = spec.required("probe");
+                    for (var field : List.of("source", "roles", "nodes")) trial.set(field, probe.required(field));
+                } else if (review.getSavedCaseId() != null)
+                    trial.put("caseId", String.valueOf(review.getSavedCaseId()));
+            } else {
+                for (var field : List.of("sourceRun", "path", "originalOutput")) trial.set(field, spec.required(field));
+            }
         } else body.put("mode", "official");
         var list = body.putArray("targets");
         for (var target : held.targets()) {

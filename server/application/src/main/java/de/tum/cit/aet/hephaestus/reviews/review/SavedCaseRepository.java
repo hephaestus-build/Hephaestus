@@ -99,6 +99,19 @@ interface SavedCaseRepository extends Repository<CalibrationCapture, UUID> {
             @Param("id") UUID id,
             @Param("outcome") @Nullable String outcome);
 
+    @Modifying
+    @NativeQuery(
+            "UPDATE calibration_capture SET runtime_case=CAST(:data AS jsonb) WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND runtime_case IS NULL")
+    int attach(long workspaceId, long accountId, UUID id, String data);
+
+    @NativeQuery(
+            "SELECT CAST(runtime_case AS text) FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id")
+    Optional<String> material(long workspaceId, long accountId, UUID id);
+
+    @NativeQuery(
+            "SELECT expected_outcome FROM calibration_capture WHERE workspace_id=:workspaceId AND account_id=:accountId AND id=:id AND expected_at=:at")
+    Optional<String> expected(long workspaceId, long accountId, UUID id, Instant at);
+
     String DETAILS = " c.note,c.note_edited_at,c.expected_outcome,c.expected_at ";
 
     @NativeQuery("SELECT" + DETAILS + """

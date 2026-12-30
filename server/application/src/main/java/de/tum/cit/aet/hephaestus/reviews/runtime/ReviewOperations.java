@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMethodVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -45,7 +46,7 @@ class ReviewOperations {
                 fields(body, "owner pin query audience");
                 require(text(body, "audience").equals(binding.audience()), "wrongAudience");
                 var id = held(binding, locked -> check(locked, body, false));
-                var read = evidence.read(binding.access("run", binding.run()), id, binding.run(), body);
+                var read = evidence.read(id.access(), id.review(), binding.run(), body);
                 yield held(binding, locked -> {
                     check(locked, body, false);
                     return read;
@@ -62,9 +63,8 @@ class ReviewOperations {
                                                 && c.path("presented").isEmpty())
                                 && ("unchecked".equals(text(body, "kind")) || "partial".equals(text(body, "kind")))
                         ? new RunJudgment(Map.of())
-                        : new RunJudgment(
-                                evidence.verified(binding.access("run", binding.run()), id, binding.run(), body)
-                                        .orElseThrow(() -> new IllegalArgumentException("invalid")));
+                        : new RunJudgment(evidence.verified(id.access(), id.review(), binding.run(), body)
+                                .orElseThrow(() -> new IllegalArgumentException("invalid")));
                 yield held(binding, locked -> {
                     check(locked, body, true);
                     return outcomes.close(locked, body, proof);
@@ -80,11 +80,7 @@ class ReviewOperations {
             var pin = locked.review().getRuntimePin();
             require(
                     pin != null
-                            && evidence.permits(
-                                    binding.access("run", binding.run()),
-                                    locked.review().getId(),
-                                    binding.run(),
-                                    pin),
+                            && evidence.permits(locked.access(), locked.review().getId(), binding.run(), pin),
                     "denied");
             return action.apply(locked);
         });
@@ -153,7 +149,9 @@ class ReviewOperations {
                 needsDecision);
     }
 
-    private UUID check(RunAuthority.Locked locked, JsonNode body, boolean close) {
+    private record Read(UUID review, PinnedSources.Access access) {}
+
+    private Read check(RunAuthority.Locked locked, JsonNode body, boolean close) {
         var review = locked.review();
         require(body.path("pin").equals(review.getRuntimePin()), "stale");
         if (close) {
@@ -163,7 +161,7 @@ class ReviewOperations {
                     "denied");
             if (!locked.target(text(body, "target")).replay(RuntimeProtocol.digest(body))) locked.active();
         } else locked.active();
-        return review.getId();
+        return new Read(review.getId(), locked.access());
     }
 
     private JsonNode context(RunAuthority.Locked locked, JsonNode body) {

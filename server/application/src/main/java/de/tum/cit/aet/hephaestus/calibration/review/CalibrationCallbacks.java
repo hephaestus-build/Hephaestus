@@ -1,0 +1,140 @@
+package de.tum.cit.aet.hephaestus.calibration.review;
+
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
+import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Component
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+class CalibrationCallbacks implements SessionCallbacks {
+    private final CalibrationSessions sessions;
+    private final CalibrationOperations operations;
+    private final WorkflowDrafts drafts;
+    private final TrialHistory history;
+    private final CalibrationTrials trials;
+    private final PinnedEvidence evidence;
+    private final RunModelRoutes routes;
+    private final Members members;
+    private final JsonMapper json;
+
+    @Override
+    public String kind() {
+        return "calibration";
+    }
+
+    private UUID session(Binding binding) {
+        if (!"OPERATIONAL".equals(binding.audience())
+                || binding.generation() != 1
+                || !binding.owner().startsWith("calibration:")) throw CalibrationSessions.denied();
+        return UUID.fromString(binding.owner().substring("calibration:".length()));
+    }
+
+    @Override
+    public JsonNode pay(Binding b, String op, Function<ModelRoute, JsonNode> charge) {
+        return sessions.held(b.workspace(), b.account(), session(b), false, row -> {
+            var answer = members.mayServeHeld(new Members.Work(
+                    b.workspace(),
+                    new Members.People(Set.of(b.account())),
+                    ServingUse.PERSONAL_QUESTION,
+                    row.getCreatedAt()));
+            if (!(answer instanceof ServingAnswer.Go go)) throw CalibrationSessions.denied();
+            var route = routes.route(b.workspace(), RunModelUse.PRACTICE_REVIEW, b.account())
+                    .filter(r -> go.models().contains(r.tier()))
+                    .orElseThrow(CalibrationSessions::denied);
+            return charge.apply(route);
+        });
+    }
+
+    @Override
+    public JsonNode invoke(Binding b, String op, JsonNode body) {
+        var id = session(b);
+        long ws = b.workspace();
+        long account = b.account();
+        if (!id.toString().equals(body.at("/owner/id").asString(""))
+                || !kind().equals(body.at("/owner/kind").asString(""))) throw CalibrationSessions.denied();
+        var input = body.required("input");
+        if (!(input instanceof ObjectNode data)) throw CalibrationSessions.denied();
+        var row = sessions.held(ws, account, id, op.equals("cancel"), Function.identity());
+        var workflow = row.getWorkflowKey();
+        var saved = row.getCaseId();
+        switch (op) {
+            case "context" -> {
+                if (data.hasNonNull("run")) {
+                    var run = UUID.fromString(data.required("run").asString());
+                    if (saved == null) throw CalibrationSessions.denied();
+                    history.requireScope(ws, account, run, workflow, saved);
+                    return json.valueToTree(operations.inspect(
+                            ws, account, run, data.path("path").asString(null)));
+                }
+                var head =
+                        drafts.read(ws, account, workflow, data.path("version").asString(null), false);
+                var view = json.createObjectNode().put("workflow", workflow).put("draftRevision", head.draftRevision());
+                if (head.draft() != null) view.put("expectedVersion", head.draft());
+                if (head.active() != null) view.put("active", head.active());
+                view.set("practices", json.valueToTree(head.practices()));
+                view.set("files", json.valueToTree(head.files()));
+                if (saved != null) view.set("pin", trials.pin(ws, account, saved));
+                return view;
+            }
+            case "read" -> {
+                if (saved == null) throw CalibrationSessions.denied();
+                var pin = trials.pin(ws, account, saved);
+                var result = evidence.readCase(
+                        new PinnedSources.Access(ws, account, "calibration", saved.toString(), 1, "OPERATIONAL"),
+                        saved,
+                        pin,
+                        data.required("query"));
+                sessions.scope(ws, account, id, workflow, saved);
+                return result;
+            }
+            case "edit" -> {
+                var edit = data.deepCopy().put("workflow", workflow);
+                var savedEdit = operations.save(ws, account, json.treeToValue(edit, CalibrationDTO.EditDTO.class));
+                return json.createObjectNode().put("state", savedEdit ? "saved" : "conflict");
+            }
+            case "trial" -> {
+                if (saved == null) throw CalibrationSessions.denied();
+                String key = body.required("key").asString();
+                if (key.isBlank() || key.length() > 512) throw CalibrationSessions.denied();
+                var trial = data.deepCopy()
+                        .put("workflow", workflow)
+                        .put("caseId", saved.toString())
+                        .put("sessionId", id.toString())
+                        .put(
+                                "requestKey",
+                                UUID.nameUUIDFromBytes((id + "/" + key).getBytes(StandardCharsets.UTF_8))
+                                        .toString());
+                return json.valueToTree(operations.experiment(
+                        ws, account, json.treeToValue(trial, CalibrationDTO.TryVersionDTO.class)));
+            }
+            case "cancel" -> {
+                history.cancel(ws, account, UUID.fromString(data.required("run").asString()), id);
+                return json.createObjectNode().put("state", "stopped");
+            }
+            default -> throw new IllegalArgumentException("unsupported");
+        }
+    }
+}

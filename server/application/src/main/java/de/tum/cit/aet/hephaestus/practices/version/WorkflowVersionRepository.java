@@ -32,6 +32,8 @@ interface WorkflowVersionRepository extends JpaRepository<WorkflowVersion, Long>
         """, nativeQuery = true)
     void installShipped(long workspaceId, String release);
 
+    Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndId(long workspaceId, String workflowKey, long id);
+
     Optional<WorkflowVersion> findByWorkspaceIdAndWorkflowKeyAndDigest(
             long workspaceId, String workflowKey, String digest);
 

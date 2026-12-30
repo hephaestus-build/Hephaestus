@@ -1,0 +1,273 @@
+package de.tum.cit.aet.hephaestus.calibration.review;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SessionViewDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.TrialViewDTO;
+import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.WorkflowViewDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
+import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
+import de.tum.cit.aet.hephaestus.reviews.review.CalibrationTrials;
+import de.tum.cit.aet.hephaestus.reviews.runtime.TrialHistory;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import jakarta.validation.Validator;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+@Service
+@ConditionalOnServerRole
+@ConditionalOnProperty("hephaestus.runtime.url")
+@RequiredArgsConstructor
+public class CalibrationOperations {
+    private final WorkflowDrafts drafts;
+    private final WorkflowAdoption adoption;
+    private final CalibrationTrials trials;
+    private final TrialHistory history;
+    private final CalibrationSessions sessions;
+    private final StandingWorkspaceAccess access;
+    private final WorkspaceAdminAssurance assurance;
+    private final Validator validator;
+    private final RuntimeClient client;
+    private final JsonMapper json;
+
+    private void authorize(long ws, long account, Object input, boolean sensitive) {
+        if (PersonAct.fromPrincipal().requireSelf() != account || !access.mayAdminister(ws, account))
+            throw new IllegalArgumentException("denied");
+        validate(input);
+        if (sensitive) assurance.require(true);
+    }
+
+    private void validate(Object input) {
+        if (!validator.validate(input).isEmpty()) throw invalid();
+    }
+
+    private static InvalidInputException invalid() {
+        return new InvalidInputException("Check the workflow, version and inputs for this action.");
+    }
+
+    public WorkflowViewDTO workflow(long ws, long account, CalibrationDTO.WorkflowDTO body) {
+        authorize(ws, account, body, false);
+        return adoption.view(ws, account, body.workflow(), body.version(), "current");
+    }
+
+    public WorkflowViewDTO edit(long ws, long account, CalibrationDTO.EditDTO body) {
+        authorize(ws, account, body, true);
+        return adoption.view(ws, account, body.workflow(), null, save(ws, account, body) ? "saved" : "conflict");
+    }
+
+    static String replace(String text, String find, String replacement) {
+        int first = text.indexOf(find);
+        if (find.isEmpty() || first < 0 || text.indexOf(find, first + 1) >= 0)
+            throw new InvalidInputException("Choose text that occurs exactly once.");
+        return text.substring(0, first) + replacement + text.substring(first + find.length());
+    }
+
+    boolean save(long ws, long account, CalibrationDTO.EditDTO body) {
+        validate(body);
+        var key = body.workflow();
+        var state = drafts.read(ws, account, key, null, false);
+        if (!Objects.equals(state.draft(), body.expectedVersion())
+                || state.draftRevision() != body.draftRevision()
+                || !state.practices().equals(body.practices())) return false;
+        String file = "workflow.ts";
+        Map<String, String> files;
+        switch (body.op()) {
+            case "write" -> {
+                if (body.files() == null
+                        || body.version() != null
+                        || body.path() != null
+                        || body.find() != null
+                        || body.replacement() != null) throw invalid();
+                files = body.files();
+            }
+            case "restore" -> {
+                if (body.version() == null
+                        || body.files() != null
+                        || body.path() != null
+                        || body.find() != null
+                        || body.replacement() != null) throw invalid();
+                files = drafts.read(ws, account, key, body.version(), false).files();
+            }
+            case "replace" -> {
+                if (!file.equals(body.path())
+                        || body.files() != null
+                        || body.version() != null
+                        || body.find() == null
+                        || body.replacement() == null) throw invalid();
+                files = Map.of(file, replace(state.files().getOrDefault(file, ""), body.find(), body.replacement()));
+            }
+            default -> throw invalid();
+        }
+        var source = files.get(file);
+        if (files.size() != 1
+                || source == null
+                || source.isBlank()
+                || source.length() > 262144
+                || source.indexOf(0) >= 0) throw invalid();
+        return drafts.edit(
+                ws,
+                account,
+                key,
+                body.expectedVersion(),
+                body.draftRevision(),
+                body.practices(),
+                files,
+                client.compile(ws, account, key, source));
+    }
+
+    public WorkflowViewDTO setting(long ws, long account, CalibrationDTO.SettingDTO body) {
+        authorize(ws, account, body, true);
+        return adoption.view(
+                ws, account, body.workflow(), null, adoption.configure(ws, account, body) ? "saved" : "conflict");
+    }
+
+    public WorkflowViewDTO adopt(long ws, long account, CalibrationDTO.AdoptDTO body) {
+        authorize(ws, account, body, true);
+        return adoption.view(
+                ws, account, body.workflow(), null, adoption.adopt(ws, account, body) ? "adopted" : "conflict");
+    }
+
+    public TrialViewDTO tryVersion(long ws, long account, CalibrationDTO.TryVersionDTO body) {
+        authorize(ws, account, body, true);
+        return experiment(ws, account, body);
+    }
+
+    TrialViewDTO experiment(long ws, long account, CalibrationDTO.TryVersionDTO body) {
+        validate(body);
+        if (body.sessionId() != null) sessions.scope(ws, account, body.sessionId(), body.workflow(), body.caseId());
+        var state = drafts.read(ws, account, body.workflow(), body.version(), false);
+        var spec = json.createObjectNode()
+                .put("workflow", body.workflow())
+                .put("version", body.version())
+                .put("mode", body.mode())
+                .put("revision", state.revision())
+                .put("draftRevision", state.draftRevision())
+                .put("practiceVersion", body.practiceVersion());
+        if (state.active() != null) spec.put("base", state.active());
+        spec.set("practices", json.valueToTree(state.practices()));
+        if (body.sessionId() != null) spec.put("sessionId", body.sessionId().toString());
+        if (body.mode().equals("probe") != (body.source() != null)) throw invalid();
+        if (body.source() != null) spec.set("probe", client.compile(ws, account, body.workflow(), body.source()));
+        if (body.sourceRun() != null) {
+            var original = history.read(ws, account, body.sourceRun());
+            if (!original.caseId().equals(body.caseId())
+                    || !original.workflow().equals(body.workflow())
+                    || !body.practiceVersion()
+                            .equals(original.experiment()
+                                    .path("practiceVersion")
+                                    .asString(""))) throw invalid();
+            spec.put("sourceRun", body.sourceRun().toString());
+            if (!body.mode().equals("full")) {
+                if (body.mode().equals("probe") || body.path() == null) throw invalid();
+                spec.put("path", body.path());
+                spec.set("originalOutput", reference(original, body.path()));
+            } else if (body.path() != null) throw invalid();
+        } else if (body.path() != null
+                || !(body.mode().equals("full") || body.mode().equals("probe"))) throw invalid();
+        var digest = new CanonicalDigest()
+                .add("calibration")
+                .add(Long.toString(account))
+                .add(json.writeValueAsString(body))
+                .hex();
+        var review = trials.start(
+                ws, account, body.caseId(), Long.parseLong(body.practiceVersion()), body.requestKey(), digest, spec);
+        return inspect(ws, account, history.run(ws, review), null);
+    }
+
+    private static JsonNode reference(TrialHistory.Report report, String path) {
+        return report.steps().stream()
+                .filter(s -> s.has("detail")
+                        && s.path("attempt").asInt() == 1
+                        && "finished".equals(s.path("state").asString(""))
+                        && path.equals(s.path("path").toString()))
+                .map(s -> s.path("detail"))
+                .findFirst()
+                .orElseThrow(CalibrationOperations::invalid);
+    }
+
+    public TrialViewDTO report(long ws, long account, CalibrationDTO.ReportDTO body) {
+        authorize(ws, account, body, false);
+        return inspect(ws, account, body.run(), body.path());
+    }
+
+    TrialViewDTO inspect(long ws, long account, UUID run, @Nullable String path) {
+        var r = history.read(ws, account, run);
+        var spec = r.experiment();
+        var source = spec.hasNonNull("sourceRun")
+                ? UUID.fromString(spec.path("sourceRun").asString())
+                : null;
+        var steps = new ArrayList<CalibrationDTO.StepDTO>();
+        var ref = path == null ? null : reference(r, path);
+        for (var step : r.steps()) {
+            String detail =
+                    ref != null && ref.equals(step.path("detail")) ? history.detail(ws, account, run, ref) : null;
+            steps.add(new CalibrationDTO.StepDTO(
+                    step.path("path").toString(),
+                    step.path("state").asString(),
+                    step.path("attempt").asInt(),
+                    detail));
+        }
+        var gains = new ArrayList<String>();
+        var regressions = new ArrayList<String>();
+        if (source != null) {
+            var before = history.read(ws, account, source);
+            before.outcomes().forEach((key, value) -> {
+                if (!r.outcomes().containsKey(key)) regressions.add(key);
+                else if (!value.equals(r.outcomes().get(key)))
+                    gains.add(key + " " + value + " → " + r.outcomes().get(key));
+            });
+        }
+        return new TrialViewDTO(
+                r.review(),
+                run,
+                r.state(),
+                spec.path("mode").asString("full"),
+                r.version(),
+                source,
+                steps,
+                List.copyOf(r.outcomes().values()),
+                gains,
+                regressions,
+                r.limits(),
+                r.cost(),
+                "tested");
+    }
+
+    public SessionViewDTO open(long ws, long account, CalibrationDTO.OpenDTO body) {
+        authorize(ws, account, body, true);
+        return sessions.open(ws, account, body);
+    }
+
+    public SessionViewDTO session(long ws, long account, CalibrationDTO.SessionDTO body) {
+        authorize(ws, account, body, false);
+        return sessions.view(ws, account, body.sessionId());
+    }
+
+    public SessionViewDTO steer(long ws, long account, CalibrationDTO.SteerDTO body) {
+        authorize(ws, account, body, true);
+        return sessions.event(ws, account, body.sessionId(), "say", body.text(), body.requestKey());
+    }
+
+    public SessionViewDTO stop(long ws, long account, CalibrationDTO.SessionDTO body) {
+        authorize(ws, account, body, false);
+        return sessions.event(ws, account, body.sessionId(), "stop", null, UUID.randomUUID());
+    }
+
+    public SessionViewDTO resume(long ws, long account, CalibrationDTO.SessionDTO body) {
+        authorize(ws, account, body, true);
+        return sessions.event(ws, account, body.sessionId(), "resume", null, UUID.randomUUID());
+    }
+}

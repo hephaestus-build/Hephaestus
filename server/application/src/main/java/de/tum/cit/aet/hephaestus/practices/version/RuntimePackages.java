@@ -42,7 +42,7 @@ public class RuntimePackages {
     }
 
     // The assignment can carry version references. Never copy a child package or its source into run history.
-    private boolean dependenciesMatch(long workspaceId, Published root) {
+    boolean dependenciesMatch(long workspaceId, Published root) {
         var dependencies = root.content().path("dependencies");
         if (!dependencies.isArray() || dependencies.size() > 32) return false;
         if (dependencies.isEmpty()) return true;

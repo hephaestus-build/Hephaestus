@@ -33,6 +33,7 @@ import org.springframework.stereotype.Component;
 class ComparisonPlanner {
     private final WorkspaceQueries workspaces;
     private final CaseFiles files;
+    private final CaseRows cases;
     private final ReviewPlanner planner;
     private final ReviewSourceReads reads;
     private final RunModelRoutes routes;
@@ -52,14 +53,23 @@ class ComparisonPlanner {
     List<Selection> select(Capture capture, List<Long> versions) {
         long ws = capture.workspace();
         var workspace = workspaces.findById(ws).orElseThrow(AvailableCases::unknown);
-        var source = files.read(ws, capture.account(), capture.id(), capture.digest())
-                .source();
-        var pinned = source.snapshot();
+        var material = cases.material(capture);
+        ItemSnapshot pinned;
+        Set<SourceKind> saved;
+        if (material.isPresent()) {
+            pinned = material.orElseThrow().snapshot();
+            saved = material.orElseThrow().sources();
+        } else {
+            var source = files.read(ws, capture.account(), capture.id(), capture.digest())
+                    .source();
+            pinned = source.snapshot();
+            saved = source.manifest().sources().stream()
+                    .map(SourceCapture::kind)
+                    .collect(Collectors.toSet());
+        }
         if (!pinned.version().value().equals(capture.version())
                 || pinned.item().workspaceId() != ws
                 || pinned.item().itemId() != capture.item()) throw CaseFiles.incomplete();
-        var saved =
-                source.manifest().sources().stream().map(SourceCapture::kind).collect(Collectors.toSet());
         var selections = new ArrayList<Selection>();
         for (long version : versions) {
             var request = ReviewRequest.builder()

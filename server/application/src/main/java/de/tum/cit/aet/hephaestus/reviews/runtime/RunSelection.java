@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequested;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -41,8 +42,8 @@ class RunSelection {
         var id = event.reviewId();
         var review = reviews.lockByIdAndWorkspaceId(id, ws).orElseThrow();
         if (!review.getKind().checksOneItem() || review.getStatus().isTerminal()) return;
-        // A saved comparison has an account owner. It cannot grant a workspace worker a live capture.
-        if (review.isSavedTrial()) {
+        // A converted case without its exact manifest must not fall through to a live capture.
+        if (review.isSavedTrial() && (review.getSavedCaseId() == null || review.getRuntimePin() == null)) {
             closure.finish(review, ReviewStatus.PARTIAL, ReviewStopReason.READINESS_REFUSED, clock.instant());
             return;
         }
@@ -61,6 +62,18 @@ class RunSelection {
             var practice = snapshot.practice();
             var selection = packages.active(ws, practice.practiceVersionId());
             var active = selection.version();
+            var experiment = review.getChecks().path("experiment");
+            if (review.getKind() == ReviewKind.TRIAL && review.isSavedTrial() && experiment.isObject()) {
+                var key = experiment.path("workflow").asString("");
+                var candidate = packages.published(
+                                ws,
+                                Long.parseLong(experiment.required("version").asString()))
+                        .filter(p -> p.workflow().equals(key));
+                if (active.isEmpty() || !active.orElseThrow().workflow().equals(key) || candidate.isEmpty())
+                    throw new IllegalArgumentException("denied");
+                active = candidate;
+            }
+            var pinned = active;
             var version = active.map(RuntimePackages.Published::version)
                     .orElseGet(() -> RuntimeProtocol.object().put("blocked", selection.reason()));
             var run = grouped.computeIfAbsent(
@@ -69,7 +82,7 @@ class RunSelection {
                             ws,
                             id,
                             version,
-                            active.map(p -> p.content().required("dependencies"))
+                            pinned.map(p -> p.content().required("dependencies"))
                                     .orElseGet(JsonNodeFactory.instance::arrayNode),
                             clock.instant())));
             if (practice.about() == null) {

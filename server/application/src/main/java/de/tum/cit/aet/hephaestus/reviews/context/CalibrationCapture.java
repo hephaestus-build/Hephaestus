@@ -63,6 +63,10 @@ public class CalibrationCapture {
     @Column(nullable = false, columnDefinition = "jsonb")
     private JsonNode dependencies;
 
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "runtime_case", columnDefinition = "jsonb")
+    private @Nullable JsonNode runtimeCase;
+
     /** The owner's own words. No test reads them. */
     @Column(length = 4000)
     private @Nullable String note;

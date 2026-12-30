@@ -2,6 +2,11 @@
 @org.springframework.modulith.ApplicationModule(
         displayName = "Calibration",
         allowedDependencies = {
+            "aimodels::runtime",
+            "agentruns::run-model",
+            "practices::version",
+            "workspaces::spi",
+            "workspaces::contract",
             "accounts::access",
             "accounts::audited",
             "accounts::auth-spi",

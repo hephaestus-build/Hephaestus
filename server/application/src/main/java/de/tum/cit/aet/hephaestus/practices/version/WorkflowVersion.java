@@ -91,6 +91,15 @@ class WorkflowVersion {
         this.sourceCommit = sourceCommit;
     }
 
+    WorkflowVersion(long ws, String key, int number, Map<String, String> authored, String hash, JsonNode compiled) {
+        workspaceId = ws;
+        workflowKey = key;
+        version = number;
+        files = Map.copyOf(authored);
+        digest = hash;
+        runtimePackage = compiled;
+    }
+
     long getId() {
         return Objects.requireNonNull(id, "Persist the workflow version before reading its id.");
     }

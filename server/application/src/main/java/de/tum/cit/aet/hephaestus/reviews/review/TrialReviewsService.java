@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RuntimeControls;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ class TrialReviewsService implements TrialReviews {
     private final ReviewPracticeRepository practices;
     private final ReviewItemRepository items;
     private final SavedTrialInputs saved;
-    private final WorkReadAccess access;
+    private final StandingWorkspaceAccess admins;
 
     @Override
     public Optional<UUID> replay(long workspaceId, UUID key, String digest) {
@@ -42,7 +43,7 @@ class TrialReviewsService implements TrialReviews {
                         || (!row.isTrialOfAnother(PersonAct.fromPrincipal().requireSelf()) && saved.available(row)))
                 .filter(row -> row.getOrigin() == ReviewOrigin.TRIAL)
                 .filter(row -> Objects.equals(row.getRequestedById(), accountId)
-                        || access.permits(workspaceId, row.getItemId(), accountId))
+                        && admins.mayAdminister(workspaceId, accountId))
                 .map(review -> new Trial(
                         review.getId(),
                         review.getOrigin(),

@@ -26,6 +26,18 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         """)
     int rotate(long workspaceId, UUID run, Instant at);
 
+    @Query(value = """
+        SELECT DISTINCT ON (r.saved_case_id,r.checks->'experiment'->>'mode') a.run_id
+        FROM review r JOIN review_assignment a ON a.workspace_id=r.workspace_id AND a.review_id=r.id
+        WHERE r.workspace_id=:workspaceId AND r.requested_by_id=:account AND r.kind='TRIAL'
+        AND r.saved_case_id IN (:cases) AND r.checks->'experiment'->>'workflow'=:workflow
+        AND r.checks->'experiment'->>'version'=:version AND r.checks->'experiment'->>'revision'=:revision
+        AND r.checks->'experiment'->>'mode' IN ('full','fault')
+        ORDER BY r.saved_case_id,r.checks->'experiment'->>'mode',r.created_at DESC,r.id DESC
+        """, nativeQuery = true)
+    List<UUID> latest(
+            long workspaceId, long account, List<UUID> cases, String workflow, String version, String revision);
+
     interface Audience {
         ReviewAudience getAudience();
 
@@ -63,6 +75,9 @@ interface ReviewRunRepository extends JpaRepository<ReviewRun, UUID> {
         ORDER BY position DESC LIMIT 1
         """, nativeQuery = true)
     Optional<RunEvent> step(long workspaceId, UUID run, String detail);
+
+    @Query("select e from RunEvent e where e.workspaceId=:workspaceId and e.runId=:run order by e.position")
+    List<RunEvent> events(long workspaceId, UUID run);
 
     interface Address {
         UUID getReviewId();

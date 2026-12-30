@@ -116,6 +116,32 @@ class EvidenceService implements PinnedEvidence {
     }
 
     @Override
+    public JsonNode readCase(PinnedSources.Access access, UUID id, JsonNode pin, JsonNode query) {
+        if (!access.ownerKind().equals("calibration")
+                || !access.ownerId().equals(id.toString())
+                || access.accountId() <= 0
+                || !access.audience().equals("OPERATIONAL")) throw new SecurityException();
+        return use(
+                access,
+                authority(access, id),
+                request(id, Long.parseLong(EvidenceQuery.text(pin, "work"))),
+                pin,
+                work -> work.read(query));
+    }
+
+    @Override
+    public JsonNode saveCase(PinnedSources.Access access, UUID id, long itemId, String revision) {
+        if (!access.ownerKind().equals("calibration")
+                || !access.ownerId().equals(id.toString())
+                || access.accountId() <= 0
+                || !access.audience().equals("OPERATIONAL")
+                || itemId <= 0
+                || revision.isBlank()
+                || revision.length() > 1024) throw new SecurityException();
+        return capture(access, request(id, itemId), Long.toString(itemId), authority(access, id), revision);
+    }
+
+    @Override
     public JsonNode pin(PinnedSources.Access access, UUID reviewId, long itemId, String revision) {
         if (!access.ownerKind().equals("review")
                 || !access.ownerId().equals(reviewId.toString())
@@ -244,10 +270,12 @@ class EvidenceService implements PinnedEvidence {
                 || !TransactionSynchronizationManager.isActualTransactionActive()) return false;
         try {
             fence.holdForCapture();
-            String key = request(reviewId, Long.parseLong(EvidenceQuery.text(pin, "work")));
+            String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             return index.hold(access.workspaceId(), row.id())
-                    && permitted(access, authority(access, reviewId), row).pin().equals(pin);
+                    && permitted(access, authority(access, access.evidenceOwner(reviewId)), row)
+                            .pin()
+                            .equals(pin);
         } catch (SecurityException | IllegalArgumentException denied) {
             return false;
         }
@@ -257,8 +285,8 @@ class EvidenceService implements PinnedEvidence {
             PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, Function<PinnedRead, T> read) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))
             throw new SecurityException();
-        String key = request(reviewId, Long.parseLong(EvidenceQuery.text(pin, "work")));
-        return use(access, authority(access, reviewId), key, pin, read);
+        String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
+        return use(access, authority(access, access.evidenceOwner(reviewId)), key, pin, read);
     }
 
     private <T> T use(

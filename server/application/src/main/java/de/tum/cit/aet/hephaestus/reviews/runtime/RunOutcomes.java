@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.TrialFinished;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -158,7 +159,7 @@ class RunOutcomes {
     public void canceled(ReviewCancellationRequested event) {
         var review = reviews.lockByIdAndWorkspaceId(event.reviewId(), event.workspaceId())
                 .orElseThrow();
-        if (!review.getKind().checksOneItem() || review.isSavedTrial()) return;
+        if (!review.getKind().checksOneItem()) return;
         stop(review, event.reason());
     }
 
@@ -253,5 +254,12 @@ class RunOutcomes {
                 partial ? ReviewStatus.PARTIAL : ReviewStatus.COMPLETE,
                 partial ? ReviewStopReason.EXECUTION_INCOMPLETE : null,
                 clock.instant());
+        var account = review.getRequestedById();
+        if (review.isSavedTrial() && account != null && review.getChecks().has("experiment"))
+            events.publishEvent(new TrialFinished(
+                    ws,
+                    account,
+                    id,
+                    review.getChecks().at("/experiment/workflow").asString()));
     }
 }

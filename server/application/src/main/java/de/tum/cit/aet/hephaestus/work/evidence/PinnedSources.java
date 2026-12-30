@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.evidence;
 
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /** Authority and citation data exchanged with Reviews. The adapter owns source resolution. */
@@ -26,8 +27,30 @@ public final class PinnedSources {
 
     /** The caller authenticates these values independently of the request body. Zero denotes the system principal. */
     public record Access(
-            long workspaceId, long accountId, String ownerKind, String ownerId, long generation, String audience) {
+            long workspaceId,
+            long accountId,
+            String ownerKind,
+            String ownerId,
+            long generation,
+            String audience,
+            @Nullable UUID savedCase) {
+        public Access(
+                long workspaceId, long accountId, String ownerKind, String ownerId, long generation, String audience) {
+            this(workspaceId, accountId, ownerKind, ownerId, generation, audience, null);
+        }
+
+        public Access forCase(@Nullable UUID id) {
+            return new Access(workspaceId, accountId, ownerKind, ownerId, generation, audience, id);
+        }
+
+        public UUID evidenceOwner(UUID review) {
+            return savedCase == null ? review : savedCase;
+        }
+
         public SourceOperations.Access authority() {
+            if (savedCase != null)
+                return new SourceOperations.Access(
+                        workspaceId, accountId, "calibration", savedCase.toString(), generation, audience);
             return new SourceOperations.Access(workspaceId, accountId, ownerKind, ownerId, generation, audience);
         }
 

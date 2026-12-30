@@ -45,5 +45,24 @@ class WorkflowHead {
     @Column(name = "setting_revision", nullable = false)
     private long settingRevision;
 
+    @ColumnDefault("0")
+    @Column(name = "draft_revision", nullable = false)
+    private long draftRevision;
+
+    void draft(long id) {
+        draftRevision++;
+        draftVersionId = id;
+        draftBlockedReason = null;
+    }
+
+    void adopt(long id) {
+        activeVersionId = id;
+        activeBlockedReason = null;
+    }
+
+    long advance() {
+        return ++settingRevision;
+    }
+
     record Id(long workspaceId, String workflowKey) implements Serializable {}
 }
