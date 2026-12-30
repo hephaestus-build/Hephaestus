@@ -40,10 +40,7 @@ void test("one Gradle invocation runs both complete shard parts, but an affected
 });
 
 void test("every spelling of a test selection selects the tests", () => {
-	for (const selection of [
-		["--tests", "*Foo"],
-		["--tests=*Foo"],
-	]) {
+	for (const selection of [["--tests", "*Foo"], ["--tests=*Foo"]]) {
 		assert.equal(selectsTests(["--continue", ...selection]), true, selection.join(" "));
 		assert.deepEqual(integrationTasks("review", true, selection), [":application:integrationTest"]);
 	}

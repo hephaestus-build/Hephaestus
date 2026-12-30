@@ -57,11 +57,7 @@ await test("runner records the inputs a scenario ran under and never records sec
 	assert.deepEqual(Object.keys(configuration("webhook-burst", env).inputs), ["BASE_URL"]);
 	assert.deepEqual(
 		Object.keys(configuration("detection-conversation", detectionEnv).inputs).toSorted(),
-		[
-			"ARTIFACT_IDS",
-			"BASE_URL",
-			"WORKSPACE_SLUG",
-		],
+		["ARTIFACT_IDS", "BASE_URL", "WORKSPACE_SLUG"],
 	);
 	for (const key of ["BASE_URL", "GITHUB_WEBHOOK_SECRET"]) {
 		assert.throws(

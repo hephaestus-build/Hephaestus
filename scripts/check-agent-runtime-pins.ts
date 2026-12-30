@@ -56,4 +56,6 @@ if (problems.length > 0) {
 	process.exit(1);
 }
 
-console.log(`Runtime pins agree: Node ${nodeVersion} (image, toolchain, capacity and upgrade tests).`);
+console.log(
+	`Runtime pins agree: Node ${nodeVersion} (image, toolchain, capacity and upgrade tests).`,
+);

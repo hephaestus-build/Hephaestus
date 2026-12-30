@@ -70,13 +70,11 @@ a nullness contract.
 
 ## Test tiers
 
-| Tag | Runs | Command |
-| --- | --- | --- |
-| `unit` | no Spring context | `vp run test:server:unit` |
-| `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
-| `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | migrations and schema contracts + Testcontainers | from `server/`, `./gradlew :application:databaseTest` |
-| `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
+- `unit`: no Spring context. `vp run test:server:unit`
+- `architecture`: ArchUnit + Modulith verification. `vp run test:server:architecture`
+- `integration`: full context + Testcontainers. `vp run test:server:integration`
+- `database`: migrations and schema contracts + Testcontainers. From `server/`, `./gradlew :application:databaseTest`
+- `live`: real provider APIs and LLMs. From `server/`, `./gradlew :application:liveTest`
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).

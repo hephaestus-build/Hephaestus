@@ -551,10 +551,7 @@
 		{
 			// The workflow toolkit and the scripts execute on Node, and a CLI
 			// entry point ends the process rather than returning a status nobody reads.
-			"files": [
-				"docker/agents/practice-scripts/**",
-				"scripts/**"
-			],
+			"files": ["docker/agents/practice-scripts/**", "scripts/**"],
 			"rules": { "unicorn/no-process-exit": "off" }
 		},
 		{

@@ -596,7 +596,7 @@ if (pnpmImage.exec(runtimeDockerfile) === null) {
 // The install policy only binds if the image copies the workspace settings and lets pnpm read them.
 if (
 	!/^COPY package\.json pnpm-lock\.yaml pnpm-workspace\.yaml \.\/$/mu.test(runtimeDockerfile) ||
-	!/^RUN pnpm --filter @hephaestus\/workflow install --ignore-scripts --frozen-lockfile$/mu.test(
+	!/^RUN\s+pnpm\s+--filter @hephaestus\/workflow install --ignore-scripts --frozen-lockfile$/mu.test(
 		runtimeDockerfile,
 	)
 ) {
