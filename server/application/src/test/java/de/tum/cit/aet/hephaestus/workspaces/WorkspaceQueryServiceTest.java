@@ -26,7 +26,6 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
-import org.mockito.Mockito;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -56,8 +55,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
                 provider,
                 new ModelLinkHosts(provider, "http://localhost:4200"),
                 publicActivityPolicy,
-                slug -> "http://localhost:4200/w/" + slug,
-                Mockito.mock(MembershipByLink.class));
+                slug -> "http://localhost:4200/w/" + slug);
     }
 
     @Test
@@ -149,9 +147,9 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldNameTheProviderOfTheActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(provider.find(1L))
-                .thenReturn(Optional.of(
-                        new ConnectedProvider.Provider(IntegrationKind.GITLAB, "https://gitlab.example.org")));
+        when(provider.activeSources(1L))
+                .thenReturn(List.of(
+                        new ConnectedProvider.Provider(4L, IntegrationKind.GITLAB, "https://gitlab.example.org")));
 
         assertThat(newService().scmProviderType(workspace)).isEqualTo(IdentityProviderType.GITLAB);
     }
@@ -159,7 +157,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
     @Test
     void shouldNameNoProviderWithoutAnActiveConnection() {
         Workspace workspace = workspace(1L, "gh-space", "GitHub Workspace", false);
-        when(provider.find(1L)).thenReturn(Optional.empty());
+        when(provider.activeSources(1L)).thenReturn(List.of());
 
         assertThat(newService().scmProviderType(workspace)).isNull();
     }
@@ -181,7 +179,7 @@ class WorkspaceQueryServiceTest extends BaseUnitTest {
         when(workspaceRepository.findPublicActivityWorkspace("off")).thenReturn(Optional.empty());
         when(publicActivityPolicy.allowed()).thenReturn(true);
         lenient()
-                .when(provider.find(1L))
+                .when(provider.activeSources(1L))
                 .thenThrow(new IllegalStateException("Workspace has multiple active SCM providers."));
 
         var service = newService();

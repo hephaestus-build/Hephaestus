@@ -195,7 +195,8 @@ class ProviderMembershipService implements ProviderMembers {
     private boolean isInitialImport(Workspace workspace) {
         Instant synced = workspace.getMembersSyncedAt();
         return synced == null
-                || provider.findConnectedAt(workspace.getId())
+                || provider.findConnectedAt(
+                                workspace.getId(), Objects.requireNonNull(workspace.getMembershipConnectionId()))
                         .filter(synced::isBefore)
                         .isPresent();
     }

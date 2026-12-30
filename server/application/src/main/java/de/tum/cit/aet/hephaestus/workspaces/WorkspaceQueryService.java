@@ -33,7 +33,6 @@ public class WorkspaceQueryService implements PublicActivity {
     private final People accounts;
     private final ConnectedProvider provider;
     private final ModelLinkHosts linkHosts;
-    private final MembershipByLink memberships;
     private final PublicActivityPolicy publicActivityPolicy;
     private final WorkspaceAddress addresses;
 
@@ -44,8 +43,7 @@ public class WorkspaceQueryService implements PublicActivity {
             ConnectedProvider provider,
             ModelLinkHosts linkHosts,
             PublicActivityPolicy publicActivityPolicy,
-            WorkspaceAddress addresses,
-            MembershipByLink memberships) {
+            WorkspaceAddress addresses) {
         this.workspaceRepository = workspaceRepository;
         this.workspaceMembershipRepository = workspaceMembershipRepository;
         this.accounts = accounts;
@@ -53,7 +51,6 @@ public class WorkspaceQueryService implements PublicActivity {
         this.linkHosts = linkHosts;
         this.publicActivityPolicy = publicActivityPolicy;
         this.addresses = addresses;
-        this.memberships = memberships;
     }
 
     public WorkspaceDTO createdWorkspace(long workspaceId) {
@@ -62,12 +59,12 @@ public class WorkspaceQueryService implements PublicActivity {
 
     public WorkspaceDTO toWorkspaceDTO(Workspace workspace) {
         var context = WorkspaceContextHolder.getContext();
-        var source = provider.find(workspace.getId());
+        var sources = provider.activeSources(workspace.getId());
         return WorkspaceDTO.from(
                 workspace,
-                source.orElse(null),
+                sources.size() == 1 ? sources.getFirst() : null,
                 addresses.of(workspace.getWorkspaceSlug()),
-                memberships.membersFollowProviderRoster(workspace, source.isPresent()),
+                MembershipByLink.membersFollowProviderRoster(workspace, sources),
                 context != null
                         && context.id() == workspace.getId().longValue()
                         && CurrentScmIdentityHolder.getUserId().isPresent());
@@ -156,9 +153,8 @@ public class WorkspaceQueryService implements PublicActivity {
     }
 
     public @Nullable IdentityProviderType scmProviderType(Workspace workspace) {
-        return provider.find(workspace.getId())
-                .map(connected -> connected.kind().scmProviderType())
-                .orElse(null);
+        var sources = provider.activeSources(workspace.getId());
+        return sources.size() == 1 ? sources.getFirst().kind().scmProviderType() : null;
     }
 
     /**

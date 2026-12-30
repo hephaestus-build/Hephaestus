@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ConnectedProvider;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class WorkspaceActorSelectorTest extends BaseUnitTest {
@@ -24,7 +23,7 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
 
     @Test
     void shouldSelectTheFirstLinkedActorWhenTheWorkspaceHasNoActiveScmConnection() {
-        when(provider.find(WORKSPACE_ID)).thenReturn(Optional.empty());
+        when(provider.activeSources(WORKSPACE_ID)).thenReturn(List.of());
 
         assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(11L);
     }
@@ -48,9 +47,25 @@ class WorkspaceActorSelectorTest extends BaseUnitTest {
         assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(22L);
     }
 
+    @Test
+    void shouldRequireOneMatchingActorWhenTwoOriginsAreConnected() {
+        when(provider.activeSources(WORKSPACE_ID))
+                .thenReturn(List.of(
+                        new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.example.org"),
+                        new ConnectedProvider.Provider(4L, IntegrationKind.GITLAB, "https://other.example.org")));
+        var first = new GitProviderRegistry.ActorProfile(
+                11L, 1L, "GITLAB", "https://other.example.org", "123", "first", "First", true);
+        var second = new GitProviderRegistry.ActorProfile(
+                22L, 2L, "GITLAB", "https://gitlab.example.org", "123", "second", "Second", true);
+        when(providers.actors(LINK_ORDER)).thenReturn(Map.of(22L, second));
+        assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).contains(22L);
+        when(providers.actors(LINK_ORDER)).thenReturn(Map.of(11L, first, 22L, second));
+        assertThat(selector.select(WORKSPACE_ID, LINK_ORDER)).isEmpty();
+    }
+
     private void connectGitLab() {
-        when(provider.find(WORKSPACE_ID))
+        when(provider.activeSources(WORKSPACE_ID))
                 .thenReturn(
-                        Optional.of(new ConnectedProvider.Provider(IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
+                        List.of(new ConnectedProvider.Provider(3L, IntegrationKind.GITLAB, "https://gitlab.lrz.de")));
     }
 }

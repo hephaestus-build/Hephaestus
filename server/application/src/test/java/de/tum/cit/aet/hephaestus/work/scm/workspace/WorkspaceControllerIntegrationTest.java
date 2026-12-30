@@ -895,7 +895,7 @@ class WorkspaceControllerIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "boardReviewsEnabled",
                         "hasRoster",
                         "hasScmIdentity")
-                .containsEntry("hasRoster", true)
+                .containsEntry("hasRoster", false)
                 .hasEntrySatisfying("hasScmIdentity", value -> assertThat(value).isInstanceOf(Boolean.class));
     }
 

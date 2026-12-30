@@ -52,8 +52,8 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     record Invitation(Instant expiresAt) implements ConfigAuditSnapshot {}
 
     public WorkspaceJoinLinkDTO read(long workspaceId) {
-        lockForAdmin(workspaceId);
-        if (memberships.membersFollowProviderRoster(workspaceId)) return new WorkspaceJoinLinkDTO(false, null, null);
+        var workspace = lockForAdmin(workspaceId);
+        if (memberships.membersFollowProviderRoster(workspace)) return new WorkspaceJoinLinkDTO(false, null, null);
         owners.ofWorkspaceJob(workspaceId);
         return links.current(workspaceId)
                 .map(link -> new WorkspaceJoinLinkDTO(true, link.getToken(), link.getExpiresAt()))
@@ -61,8 +61,8 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     }
 
     public WorkspaceJoinLinkDTO replace(long workspaceId) {
-        lockForAdmin(workspaceId);
-        if (memberships.membersFollowProviderRoster(workspaceId)) throw refused();
+        var workspace = lockForAdmin(workspaceId);
+        if (memberships.membersFollowProviderRoster(workspace)) throw refused();
         owners.ofWorkspaceJob(workspaceId);
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
@@ -105,19 +105,20 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
         if (!links.admits(id, token)) throw refused();
         var workspace = lock(id);
         if (!slug.equals(workspace.getWorkspaceSlug())
-                || memberships.membersFollowProviderRoster(id)
+                || memberships.membersFollowProviderRoster(workspace)
                 || !removals.holdForAccount(accountId, Removals.AccountWrite.RECORD)
                 || !links.admits(id, token)) throw refused();
         if (join) memberships.join(id, accountId);
         return new WorkspaceJoinPreviewDTO(slug, workspace.getDisplayName());
     }
 
-    private void lockForAdmin(long id) {
+    private Workspace lockForAdmin(long id) {
         var workspace = lock(id);
         if (!decisions.actor(workspace).manages().contains(Membership.WorkspaceRole.ADMIN)) {
             throw new InsufficientWorkspacePermissionsException(
                     workspace.getWorkspaceSlug(), "Only a workspace admin can change an invitation link.");
         }
+        return workspace;
     }
 
     private Workspace lock(long id) {
