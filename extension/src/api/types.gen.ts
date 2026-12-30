@@ -719,6 +719,46 @@ export type AuthEventView = {
 };
 
 /**
+ * A channel that an admin can include
+ */
+export type AvailableChannel = {
+	name: string;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * Whether the channel is private; one appears only if Hephaestus was invited to it
+	 */
+	privateChannel: boolean;
+};
+
+/**
+ * The channels that a Slack connection can read and does not include
+ */
+export type AvailableChannels = {
+	channels: Array<AvailableChannel>;
+};
+
+/**
+ * A collection that an admin can include
+ */
+export type AvailableCollection = {
+	name: string;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+};
+
+/**
+ * The collections that an Outline connection can read and does not include
+ */
+export type AvailableCollections = {
+	collections: Array<AvailableCollection>;
+};
+
+/**
  * A model available for this workspace to bind a Task to
  */
 export type AvailableLlmModel = {
@@ -770,6 +810,27 @@ export type AvailableLlmModel = {
 	 * SHARED (instance catalog) or WORKSPACE (your own provider)
 	 */
 	scope: LlmModelScope;
+};
+
+/**
+ * The repository with the full name of the search, if the connection can read it and does not include it
+ */
+export type AvailableRepositories = {
+	repositories: Array<AvailableRepository>;
+};
+
+/**
+ * A repository that an admin can include
+ */
+export type AvailableRepository = {
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
 };
 
 /**
@@ -1085,6 +1146,30 @@ export type ChangePracticeStateRequest = {
 	state: PracticeState;
 };
 
+/**
+ * What the end of a channel removes and keeps
+ */
+export type ChannelEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
+ * One channel to include
+ */
+export type ChannelToInclude = {
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+};
+
 export type CheckState =
 	| "SUCCESS"
 	| "FAILURE"
@@ -1139,6 +1224,30 @@ export type ClientTokenRequest = {
 
 export type CloseResearchDisclosure = {
 	closure: ResearchDisclosureClosure;
+};
+
+/**
+ * What the end of a collection removes and keeps
+ */
+export type CollectionEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
+ * One collection to include
+ */
+export type CollectionToInclude = {
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
 };
 
 export type Comparison =
@@ -1355,6 +1464,107 @@ export type ConnectSlackRequest = {
 };
 
 /**
+ * A channel that a Slack connection includes, also one that is paused or waits for consent
+ */
+export type ConnectionChannel = {
+	/**
+	 * What an admin can do with the channel now
+	 */
+	can: Array<SlackChannelAction>;
+	/**
+	 * ID of the channel in Hephaestus
+	 */
+	channelId: string;
+	/**
+	 * How far the consent for the channel is
+	 */
+	consent: SlackChannelConsent;
+	/**
+	 * Name of the channel, or its ID if Slack did not give the name
+	 */
+	name: string;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	state: SlackChannelReading;
+	/**
+	 * The last time that its messages were read
+	 */
+	updatedAt?: string;
+	/**
+	 * Send it back to end the channel. It changes when the consent is asked for again
+	 */
+	version: string;
+};
+
+/**
+ * One channel of a Slack connection, and what its end does
+ */
+export type ConnectionChannelDetail = {
+	channel: ConnectionChannel;
+	ending: ChannelEnding;
+};
+
+/**
+ * The channels that a Slack connection includes
+ */
+export type ConnectionChannelList = {
+	channels: Array<ConnectionChannel>;
+};
+
+/**
+ * A collection that an Outline connection includes, also one that is paused
+ */
+export type ConnectionCollection = {
+	/**
+	 * What an admin can do with the collection now
+	 */
+	can: Array<OutlineCollectionAction>;
+	/**
+	 * ID of the collection in Hephaestus
+	 */
+	collectionId: string;
+	name: string;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	state: OutlineCollectionReading;
+	/**
+	 * The last time that its documents were read
+	 */
+	updatedAt?: string;
+	/**
+	 * Send it back to end the collection. It changes when the collection is included again
+	 */
+	version: string;
+};
+
+/**
+ * One collection of an Outline connection, and what its end does
+ */
+export type ConnectionCollectionDetail = {
+	collection: ConnectionCollection;
+	ending: CollectionEnding;
+};
+
+/**
+ * The collections that an Outline connection includes
+ */
+export type ConnectionCollectionList = {
+	collections: Array<ConnectionCollection>;
+};
+
+/**
  * A connection, with what is known about its token and what is wrong with it
  */
 export type ConnectionDetail = {
@@ -1429,6 +1639,60 @@ export type ConnectionProblemAction = string;
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ConnectionProblemType = string;
+
+/**
+ * A repository that a GitHub connection includes
+ */
+export type ConnectionRepository = {
+	/**
+	 * What an admin can do with the repository now
+	 */
+	can: Array<GitHubRepositoryAction>;
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+	/**
+	 * One sentence about the state; absent if the state says enough
+	 */
+	reason?: string;
+	/**
+	 * ID of the repository in Hephaestus; absent until its first import
+	 */
+	repositoryId?: string;
+	state: GitHubRepositoryReading;
+	/**
+	 * Its issues and pull requests are read up to this time; absent until both are read once
+	 */
+	updatedAt?: string;
+	/**
+	 * Send it back to end the repository. It changes when the repository is included again
+	 */
+	version: string;
+};
+
+/**
+ * One repository of a GitHub connection, and what its end does
+ */
+export type ConnectionRepositoryDetail = {
+	ending: RepositoryEnding;
+	repository: ConnectionRepository;
+};
+
+/**
+ * The repositories that a GitHub connection includes
+ */
+export type ConnectionRepositoryList = {
+	/**
+	 * Whether the repositories are chosen in GitHub, because the connection uses the GitHub App. Then none can be included or ended here
+	 */
+	chosenInGitHub: boolean;
+	repositories: Array<ConnectionRepository>;
+};
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -3746,6 +4010,10 @@ export type GitHubMerge = {
 	mergedBy?: UserInfo;
 };
 
+export type GitHubRepositoryAction = "end";
+
+export type GitHubRepositoryReading = "importing" | "reading" | "archived" | "failed" | "not_found";
+
 export type GitLabDetail = {
 	additions?: number;
 	assignees?: Array<UserInfo>;
@@ -4309,6 +4577,102 @@ export type InapplicabilityWarrant = {
 	hits?: string;
 	prerequisite?: string;
 	ruledOutBy?: string;
+};
+
+/**
+ * The channels to include in what a Slack connection reads
+ */
+export type IncludeChannelsRequest = {
+	channels: Array<ChannelToInclude>;
+};
+
+/**
+ * The collections to include in what an Outline connection reads
+ */
+export type IncludeCollectionsRequest = {
+	collections: Array<CollectionToInclude>;
+};
+
+/**
+ * The repositories to include in what a GitHub connection reads
+ */
+export type IncludeRepositoriesRequest = {
+	repositories: Array<RepositoryToInclude>;
+};
+
+/**
+ * One channel of the request, included or refused
+ */
+export type IncludedChannel = {
+	/**
+	 * The included channel; absent if it was refused
+	 */
+	channel?: ConnectionChannel;
+	/**
+	 * ID of the channel in Slack
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+};
+
+/**
+ * What happened to each channel of a request to include some, in the order of the request
+ */
+export type IncludedChannels = {
+	results: Array<IncludedChannel>;
+};
+
+/**
+ * One collection of the request, included or refused
+ */
+export type IncludedCollection = {
+	/**
+	 * The included collection; absent if it was refused
+	 */
+	collection?: ConnectionCollection;
+	/**
+	 * ID of the collection in Outline
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+};
+
+/**
+ * What happened to each collection of a request to include some, in the order of the request
+ */
+export type IncludedCollections = {
+	results: Array<IncludedCollection>;
+};
+
+/**
+ * What happened to each repository of a request to include some, in the order of the request
+ */
+export type IncludedRepositories = {
+	results: Array<IncludedRepository>;
+};
+
+/**
+ * One repository of the request, included or refused
+ */
+export type IncludedRepository = {
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+	/**
+	 * Why it was refused, in one sentence; absent if it is included
+	 */
+	refusal?: string;
+	/**
+	 * The included repository; absent if it was refused
+	 */
+	repository?: ConnectionRepository;
 };
 
 /**
@@ -5976,106 +6340,9 @@ export type OutlineApiKeyStatus = {
 	name?: string;
 };
 
-/**
- * A mirrored Outline collection with its sync state and live document count
- */
-export type OutlineCollection = {
-	/**
-	 * Outline collection id (UUID; the natural key)
-	 */
-	collectionId: string;
-	/**
-	 * Collection color as configured in Outline
-	 */
-	color: string | null;
-	/**
-	 * When the collection was registered for mirroring
-	 */
-	createdAt: string;
-	/**
-	 * Collection description as shown in Outline
-	 */
-	description: string | null;
-	/**
-	 * Live (non-tombstoned) mirrored document count
-	 */
-	documentCount: number;
-	/**
-	 * Documents upstream reported for this collection at the last enumeration (coverage denominator)
-	 */
-	documentsUpstream: null | number;
-	/**
-	 * Exports the last pass skipped because the shared budget ran out (0 on a clean pass)
-	 */
-	exportsSkippedForBudget: null | number;
-	/**
-	 * Collection icon as configured in Outline
-	 */
-	icon: string | null;
-	/**
-	 * Internal registry row id
-	 */
-	id: string;
-	/**
-	 * Last sync failure for this collection, cleared on the next clean pass
-	 */
-	lastSyncError: string | null;
-	/**
-	 * When this collection last completed a full reconcile pass, if any
-	 */
-	lastSyncedAt: string | null;
-	reference: ProviderReference;
-	/**
-	 * Mirror lifecycle state (PAUSED freezes sync but keeps documents; DELETED: deleted in Outline, and its documents are cleared)
-	 */
-	state: OutlineCollectionMirrorState;
-	/**
-	 * Whether a clean full pass has completed since registration or the last resume
-	 */
-	syncStatus: OutlineCollectionSyncStatus;
-	/**
-	 * Outline url id (the short slug in collection URLs)
-	 */
-	urlId: string | null;
-};
+export type OutlineCollectionAction = "pause" | "resume" | "end";
 
-/**
- * An Outline collection the API key can see, offered in the add-collection picker
- */
-export type OutlineCollectionCandidate = {
-	/**
-	 * Whether this collection is already registered for mirroring
-	 */
-	alreadyMirrored: boolean;
-	/**
-	 * Outline collection id (UUID)
-	 */
-	collectionId: string;
-	/**
-	 * Collection color as configured in Outline
-	 */
-	color?: string;
-	/**
-	 * Collection description as shown in Outline
-	 */
-	description?: string;
-	/**
-	 * Collection icon as configured in Outline
-	 */
-	icon?: string;
-	/**
-	 * Collection name as shown in Outline
-	 */
-	name?: string;
-	/**
-	 * Outline url id (the short slug in collection URLs)
-	 */
-	urlId?: string;
-};
-
-export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
-
-export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
+export type OutlineCollectionReading = "importing" | "reading" | "paused" | "failed" | "not_found";
 
 export type OutlineComment = {
 	anchor?: string;
@@ -7986,34 +8253,10 @@ export type RefusedAnswer = {
 	reason: string;
 };
 
-/**
- * Register an Outline collection for mirroring (lands ENABLED + PENDING)
- */
-export type RegisterOutlineCollectionRequest = {
-	/**
-	 * Outline collection id (UUID)
-	 */
-	collectionId: string;
-};
-
 export type RegisterPasskeyRequest = {
 	challengeId: string;
 	credentialJson: string;
 	label: string;
-};
-
-/**
- * Allow-list a Slack channel (lands in PENDING)
- */
-export type RegisterSlackChannelRequest = {
-	/**
-	 * Optional human-readable channel name to store alongside the id
-	 */
-	channelName?: string;
-	/**
-	 * Slack public/private channel id (stable C… or G… id)
-	 */
-	slackChannelId: string;
 };
 
 /**
@@ -8150,6 +8393,20 @@ export type ReplaceConnectionTokenRequest = {
 };
 
 /**
+ * What the end of a repository removes and keeps
+ */
+export type RepositoryEnding = {
+	/**
+	 * What stays, in sentences
+	 */
+	keeps: Array<string>;
+	/**
+	 * Codes of the types of work that are removed from Hephaestus
+	 */
+	removes: Array<string>;
+};
+
+/**
  * Information about a git repository
  */
 export type RepositoryInfo = {
@@ -8172,6 +8429,20 @@ export type RepositoryReviewRequest = {
 };
 
 export type RepositorySelection = "ALL" | "SELECTED";
+
+/**
+ * One repository to include. It is refused if its name now names another repository
+ */
+export type RepositoryToInclude = {
+	/**
+	 * Full name, with the owner
+	 */
+	name: string;
+	/**
+	 * ID of the repository in GitHub
+	 */
+	nativeId: string;
+};
 
 export type ResearchConsent = {
 	granted: boolean;
@@ -10229,35 +10500,15 @@ export type SilentMode = {
 	reason?: string;
 };
 
-/**
- * A Slack channel the app can offer in the workspace channel picker
- */
-export type SlackChannelCandidate = {
-	/**
-	 * Whether Slack reports the channel as archived
-	 */
-	archived?: boolean;
-	/**
-	 * Current Slack channel name
-	 */
-	channelName: string;
-	/**
-	 * Existing Hephaestus monitoring state, if already allow-listed
-	 */
-	consentState?: SlackMonitoredChannelConsentState;
-	/**
-	 * Whether the app bot is already a member
-	 */
-	member?: boolean;
-	/**
-	 * Whether this is a private channel
-	 */
-	privateChannel?: boolean;
-	/**
-	 * Stable Slack channel id
-	 */
-	slackChannelId: string;
-};
+export type SlackChannelAction = "activate" | "pause" | "resume" | "end";
+
+export type SlackChannelConsent =
+	| "pending"
+	| "activating"
+	| "active"
+	| "paused"
+	| "revoked"
+	| "failed";
 
 /**
  * An immutable Slack channel consent-transition audit entry
@@ -10293,38 +10544,9 @@ export type SlackChannelConsentEvent = {
 	toState: SlackMonitoredChannelConsentState;
 };
 
-export type SlackChannelConsentTarget = "ACTIVE" | "PAUSED" | "REVOKED";
+export type SlackChannelConsentTarget = "active" | "paused";
 
-/**
- * An allow-listed Slack channel with its consent state
- */
-export type SlackMonitoredChannel = {
-	/**
-	 * When the in-channel consent announcement was posted (stamped on first activation)
-	 */
-	consentAnnouncedAt: string | null;
-	/**
-	 * Current per-channel consent lifecycle state
-	 */
-	consentState: SlackMonitoredChannelConsentState;
-	/**
-	 * When the channel was first discovered / allow-listed
-	 */
-	createdAt: string;
-	/**
-	 * Internal allow-list row id
-	 */
-	id: string;
-	reference: ProviderReference;
-	/**
-	 * Slack channel id (stable C…/G… id; the natural key)
-	 */
-	slackChannelId: string;
-	/**
-	 * ID of the Slack workspace that the channel belongs to
-	 */
-	slackTeamId: string;
-};
+export type SlackChannelReading = "waiting" | "importing" | "reading" | "paused" | "failed";
 
 export type SlackMonitoredChannelConsentState =
 	| "PENDING"
@@ -10993,6 +11215,27 @@ export type UpdateAccountStatusRequest = {
 export type UpdateAccountStatusRequestTargetStatus = "ACTIVE" | "BLOCKED";
 
 /**
+ * Activate, pause or resume a channel
+ */
+export type UpdateConnectionChannelRequest = {
+	/**
+	 * The consent that an admin asks for
+	 */
+	consent: SlackChannelConsentTarget;
+	/**
+	 * Optional text that is kept in the history of the consent
+	 */
+	reason?: string;
+};
+
+/**
+ * Pause or resume a collection. Its documents stay
+ */
+export type UpdateConnectionCollectionRequest = {
+	paused: boolean;
+};
+
+/**
  * Update what a workspace sets for the sending of its feedback. Null fields unchanged.
  */
 export type UpdateFeedbackSettingsRequest = {
@@ -11201,18 +11444,6 @@ export type UpdateOperatorStatementRequest = {
 };
 
 /**
- * Transition a mirrored Outline collection to a target mirror state (pause / resume)
- */
-export type UpdateOutlineCollectionStateRequest = {
-	/**
-	 * Target mirror state
-	 */
-	state: UpdateOutlineCollectionStateRequestTarget;
-};
-
-export type UpdateOutlineCollectionStateRequestTarget = "ENABLED" | "PAUSED";
-
-/**
  * Replaces the settings for personal conversations as a whole: null clears a value
  */
 export type UpdatePersonalAiSettingsRequest = {
@@ -11301,20 +11532,6 @@ export type UpdateReviewSettingsRequest = {
 
 export type UpdateSilentModeRequest = {
 	engaged: boolean;
-	reason?: string;
-};
-
-/**
- * Transition a Slack channel to a target consent state
- */
-export type UpdateSlackChannelConsentRequest = {
-	/**
-	 * Target consent state
-	 */
-	consentState: SlackChannelConsentTarget;
-	/**
-	 * Optional free-text reason recorded in the immutable audit trail
-	 */
 	reason?: string;
 };
 
@@ -22273,6 +22490,745 @@ export type GetOutlineApiKeyStatusResponses = {
 export type GetOutlineApiKeyStatusResponse =
 	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
 
+export type ListConnectionChannelsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels";
+};
+
+export type ListConnectionChannelsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionChannelsError =
+	ListConnectionChannelsErrors[keyof ListConnectionChannelsErrors];
+
+export type ListConnectionChannelsResponses = {
+	/**
+	 * Each included channel, also a paused one
+	 */
+	200: ConnectionChannelList;
+};
+
+export type ListConnectionChannelsResponse =
+	ListConnectionChannelsResponses[keyof ListConnectionChannelsResponses];
+
+export type IncludeConnectionChannelsData = {
+	body: IncludeChannelsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels";
+};
+
+export type IncludeConnectionChannelsErrors = {
+	/**
+	 * The request names no channel, too many, or one without an ID
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token or a scope no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionChannelsError =
+	IncludeConnectionChannelsErrors[keyof IncludeConnectionChannelsErrors];
+
+export type IncludeConnectionChannelsResponses = {
+	/**
+	 * Each channel of the request, included or refused
+	 */
+	200: IncludedChannels;
+};
+
+export type IncludeConnectionChannelsResponse =
+	IncludeConnectionChannelsResponses[keyof IncludeConnectionChannelsResponses];
+
+export type ListAvailableConnectionChannelsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/available";
+};
+
+export type ListAvailableConnectionChannelsErrors = {
+	/**
+	 * The search is too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Slack is not connected, or its token or a scope no longer works
+	 */
+	412: ProblemDetail;
+	/**
+	 * Slack gave no complete answer, or it limits requests
+	 */
+	502: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionChannelsError =
+	ListAvailableConnectionChannelsErrors[keyof ListAvailableConnectionChannelsErrors];
+
+export type ListAvailableConnectionChannelsResponses = {
+	/**
+	 * The channels. The answer is not cached
+	 */
+	200: AvailableChannels;
+};
+
+export type ListAvailableConnectionChannelsResponse =
+	ListAvailableConnectionChannelsResponses[keyof ListAvailableConnectionChannelsResponses];
+
+export type EndConnectionChannelData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type EndConnectionChannelErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the channel changed since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionChannelError =
+	EndConnectionChannelErrors[keyof EndConnectionChannelErrors];
+
+export type EndConnectionChannelResponses = {
+	/**
+	 * The connection does not include the channel anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionChannelResponse =
+	EndConnectionChannelResponses[keyof EndConnectionChannelResponses];
+
+export type GetConnectionChannelData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type GetConnectionChannelErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionChannelError =
+	GetConnectionChannelErrors[keyof GetConnectionChannelErrors];
+
+export type GetConnectionChannelResponses = {
+	/**
+	 * The channel
+	 */
+	200: ConnectionChannelDetail;
+};
+
+export type GetConnectionChannelResponse =
+	GetConnectionChannelResponses[keyof GetConnectionChannelResponses];
+
+export type UpdateConnectionChannelData = {
+	body: UpdateConnectionChannelRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}";
+};
+
+export type UpdateConnectionChannelErrors = {
+	/**
+	 * The consent is absent or not one that an admin can choose
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the consent cannot change to this state now
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionChannelError =
+	UpdateConnectionChannelErrors[keyof UpdateConnectionChannelErrors];
+
+export type UpdateConnectionChannelResponses = {
+	/**
+	 * The channel after the change
+	 */
+	200: ConnectionChannel;
+};
+
+export type UpdateConnectionChannelResponse =
+	UpdateConnectionChannelResponses[keyof UpdateConnectionChannelResponses];
+
+export type ListConnectionChannelConsentEventsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/channels/{nativeId}/consent-events";
+};
+
+export type ListConnectionChannelConsentEventsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID, or it does not include this channel
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionChannelConsentEventsError =
+	ListConnectionChannelConsentEventsErrors[keyof ListConnectionChannelConsentEventsErrors];
+
+export type ListConnectionChannelConsentEventsResponses = {
+	/**
+	 * Each change of consent, oldest first
+	 */
+	200: Array<SlackChannelConsentEvent>;
+};
+
+export type ListConnectionChannelConsentEventsResponse =
+	ListConnectionChannelConsentEventsResponses[keyof ListConnectionChannelConsentEventsResponses];
+
+export type ListConnectionCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections";
+};
+
+export type ListConnectionCollectionsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionCollectionsError =
+	ListConnectionCollectionsErrors[keyof ListConnectionCollectionsErrors];
+
+export type ListConnectionCollectionsResponses = {
+	/**
+	 * Each included collection, also a paused one
+	 */
+	200: ConnectionCollectionList;
+};
+
+export type ListConnectionCollectionsResponse =
+	ListConnectionCollectionsResponses[keyof ListConnectionCollectionsResponses];
+
+export type IncludeConnectionCollectionsData = {
+	body: IncludeCollectionsRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections";
+};
+
+export type IncludeConnectionCollectionsErrors = {
+	/**
+	 * The request names no collection, too many, or one without an ID
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Outline gave no usable answer
+	 */
+	502: ProblemDetail;
+	/**
+	 * Outline limits requests. Retry-After says how many seconds to wait
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionCollectionsError =
+	IncludeConnectionCollectionsErrors[keyof IncludeConnectionCollectionsErrors];
+
+export type IncludeConnectionCollectionsResponses = {
+	/**
+	 * Each collection of the request, included or refused
+	 */
+	200: IncludedCollections;
+};
+
+export type IncludeConnectionCollectionsResponse =
+	IncludeConnectionCollectionsResponses[keyof IncludeConnectionCollectionsResponses];
+
+export type ListAvailableConnectionCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: {
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/available";
+};
+
+export type ListAvailableConnectionCollectionsErrors = {
+	/**
+	 * The search is too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * Outline gave no usable answer
+	 */
+	502: ProblemDetail;
+	/**
+	 * Outline limits requests. Retry-After says how many seconds to wait
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionCollectionsError =
+	ListAvailableConnectionCollectionsErrors[keyof ListAvailableConnectionCollectionsErrors];
+
+export type ListAvailableConnectionCollectionsResponses = {
+	/**
+	 * The collections. The answer is not cached
+	 */
+	200: AvailableCollections;
+};
+
+export type ListAvailableConnectionCollectionsResponse =
+	ListAvailableConnectionCollectionsResponses[keyof ListAvailableConnectionCollectionsResponses];
+
+export type EndConnectionCollectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type EndConnectionCollectionErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or the collection was included again since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionCollectionError =
+	EndConnectionCollectionErrors[keyof EndConnectionCollectionErrors];
+
+export type EndConnectionCollectionResponses = {
+	/**
+	 * The connection does not include the collection anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionCollectionResponse =
+	EndConnectionCollectionResponses[keyof EndConnectionCollectionResponses];
+
+export type GetConnectionCollectionData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type GetConnectionCollectionErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionCollectionError =
+	GetConnectionCollectionErrors[keyof GetConnectionCollectionErrors];
+
+export type GetConnectionCollectionResponses = {
+	/**
+	 * The collection
+	 */
+	200: ConnectionCollectionDetail;
+};
+
+export type GetConnectionCollectionResponse =
+	GetConnectionCollectionResponses[keyof GetConnectionCollectionResponses];
+
+export type UpdateConnectionCollectionData = {
+	body: UpdateConnectionCollectionRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/collections/{nativeId}";
+};
+
+export type UpdateConnectionCollectionErrors = {
+	/**
+	 * The choice is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Outline connection with this ID, or it does not include this collection
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active
+	 */
+	409: ProblemDetail;
+	/**
+	 * The collection was deleted in Outline
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateConnectionCollectionError =
+	UpdateConnectionCollectionErrors[keyof UpdateConnectionCollectionErrors];
+
+export type UpdateConnectionCollectionResponses = {
+	/**
+	 * The collection after the change
+	 */
+	200: ConnectionCollection;
+};
+
+export type UpdateConnectionCollectionResponse =
+	UpdateConnectionCollectionResponses[keyof UpdateConnectionCollectionResponses];
+
+export type ListSlackOptOutsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/opt-outs";
+};
+
+export type ListSlackOptOutsErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no Slack connection with this ID
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOutsErrors];
+
+export type ListSlackOptOutsResponses = {
+	/**
+	 * Excluded senders, most recent exclusion first
+	 */
+	200: Array<SlackOptOut>;
+};
+
+export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
+
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
 	path: {
@@ -22370,6 +23326,261 @@ export type ReleaseConnectionProviderResourceCleanupResponses = {
 
 export type ReleaseConnectionProviderResourceCleanupResponse =
 	ReleaseConnectionProviderResourceCleanupResponses[keyof ReleaseConnectionProviderResourceCleanupResponses];
+
+export type ListConnectionRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories";
+};
+
+export type ListConnectionRepositoriesErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListConnectionRepositoriesError =
+	ListConnectionRepositoriesErrors[keyof ListConnectionRepositoriesErrors];
+
+export type ListConnectionRepositoriesResponses = {
+	/**
+	 * Each included repository, also one that GitHub does not show anymore
+	 */
+	200: ConnectionRepositoryList;
+};
+
+export type ListConnectionRepositoriesResponse =
+	ListConnectionRepositoriesResponses[keyof ListConnectionRepositoriesResponses];
+
+export type IncludeConnectionRepositoriesData = {
+	body: IncludeRepositoriesRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories";
+};
+
+export type IncludeConnectionRepositoriesErrors = {
+	/**
+	 * The request names no repository, too many, or one without an ID or a name
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or its repositories are chosen in GitHub
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type IncludeConnectionRepositoriesError =
+	IncludeConnectionRepositoriesErrors[keyof IncludeConnectionRepositoriesErrors];
+
+export type IncludeConnectionRepositoriesResponses = {
+	/**
+	 * Each repository of the request, included or refused
+	 */
+	200: IncludedRepositories;
+};
+
+export type IncludeConnectionRepositoriesResponse =
+	IncludeConnectionRepositoriesResponses[keyof IncludeConnectionRepositoriesResponses];
+
+export type ListAvailableConnectionRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query: {
+		q: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/available";
+};
+
+export type ListAvailableConnectionRepositoriesErrors = {
+	/**
+	 * The full name is absent or too long
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, or its repositories are chosen in GitHub
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListAvailableConnectionRepositoriesError =
+	ListAvailableConnectionRepositoriesErrors[keyof ListAvailableConnectionRepositoriesErrors];
+
+export type ListAvailableConnectionRepositoriesResponses = {
+	/**
+	 * The repository, or none. The answer is not cached
+	 */
+	200: AvailableRepositories;
+};
+
+export type ListAvailableConnectionRepositoriesResponse =
+	ListAvailableConnectionRepositoriesResponses[keyof ListAvailableConnectionRepositoriesResponses];
+
+export type EndConnectionRepositoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query: {
+		version: string;
+	};
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}";
+};
+
+export type EndConnectionRepositoryErrors = {
+	/**
+	 * The version is absent
+	 */
+	400: ProblemDetail;
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * The connection is not active, its repositories are chosen in GitHub, or the repository was included again since
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type EndConnectionRepositoryError =
+	EndConnectionRepositoryErrors[keyof EndConnectionRepositoryErrors];
+
+export type EndConnectionRepositoryResponses = {
+	/**
+	 * The connection does not include the repository anymore
+	 */
+	204: void;
+};
+
+export type EndConnectionRepositoryResponse =
+	EndConnectionRepositoryResponses[keyof EndConnectionRepositoryResponses];
+
+export type GetConnectionRepositoryData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+		nativeId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/repositories/{nativeId}";
+};
+
+export type GetConnectionRepositoryErrors = {
+	/**
+	 * The account is not an admin of this workspace
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no GitHub connection with this ID, or it does not include this repository
+	 */
+	404: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionRepositoryError =
+	GetConnectionRepositoryErrors[keyof GetConnectionRepositoryErrors];
+
+export type GetConnectionRepositoryResponses = {
+	/**
+	 * The repository
+	 */
+	200: ConnectionRepositoryDetail;
+};
+
+export type GetConnectionRepositoryResponse =
+	GetConnectionRepositoryResponses[keyof GetConnectionRepositoryResponses];
 
 export type GetConnectionSyncStatusData = {
 	body?: never;
@@ -25534,268 +26745,6 @@ export type GetMemberOnboardingLinkOptionsResponses = {
 
 export type GetMemberOnboardingLinkOptionsResponse =
 	GetMemberOnboardingLinkOptionsResponses[keyof GetMemberOnboardingLinkOptionsResponses];
-
-export type ListOutlineCollectionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections";
-};
-
-export type ListOutlineCollectionsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOutlineCollectionsError =
-	ListOutlineCollectionsErrors[keyof ListOutlineCollectionsErrors];
-
-export type ListOutlineCollectionsResponses = {
-	/**
-	 * Mirrored collections returned
-	 */
-	200: Array<OutlineCollection>;
-};
-
-export type ListOutlineCollectionsResponse =
-	ListOutlineCollectionsResponses[keyof ListOutlineCollectionsResponses];
-
-export type RegisterOutlineCollectionData = {
-	body: RegisterOutlineCollectionRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections";
-};
-
-export type RegisterOutlineCollectionErrors = {
-	/**
-	 * The collection ID is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A concurrent registration of the same collection won the race
-	 */
-	409: ProblemDetail;
-	/**
-	 * Outline does not know the requested collection id
-	 */
-	422: ProblemDetail;
-	/**
-	 * The Outline server could not be reached or answered with an error
-	 */
-	502: ProblemDetail;
-	/**
-	 * Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RegisterOutlineCollectionError =
-	RegisterOutlineCollectionErrors[keyof RegisterOutlineCollectionErrors];
-
-export type RegisterOutlineCollectionResponses = {
-	/**
-	 * Collection was already registered (idempotent repeat)
-	 */
-	200: OutlineCollection;
-	/**
-	 * Collection registered; the Location header points at the collection resource
-	 */
-	201: OutlineCollection;
-};
-
-export type RegisterOutlineCollectionResponse =
-	RegisterOutlineCollectionResponses[keyof RegisterOutlineCollectionResponses];
-
-export type ListOutlineCollectionCandidatesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/candidates";
-};
-
-export type ListOutlineCollectionCandidatesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * The Outline server could not be reached or answered with an error
-	 */
-	502: ProblemDetail;
-	/**
-	 * Outline limited the request rate. The Retry-After header carries the seconds to wait before retrying.
-	 */
-	503: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOutlineCollectionCandidatesError =
-	ListOutlineCollectionCandidatesErrors[keyof ListOutlineCollectionCandidatesErrors];
-
-export type ListOutlineCollectionCandidatesResponses = {
-	/**
-	 * Candidate collections returned (Cache-Control: no-store)
-	 */
-	200: Array<OutlineCollectionCandidate>;
-};
-
-export type ListOutlineCollectionCandidatesResponse =
-	ListOutlineCollectionCandidatesResponses[keyof ListOutlineCollectionCandidatesResponses];
-
-export type DeleteOutlineCollectionData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		collectionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}";
-};
-
-export type DeleteOutlineCollectionErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type DeleteOutlineCollectionError =
-	DeleteOutlineCollectionErrors[keyof DeleteOutlineCollectionErrors];
-
-export type DeleteOutlineCollectionResponses = {
-	/**
-	 * Collection removed and its mirrored documents erased
-	 */
-	204: void;
-};
-
-export type DeleteOutlineCollectionResponse =
-	DeleteOutlineCollectionResponses[keyof DeleteOutlineCollectionResponses];
-
-export type UpdateOutlineCollectionStateData = {
-	body: UpdateOutlineCollectionStateRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		collectionId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/outline/collections/{collectionId}";
-};
-
-export type UpdateOutlineCollectionStateErrors = {
-	/**
-	 * The target state is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The collection is not registered for this workspace, or the workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * The collection was deleted in Outline
-	 */
-	422: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateOutlineCollectionStateError =
-	UpdateOutlineCollectionStateErrors[keyof UpdateOutlineCollectionStateErrors];
-
-export type UpdateOutlineCollectionStateResponses = {
-	/**
-	 * Collection state after the transition returned
-	 */
-	200: OutlineCollection;
-};
-
-export type UpdateOutlineCollectionStateResponse =
-	UpdateOutlineCollectionStateResponses[keyof UpdateOutlineCollectionStateResponses];
 
 export type GetWorkspacePasskeyPolicyData = {
 	body?: never;
@@ -31260,289 +32209,6 @@ export type GetWorkspaceSetupResponses = {
 
 export type GetWorkspaceSetupResponse =
 	GetWorkspaceSetupResponses[keyof GetWorkspaceSetupResponses];
-
-export type ListSlackChannelsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels";
-};
-
-export type ListSlackChannelsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelsError = ListSlackChannelsErrors[keyof ListSlackChannelsErrors];
-
-export type ListSlackChannelsResponses = {
-	/**
-	 * Each channel that the workspace allows, with its consent state
-	 */
-	200: Array<SlackMonitoredChannel>;
-};
-
-export type ListSlackChannelsResponse =
-	ListSlackChannelsResponses[keyof ListSlackChannelsResponses];
-
-export type RegisterSlackChannelData = {
-	body: RegisterSlackChannelRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels";
-};
-
-export type RegisterSlackChannelErrors = {
-	/**
-	 * The channel ID is absent or not valid
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * Slack is not connected for this workspace
-	 */
-	404: ProblemDetail;
-	/**
-	 * Slack is not connected, or its token no longer works
-	 */
-	412: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RegisterSlackChannelError =
-	RegisterSlackChannelErrors[keyof RegisterSlackChannelErrors];
-
-export type RegisterSlackChannelResponses = {
-	/**
-	 * The channel was already on the list
-	 */
-	200: SlackMonitoredChannel;
-	/**
-	 * The channel is new on the list and waits for consent
-	 */
-	201: SlackMonitoredChannel;
-};
-
-export type RegisterSlackChannelResponse =
-	RegisterSlackChannelResponses[keyof RegisterSlackChannelResponses];
-
-export type ListSlackChannelCandidatesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/candidates";
-};
-
-export type ListSlackChannelCandidatesErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelCandidatesError =
-	ListSlackChannelCandidatesErrors[keyof ListSlackChannelCandidatesErrors];
-
-export type ListSlackChannelCandidatesResponses = {
-	/**
-	 * Each channel that Slack returned. The list is empty if Slack is not connected or gives no answer.
-	 */
-	200: Array<SlackChannelCandidate>;
-};
-
-export type ListSlackChannelCandidatesResponse =
-	ListSlackChannelCandidatesResponses[keyof ListSlackChannelCandidatesResponses];
-
-export type ListSlackOptOutsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/opt-outs";
-};
-
-export type ListSlackOptOutsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace does not exist, or the account cannot open it
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackOptOutsError = ListSlackOptOutsErrors[keyof ListSlackOptOutsErrors];
-
-export type ListSlackOptOutsResponses = {
-	/**
-	 * Excluded senders, most recent exclusion first
-	 */
-	200: Array<SlackOptOut>;
-};
-
-export type ListSlackOptOutsResponse = ListSlackOptOutsResponses[keyof ListSlackOptOutsResponses];
-
-export type UpdateSlackChannelConsentData = {
-	body: UpdateSlackChannelConsentRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		slackChannelId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}";
-};
-
-export type UpdateSlackChannelConsentErrors = {
-	/**
-	 * The consent state is absent or not one that an admin can choose
-	 */
-	400: ProblemDetail;
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no channel with this ID, or Slack is not connected
-	 */
-	404: ProblemDetail;
-	/**
-	 * The channel cannot change from its current state to this one
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateSlackChannelConsentError =
-	UpdateSlackChannelConsentErrors[keyof UpdateSlackChannelConsentErrors];
-
-export type UpdateSlackChannelConsentResponses = {
-	/**
-	 * The channel after the change
-	 */
-	200: SlackMonitoredChannel;
-};
-
-export type UpdateSlackChannelConsentResponse =
-	UpdateSlackChannelConsentResponses[keyof UpdateSlackChannelConsentResponses];
-
-export type ListSlackChannelConsentEventsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		slackChannelId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/slack/channels/{slackChannelId}/consent-events";
-};
-
-export type ListSlackChannelConsentEventsErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no channel with this ID
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListSlackChannelConsentEventsError =
-	ListSlackChannelConsentEventsErrors[keyof ListSlackChannelConsentEventsErrors];
-
-export type ListSlackChannelConsentEventsResponses = {
-	/**
-	 * Each change of consent, oldest first
-	 */
-	200: Array<SlackChannelConsentEvent>;
-};
-
-export type ListSlackChannelConsentEventsResponse =
-	ListSlackChannelConsentEventsResponses[keyof ListSlackChannelConsentEventsResponses];
 
 export type RevokeSlackPersonalContextData = {
 	body?: never;
