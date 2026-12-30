@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.RawObservationAccess;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.util.UUID;
@@ -33,7 +34,8 @@ import org.springframework.modulith.NamedInterface;
             @UniqueConstraint(
                     name = "uk_problem_subject",
                     columnNames = {"workspace_id", "item_id", "practice_id", "about_account_id", "about_role", "key"})
-        })
+        },
+        indexes = @Index(name = "idx_problem_practice", columnList = "workspace_id,practice_id"))
 @Getter
 @Builder
 @NoArgsConstructor
