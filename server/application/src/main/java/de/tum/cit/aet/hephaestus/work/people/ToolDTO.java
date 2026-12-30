@@ -18,9 +18,10 @@ public record ToolDTO(
 
         @Nullable
         @Schema(
-                description = "Whether your access covers a connection of this tool, or you see a place of it. You may still"
-                        + " see no work there. False if the tool only takes work that members submit; absent for an"
-                        + " instance admin who is not a member")
+                description =
+                        "Whether your access covers a connection of this tool, or you see a place of it. You may still"
+                                + " see no work there. False if the tool only takes work that members submit; absent for an"
+                                + " instance admin who is not a member")
         Boolean connected,
 
         @NonNull List<PlaceKindDTO> placeKinds,
