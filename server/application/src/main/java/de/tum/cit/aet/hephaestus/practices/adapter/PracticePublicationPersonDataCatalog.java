@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -25,7 +26,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@PersonDataStores({"practice_version", "practice_version_publication"})
+@PersonDataStores({"practice_version", "practice_version_publication", "workflow_decision"})
 @ErasesColumns("practice_version_publication.published_by_account_id")
 public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
     private final NamedParameterJdbcTemplate jdbc;
@@ -43,7 +44,16 @@ public class PracticePublicationPersonDataCatalog implements PersonDataCatalog {
                         "id,workspace_id,practice_id,number,name,created_by_account_id,created_at",
                         "id,workspace_id",
                         "created_by_account_id=NULL"),
-                new Publications(jdbc, mapper));
+                new Publications(jdbc, mapper),
+                new LiveJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "workflow_decision",
+                        "workflow_decision",
+                        "t.admin_id=:account",
+                        "workspace_id,workflow_key,revision,changed_at",
+                        "workspace_id,workflow_key,revision",
+                        "admin_id=NULL"));
     }
 
     private record Publications(NamedParameterJdbcTemplate jdbc, ObjectMapper mapper)

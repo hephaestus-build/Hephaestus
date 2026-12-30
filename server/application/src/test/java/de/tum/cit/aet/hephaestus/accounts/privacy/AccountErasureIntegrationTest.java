@@ -939,6 +939,14 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         long otherAuthored = authoredVersion(workspace, "other-authored", otherId);
         long corrected = correction(authored, targetId);
         long otherCorrected = correction(otherAuthored, otherId);
+        var decisions = PostgreSQLTestContainer.ownerJdbc();
+        decisions.update(
+                "INSERT INTO workflow_head(workspace_id,workflow_key,setting_revision) VALUES (?,'privacy',3)",
+                workspace.getId());
+        String action = "INSERT INTO workflow_decision(workspace_id,workflow_key,revision,changed_at,admin_id,setting)"
+                + " VALUES (?,'privacy',?,now(),?,'{}')";
+        decisions.update(action, workspace.getId(), 1, targetId);
+        decisions.update(action, workspace.getId(), 2, otherId);
         List<String> targetBuckets = List.of("review-request:acct:" + targetId, "export:acct:" + targetId);
         List<String> keptBuckets = List.of(
                 "review-request:acct:" + otherId,
@@ -962,6 +970,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.path("id").asLong()).isEqualTo(authored);
                     assertThat(row.path("created_by_account_id").asLong()).isEqualTo(targetId);
                 });
+        assertThat(export.path("stores").path("workflow_decision"))
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.path("revision").asInt()).isEqualTo(1);
+                    assertThat(row.has("setting")).isFalse();
+                    assertThat(row.has("adoption")).isFalse();
+                });
         assertThat(export.path("stores").path("practice_version_publication"))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("reason").asString()).isEqualTo("Published by " + targetId));
@@ -980,6 +995,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         personalInstallation + " Target-Login", activeInstallation + " target-login");
 
         long afterThePreview = correction(corrected, targetId);
+        decisions.update(action, workspace.getId(), 3, targetId);
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -988,6 +1004,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         String author = "SELECT created_by_account_id FROM practice_version WHERE id=?";
         assertThat(jdbc.queryForObject(author, Long.class, authored)).isNull();
         assertThat(jdbc.queryForObject(author, Long.class, otherAuthored)).isEqualTo(otherId);
+        assertThat(decisions.queryForList(
+                        "SELECT admin_id FROM workflow_decision WHERE workspace_id=? AND workflow_key='privacy' ORDER BY revision",
+                        Long.class,
+                        workspace.getId()))
+                .containsExactly(null, otherId, null);
         assertThat(publication(corrected))
                 .as("the publication stays without the person")
                 .containsExactly(null, "SAME", "Published by " + targetId, Long.toString(authored));
