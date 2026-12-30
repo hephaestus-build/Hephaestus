@@ -57,6 +57,22 @@ spec:
       enableServiceLinks: false
       securityContext:
         {{- include "hephaestus.podSecurityContext" (dict "user" 1000 "group" 1000) | nindent 8 }}
+      # The engine cancels provider requests after half of its stop time, and one request takes up to 150 seconds.
+      terminationGracePeriodSeconds: 360
+      initContainers:
+        # A sidecar stops after the engine. Without its executor, a stopping engine records a running review as failed.
+        - name: executor
+          restartPolicy: Always
+          image: {{ $image | quote }}
+          command: ["node", "supervisor.ts"]
+          securityContext:
+            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
+          resources:
+            requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 64Mi }
+            limits: { cpu: "2", memory: 1Gi, ephemeral-storage: 128Mi }
+          volumeMounts:
+            - name: sockets
+              mountPath: /tmp
       containers:
         - name: engine
           image: {{ $image | quote }}
@@ -71,9 +87,19 @@ spec:
             {{- range list "MODEL_BINDINGS" "WORKERD_CLUSTER_BUCKET" "WORKERD_CLUSTER_KEY" "AWS_ENDPOINT_URL_S3" "AWS_REGION" "AWS_ACCESS_KEY_ID" "AWS_SECRET_ACCESS_KEY" }}
             {{- include "hephaestus.secretEnv" (dict "root" $ "env" . "key" (printf "HEPHAESTUS_RUNTIME_%s" .)) | nindent 12 }}
             {{- end }}
+            - name: WORKERD_CLUSTER_STOP_TIMEOUT_MS
+              value: "320000"
           ports:
             - name: runtime
               containerPort: 8787
+          livenessProbe:
+            # The engine refuses a request without a token and still answers 200. A lost bucket does not restart it.
+            httpGet:
+              path: /
+              port: runtime
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 4
           readinessProbe:
             # The cluster port stays on loopback. Workerd returns 503 when it loses the bucket lease.
             exec:
@@ -94,17 +120,6 @@ spec:
               subPath: model-networks.capnp
               readOnly: true
             {{- end }}
-        - name: executor
-          image: {{ $image | quote }}
-          command: ["node", "supervisor.ts"]
-          securityContext:
-            {{- include "hephaestus.containerSecurityContext" . | nindent 12 }}
-          resources:
-            requests: { cpu: 250m, memory: 256Mi, ephemeral-storage: 64Mi }
-            limits: { cpu: "2", memory: 1Gi, ephemeral-storage: 128Mi }
-          volumeMounts:
-            - name: sockets
-              mountPath: /tmp
       volumes:
         {{- if .Values.networkPolicy.modelEndpoints }}
         - name: model-networks

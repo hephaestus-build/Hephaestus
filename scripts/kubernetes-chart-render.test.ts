@@ -67,9 +67,16 @@ await test("the private runtime separates the executor, model bindings and evide
 	const image = prepared.images.runtime;
 	const resources = rendered(base);
 	const runtime = workload(resources, "runtime");
-	const [engine, executor] = containers(runtime);
+	const engine = container(runtime);
+	const [executor] = list(get(podSpec(runtime), "initContainers"));
 	assert.equal(get(engine, "image"), image);
 	assert.equal(get(executor, "name"), "executor");
+	// Kubernetes stops a sidecar after the engine, which needs it until its reviews end.
+	assert.equal(get(executor, "restartPolicy"), "Always");
+	const stop = Number(envValue(runtime, "WORKERD_CLUSTER_STOP_TIMEOUT_MS")) / 1000;
+	// The engine cancels provider requests after half of its stop time. One request takes up to 150 seconds.
+	assert.ok(stop / 2 > 150);
+	assert.ok(Number(get(podSpec(runtime), "terminationGracePeriodSeconds")) > stop);
 	assert.equal(get(podSpec(runtime), "automountServiceAccountToken"), false);
 	assert.deepEqual(secretKeysOf(executor), []);
 	assert.ok(secretKeysOf(engine).includes("HEPHAESTUS_RUNTIME_MODEL_BINDINGS"));
@@ -1035,7 +1042,7 @@ await test("only configured model networks reach the runtime, never the SCM or m
 		get(config, "data", "model-networks.capnp"),
 		'const allowed :List(Text) = ["public","10.20.0.0/16"];',
 	);
-	const [engine, executor] = containers(workload(resources, "runtime"));
+	const [executor, engine] = containers(workload(resources, "runtime"));
 	assert.match(JSON.stringify(engine), /model-networks\.capnp/u);
 	assert.doesNotMatch(JSON.stringify(executor), /model-networks\.capnp/u);
 	for (const refused of [

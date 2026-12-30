@@ -1474,6 +1474,9 @@ groups:
           or
           max by (namespace, pod, container) (kube_pod_container_status_terminated_reason{reason="OOMKilled"}) == 1
           or
+          max by (namespace, pod, container) (kube_pod_init_container_status_last_terminated_reason{reason="OOMKilled"}) == 1
+          and on (namespace, pod, container) increase(kube_pod_init_container_status_restarts_total[15m]) > 0
+          or
           max by (namespace, pod, container) (increase(container_oom_events_total{container!="",container!="POD"}[15m])) > 0
         labels:
           severity: warning
@@ -1537,9 +1540,11 @@ groups:
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusRuntimeRestarting
         expr: >-
-          increase(kube_pod_container_status_restarts_total{container=~"engine|executor"}[1h]) >= 3
+          increase(kube_pod_container_status_restarts_total{container="engine"}[1h]) >= 3
+          and on (namespace, pod) kube_pod_init_container_status_restarts_total{container="executor"}
+          or
+          increase(kube_pod_init_container_status_restarts_total{container="executor"}[1h]) >= 3
           and on (namespace, pod) kube_pod_container_status_restarts_total{container="engine"}
-          and on (namespace, pod) kube_pod_container_status_restarts_total{container="executor"}
         labels:
           severity: warning
         annotations:
