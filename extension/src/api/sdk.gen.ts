@@ -25,9 +25,6 @@ import type {
 	ActivatePracticeDraftData,
 	ActivatePracticeDraftErrors,
 	ActivatePracticeDraftResponses,
-	AddLabelToTeamData,
-	AddLabelToTeamErrors,
-	AddLabelToTeamResponses,
 	AddRepositoryToMonitorData,
 	AddRepositoryToMonitorErrors,
 	AddRepositoryToMonitorResponses,
@@ -554,6 +551,9 @@ import type {
 	GetMentoringPlanVersionData,
 	GetMentoringPlanVersionErrors,
 	GetMentoringPlanVersionResponses,
+	GetMyPersonData,
+	GetMyPersonErrors,
+	GetMyPersonResponses,
 	GetMyReviewCallData,
 	GetMyReviewCallErrors,
 	GetMyReviewCallResponses,
@@ -1139,9 +1139,6 @@ import type {
 	ReleaseResearchDatasetData,
 	ReleaseResearchDatasetErrors,
 	ReleaseResearchDatasetResponses,
-	RemoveLabelFromTeamData,
-	RemoveLabelFromTeamErrors,
-	RemoveLabelFromTeamResponses,
 	RemoveMemberData,
 	RemoveMemberErrors,
 	RemoveMemberResponses,
@@ -1154,6 +1151,9 @@ import type {
 	RemovePasskeyData,
 	RemovePasskeyErrors,
 	RemovePasskeyResponses,
+	RemovePersonMembershipData,
+	RemovePersonMembershipErrors,
+	RemovePersonMembershipResponses,
 	RemoveRepositoryToMonitorData,
 	RemoveRepositoryToMonitorErrors,
 	RemoveRepositoryToMonitorResponses,
@@ -1214,6 +1214,9 @@ import type {
 	ResetGroupToCatalogData,
 	ResetGroupToCatalogErrors,
 	ResetGroupToCatalogResponses,
+	ResetPersonRoleData,
+	ResetPersonRoleErrors,
+	ResetPersonRoleResponses,
 	ResetPracticeToCatalogData,
 	ResetPracticeToCatalogErrors,
 	ResetPracticeToCatalogResponses,
@@ -1289,6 +1292,9 @@ import type {
 	SetOwnMilestoneData,
 	SetOwnMilestoneErrors,
 	SetOwnMilestoneResponses,
+	SetPersonMembershipData,
+	SetPersonMembershipErrors,
+	SetPersonMembershipResponses,
 	SetPracticeCaseExpectedData,
 	SetPracticeCaseExpectedErrors,
 	SetPracticeCaseExpectedResponses,
@@ -1376,6 +1382,12 @@ import type {
 	UpdatePasskeyProtectionData,
 	UpdatePasskeyProtectionErrors,
 	UpdatePasskeyProtectionResponses,
+	UpdatePersonAccountData,
+	UpdatePersonAccountErrors,
+	UpdatePersonAccountResponses,
+	UpdatePersonData,
+	UpdatePersonErrors,
+	UpdatePersonResponses,
 	UpdatePracticeData,
 	UpdatePracticeErrors,
 	UpdatePracticeGroupData,
@@ -1397,9 +1409,6 @@ import type {
 	UpdatePublicUsagePolicyData,
 	UpdatePublicUsagePolicyErrors,
 	UpdatePublicUsagePolicyResponses,
-	UpdateRepositoryVisibilityData,
-	UpdateRepositoryVisibilityErrors,
-	UpdateRepositoryVisibilityResponses,
 	UpdateResearchConsentData,
 	UpdateResearchConsentErrors,
 	UpdateResearchConsentResponses,
@@ -9151,6 +9160,8 @@ export const updateWorkspacePasskeyPolicy = <ThrowOnError extends boolean = fals
 
 /**
  * List members and accounts that no member linked, by name, with the memberships that you can see
+ *
+ * Workspace admins also get hidden people, and people who left if they ask for them. An instance admin who is not a member of the workspace gets its members, with no places. Repeat place, tool or unlinked to get the people of any of them. unlinked takes a tool and gives the members who have not linked an account on each of its connected servers; only for workspace admins who are members.
  */
 export const listPeople = <ThrowOnError extends boolean = false>(
 	options: Options<ListPeopleData, ThrowOnError>,
@@ -9164,6 +9175,24 @@ export const listPeople = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/people",
+		...options,
+	});
+
+/**
+ * Read yourself, with the accounts that you linked and those that you can still link
+ */
+export const getMyPerson = <ThrowOnError extends boolean = false>(
+	options: Options<GetMyPersonData, ThrowOnError>,
+): RequestResult<GetMyPersonResponses, GetMyPersonErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetMyPersonResponses, GetMyPersonErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/me",
 		...options,
 	});
 
@@ -9182,6 +9211,130 @@ export const getPerson = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/people/{personKey}",
+		...options,
+	});
+
+/**
+ * Hide a person from the members, or show them again
+ *
+ * A hidden person is in no list and in no activity that members see. Admins still see them.
+ */
+export const updatePerson = <ThrowOnError extends boolean = false>(
+	options: Options<UpdatePersonData, ThrowOnError>,
+): RequestResult<UpdatePersonResponses, UpdatePersonErrors, ThrowOnError> =>
+	(options.client ?? client).patch<UpdatePersonResponses, UpdatePersonErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Mark an account as automated, or take the mark back
+ *
+ * Refused with 409 if the tool itself says that the account is automated.
+ */
+export const updatePersonAccount = <ThrowOnError extends boolean = false>(
+	options: Options<UpdatePersonAccountData, ThrowOnError>,
+): RequestResult<UpdatePersonAccountResponses, UpdatePersonAccountErrors, ThrowOnError> =>
+	(options.client ?? client).patch<
+		UpdatePersonAccountResponses,
+		UpdatePersonAccountErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}/accounts/{accountKey}",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Remove a member from the workspace
+ *
+ * Give the person a role to bring them back. The invitation link of the workspace stops working too, and only a new link replaces it.
+ */
+export const removePersonMembership = <ThrowOnError extends boolean = false>(
+	options: Options<RemovePersonMembershipData, ThrowOnError>,
+): RequestResult<RemovePersonMembershipResponses, RemovePersonMembershipErrors, ThrowOnError> =>
+	(options.client ?? client).delete<
+		RemovePersonMembershipResponses,
+		RemovePersonMembershipErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}/membership",
+		...options,
+	});
+
+/**
+ * Give a member another role, or bring back somebody who left
+ *
+ * The role stays as you set it: the connected tool no longer changes it. Only an owner gives or takes the owner role, and the last owner keeps it.
+ */
+export const setPersonMembership = <ThrowOnError extends boolean = false>(
+	options: Options<SetPersonMembershipData, ThrowOnError>,
+): RequestResult<SetPersonMembershipResponses, SetPersonMembershipErrors, ThrowOnError> =>
+	(options.client ?? client).put<
+		SetPersonMembershipResponses,
+		SetPersonMembershipErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}/membership",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Let the connected tool decide a member's role again
+ *
+ * The role stays until the next sync of the organization or group. Refused for an owner.
+ */
+export const resetPersonRole = <ThrowOnError extends boolean = false>(
+	options: Options<ResetPersonRoleData, ThrowOnError>,
+): RequestResult<ResetPersonRoleResponses, ResetPersonRoleErrors, ThrowOnError> =>
+	(options.client ?? client).delete<ResetPersonRoleResponses, ResetPersonRoleErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/people/{personKey}/membership/role",
 		...options,
 	});
 
@@ -12526,7 +12679,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List teams
  *
- * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository and its labels when Hephaestus confirms that every current member can read it on the provider.
+ * Workspace admins can list all teams. The team list for members omits hidden teams and their subteams. Members see a secret team only when they are in it. A private group is not a secret team. Members see a repository when Hephaestus confirms that every current member can read it on the provider.
  */
 export const getAllTeams = <ThrowOnError extends boolean = false>(
 	options: Options<GetAllTeamsData, ThrowOnError>,
@@ -12572,77 +12725,9 @@ export const updateTeamVisibility = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Remove a repository label from a team
- */
-export const removeLabelFromTeam = <ThrowOnError extends boolean = false>(
-	options: Options<RemoveLabelFromTeamData, ThrowOnError>,
-): RequestResult<RemoveLabelFromTeamResponses, RemoveLabelFromTeamErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RemoveLabelFromTeamResponses,
-		RemoveLabelFromTeamErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
-		...options,
-	});
-
-/**
- * Add a repository label to a team
- */
-export const addLabelToTeam = <ThrowOnError extends boolean = false>(
-	options: Options<AddLabelToTeamData, ThrowOnError>,
-): RequestResult<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError> =>
-	(options.client ?? client).put<AddLabelToTeamResponses, AddLabelToTeamErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams/{teamId}/labels/{labelId}",
-		...options,
-	});
-
-/**
- * Show or hide a repository in this team's activity
- */
-export const updateRepositoryVisibility = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateRepositoryVisibilityData, ThrowOnError>,
-): RequestResult<
-	UpdateRepositoryVisibilityResponses,
-	UpdateRepositoryVisibilityErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).patch<
-		UpdateRepositoryVisibilityResponses,
-		UpdateRepositoryVisibilityErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/teams/{teamId}/repositories/{repositoryId}/visibility",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * List the tools that you can see, with each tool's words for places, roles and activities
+ *
+ * An instance admin who is not a member of the workspace gets every tool that Hephaestus knows, and not which of them the workspace uses.
  */
 export const listTools = <ThrowOnError extends boolean = false>(
 	options: Options<ListToolsData, ThrowOnError>,

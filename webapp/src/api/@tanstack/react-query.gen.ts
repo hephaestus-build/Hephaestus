@@ -81,7 +81,6 @@ export { acceptPracticeReleaseMutation } from "./react-query/acceptPracticeRelea
 export { acknowledgeCatalogGroupMutation } from "./react-query/acknowledgeCatalogGroup.gen.js";
 export { acknowledgeCatalogPracticeMutation } from "./react-query/acknowledgeCatalogPractice.gen.js";
 export { activatePracticeDraftMutation } from "./react-query/activatePracticeDraft.gen.js";
-export { addLabelToTeamMutation } from "./react-query/addLabelToTeam.gen.js";
 export { addRepositoryToMonitorMutation } from "./react-query/addRepositoryToMonitor.gen.js";
 export { adminCheckReleaseMutation } from "./react-query/adminCheckRelease.gen.js";
 export { adminClearNewWorkspaceLlmBudgetMutation } from "./react-query/adminClearNewWorkspaceLlmBudget.gen.js";
@@ -489,6 +488,7 @@ export {
 	getMentoringPlanVersionOptions,
 	getMentoringPlanVersionQueryKey,
 } from "./react-query/getMentoringPlanVersion.gen.js";
+export { getMyPersonOptions, getMyPersonQueryKey } from "./react-query/getMyPerson.gen.js";
 export {
 	getMyReviewCallOptions,
 	getMyReviewCallQueryKey,
@@ -1111,11 +1111,11 @@ export { registerSlackChannelMutation } from "./react-query/registerSlackChannel
 export { releaseConnectionProviderResourceCleanupMutation } from "./react-query/releaseConnectionProviderResourceCleanup.gen.js";
 export { releaseOrphanProviderResourceCleanupMutation } from "./react-query/releaseOrphanProviderResourceCleanup.gen.js";
 export { releaseResearchDatasetMutation } from "./react-query/releaseResearchDataset.gen.js";
-export { removeLabelFromTeamMutation } from "./react-query/removeLabelFromTeam.gen.js";
 export { removeMemberMutation } from "./react-query/removeMember.gen.js";
 export { removeMentoringPlanContactMutation } from "./react-query/removeMentoringPlanContact.gen.js";
 export { removeModelAssignmentMutation } from "./react-query/removeModelAssignment.gen.js";
 export { removePasskeyMutation } from "./react-query/removePasskey.gen.js";
+export { removePersonMembershipMutation } from "./react-query/removePersonMembership.gen.js";
 export { removeRepositoryToMonitorMutation } from "./react-query/removeRepositoryToMonitor.gen.js";
 export { removeResultMarkMutation } from "./react-query/removeResultMark.gen.js";
 export { removeStoppedGitLabProjectMutation } from "./react-query/removeStoppedGitLabProject.gen.js";
@@ -1136,6 +1136,7 @@ export { resetCatalogGroupMutation } from "./react-query/resetCatalogGroup.gen.j
 export { resetCatalogOrderMutation } from "./react-query/resetCatalogOrder.gen.js";
 export { resetCatalogPracticeMutation } from "./react-query/resetCatalogPractice.gen.js";
 export { resetGroupToCatalogMutation } from "./react-query/resetGroupToCatalog.gen.js";
+export { resetPersonRoleMutation } from "./react-query/resetPersonRole.gen.js";
 export { resetPracticeToCatalogMutation } from "./react-query/resetPracticeToCatalog.gen.js";
 export {
 	resolveReviewContextOptions,
@@ -1167,6 +1168,7 @@ export { setMentoringPlanAudienceMutation } from "./react-query/setMentoringPlan
 export { setMentoringPlanContactMutation } from "./react-query/setMentoringPlanContact.gen.js";
 export { setMentoringPlanStatusMutation } from "./react-query/setMentoringPlanStatus.gen.js";
 export { setOwnMilestoneMutation } from "./react-query/setOwnMilestone.gen.js";
+export { setPersonMembershipMutation } from "./react-query/setPersonMembership.gen.js";
 export { setPracticeCaseExpectedMutation } from "./react-query/setPracticeCaseExpected.gen.js";
 export { setPracticeFeedbackModeMutation } from "./react-query/setPracticeFeedbackMode.gen.js";
 export { setPracticeStateMutation } from "./react-query/setPracticeState.gen.js";
@@ -1196,6 +1198,8 @@ export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemb
 export { updateNotificationPreferencesMutation } from "./react-query/updateNotificationPreferences.gen.js";
 export { updateOutlineCollectionStateMutation } from "./react-query/updateOutlineCollectionState.gen.js";
 export { updatePasskeyProtectionMutation } from "./react-query/updatePasskeyProtection.gen.js";
+export { updatePersonMutation } from "./react-query/updatePerson.gen.js";
+export { updatePersonAccountMutation } from "./react-query/updatePersonAccount.gen.js";
 export { updatePracticeMutation } from "./react-query/updatePractice.gen.js";
 export { updatePracticeGroupMutation } from "./react-query/updatePracticeGroup.gen.js";
 export { updatePracticeSettingsMutation } from "./react-query/updatePracticeSettings.gen.js";
@@ -1203,7 +1207,6 @@ export { updateProductFeedbackDestinationsMutation } from "./react-query/updateP
 export { updateProductFeedbackSharingMutation } from "./react-query/updateProductFeedbackSharing.gen.js";
 export { updatePublicActivityObjectionMutation } from "./react-query/updatePublicActivityObjection.gen.js";
 export { updatePublicUsagePolicyMutation } from "./react-query/updatePublicUsagePolicy.gen.js";
-export { updateRepositoryVisibilityMutation } from "./react-query/updateRepositoryVisibility.gen.js";
 export { updateResearchConsentMutation } from "./react-query/updateResearchConsent.gen.js";
 export { updateReviewBatchStatusMutation } from "./react-query/updateReviewBatchStatus.gen.js";
 export { updateReviewScheduleMutation } from "./react-query/updateReviewSchedule.gen.js";
