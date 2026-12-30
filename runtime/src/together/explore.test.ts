@@ -321,3 +321,26 @@ await test("a private point that the answer is not about stays open in both plac
 	protocol.spoken(other, mentor, "m1", "Who would have to know about it?");
 	assert.equal(other.entries["P1|maya|private"]?.state, "said");
 });
+
+await test("the place and the names of a finding come from its statement and its quotes", () => {
+	assert.deepEqual(
+		protocol.placeOf(
+			"exportTrips (src/export.ts line 13) hides it, so `nightly` and retry() go on.",
+		),
+		{ where: [{ path: "src/export.ts", line: 13 }], names: ["nightly", "retry", "exportTrips"] },
+	);
+	assert.deepEqual(
+		protocol.placeOf("The change in src/csv.ts has no test.", [
+			{ path: "src/csv.ts", line: 5, quote: "when(trip_id).then(toCsv)" },
+		]),
+		{ where: [{ path: "src/csv.ts", line: 5 }], names: ["trip_id", "toCsv"] },
+	);
+	// Plain words are no names: every text could have them.
+	assert.deepEqual(
+		protocol.placeOf("The description gives no reason, e.g. for 02:00 and/or later."),
+		{
+			where: [],
+			names: [],
+		},
+	);
+});
