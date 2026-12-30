@@ -109,7 +109,8 @@ record WorkItemQuery(SortedMap<String, String> values) {
             // stored.
             if (!"review".equals(get("waits"))) throw new InvalidInputException("Use olderThan with waits=review.");
             // ADR 0202 rule 3: the age of a request is a fact of the work. It never selects the work of another person.
-            if (!"me".equals(values.getOrDefault("waitsFor", "me")) || !"me".equals(values.getOrDefault("person", "me")))
+            if (!"me".equals(values.getOrDefault("waitsFor", "me"))
+                    || !"me".equals(values.getOrDefault("person", "me")))
                 throw new InvalidInputException("The age of a review request is not a filter for another person.");
             olderThan();
         }

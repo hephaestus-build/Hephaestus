@@ -270,7 +270,10 @@ class WorkItemControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
-        get(workspace, "/counts" + old + "&by=person").expectStatus().isBadRequest().expectBody(Void.class);
+        get(workspace, "/counts" + old + "&by=person")
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
         get(workspace, "/durations").expectStatus().isBadRequest().expectBody(Void.class);
 
         // Hidden stays hidden when the account is no longer linked.
