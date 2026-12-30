@@ -1,15 +1,18 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { beforeAll, beforeEach, expect, it } from "vitest";
+import type { SavedCase } from "@/api/types.gen";
 import {
 	callDetails,
 	callJournal,
 	reviewCall,
 } from "@/areas/reviews/admin/practice-reviews/review-call-fixtures";
 import { detailSearch } from "@/components/patterns/details/drawer/detail-stack";
+import type { Wire } from "@/lib/dates";
 import { stringifySearch } from "@/lib/router-search";
 import { definitionOf } from "@/mocks/fixtures/practice";
 import { server } from "@/mocks/server";
+import { exampleWireReference } from "@/stories/integrations/test-data";
 import { loadRouteCode, renderRouteAt, ROUTE_RENDER_WAIT } from "@/test/router-harness";
 import { practiceSetupHandlers, practicesHandlers, wirePractice } from "./-practice-server";
 
@@ -486,14 +489,23 @@ const casesPath = "*/workspaces/acme/practice-trials/cases";
 const comparisons = "*/workspaces/acme/practice-trials/comparisons";
 const saved = {
 	caseRef: "case-1",
+	expected: null,
 	itemId: "52",
+	reference: exampleWireReference({
+		id: "52",
+		provider: "GITHUB",
+		kind: "scm.pull_request",
+		path: "example/project",
+		title: "Keep the cart",
+		nativeLabel: "#12",
+	}),
 	itemVersion: "d543a2f",
 	capturedAt: "2026-01-01T00:00:00Z",
 	expiresAt: "2099-01-01T00:00:00Z",
 	note: "Private answer",
 	noteEditedAt: "2026-01-02T00:00:00Z",
 	limitations: [],
-};
+} satisfies Wire<SavedCase>;
 function estimate(ids: string[]) {
 	return {
 		currency: "USD",
@@ -563,7 +575,8 @@ it("keeps a refused save, saves work with a note, edits the note and deletes the
 	await press("Save note");
 	await screen.findByRole("button", { name: "Review plan" });
 	screen.getByDisplayValue("Revised answer");
-	await press(/Delete saved work 52.*row 1/u);
+	await press(/Delete saved work .*Keep the cart #12.*GitHub.*d543a2f.*row 1/u);
+	expect(screen.getByRole("alertdialog").textContent).toContain("Keep the cart");
 	await press("Delete saved work");
 	await screen.findByText(/No saved work yet/u);
 	const body = {
@@ -636,7 +649,7 @@ it("follows an empty page, repeats a failed start with the same key, then cancel
 	const { plans, starts, keys } = runningTest();
 	await openCalibration();
 	await press("Show more saved work");
-	await press(/Choose work 52/u);
+	await press(/Choose .*Keep the cart #12.*GitHub.*d543a2f/u);
 	await press("Review plan");
 	await screen.findByText(/about \$0.65/u);
 	expect(starts).toHaveLength(0);
@@ -702,7 +715,7 @@ it("shows one result for each version side by side and hides the report if acces
 		}),
 	);
 	await openCalibration(true);
-	await press(/Choose work 52/u);
+	await press(/Choose .*Keep the cart #12.*GitHub.*d543a2f/u);
 	await press("Review plan");
 	await screen.findByText("No cost estimate is available.");
 	await press("Start tests");
@@ -710,6 +723,7 @@ it("shows one result for each version side by side and hides the report if acces
 	expect(screen.getAllByText("Used model")).toHaveLength(2);
 	await press(/Cancel test/u);
 	await screen.findByText(/This saved work is unavailable/u);
+	expect(screen.queryByText("Keep the cart")).toBeNull();
 	expect(screen.queryByText(/Private answer/u)).toBeNull();
 	expect(screen.queryByText("Result 1")).toBeNull();
 	expect(screen.queryByText("another admin")).toBeNull();
@@ -729,7 +743,7 @@ async function unavailableWork(condition: string) {
 	);
 	await openCalibration();
 	if (condition !== "expired") {
-		await press(/Choose work 52/u);
+		await press(/Choose .*Keep the cart #12.*GitHub.*d543a2f/u);
 		await press("Review plan");
 	}
 }
@@ -738,6 +752,7 @@ it.each(["expired", "another admin", "unknown"])(
 	async (condition) => {
 		await unavailableWork(condition);
 		await screen.findByText(/This saved work is unavailable/u);
+		expect(screen.queryByText("Keep the cart")).toBeNull();
 		expect(screen.queryByText(saved.note)).toBeNull();
 		expect(screen.queryByDisplayValue(saved.note)).toBeNull();
 		expect(screen.queryByText(/d543a2f/u)).toBeNull();

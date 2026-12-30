@@ -23,6 +23,27 @@ export const savedCase: SavedCase = {
 	expiresAt: daysAfter(4),
 	limitations: ["LINKED_WORK_NOT_PROVEN_COMPLETE"],
 };
+export const savedMergeRequest: SavedCase = {
+	...savedCase,
+	caseRef: "case-2",
+	itemId: "87",
+	reference: exampleReference({
+		id: "87",
+		kind: ITEM_KIND.pullRequest,
+		provider: "GITLAB",
+		nativeLabel: "!14",
+		host: "git.example.org",
+		path: "store/checkout",
+		title: "Restore the delivery address after sign-in",
+	}),
+	itemVersion: "c805d13",
+	note: "Check both guest and member checkout.",
+	limitations: [],
+};
+export const restrictedCase: SavedCase = {
+	...savedCase,
+	reference: { availability: "UNAVAILABLE" },
+};
 export const plan: TestPlan = {
 	saved: savedCase,
 	versions: [
