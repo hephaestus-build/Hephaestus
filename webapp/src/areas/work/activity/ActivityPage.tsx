@@ -7,13 +7,19 @@ import { EmptyState } from "@/components/patterns/status/EmptyState";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { PAGE_LABELS } from "@/lib/navigation-labels";
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ActivityOverviewState } from "./activity-buckets";
-import type { ActivityPeriod } from "./activity-period";
+import { type ActivityPeriod, periodLabel } from "./activity-period";
+import type { PersonalActivityView } from "./activity-search";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTiles } from "./ActivityTiles";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { type OpenWorkReviewNow, OpenWorkSections, type OpenWorkState } from "./OpenWorkSections";
-import { PersonActivitySections, memberRepositoryState } from "./PersonActivitySections";
+import {
+	ActivityItemsSection,
+	PersonActivityTrends,
+	memberRepositoryState,
+} from "./PersonActivitySections";
 
 /** Whose activity the page reads: the membership determines which account prompt applies. */
 export type ActivityAccount =
@@ -24,6 +30,8 @@ export type ActivityAccount =
 	| { status: "ready" };
 
 export interface ActivityPageProps {
+	view: PersonalActivityView;
+	onViewChange: (view: PersonalActivityView) => void;
 	sourcePicker?: ReactNode;
 	account: ActivityAccount;
 	period: ActivityPeriod;
@@ -37,11 +45,9 @@ export interface ActivityPageProps {
 	notice?: ReactElement;
 }
 
-/**
- * Your own activity, action before history: what needs you and what is assigned to you, then what
- * the period adds up to, by kind of work and by repository, then the timeline of the work you did.
- */
 export function ActivityPage({
+	view,
+	onViewChange,
 	sourcePicker,
 	account,
 	period,
@@ -91,28 +97,57 @@ export function ActivityPage({
 		<PageLayout>
 			{header}
 			{notice}
-			<OpenWorkSections state={openWork} reviewNow={reviewNow} />
-			<PersonActivitySections
-				level={2}
-				period={period}
-				periodActions={
-					<div className="flex flex-wrap items-center gap-3">
-						{sourcePicker}
-						<ActivityPeriodPicker
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				{sourcePicker}
+				{view !== "open" && (
+					<ActivityPeriodPicker
+						period={period}
+						onPeriodChange={onPeriodChange}
+						updating={
+							view === "trends"
+								? overview.status === "ready" && overview.stale
+								: timeline.status === "ready" && timeline.stale
+						}
+					/>
+				)}
+			</div>
+			<Tabs<PersonalActivityView>
+				value={view}
+				onValueChange={(next) => {
+					if (next !== null) {
+						onViewChange(next);
+					}
+				}}
+			>
+				<TabsList variant="line" aria-label="Your work">
+					<TabsTrigger value="timeline">By item</TabsTrigger>
+					<TabsTrigger value="trends">Trends</TabsTrigger>
+					<TabsTrigger value="open">Open work</TabsTrigger>
+				</TabsList>
+				<TabsContent value="timeline">
+					<ActivityItemsSection
+						level={2}
+						title={periodLabel(period)}
+						workLog={timeline}
+						subject={{ people: "one", userId }}
+					/>
+				</TabsContent>
+				<TabsContent value="trends">
+					<div className="space-y-8">
+						<PersonActivityTrends
+							level={2}
 							period={period}
-							onPeriodChange={onPeriodChange}
-							updating={
-								(overview.status === "ready" && overview.stale) ||
-								(timeline.status === "ready" && timeline.stale)
-							}
+							summary={<ActivityTiles state={overview} />}
+							repositories={memberRepositoryState(overview)}
 						/>
 					</div>
-				}
-				summary={<ActivityTiles state={overview} />}
-				repositories={memberRepositoryState(overview)}
-				workLog={timeline}
-				subject={{ people: "one", userId }}
-			/>
+				</TabsContent>
+				<TabsContent value="open">
+					<div className="space-y-8">
+						<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+					</div>
+				</TabsContent>
+			</Tabs>
 		</PageLayout>
 	);
 }

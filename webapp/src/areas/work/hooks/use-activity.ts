@@ -123,7 +123,10 @@ export function useActivityPeople({
  * query's cache entry when it has one; otherwise, as on a cold timeline, from the facets alone, so
  * nobody is counted only to fill a picker.
  */
-export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest) {
+export function useActivityFacets(
+	{ enabled = true, ...scope }: ActivityRequest,
+	allSources: boolean,
+) {
 	const { workspaceSlug } = scope;
 	const people = useQuery({
 		...getActivityPeopleOptions({ path: { workspaceSlug }, query: scopeQuery(scope) }),
@@ -135,7 +138,7 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 	const facetsOptions = getActivityFacetsOptions({ path: { workspaceSlug } });
 	const facets = useQuery({
 		...facetsOptions,
-		enabled: !enabled && people.data === undefined,
+		enabled: !allSources && !enabled && people.data === undefined,
 	});
 	useQueryReadRefusal(facetsOptions.queryKey, facets.isError, facets.error);
 	const query = enabled || people.data !== undefined ? people : facets;
@@ -145,7 +148,7 @@ export function useActivityFacets({ enabled = true, ...scope }: ActivityRequest)
 	return {
 		data: readable ? query.data : undefined,
 		error:
-			!enabled && query.isError
+			!allSources && !enabled && query.isError
 				? {
 						error: query.error,
 						pending: query.isFetching,
@@ -462,6 +465,8 @@ export function useActivityWork(work: ActivityWorkRequest): ActivityWorkLogState
 	return infiniteListState(
 		query,
 		(pages) => ({
+			period: work.period,
+			workspaceSlug,
 			items: pages.flatMap((page) => page.content),
 			stale: query.isPlaceholderData,
 			copy,

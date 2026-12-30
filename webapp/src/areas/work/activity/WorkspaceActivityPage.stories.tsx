@@ -54,6 +54,8 @@ const meta = preview.meta({
 		timeline: {
 			status: "ready",
 			stale: false,
+			period: { kind: "preset", preset: "90d" },
+			workspaceSlug: "acme",
 			items: WORKSPACE_WORK_LOG,
 			hasMore: false,
 			isLoadingMore: false,
@@ -105,6 +107,17 @@ const meta = preview.meta({
 });
 
 export const Default = meta.story({
+	args: { view: "timeline" },
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByRole("tablist", { name: "Activity category" })).toBeVisible();
+		await expect(canvas.getAllByText(/Contributions total/u)).toHaveLength(1);
+	},
+});
+
+export const People = meta.story({
 	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas
 			.getAllByRole("heading", { level: 2 })
@@ -299,6 +312,11 @@ export const MixedSources = meta.story({
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
+export const ByItemDark = meta.story({
+	args: { view: "timeline" },
+	globals: { theme: "dark", viewport: { value: "reflow" } },
+});
+
 const NARROW = {
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
@@ -359,25 +377,25 @@ export const SwitchViews = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const search = canvas.getByRole("searchbox", { name: "Search people" });
 		await userEvent.type(search, "Ada");
-		// The Overview panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
+		// The People panel stays mounted to keep the search, so it is hidden, not removed. UI SDK
 		// hides it only once its exit animation completes, so the play waits for that.
-		const overviewPanel = canvas.getByRole("tabpanel", { name: "Overview" });
+		const overviewPanel = canvas.getByRole("tabpanel", { name: "People" });
 		const table = canvas.getByRole("table", { name: "People" });
 		await expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
-		await userEvent.click(canvas.getByRole("tab", { name: "Timeline" }));
-		await expect(canvas.getByRole("tab", { name: "Timeline" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
+		await expect(canvas.getByRole("tab", { name: "By item" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);
 		await waitFor(async () => {
-			await expect(canvas.getByRole("tabpanel", { name: "Timeline" })).toBeVisible();
+			await expect(canvas.getByRole("tabpanel", { name: "By item" })).toBeVisible();
 			await expect(overviewPanel).not.toBeVisible();
 			await expect(table).not.toBeVisible();
 		});
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /Copy as text/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("tab", { name: "Overview" }));
-		await expect(canvas.getByRole("tab", { name: "Overview" })).toHaveAttribute(
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
 			"aria-selected",
 			"true",
 		);

@@ -68,6 +68,7 @@ const counts = {
 	activeWeeks: 1,
 };
 const people = {
+	actionSeries: { days: [], weeks: [] },
 	from: "2026-09-01T00:00:00Z",
 	to: "2026-10-01T00:00:00Z",
 	// The server lists people by id, not by name: a tie must still read in name order.
@@ -403,7 +404,7 @@ describe("Your activity", () => {
 				]),
 			),
 		);
-		renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
+		renderRouteAtWithRouter("/w/acme/work?view=yours&list=trends&source=18");
 		await screen.findByRole("link", { name: /^Merge requests/u }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
 		for (const path of ["/activity/me", "/activity/me/work"]) {
@@ -414,7 +415,13 @@ describe("Your activity", () => {
 	it("reads your Activity for the workspace identity", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 
-		await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
+		const user = userEvent.setup();
+		await screen.findByRole("tab", { name: "By item", selected: true }, ROUTE_RENDER_WAIT);
+		await user.click(screen.getByRole("tab", { name: "Open work" }));
+		await screen.findByRole("heading", { name: "Needs you" });
+		expect(screen.queryByRole("radio", { name: "30 days" })).toBeNull();
+		await user.click(screen.getByRole("tab", { name: "Trends" }));
+		await screen.findByRole("link", { name: /^Reviews/u });
 		await waitFor(() => expect(readsOf("/activity/me").length).toBeGreaterThan(0));
 		expect(readsOf("/activity/me").every((url) => !url.searchParams.has("login"))).toBe(true);
 		expect(readsOf("/activity/people")).toStrictEqual([]);
@@ -771,7 +778,7 @@ describe("Your activity", () => {
 	});
 
 	it("opens no level for a category it does not know", async () => {
-		renderRouteAtWithRouter("/w/acme/work?view=yours&detail=activity:bogus");
+		renderRouteAtWithRouter("/w/acme/work?view=yours&list=open&detail=activity:bogus");
 
 		await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("dialog")).toBeNull();
@@ -957,7 +964,7 @@ describe("Your activity", () => {
 					heldAsk: asked.promise,
 				});
 				const user = userEvent.setup();
-				renderRouteAtWithRouter("/w/acme/work?view=yours");
+				renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 				await openWaitingWork(user);
 				try {
 					await user.click(
@@ -1007,7 +1014,7 @@ describe("Your activity", () => {
 		it("follows the requested review to your practice profile, and Back returns without asking again", async () => {
 			const { asks } = serveReviewRequests();
 			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 
 			await user.click(
@@ -1109,7 +1116,7 @@ describe("Your activity", () => {
 				}),
 			);
 			const user = userEvent.setup();
-			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
+			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 			try {
 				await user.click(
@@ -1128,6 +1135,7 @@ describe("Your activity", () => {
 					await router.navigate({
 						to: "/w/$workspaceSlug/work",
 						params: { workspaceSlug: "beta" },
+						search: { view: "yours", list: "open" },
 					});
 				});
 				const betaRow = await screen.findByRole<HTMLButtonElement>(
@@ -1195,7 +1203,7 @@ describe("Your activity", () => {
 		it("offers no review of someone else's pull request that asks for your review", async () => {
 			serveReviewRequests();
 			const user = userEvent.setup();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+			renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 
 			await screen.findByRole(
@@ -1217,7 +1225,7 @@ describe("Your activity", () => {
 				],
 			});
 			const user = userEvent.setup();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+			renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 
 			await user.click(
@@ -1245,7 +1253,7 @@ describe("Your activity", () => {
 				answers: [{ problem: 503 }, { status: "SUBMITTED", reviewId: "review-79" }],
 			});
 			const user = userEvent.setup();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+			renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 
 			await user.click(
@@ -1296,7 +1304,7 @@ describe("Your activity", () => {
 			async ({ context, shown }) => {
 				const { contexts, asks } = serveReviewRequests({ context });
 				const user = userEvent.setup();
-				renderRouteAtWithRouter("/w/acme/work?view=yours");
+				renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 				await openWaitingWork(user);
 
 				await user.click(
@@ -1336,7 +1344,7 @@ describe("Your activity", () => {
 			const { contexts, asks } = serveReviewRequests();
 			arrange();
 			const user = userEvent.setup();
-			renderRouteAtWithRouter("/w/acme/work?view=yours");
+			renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
 			await openWaitingWork(user);
 
 			await screen.findByRole("link", { name: /^Pull request 27/u }, ROUTE_RENDER_WAIT);
@@ -1548,7 +1556,7 @@ describe("Workspace activity", () => {
 			),
 		);
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&source=18&repo=acme/api");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&source=18&repo=acme/api");
 		const picker = await screen.findByRole(
 			"combobox",
 			{ name: "Activity source" },
@@ -1567,6 +1575,22 @@ describe("Workspace activity", () => {
 				expect(readsOf(path).at(-1)?.searchParams.getAll("repo")).toStrictEqual(["source:17"]),
 			);
 		}
+		await user.click(screen.getByRole("tab", { name: "By item" }));
+		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
+		await user.click(await screen.findByRole("option", { name: "All sources" }));
+		await waitFor(() =>
+			expect(readsOf("/activity/work").at(-1)?.searchParams.getAll("repo")).toStrictEqual([]),
+		);
+		expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
+		await user.click(screen.getByRole("tab", { name: "Trends" }));
+		await waitFor(() =>
+			expect(screen.getByRole("combobox", { name: "Activity source" }).textContent).toContain(
+				"GitHub",
+			),
+		);
+		expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
+			"source:17",
+		]);
 	});
 
 	/**
@@ -1606,8 +1630,8 @@ describe("Workspace activity", () => {
 		return automated;
 	}
 
-	it("reads everyone in the last 90 days and keeps the defaults out of the address", async () => {
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+	it("reads everyone on People for the last 90 days and omits the default period", async () => {
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(readsOf("/activity/people").length).toBeGreaterThan(0));
@@ -1615,7 +1639,7 @@ describe("Workspace activity", () => {
 		expect(first?.search).toBe("?range=90d");
 		// The newest work above the people is the first page of the timeline.
 		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
-		expect(router.state.location.href).toBe("/w/acme/work?view=workspace");
+		expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people");
 	});
 
 	it("refreshes the filtered people after hiding and showing a member in Members", async () => {
@@ -1662,7 +1686,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/beta/work?view=workspace&team=core",
+			"/w/beta/work?view=workspace&list=people&team=core",
 			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
 		);
 		const openPeople = async (workspaceSlug: string) => {
@@ -1670,7 +1694,7 @@ describe("Workspace activity", () => {
 				await router.navigate({
 					to: "/w/$workspaceSlug/work",
 					params: { workspaceSlug },
-					search: { view: "workspace", team: "core" },
+					search: { view: "workspace", list: "people", team: "core" },
 				});
 			});
 		};
@@ -1746,7 +1770,7 @@ describe("Workspace activity", () => {
 		it("keeps the same workspace's people through a failed refresh and retries the warning", async () => {
 			const user = userEvent.setup();
 			const served = servePeople([people, { status: 503 }, recoveredPeople]);
-			const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 			await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 			await act(async () => {
 				await queryClient.invalidateQueries({ queryKey, exact: true });
@@ -1767,7 +1791,7 @@ describe("Workspace activity", () => {
 		it("does not call a failed first People read empty and retries it", async () => {
 			const user = userEvent.setup();
 			const served = servePeople([{ status: 503 }, recoveredPeople]);
-			renderRouteAtWithRouter("/w/acme/work?view=workspace");
+			renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 			const warning = await within(
 				await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT),
 			).findByRole("alert", undefined, ROUTE_RENDER_WAIT);
@@ -1781,7 +1805,7 @@ describe("Workspace activity", () => {
 
 		it("keeps refused people hidden through a later outage until an authorized read", async () => {
 			const served = servePeople([people, { status: 403 }, { status: 503 }, recoveredPeople]);
-			const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+			const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 			await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 			const refresh = async () => {
 				await act(async () => {
@@ -1814,12 +1838,12 @@ describe("Workspace activity", () => {
 					HttpResponse.json({ ...workspaceListItem("other"), hasScmIdentity: true }),
 				),
 			);
-			const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+			const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 			await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 			await router.navigate({
 				to: "/w/$workspaceSlug/work",
 				params: { workspaceSlug: "other" },
-				search: { view: "workspace" },
+				search: { view: "workspace", list: "people" },
 			});
 			const warning = await within(screen.getByRole("main")).findByRole("alert");
 
@@ -1838,22 +1862,25 @@ describe("Workspace activity", () => {
 	it("opens the timeline independently and retains the scope and sort when switching views", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc",
+			"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc&list=people",
 		);
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("tab", { name: "Timeline" }));
-		await screen.findByRole("heading", { name: "Timeline" });
+		await user.click(screen.getByRole("tab", { name: "By item" }));
+		await screen.findByRole("tabpanel", { name: "By item" });
 		await waitFor(() => expect(readsOf("/activity/work")).toHaveLength(1));
 		expect(readsOf("/activity/work")[0]?.searchParams.get("range")).toBe("30d");
 		expect(readsOf("/activity/work")[0]?.searchParams.get("team")).toBe("core");
 		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual(["acme/api"]);
 		// The people already read hold the pickers' options.
 		expect(readsOf("/activity/facets")).toStrictEqual([]);
-		expect(router.state.location.search.list).toBe("timeline");
-		await user.click(screen.getByRole("tab", { name: "Overview" }));
+		expect(router.state.location.search.list).toBeUndefined();
+		await user.click(screen.getByRole("tab", { name: "Trends" }));
+		await screen.findByRole("tabpanel", { name: "Trends" });
+		expect(router.state.location.search.list).toBe("trends");
+		await user.click(screen.getByRole("tab", { name: "People" }));
 		await waitFor(() =>
 			expect(router.state.location.href).toBe(
-				"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc",
+				"/w/acme/work?view=workspace&range=30d&team=core&repo=acme/api&sort=reviews&dir=asc&list=people",
 			),
 		);
 		expect(screen.getByRole("columnheader", { name: /^Reviews/u }).getAttribute("aria-sort")).toBe(
@@ -1861,10 +1888,10 @@ describe("Workspace activity", () => {
 		);
 	});
 
-	it("counts nobody for a timeline opened by address, and reads its pickers' options once", async () => {
+	it("opens by item without counting people and reads its filter options once", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=timeline");
-
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await screen.findByRole("tab", { name: "By item", selected: true }, ROUTE_RENDER_WAIT);
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
 		await user.click(await screen.findByRole("option", { name: "Core / Backend" }));
 		await waitFor(() =>
@@ -1977,7 +2004,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		await router.navigate({
 			to: "/w/$workspaceSlug/work",
@@ -2178,7 +2205,7 @@ describe("Workspace activity", () => {
 
 	it("reads the scope a readable address names, by slug and path", async () => {
 		const address =
-			"/w/acme/work?view=workspace&range=1y&team=core&repo=acme/api&repo=acme/web&sort=reviews&dir=asc";
+			"/w/acme/work?view=workspace&list=people&range=1y&team=core&repo=acme/api&repo=acme/web&sort=reviews&dir=asc";
 		const { router } = renderRouteAtWithRouter(address);
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
@@ -2195,7 +2222,7 @@ describe("Workspace activity", () => {
 
 	it("falls back to the defaults for values it does not know", async () => {
 		renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&range=5y&sort=score&dir=up&from=2026-13-01",
+			"/w/acme/work?view=workspace&list=people&range=5y&sort=score&dir=up&from=2026-13-01",
 		);
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
@@ -2208,35 +2235,39 @@ describe("Workspace activity", () => {
 
 	it("writes a sort to the address and drops it again at the default", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await user.click(await screen.findByRole("button", { name: /^Reviews/u }, ROUTE_RENDER_WAIT));
 		await waitFor(() =>
-			expect(router.state.location.searchStr).toBe("?view=workspace&sort=reviews"),
+			expect(router.state.location.searchStr).toBe("?view=workspace&list=people&sort=reviews"),
 		);
 		expect(peopleNames()).toStrictEqual(["Bob", "Ada"]);
 		await user.click(screen.getByRole("button", { name: "Last work" }));
-		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people"),
+		);
 		// Neither has a last work here, and a tie stays in name order.
 		expect(peopleNames()).toStrictEqual(["Ada", "Bob"]);
 	});
 
 	it("flips a sort to the fewest first", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await user.click(await screen.findByRole("button", { name: /^Reviews/u }, ROUTE_RENDER_WAIT));
 		await user.click(screen.getByRole("button", { name: /^Reviews/u }));
 
 		await waitFor(() =>
-			expect(router.state.location.searchStr).toBe("?view=workspace&sort=reviews&dir=asc"),
+			expect(router.state.location.searchStr).toBe(
+				"?view=workspace&list=people&sort=reviews&dir=asc",
+			),
 		);
 		expect(peopleNames()).toStrictEqual(["Ada", "Bob"]);
 	});
 
 	it("writes each repository as its own key, and Reset clears them and keeps focus in the filters", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await user.click(
 			await screen.findByRole("combobox", { name: "Repository" }, ROUTE_RENDER_WAIT),
@@ -2245,7 +2276,9 @@ describe("Workspace activity", () => {
 		await user.click(await screen.findByRole("option", { name: "acme/web · GitHub" }));
 
 		await waitFor(() =>
-			expect(router.state.location.searchStr).toBe("?view=workspace&repo=acme/api&repo=acme/web"),
+			expect(router.state.location.searchStr).toBe(
+				"?view=workspace&list=people&repo=acme/api&repo=acme/web",
+			),
 		);
 		await waitFor(() =>
 			expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
@@ -2257,7 +2290,9 @@ describe("Workspace activity", () => {
 		const reset = screen.getByRole("button", { name: "Reset" });
 		act(() => reset.focus());
 		await user.keyboard("{Enter}");
-		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people"),
+		);
 		await waitFor(() =>
 			expect(document.activeElement).toBe(screen.getByRole("group", { name: "Filters" })),
 		);
@@ -2270,7 +2305,9 @@ describe("Workspace activity", () => {
 			),
 		);
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&repo=acme/old");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=people&repo=acme/old",
+		);
 
 		await within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT)).findByRole(
 			"alert",
@@ -2279,14 +2316,16 @@ describe("Workspace activity", () => {
 		);
 		await user.click(screen.getByRole("button", { name: "Reset" }));
 
-		await waitFor(() => expect(router.state.location.href).toBe("/w/acme/work?view=workspace"));
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people"),
+		);
 		await screen.findByRole("table", { name: "People" });
 	});
 
 	it("writes a preset over a custom range and drops the custom days", async () => {
 		const user = userEvent.setup();
 		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&from=2026-03-01&to=2026-03-31",
+			"/w/acme/work?view=workspace&list=people&from=2026-03-01&to=2026-03-31",
 		);
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(readsOf("/activity/people")[0]?.searchParams.get("range")).toBe("custom");
@@ -2294,7 +2333,7 @@ describe("Workspace activity", () => {
 		await user.click(screen.getByRole("radio", { name: "12 months" }));
 
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&range=1y"),
+			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&list=people&range=1y"),
 		);
 	});
 
@@ -2302,7 +2341,7 @@ describe("Workspace activity", () => {
 		["a last day after today", "from=2026-01-01&to=2999-12-31"],
 		["a first day before any history", "from=1970-01-01&to=2026-01-31"],
 	])("drops a custom range with %s", async (_case, days) => {
-		renderRouteAtWithRouter(`/w/acme/work?view=workspace&${days}`);
+		renderRouteAtWithRouter(`/w/acme/work?view=workspace&list=people&${days}`);
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(readsOf("/activity/people")[0]?.search).toBe("?range=90d");
@@ -2312,7 +2351,7 @@ describe("Workspace activity", () => {
 		const held = deferred();
 		server.use(http.get("*/workspaces/:workspaceSlug/activity/people", firstAtOnce(held.promise)));
 		const user = userEvent.setup();
-		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
 		await user.click(await screen.findByRole("option", { name: "Core" }));
@@ -2353,7 +2392,7 @@ describe("Workspace activity", () => {
 
 	it("writes a team by its slug, never its id", async () => {
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 
 		await user.click(await teamPicker("Everyone", ROUTE_RENDER_WAIT));
 		const options = await screen.findAllByRole("option");
@@ -2364,7 +2403,9 @@ describe("Workspace activity", () => {
 		]);
 		await user.click(screen.getByRole("option", { name: "Core / Backend" }));
 		await waitFor(() =>
-			expect(router.state.location.href).toBe("/w/acme/work?view=workspace&team=backend"),
+			expect(router.state.location.href).toBe(
+				"/w/acme/work?view=workspace&list=people&team=backend",
+			),
 		);
 		await waitFor(() =>
 			expect(readsOf("/activity/people").map((url) => url.searchParams.get("team"))).toContain(
@@ -2375,7 +2416,7 @@ describe("Workspace activity", () => {
 
 	it("carries the period, and only the period, to your own Activity", async () => {
 		const { router } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&from=2026-03-01&to=2026-03-31&team=core",
+			"/w/acme/work?view=workspace&list=people&from=2026-03-01&to=2026-03-31&team=core",
 		);
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 
@@ -2391,7 +2432,7 @@ describe("Workspace activity", () => {
 	});
 
 	it("reads a person opened by login in the page's scope", async () => {
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&team=core&detail=person:bob");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&team=core&detail=person:bob");
 
 		await waitFor(
 			() => expect(readsOf("/activity/people/8").length).toBeGreaterThan(0),
@@ -2506,7 +2547,7 @@ describe("Workspace activity", () => {
 	});
 
 	it("opens no category without a person to own it", async () => {
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=activity:reviews");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&detail=activity:reviews");
 
 		await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("dialog")).toBeNull();
@@ -2665,7 +2706,9 @@ describe("Workspace activity", () => {
 				{ once: true },
 			),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
+		);
 		try {
 			await user.click(
 				await screen.findByRole("button", { name: "Treat as automation" }, ROUTE_RENDER_WAIT),
@@ -2741,7 +2784,7 @@ describe("Workspace activity", () => {
 			queries: { ...client.getDefaultOptions().queries, staleTime: QUERY_STALE_TIME_MS },
 		});
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 			client,
 		);
 		const acmeKey = getActivityPeopleQueryKey({
@@ -2761,6 +2804,7 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await switchWorkspace(user, "acme", "beta");
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/beta/work"));
+			await user.click(await screen.findByRole("tab", { name: "People" }));
 			await user.click(
 				within(await screen.findByRole("table", { name: "People" })).getByRole("link", {
 					name: /\bAda\b/u,
@@ -2789,6 +2833,7 @@ describe("Workspace activity", () => {
 			await waitFor(() => expect(router.state.location.search.detail).toBeUndefined());
 			await switchWorkspace(user, "beta", "acme");
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
+			await user.click(await screen.findByRole("tab", { name: "People" }));
 			await waitFor(() => expect(queryClient.getQueryState(acmeKey)?.fetchStatus).toBe("idle"));
 			await waitFor(() =>
 				expect(screen.queryByRole("heading", { name: "Automation" }), ownership).not.toBeNull(),
@@ -2808,7 +2853,9 @@ describe("Workspace activity", () => {
 	it("lets an admin hide a person from the activity pages, and take it back", async () => {
 		role = "ADMIN";
 		const user = userEvent.setup();
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
+		);
 
 		await user.click(
 			await screen.findByRole("button", { name: "Hide from activity" }, ROUTE_RENDER_WAIT),
@@ -2842,7 +2889,7 @@ describe("Workspace activity", () => {
 				return HttpResponse.json(peopleAroundBob(visibility.length > 0));
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 		const table = await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT);
 		await user.click(await within(table).findByRole("link", { name: /\bBob\b/u }));
 		await confirmHide(user);
@@ -2871,7 +2918,7 @@ describe("Workspace activity", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people");
 		const table = within(await screen.findByRole("table", { name: "People" }, ROUTE_RENDER_WAIT));
 		const bob = await table.findByRole("link", { name: /\bBob\b/u });
 		await user.click(bob);
@@ -2927,7 +2974,7 @@ describe("Workspace activity", () => {
 				return new HttpResponse(null, { status: 204 });
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&detail=person:bob");
 		await confirmHide(user);
 
 		const messages = within(await screen.findByRole("region", { name: "Notifications" }));
@@ -3049,7 +3096,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 		try {
 			await user.click(
@@ -3110,7 +3157,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 		try {
 			await confirmHide(user);
@@ -3150,7 +3197,7 @@ describe("Workspace activity", () => {
 			),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 		try {
 			await confirmHide(user);
@@ -3210,7 +3257,7 @@ describe("Workspace activity", () => {
 			}),
 		);
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 		let navigation: ReturnType<typeof router.navigate> | undefined;
 		try {
@@ -3294,7 +3341,7 @@ describe("Workspace activity", () => {
 		const user = userEvent.setup();
 		const reread = deferred<Response>();
 		const { router, queryClient } = renderRouteAtWithRouter(
-			"/w/acme/work?view=workspace&detail=person:bob",
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
 		);
 		await screen.findByRole("button", { name: "Hide from activity" }, ROUTE_RENDER_WAIT);
 		// The hide answers at once; the reads after it are held while the admin moves to Ada.
@@ -3327,7 +3374,9 @@ describe("Workspace activity", () => {
 				return response.promise;
 			}),
 		);
-		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		const { router } = renderRouteAtWithRouter(
+			"/w/acme/work?view=workspace&list=people&detail=person:bob",
+		);
 		try {
 			await confirmHide(user);
 			await act(async () => {
@@ -3354,7 +3403,7 @@ describe("Workspace activity", () => {
 				HttpResponse.json([{ id: 8, login: "bob", name: "Bob", teams: [], url: "" }]),
 			),
 		);
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&detail=person:bob");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await within(level).findByRole("button", { name: "Treat as automation" });
@@ -3363,7 +3412,7 @@ describe("Workspace activity", () => {
 	});
 
 	it("offers a member no way to hide a person", async () => {
-		renderRouteAtWithRouter("/w/acme/work?view=workspace&detail=person:bob");
+		renderRouteAtWithRouter("/w/acme/work?view=workspace&list=people&detail=person:bob");
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await within(level).findByRole("heading", { name: /\bBob\b/u });

@@ -40,8 +40,6 @@ export interface PersonActivitySectionsProps {
 	/** The heading level of the sections: 2 on a page, 3 in a drawer level under its title. */
 	level: 2 | 3;
 	period: ActivityPeriod;
-	/** Beside the period's title: the controls that pick it, on a page that has them. */
-	periodActions?: ReactElement;
 	summary: ReactElement;
 	/** Omitted when the summary already owns an unavailable repository read. */
 	repositories?: ActivityRepositoryState;
@@ -49,26 +47,38 @@ export interface PersonActivitySectionsProps {
 	subject: WorkLogSubject;
 }
 
-/**
- * One person's activity in a period: a tile for each kind of work with its weekly bars, the counts
- * in each repository, and the timeline of the work itself.
- */
+/** Drawers keep both sections visible. A personal page opens them on separate tabs. */
 export function PersonActivitySections({
-	level,
-	period,
-	periodActions,
-	summary,
-	repositories,
 	workLog,
 	subject,
+	...trends
 }: PersonActivitySectionsProps) {
+	return (
+		<>
+			<PersonActivityTrends {...trends} />
+			<ActivityItemsSection
+				level={trends.level}
+				workLog={workLog}
+				subject={subject}
+				title="Timeline"
+			/>
+		</>
+	);
+}
+
+export function PersonActivityTrends({
+	level,
+	period,
+	summary,
+	repositories,
+}: Pick<PersonActivitySectionsProps, "level" | "period" | "summary" | "repositories">) {
 	const stale = repositories?.status === "ready" && repositories.stale;
 	const noun = repositoryNoun(
 		repositories?.status === "ready" ? repositories.rows.map(({ repository }) => repository) : [],
 	);
 	return (
 		<>
-			<Section level={level} size="lg" title={periodLabel(period)} actions={periodActions}>
+			<Section level={level} size="lg" title={periodLabel(period)}>
 				{summary}
 			</Section>
 			{repositories !== undefined &&
@@ -103,18 +113,28 @@ export function PersonActivitySections({
 						)}
 					</Section>
 				)}
-			<Section
-				level={level}
-				size="lg"
-				title="Timeline"
-				actions={
-					workLog.status === "ready" && workLog.items.length > 0 && workLog.copy !== undefined ? (
-						<CopyWorkAction {...workLog.copy} />
-					) : undefined
-				}
-			>
-				<ActivityWorkLog state={workLog} subject={subject} />
-			</Section>
 		</>
+	);
+}
+
+export function ActivityItemsSection({
+	level,
+	workLog,
+	subject,
+	title,
+}: Pick<PersonActivitySectionsProps, "level" | "workLog" | "subject"> & { title: string }) {
+	return (
+		<Section
+			level={level}
+			size="lg"
+			title={title}
+			actions={
+				workLog.status === "ready" && workLog.items.length > 0 && workLog.copy !== undefined ? (
+					<CopyWorkAction {...workLog.copy} />
+				) : undefined
+			}
+		>
+			<ActivityWorkLog state={workLog} subject={subject} />
+		</Section>
 	);
 }

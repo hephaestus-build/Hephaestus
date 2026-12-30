@@ -15,7 +15,7 @@ import { repositoryOptions, repositoryNoun } from "./activity-options";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
-import type { ActivityPeriod } from "./activity-period";
+import { type ActivityPeriod, periodLabel } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
 import { ActivityAutomationList } from "./ActivityAutomationList";
 import {
@@ -25,10 +25,11 @@ import {
 } from "./ActivityPeopleTable";
 import { ActivityPeriodPicker } from "./ActivityPeriodPicker";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
-import { ActivityWorkLog, type ActivityWorkLogState } from "./ActivityWorkLog";
-import { CopyWorkAction } from "./CopyWorkAction";
+import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { LatestActivity } from "./LatestActivity";
 import { personLevelLink } from "./people-links";
+import { ActivityItemsSection } from "./PersonActivitySections";
+import { WorkspaceTrends } from "./WorkspaceTrends";
 
 /** What the team and repository pickers offer: the same in every scope. */
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
@@ -55,15 +56,10 @@ export interface WorkspaceActivityPageProps {
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
 	facetsError?: ReadRetry & { error: unknown };
-	/** The work of everyone in scope. Its newest rows open the overview. */
+	/** The work of everyone in scope. The People tab also shows the latest items. */
 	timeline: ActivityWorkLogState;
 }
 
-/**
- * What happened in the workspace, or in one team, in a period: the most recently updated work, everyone who
- * contributed with their own last work, the automation apart from the people, and the timeline of the
- * work.
- */
 export function WorkspaceActivityPage({
 	sourcePicker,
 	headingId,
@@ -117,21 +113,42 @@ export function WorkspaceActivityPage({
 				<ActivityPeriodPicker
 					period={period}
 					onPeriodChange={onPeriodChange}
-					updating={(view === "people" && stale) || (timeline.status === "ready" && timeline.stale)}
+					updating={
+						(view !== "timeline" && stale) ||
+						(view !== "trends" && timeline.status === "ready" && timeline.stale)
+					}
 				/>
 			</div>
-			<Tabs
+			<Tabs<WorkspaceActivityView>
 				value={view}
-				onValueChange={(next: unknown) => {
-					if (next === "people" || next === "timeline") {
+				onValueChange={(next) => {
+					if (next !== null) {
 						onViewChange(next);
 					}
 				}}
 			>
-				<TabsList aria-label="Work of the workspace">
-					<TabsTrigger value="people">Overview</TabsTrigger>
-					<TabsTrigger value="timeline">Timeline</TabsTrigger>
+				<TabsList variant="line" aria-label="Work of the workspace">
+					<TabsTrigger value="timeline">By item</TabsTrigger>
+					<TabsTrigger value="trends">Trends</TabsTrigger>
+					<TabsTrigger value="people">People</TabsTrigger>
 				</TabsList>
+				<TabsContent value="timeline">
+					<ActivityItemsSection
+						level={2}
+						title={periodLabel(period)}
+						workLog={timeline}
+						subject={{ people: "several" }}
+					/>
+				</TabsContent>
+				<TabsContent value="trends">
+					<Section
+						size="lg"
+						title={periodLabel(period)}
+						description={contributionsNote(requestNoun(grammar))}
+					>
+						<WorkspaceTrends people={people} period={period} />
+					</Section>
+				</TabsContent>
 				<TabsContent value="people" keepMounted>
 					<div className="space-y-8">
 						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
@@ -164,21 +181,6 @@ export function WorkspaceActivityPage({
 							</Section>
 						)}
 					</div>
-				</TabsContent>
-				<TabsContent value="timeline">
-					<Section
-						size="lg"
-						title="Timeline"
-						actions={
-							timeline.status === "ready" &&
-							timeline.items.length > 0 &&
-							timeline.copy !== undefined ? (
-								<CopyWorkAction {...timeline.copy} />
-							) : undefined
-						}
-					>
-						<ActivityWorkLog state={timeline} subject={{ people: "several" }} />
-					</Section>
 				</TabsContent>
 			</Tabs>
 		</PageLayout>

@@ -62,9 +62,13 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
+	const view = search.list === "people" ? "timeline" : search.list;
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
 		workspace?.sites,
 		search.source,
+		undefined,
+		view === "timeline" && !detailStack.some(({ target }) => target.kind === "activity"),
 	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const details = useQuery(getWorkspaceOptions({ path: { workspaceSlug } }));
@@ -74,7 +78,6 @@ export function YourActivity() {
 		workspace?.sites.some((site) => site.availability === "AVAILABLE") === true,
 	);
 
-	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
 	const stackControls = useDetailStack();
 	const openCategory = detailStack.at(-1)?.target;
 
@@ -163,6 +166,10 @@ export function YourActivity() {
 	return (
 		<ActivityProvider value={provider}>
 			<ActivityPage
+				view={view}
+				onViewChange={(list) => {
+					void setSearch((previous) => ({ ...previous, list }), { state: true, replace: true });
+				}}
 				sourcePicker={sourcePicker}
 				reviewNow={
 					mayRequestReview

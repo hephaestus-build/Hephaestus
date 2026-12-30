@@ -77,6 +77,19 @@ const HEADING_ID = "workspace-activity-heading";
 
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
 
+function workspaceList(search: WorkSearch) {
+	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
+	const view = search.list === "open" ? "timeline" : search.list;
+	const peopleEnabled =
+		view !== "timeline" || detailStack.some(({ target }) => target.kind === "person");
+	return {
+		detailStack,
+		view,
+		peopleEnabled,
+		allowAll: !peopleEnabled && search.team === undefined,
+	} as const;
+}
+
 export function WorkspaceActivity() {
 	const { workspaceSlug } = Route.useParams();
 	const search = Route.useSearch();
@@ -85,21 +98,23 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
+	const { detailStack, view, peopleEnabled, allowAll } = workspaceList(search);
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
 		workspace?.sites,
 		search.source,
 		search.repo,
+		allowAll,
 	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
 	const period = periodFromSearch(search);
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
-	const detailStack = parseActivityStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
-	const peopleEnabled =
-		search.list === "people" || detailStack.some(({ target }) => target.kind === "person");
 	const people = useActivityPeople({ ...scope, enabled: peopleEnabled });
-	const facets = useActivityFacets({ ...scope, enabled: peopleEnabled });
+	const facets = useActivityFacets(
+		{ ...scope, enabled: peopleEnabled },
+		selection.canSelectAll && selection.selected === undefined,
+	);
 	const ready = people.status === "ready" ? people.people : undefined;
 	const syncing = useWorkspaceSyncing(workspaceSlug, ready?.people.length === 0);
 
@@ -117,6 +132,7 @@ export function WorkspaceActivity() {
 	const timeline = useActivityWork({
 		...scope,
 		workspace: true,
+		enabled: view !== "trends",
 		copy: {
 			title: workspaceWorkTitle(
 				search.team,
@@ -289,8 +305,8 @@ export function WorkspaceActivity() {
 			/>
 		) : undefined;
 
-	const setView = (view: Partial<WorkSearch>) => {
-		void setSearch((previous) => ({ ...previous, ...view }), { state: true, replace: true });
+	const setView = (patch: Partial<WorkSearch>) => {
+		void setSearch((previous) => ({ ...previous, ...patch }), { state: true, replace: true });
 	};
 
 	return (
@@ -299,7 +315,7 @@ export function WorkspaceActivity() {
 				sourcePicker={sourcePicker}
 				headingId={HEADING_ID}
 				syncing={syncing}
-				view={search.list}
+				view={view}
 				onViewChange={(list) => setView({ list })}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}

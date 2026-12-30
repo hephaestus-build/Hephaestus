@@ -36,6 +36,8 @@ const copy: CopyWorkActionProps = {
 
 const readyTimeline = (items = WORK_LOG) => ({
 	status: "ready" as const,
+	period: { kind: "preset", preset: "90d" } as const,
+	workspaceSlug: "acme",
 	stale: false,
 	items,
 	hasMore: false,
@@ -66,8 +68,10 @@ const meta = preview.meta({
 				: undefined;
 		return (
 			<ActivityProvider value={provider}>
-				<StatefulPatch initial={{ period: args.period, open: dialog?.open ?? false }}>
-					{({ period, open }, update) => {
+				<StatefulPatch
+					initial={{ view: args.view, period: args.period, open: dialog?.open ?? false }}
+				>
+					{({ view, period, open }, update) => {
 						const onOpenChange = (next: boolean) => {
 							update({ open: next });
 							dialog?.onOpenChange(next);
@@ -75,14 +79,23 @@ const meta = preview.meta({
 						return (
 							<ActivityPage
 								{...args}
+								view={view}
+								onViewChange={(next) => {
+									update({ view: next });
+									args.onViewChange(next);
+								}}
 								period={period}
 								onPeriodChange={(next) => {
 									update({ period: next });
 									args.onPeriodChange(next);
 								}}
 								timeline={
-									timeline.status === "ready" && dialog
-										? { ...timeline, copy: { ...dialog, open, onOpenChange } }
+									timeline.status === "ready" && timeline.period !== undefined && dialog
+										? {
+												...timeline,
+												period,
+												copy: { ...dialog, open, onOpenChange },
+											}
 										: timeline
 								}
 							/>
@@ -94,6 +107,8 @@ const meta = preview.meta({
 	},
 	tags: ["page"],
 	args: {
+		view: "timeline",
+		onViewChange: fn(),
 		account: { status: "ready" },
 		period: { kind: "preset", preset: "90d" },
 		onPeriodChange: fn(),
@@ -110,17 +125,14 @@ export const Default = meta.story({
 		await expect(pageMaxWidth(canvas.getByRole("heading", { level: 1, name: "Work: Yours" }))).toBe(
 			STANDARD_PAGE_WIDTH,
 		);
-		// Action before history: what needs you, what is assigned, then the period, then the timeline.
-		const headings = canvas
-			.getAllByRole("heading", { level: 2 })
-			.map((heading) => heading.textContent);
-		await expect(headings).toStrictEqual([
-			"Needs you",
-			"Assigned issues",
-			"Last 90 days",
-			"Repositories",
-			"Timeline",
-		]);
+		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
+		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByRole("heading", { name: "Repositories" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "By item" }));
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
@@ -135,7 +147,7 @@ export const Default = meta.story({
  * busy — and, after a moment, the range control says so in words too.
  */
 export const Updating = meta.story({
-	args: { overview: { status: "ready", overview: OVERVIEW, stale: true } },
+	args: { view: "trends", overview: { status: "ready", overview: OVERVIEW, stale: true } },
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Updating…", undefined, { timeout: 3000 })).toBeVisible();
 		await expect(canvas.getByRole("status")).toHaveTextContent("Updating…");
@@ -149,10 +161,11 @@ export const FirstWeek = meta.story({
 		overview: readyOverview(QUIET_OVERVIEW),
 		timeline: readyTimeline([]),
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
 	},
 });
 
@@ -184,6 +197,7 @@ export const CustomRange = meta.story({
 
 export const GitLab = meta.story({
 	args: {
+		view: "trends",
 		openWork: { status: "ready", openWork: GITLAB_OPEN_WORK },
 		overview: readyOverview(GITLAB_OVERVIEW),
 		timeline: readyTimeline(GITLAB_WORK_LOG),
@@ -198,6 +212,8 @@ export const GitLab = meta.story({
 		).not.toBeInTheDocument();
 	},
 });
+
+export const OpenWork = meta.story({ args: { view: "open" } });
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 
@@ -233,10 +249,12 @@ export const ReadsFailed = meta.story({
 		overview: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 		timeline: { status: "error", error: new Error("Network down"), pending: false, onRetry: fn() },
 	},
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("We could not load open work")).toBeVisible();
-		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByText("We could not load activity")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
+		await expect(canvas.getByText("We could not load the summary")).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
+		await expect(canvas.getByText("We could not load open work")).toBeVisible();
 		// A failed read is no claim that there is nothing.
 		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();

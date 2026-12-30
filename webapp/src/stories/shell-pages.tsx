@@ -8,6 +8,7 @@ import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { AdminFeedbackList } from "@/areas/operations/admin/product-feedback/AdminFeedbackList";
 import { openFeedback } from "@/areas/operations/admin/product-feedback/fixtures";
 import { LandingPage } from "@/areas/site/landing/LandingPage";
+import type { PersonalActivityView } from "@/areas/work/activity/activity-search";
 import { ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { GetStartedCard } from "@/areas/workspaces/onboarding/GetStartedCard";
 import { GetStartedMenuItem } from "@/areas/workspaces/onboarding/GetStartedMenuItem";
@@ -346,6 +347,7 @@ function ExamplePage({
 }
 
 function ExampleWork({ entry }: { entry: NavigationEntry }) {
+	const [view, setView] = useState<PersonalActivityView>("timeline");
 	const title = entryLabel(entry.id);
 	const tabs = (
 		<LineTabsRail render={<nav aria-label={title} />} className="justify-start gap-x-4 gap-y-1">
@@ -359,6 +361,8 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 	return (
 		<PageSectionContext value={{ title, tabs }}>
 			<ActivityPage
+				view={view}
+				onViewChange={setView}
 				account={{ status: "ready" }}
 				period={{ kind: "preset", preset: "90d" }}
 				onPeriodChange={fn()}
@@ -367,6 +371,8 @@ function ExampleWork({ entry }: { entry: NavigationEntry }) {
 				timeline={{
 					status: "ready",
 					stale: false,
+					period: { kind: "preset", preset: "90d" },
+					workspaceSlug: "acme",
 					items: WORK_LOG,
 					hasMore: false,
 					isLoadingMore: false,
