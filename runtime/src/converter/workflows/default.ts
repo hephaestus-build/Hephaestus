@@ -28,7 +28,13 @@ export default (async (kit) =>
 					break;
 				}
 				cursor = part.receipt.cursor;
-				if (cursor === undefined || seen.has(cursor) || seen.size >= 127) {
+				// An oversized match can be omitted even when a later page is available.
+				if (
+					part.receipt.matches > part.pages.length ||
+					cursor === undefined ||
+					seen.has(cursor) ||
+					evidence.length >= 128
+				) {
 					return { kind: "partial", missing: part.receipt.omitted };
 				}
 				seen.add(cursor);

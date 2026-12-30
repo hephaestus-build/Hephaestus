@@ -100,6 +100,7 @@ async function run(
 	sources: Sources,
 	reply?: (call: Call) => Answer | readonly Quote[] | undefined,
 	targets = [target],
+	skippedMatch = false,
 ) {
 	const calls: Call[] = [];
 	const reads: Scope[] = [];
@@ -150,7 +151,7 @@ async function run(
 				scope,
 				scanned: pages.length,
 				total: pages.length,
-				matches: pages.length,
+				matches: pages.length + (skippedMatch && start === 0 ? 1 : 0),
 			};
 			if (start + 1 < all.length) {
 				return {
@@ -336,5 +337,14 @@ await test("supply the earlier retry evidence alongside later fallback and conti
 		assert.equal(decision?.name, "judge");
 		assert.deepEqual(decision.focus, parts.map(quote));
 		assert.deepEqual(decision.pages, parts);
+	}
+});
+await test("a later complete receipt cannot restore a skipped match on an earlier page", async () => {
+	const body = page("item/description.md", "First");
+	const continuation = page("second", "Last");
+	for (const workflow of [comments, subjects, standard]) {
+		const result = await run(workflow, { record: [body, continuation] }, undefined, [target], true);
+		assert.equal(result.outcome, "partial");
+		assert.equal(result.calls.length, 0);
 	}
 });
