@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimePayments;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultClaimWriter;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewClosure;
@@ -121,6 +122,30 @@ class RunOutcomesTest {
              "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}}
             """);
         return body.put("target", target.getId().toString());
+    }
+
+    @Test
+    void shouldKeepTheSearchOnTheProblemThatHasNoQuote() {
+        var assignment = selected().assignment(target);
+        var source = new SourceKind("scm.pull-request.description");
+        when(assignment.practice().reads()).thenReturn(List.of(new PinnedPractice.Read(source, ReadNeed.REQUIRED)));
+        var judgment = json.readTree("""
+            {"outcome":"NOT_MET","summary":"Two problems","problems":[
+             {"kind":"missing","statement":"No reference","severity":"MINOR","scope":"record",
+              "expected":"issue reference","search":{"query":{"mode":"issueReference"}},"quotes":[]},
+             {"kind":"observed","statement":"An unrelated issue","severity":"MAJOR",
+              "quotes":[{"source":"a","revision":"r1","from":1,"to":1,"quote":"exact"}]}]}
+            """);
+        var result = evidence.candidate(target, assignment, judgment);
+        var missing = result.problems().getFirst();
+        assertThat(missing.citations()).isEmpty();
+        var basis = json.valueToTree(missing.basis());
+        assertThat(basis.path("type").asString()).isEqualTo("state");
+        assertThat(basis.at("/search/consulted/0").asString()).isEqualTo(source.value());
+        assertThat(basis.at("/search/lookedFor").asString()).isEqualTo("issue reference");
+        assertThat(basis.at("/search/boundary").asString()).isEqualTo("Pull request title, description and branch");
+        assertThat(json.valueToTree(result.problems().getLast().basis()).has("search"))
+                .isFalse();
     }
 
     @ParameterizedTest

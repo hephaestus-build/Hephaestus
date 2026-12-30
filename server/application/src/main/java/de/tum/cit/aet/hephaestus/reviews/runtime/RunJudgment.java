@@ -22,7 +22,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.StringJoiner;
@@ -32,23 +34,27 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
     static List<String> required(PinnedPractice practice) {
         return practice.reads().stream()
                 .filter(r -> r.need() != ReadNeed.OPTIONAL)
-                .map(r -> switch (r.source().value()) {
-                    case "scm.pull-request.diff" -> "change";
-                    case "scm.pull-request.comments",
-                            "scm.issue.comments",
-                            "slack.conversation.thread",
-                            "scm.general-review-comments",
-                            "scm.inline-review-comments" -> "discussion";
-                    case "scm.review-threads", "scm.review-decision-bodies" -> "decisions";
-                    case "scm.linked-work-items" -> "issues";
-                    case "scm.pull-request.commits" -> "commits";
-                    case "scm.repository.tree", "scm.file" -> "repository";
-                    case "scm.pull-request.checks" -> "tests";
-                    case "outline.document" -> "document";
-                    default -> "record";
-                })
+                .map(r -> scope(r.source()))
                 .distinct()
                 .toList();
+    }
+
+    private static String scope(SourceKind source) {
+        return switch (source.value()) {
+            case "scm.pull-request.diff" -> "change";
+            case "scm.pull-request.comments",
+                    "scm.issue.comments",
+                    "slack.conversation.thread",
+                    "scm.general-review-comments",
+                    "scm.inline-review-comments" -> "discussion";
+            case "scm.review-threads", "scm.review-decision-bodies" -> "decisions";
+            case "scm.linked-work-items" -> "issues";
+            case "scm.pull-request.commits" -> "commits";
+            case "scm.repository.tree", "scm.file" -> "repository";
+            case "scm.pull-request.checks" -> "tests";
+            case "outline.document" -> "document";
+            default -> "record";
+        };
     }
 
     static boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
@@ -70,6 +76,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
         var summary = readerText(judgment, "summary");
         var missing = new StringJoiner(", ");
         var scopes = new StringJoiner(", ");
+        var consulted = new LinkedHashSet<SourceKind>();
         var citations = new ArrayList<EvidenceCitation>();
         var problems = new ArrayList<ProblemCandidate>();
         var explanation = new StringJoiner("\n");
@@ -77,12 +84,23 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
             var quotes = claim.path("quotes").valueStream().map(this::citation).toList();
             citations.addAll(quotes);
             String statement = readerText(claim, "statement");
+            SearchWarrant search = null;
             if (text(claim, "kind").equals("missing")) {
-                missing.add(readerText(claim, "expected"));
-                scopes.add(
+                String expected = readerText(claim, "expected");
+                String section = readerText(claim, "scope");
+                String boundary =
                         "issueReference".equals(claim.at("/search/query/mode").asString(""))
                                 ? "Pull request title, description and branch"
-                                : readerText(claim, "scope"));
+                                : section;
+                var kinds = assignment.practice().reads().stream()
+                        .map(PinnedPractice.Read::source)
+                        .filter(kind -> scope(kind).equals(section))
+                        .distinct()
+                        .toList();
+                search = new SearchWarrant(kinds, expected, boundary, null);
+                consulted.addAll(kinds);
+                missing.add(expected);
+                scopes.add(boundary);
             }
             explanation.add(statement);
             if (outcome == ResultOutcome.NOT_MET) {
@@ -94,7 +112,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                         statement,
                         why,
                         quotes,
-                        new StateBasis(why),
+                        new StateBasis(why, search),
                         null));
             }
         }
@@ -116,7 +134,8 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
                         citations,
                         missing.length() == 0
                                 ? null
-                                : new SearchWarrant(List.of(), missing.toString(), scopes.toString(), null),
+                                : new SearchWarrant(
+                                        List.copyOf(consulted), missing.toString(), scopes.toString(), null),
                         outcome == ResultOutcome.DOES_NOT_APPLY
                                 ? new InapplicabilityWarrant(
                                         List.of(), "The practice applies", explanation.toString(), null)

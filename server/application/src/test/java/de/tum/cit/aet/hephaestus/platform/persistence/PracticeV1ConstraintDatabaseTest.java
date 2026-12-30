@@ -71,6 +71,28 @@ class PracticeV1ConstraintDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
+    void shouldAcceptASearchOnlyForTheProblemItSupports(String context) throws Exception {
+        var database = NativePracticeFixture.resultParent(context);
+        String insert = "BEGIN; " + NativePracticeFixture.insertResult("NOT_MET", "NULL") + """
+            ;
+            INSERT INTO problem(id,workspace_id,result_id,position,severity,summary,explanation,citations,basis)
+            VALUES(gen_random_uuid(),978001,'%1$s',0,'MINOR','No reference','Name the issue.','[]',
+              '{"type":"state","explanation":"No issue","search":{"lookedFor":"issue","boundary":"Title","consulted":["scm.issue.core"]}}'),
+              (gen_random_uuid(),978001,'%1$s',1,'MAJOR','Missing purpose','Describe the purpose.',%2$s,
+              '{"type":"state","explanation":"Missing purpose"}');
+            SET CONSTRAINTS ALL IMMEDIATE;
+            COMMIT
+            """;
+        assertThatThrownBy(() -> PracticeMigrationFixture.execute(database, insert.formatted(RESULT, "'[]'")))
+                .hasRootCauseInstanceOf(SQLException.class)
+                .hasMessageContaining("incomplete problem proof");
+        PracticeMigrationFixture.execute(database, insert.formatted(RESULT, "'[{\"quote\":\"text\"}]'"));
+        assertThat(PracticeMigrationFixture.column(database, "SELECT severity FROM result WHERE id='" + RESULT + "'"))
+                .containsExactly("MAJOR");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "dev"})
     void shouldRejectIncompleteProofAndCrossTenantParents(String context) throws Exception {
         var database = NativePracticeFixture.resultParent(context);
         assertThatThrownBy(() -> PracticeMigrationFixture.execute(
