@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityTargetType;
 import de.tum.cit.aet.hephaestus.work.activity.EveryActivityEvent;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityActionSeriesDTO.ActivityActionBucketDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityContributorKind;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityCoverageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityFacetsDTO;
@@ -2344,6 +2345,44 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     class ReaderAccess {
 
         @Test
+        void shouldKeepActionsAndPeopleOnTheSelectedReadableSource() {
+            var github = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
+            var provider = ensureGitLabProvider();
+            connectActivitySource(workspace, provider);
+            var gitlab = "source:" + WorkspaceTestFixtures.sourceId(workspace.getId());
+            var reader = on(provider, caller);
+            var author = on(provider, ada);
+            var project = repository("activity-group/widgets", true, provider);
+            restricted.add(project.getId());
+            listed(project, REPORTER, List.of(reader, author));
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -1L, DAY);
+            record(author, ActivityEventType.COMMENT_CREATED, ActivityTargetType.ISSUE_COMMENT, -2L, DAY, project);
+            record(author, ActivityEventType.COMMENT_CREATED, ActivityTargetType.ISSUE_COMMENT, -3L, DAY, project);
+            everyMemberReads();
+
+            var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
+            var issues = peopleService.people(workspace.getId(), range, null, Set.of(github));
+            var comments = peopleService.people(workspace.getId(), range, null, Set.of(gitlab));
+            assertThat(issues.people()).extracting(row -> row.person().id()).containsExactly(ada.getId());
+            assertThat(comments.people()).extracting(row -> row.person().id()).containsExactly(author.getId());
+            assertThat(issues.actionSeries().days())
+                    .flatExtracting(ActivityActionBucketDTO::actions)
+                    .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
+            assertThat(comments.actionSeries().days())
+                    .flatExtracting(ActivityActionBucketDTO::actions)
+                    .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 2));
+            assertThat(peopleService
+                            .person(workspace.getId(), author.getId(), range, null, Set.of(gitlab))
+                            .actionSeries())
+                    .isEqualTo(comments.actionSeries());
+
+            listed(project, GUEST, List.of(reader));
+            for (var endpoint : List.of("/people", "/people/" + author.getId())) {
+                get(endpoint, uri -> uri.queryParam("repo", gitlab)).isNotFound().expectBody(Void.class);
+            }
+        }
+
+        @Test
         void shouldReadOnlyTheGitHubRepositoriesThatTheReaderMayRead() {
             Repository restrictedRepository = repository("activity-org/restricted", true);
             assertOnlyWorkThatTheCallerReadsShows(
@@ -2719,8 +2758,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var after = reads.measure(() -> peopleService.people(workspace.getId(), range, null, Set.of()));
             assertThat(after.value().people()).extracting(p -> p.person().id()).containsAll(added);
             assertThat(after.cost()).isEqualTo(before.cost());
-            // Includes one read of the active connections and one match to the identity provider.
-            assertThat(after.cost().statements()).isEqualTo(13);
+            // One additional query counts actions across the whole range for both time scales.
+            assertThat(after.cost().statements()).isEqualTo(14);
             assertThat(after.cost().entities()).isZero();
         }
 
@@ -2808,6 +2847,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     null,
                     Set.of());
             assertThat(result.people()).extracting(p -> p.person().id()).doesNotContain(ada.getId());
+            assertThat(result.actionSeries().days())
+                    .flatExtracting(ActivityActionBucketDTO::actions)
+                    .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 1));
             assertThat(result.people().stream()
                             .filter(p -> p.person().id().equals(zoe.getId()))
                             .findFirst()
@@ -2911,6 +2953,43 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
+        void shouldCountReviewsAndCommentsSeparatelyAcrossUtcDaysAndWeeks() {
+            var monday = Instant.parse("2026-01-12T00:00:00Z");
+            var pr = pullRequest(zoe, monitored, work -> work);
+            var review = review(pr, ada, PullRequestReview.State.COMMENTED);
+            record(ada, ActivityEventType.REVIEW_COMMENTED, ActivityTargetType.REVIEW, review.getId(), DAY);
+            record(ada, ActivityEventType.REVIEW_COMMENTED, ActivityTargetType.REVIEW, review.getId(), monday);
+            record(
+                    ada,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    -1L,
+                    monday.minusSeconds(1));
+            for (int i = 1; i <= 21; i++) {
+                record(ada, ActivityEventType.REVIEW_COMMENT_CREATED, ActivityTargetType.REVIEW_COMMENT, -i, monday);
+            }
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2L, monday);
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -3L, monday.plusSeconds(1));
+            everyMemberReads();
+
+            var range = new ActivityPeopleRangeParams("custom", DAY, monday.plusSeconds(1));
+            var series = peopleService
+                    .person(workspace.getId(), ada.getId(), range, null, Set.of())
+                    .actionSeries();
+            var issued = new ActivityActionDTO(ActivityKind.REVIEW_COMMENTED, 1);
+            var discussion = new ActivityActionDTO(ActivityKind.COMMENTED, 1);
+            var inline =
+                    new ActivityActionBucketDTO(monday, List.of(new ActivityActionDTO(ActivityKind.CODE_COMMENTED, 21)));
+            assertThat(series.days()).containsExactly(
+                    new ActivityActionBucketDTO(Instant.parse("2026-01-10T00:00:00Z"), List.of(issued)),
+                    new ActivityActionBucketDTO(Instant.parse("2026-01-11T00:00:00Z"), List.of(discussion)),
+                    inline);
+            assertThat(series.weeks()).containsExactly(
+                    new ActivityActionBucketDTO(Instant.parse("2026-01-05T00:00:00Z"), List.of(discussion, issued)),
+                    inline);
+        }
+
+        @Test
         void shouldCountDistinctWorkAcrossReviewsAndWeeksWhenContributorReviewsRepeatedly() {
             PullRequest pr = pullRequest(zoe, monitored, work -> work);
             PullRequestReview approval = review(pr, ada, PullRequestReview.State.APPROVED);
@@ -2946,8 +3025,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(person.counts().peopleHelped()).isEqualTo(1);
             assertThat(person.counts().activeWeeks()).isEqualTo(2);
             assertThat(person.weeks()).hasSize(2);
-            // Includes one read of the active connections and one match to the identity provider.
-            assertThat(measured.cost().statements()).isEqualTo(13);
+            // One additional query counts actions across the whole range for both time scales.
+            assertThat(measured.cost().statements()).isEqualTo(14);
             assertThat(measured.cost().entities()).isZero();
         }
 
@@ -2962,6 +3041,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             var range = new ActivityPeopleRangeParams("custom", Instant.parse(FROM), Instant.parse(TO));
             everyMemberReads();
             var people = peopleService.people(workspace.getId(), range, null, Set.of());
+            assertThat(people.actionSeries().weeks())
+                    .flatExtracting(ActivityActionBucketDTO::actions)
+                    .containsExactly(new ActivityActionDTO(ActivityKind.ISSUE_OPENED, 1));
             var botId = bot.getId();
             assertThat(people.people())
                     .extracting(p -> p.person().id())
