@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
@@ -36,6 +37,7 @@ public class MembershipService {
     private final WorkspaceRepository workspaces;
     private final WorkspaceRoots.Organizations links;
     private final ConnectedProvider provider;
+    private final IdentityProviderLookup providers;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
     private final ProviderMembershipService providerMemberships;
@@ -197,15 +199,20 @@ public class MembershipService {
                     return new MembershipSearch.Order(field, key.getDirection());
                 })
                 .toList();
+        var roster = teamId == null
+                ? null
+                : workspaces.findRosterConnection(workspaceId).orElse(null);
+        Long providerId = teamId == null
+                ? provider.findIdentityProviderId(workspaceId).orElse(null)
+                : provider.activeSources(workspaceId).stream()
+                        .filter(source -> roster != null && source.connectionId() == roster)
+                        .findFirst()
+                        .flatMap(source -> providers.findId(source.kind().scmProviderType(), source.serverUrl()))
+                        .orElse(null);
         var filter = new MembershipSearch.Filter(
                 workspaceId,
-                provider.findIdentityProviderId(workspaceId).orElse(null),
-                teamId == null
-                        ? null
-                        : workspaces
-                                .findById(workspaceId)
-                                .flatMap(links::organizationOf)
-                                .orElse(null),
+                providerId,
+                links.organizationOf(workspaceId, roster).orElse(null),
                 query == null || query.isBlank() ? null : query.strip(),
                 teamId,
                 activeOnly);

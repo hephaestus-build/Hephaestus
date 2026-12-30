@@ -360,6 +360,13 @@ class MembershipControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .expectBody()
                 .jsonPath("$.totalElements")
                 .isEqualTo(0);
+
+        connectActivitySource(workspace, ensureGitLabProvider());
+        assertThat(workspaceMembershipService
+                        .listMembers(workspace.getId(), "SEARCHABLE", team.getId(), true, PageRequest.of(0, 5))
+                        .getContent())
+                .extracting(Membership::getAccountId)
+                .containsExactlyInAnyOrder(accountId(alpha), accountId(beta));
     }
 
     @Test

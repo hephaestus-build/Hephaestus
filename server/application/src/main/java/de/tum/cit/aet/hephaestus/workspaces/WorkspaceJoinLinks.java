@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspaceBoundPurge;
 import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermissionsException;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.persistence.EntityManager;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
@@ -28,6 +29,7 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9_-]{43}");
     private final WorkspaceJoinLinkRepository links;
     private final WorkspaceRepository workspaces;
+    private final EntityManager entityManager;
     private final OwnerScope owners;
     private final MembershipDecisions decisions;
     private final MembershipByLink memberships;
@@ -122,10 +124,11 @@ public class WorkspaceJoinLinks implements WorkspaceBoundPurge {
     }
 
     private Workspace lock(long id) {
-        return workspaces
-                .findConnectableByIdForUpdate(id)
-                .filter(workspace -> !workspace.isPersonal() && WorkspaceAdmission.serves(workspace))
-                .orElseThrow(WorkspaceJoinLinks::refused);
+        var workspace = workspaces.findConnectableByIdForUpdate(id).orElseThrow(WorkspaceJoinLinks::refused);
+        // A caller can have loaded this row before a concurrent roster designation committed.
+        entityManager.refresh(workspace);
+        if (workspace.isPersonal() || !WorkspaceAdmission.serves(workspace)) throw refused();
+        return workspace;
     }
 
     private static EntityNotFoundException refused() {
