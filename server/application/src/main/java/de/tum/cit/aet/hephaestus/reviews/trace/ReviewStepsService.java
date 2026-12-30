@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepQuery;
@@ -33,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.RefusedAn
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO.ToolCallDTO;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallsDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -67,6 +70,7 @@ public class ReviewStepsService {
     private final CurrentDeveloperLookup developer;
     private final PrivateFeedbackCalls privateCalls;
     private final SavedTrialInputs inputs;
+    private final OpenWork work;
 
     /** Every step. A trial the reader cannot read appears as an unknown review. */
     public ReviewCallsDTO ofReview(long workspaceId, UUID reviewId, long readerAccountId) {
@@ -310,6 +314,9 @@ public class ReviewStepsService {
                 .map(ReviewStepView::jobId)
                 .collect(Collectors.toSet());
         if (jobs.isEmpty() || inputs.withholdsLiveCopy(review)) return Set.of();
+        // The steps of a trial show lines of the work to the admin who tried the practice.
+        if (review.getOrigin() == ReviewOrigin.TRIAL
+                && !work.opens(workspaceId, PersonAct.fromPrincipal(), review.getItemId())) return Set.of();
         return sources.permitsJobs(
                 workspaceId, review.getId(), review.getItemId(), jobs, SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW);
     }

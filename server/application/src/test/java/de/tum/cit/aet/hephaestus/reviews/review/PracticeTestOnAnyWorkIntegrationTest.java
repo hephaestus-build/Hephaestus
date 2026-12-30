@@ -2,6 +2,10 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -11,6 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -55,6 +60,7 @@ import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineDocumen
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.OpenWork;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -71,6 +77,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -78,6 +85,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.JsonNode;
@@ -156,6 +164,15 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
 
     @Autowired
     private ReviewPermission permission;
+
+    /** Whether the admin can open the work in its tool. The tests of each tool prove the answer itself. */
+    @MockitoSpyBean
+    private OpenWork openWork;
+
+    @BeforeEach
+    void openEveryWork() {
+        doReturn(true).when(openWork).opens(anyLong(), any(), anyLong());
+    }
 
     private static final String EXPECTED = "/workspaces/{slug}/practice-trials/cases/{id}/expected";
 
@@ -485,6 +502,39 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
         assertThat(outcome.notRead()).isNull();
         assertThat(trials.forClient(tried.workspace(), before, tried.admin()).mayReadDetail())
                 .isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Kind.class)
+    void shouldShowOnlyTheOutcomeToAnAdminWhoCannotOpenTheWorkAnyMore(Kind kind, @Autowired PracticeTrialService trials)
+            throws Exception {
+        var tried = tried(kind);
+        var trial = start(tried);
+        assertTried(trial);
+        var saved = save(tried);
+        var before = read(tried, trial);
+        assertThat(Objects.requireNonNull(before.outcome()).summary()).isNotEmpty();
+        assertThat(saved.reference()).isNotEqualTo(ProviderReference.UNAVAILABLE);
+
+        doReturn(false)
+                .when(openWork)
+                .opens(eq(tried.workspace()), any(), eq(tried.item().itemId()));
+
+        assertDetailWithheld(tried, before, trials);
+        // The case stays for tests, without the words and the address of the work.
+        assertThat(cases.list(PersonActFixture.self(tried.admin()), tried.workspace(), null, 10)
+                        .content())
+                .containsExactly(saved.withoutWork());
+        for (var path : List.of("", "/cases"))
+            client.post()
+                    .uri("/workspaces/{slug}/practice-trials" + path, tried.slug())
+                    .headers(h -> h.setBearerAuth("mock-jwt-user-sub-" + tried.admin()))
+                    .header("Idempotency-Key", UUID.randomUUID().toString())
+                    .bodyValue(path.isEmpty() ? target(tried) : Map.of("trial", target(tried)))
+                    .exchange()
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
     }
 
     @Test
