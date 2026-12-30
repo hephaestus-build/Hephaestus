@@ -33,6 +33,7 @@ public class CalibrationTrials {
     private final TrialComparisonsService comparisons;
 
     /** One trial of a practice version on a saved case. A request with the same key and digest is the same trial. */
+    @NamedInterface(name = "review", propagate = false)
     public record Start(UUID caseId, long practice, UUID key, String digest, JsonNode experiment) {}
 
     @Transactional

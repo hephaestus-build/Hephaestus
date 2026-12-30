@@ -38771,9 +38771,6 @@ components:
     ProblemDetail:
       type: object
       properties:
-        activeReviewId:
-          type: string
-          format: uuid
         callbackError:
           type: string
           description: "Extensible enum: a client accepts a value that the examples\
@@ -38812,8 +38809,6 @@ components:
           description: The practices that changed after the client read them
           items:
             $ref: "#/components/schemas/PracticeConflict"
-        currentVersion:
-          type: string
         currentVersionId:
           type: string
         declaredTier:
@@ -38871,9 +38866,6 @@ components:
         retryAfterSeconds:
           type: integer
           format: int64
-        reviewId:
-          type: string
-          format: uuid
         sizeBytes:
           type: integer
           format: int64
@@ -38882,10 +38874,6 @@ components:
         status:
           type: integer
           format: int32
-        stop:
-          type: string
-        supportedRef:
-          type: string
         title:
           type: string
         type:

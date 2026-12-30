@@ -43,6 +43,7 @@ import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackMonitored
 import de.tum.cit.aet.hephaestus.mentor.integrations.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SilentModeRows;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -236,6 +237,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 "UPDATE agent_action SET restore_outcome = NULL, restore_barrier_at = NULL, check_after = NULL,"
                         + " check_leased_until = NULL, check_token = NULL WHERE ended_at IS NULL AND restore_outcome IS NOT NULL");
         jdbc.update("DELETE FROM restore_barrier");
+        SilentModeRows.remove(jdbc);
     }
 
     @Test
@@ -302,6 +304,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     /** Proposes one stamp through a connection of its own, and returns its lane. */
     private String stamp(long workspaceId) {
+        SilentModeRows.turnOff(jdbc);
         stamps.reset();
         long connectionId = Objects.requireNonNull(connections
                 .saveAndFlush(StampIntegration.connection(workspaceId))
@@ -322,7 +325,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
 
     private Optional<ActionResult> runStamp(String lane) {
         ActionTestSupport.due(jdbc, lane);
-        return ActionTestSupport.runLane(context.getBean(ActionExecutor.class), jdbc, lane);
+        return ActionTestSupport.runLane(context, context.getBean(ActionExecutor.class), jdbc, lane);
     }
 
     /** The outbox row and the row of the proposed action, as a backup holds them. */
@@ -332,7 +335,7 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                     """
                     SELECT a.id, to_jsonb(a)::text AS outbox, to_jsonb(t)::text AS action
                       FROM agent_action a JOIN tool_action t ON t.workspace_id = a.workspace_id
-                       AND a.idempotency_key = 'act:' || t.action_key
+                       AND a.idempotency_key = 'act:' || t.workspace_id || ':' || t.action_key
                      WHERE a.workspace_id = ?
                     """,
                     (rs, _) -> new StampBackup(

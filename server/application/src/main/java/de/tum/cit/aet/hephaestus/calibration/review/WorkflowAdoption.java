@@ -27,9 +27,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionalEventListener;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -188,9 +186,9 @@ class WorkflowAdoption {
         return save(ws, account, s, manual(body.workflow(), s.revision()), adoption, false);
     }
 
-    @TransactionalEventListener
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void completed(TrialFinished event) {
+    /** Adopts the draft if its trials prove it. A second call changes nothing: the draft is then the active version. */
+    @Transactional
+    public void adoptProven(TrialFinished event) {
         long ws = event.workspaceId();
         long account = event.accountId();
         String key = event.workflow();

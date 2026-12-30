@@ -348,6 +348,34 @@ class EvaluationIntegrationTest {
     }
 
     @Test
+    void shouldNotSettleWhileASessionCannotAnswer() {
+        long workspace = newWorkspace();
+        long account = EvaluationFixtures.developer(accounts, identities, providers);
+        String address = "mentor:" + workspace + "/" + account;
+        var owner = PostgreSQLTestContainer.ownerJdbc(DATABASE);
+        owner.update(
+                "INSERT INTO session (address, workspace_id, account_id, state, created_at) VALUES (?, ?, ?, 'OPEN', now())",
+                address,
+                workspace,
+                account);
+        try {
+            // This server has no runtime, so nobody can say whether a turn is open.
+            settle(50)
+                    .expectStatus()
+                    .isOk()
+                    .expectBody()
+                    .jsonPath("$.settled")
+                    .isEqualTo(false)
+                    .jsonPath("$.blocking[?(@.queue == 'session')].id")
+                    .isEqualTo(List.of(address))
+                    .jsonPath("$.blocking[?(@.queue == 'session')].state")
+                    .isEqualTo(List.of("UNKNOWN"));
+        } finally {
+            owner.update("DELETE FROM session WHERE address = ?", address);
+        }
+    }
+
+    @Test
     void shouldOnlySendTheRecordIdWhenTheRecordContainsACanary() throws Exception {
         long workspace = newWorkspace();
         long account = EvaluationFixtures.developer(accounts, identities, providers);

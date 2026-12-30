@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.ShippedCatalogFixture;
+import de.tum.cit.aet.hephaestus.practices.files.ShippedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup;
@@ -205,16 +206,23 @@ class PracticeScriptConversionMigrationTest {
         assertThat(column(db, OBJECTS)).containsExactlyInAnyOrderElementsOf(objects);
     }
 
+    /**
+     * The migration stores the packages of the engine before the runtime, and the catalog offers their successors.
+     * {@code conversion.test.ts} in {@code runtime/src/converter} converts each of these packages to its successor.
+     */
     @Test
-    void shouldLeaveACopyOfEachShippedPracticeAsAFreshCopy() throws Exception {
+    void shouldLeaveACopyOfEachShippedPracticeAsAFreshCopyWithItsStoredPackage() throws Exception {
         var db = TestDatabaseCleanup.createDatabase("script_conversion_shipped");
         PracticeMigrationFixture.upgradeBefore(db, "prod", CHANGELOG);
         var json = JsonMapper.builder().build();
         var offers = json.createObjectNode();
+        var stored = ShippedPractices.workflows();
         for (var offer : ShippedCatalogFixture.LOADER.catalog().practices()) {
             ObjectNode document = json.valueToTree(offer.definition());
             // The converted release has no file extensions in a practice.
             ((ObjectNode) document.path("definition").path("reads")).remove("extensions");
+            if (offer.definition().workflow() != null)
+                ((ObjectNode) document.path("workflow")).set("files", json.valueToTree(stored.get(offer.slug())));
             offers.set(offer.slug(), document);
         }
         execute(db, WORKSPACES + """

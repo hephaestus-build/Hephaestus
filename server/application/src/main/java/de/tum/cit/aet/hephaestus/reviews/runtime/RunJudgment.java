@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
-import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.spi.About;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationProof;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerificationStatus;
@@ -36,41 +35,15 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
-record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts) {
-    static List<String> required(PinnedPractice practice) {
-        return practice.reads().stream()
-                .filter(r -> r.need() != ReadNeed.OPTIONAL)
-                .map(r -> scope(r.source()))
-                .distinct()
-                .toList();
-    }
-
-    private static String scope(SourceKind source) {
-        return switch (source.value()) {
-            case "scm.pull-request.diff" -> "change";
-            case "scm.pull-request.comments",
-                    "scm.issue.comments",
-                    "slack.conversation.thread",
-                    "scm.general-review-comments",
-                    "scm.inline-review-comments" -> "discussion";
-            case "scm.review-threads", "scm.review-decision-bodies" -> "decisions";
-            case "scm.linked-work-items" -> "issues";
-            case "scm.pull-request.commits" -> "commits";
-            case "scm.repository.tree" -> "repository";
-            case "scm.pull-request.checks" -> "tests";
-            case "outline.document" -> "document";
-            default -> "record";
-        };
-    }
-
-    static boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
+record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuery accounts, RunSections sections) {
+    boolean covered(ReviewAssignmentSnapshot assignment, JsonNode body) {
         var complete = body.path("coverage")
                 .valueStream()
                 .flatMap(c -> c.path("receipts").valueStream())
                 .filter(r -> r.path("status").asString("").equals("complete") && !r.has("cursor"))
                 .map(r -> r.path("scope").asString(""))
                 .toList();
-        return complete.containsAll(required(assignment.practice()));
+        return complete.containsAll(sections.required(assignment.practice()));
     }
 
     private static String readerText(JsonNode node, String key) {
@@ -100,7 +73,7 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
                                 : section;
                 var kinds = assignment.practice().reads().stream()
                         .map(PinnedPractice.Read::source)
-                        .filter(kind -> scope(kind).equals(section))
+                        .filter(kind -> sections.of(kind).equals(section))
                         .distinct()
                         .toList();
                 search = new SearchWarrant(kinds, expected, boundary, null);
@@ -157,8 +130,10 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
         var entry = sources.get(text(quote, "source"));
         if (entry == null || !entry.revision().equals(text(quote, "revision")))
             throw new IllegalArgumentException("stale");
-        var value = entry.original(
-                RuntimeProtocol.positive(quote, "from"), RuntimeProtocol.positive(quote, "to"), text(quote, "quote"));
+        int from = RuntimeProtocol.positive(quote, "from");
+        int to = RuntimeProtocol.positive(quote, "to");
+        var value = entry.original(from, to, text(quote, "quote"));
+        var lines = QuotedLines.of(entry, from, to);
         var proof = new CitationProof(
                 CitationVerificationStatus.VERIFIED,
                 CanonicalDigest.sha256Hex(entry.text()),
@@ -169,8 +144,8 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources, AccountIdentityQuer
                 entry.path(),
                 entry.side(),
                 entry.revision(),
-                quote.path("from").intValue(),
-                quote.path("to").intValue(),
+                lines.from(),
+                lines.to(),
                 value,
                 proof,
                 null,

@@ -1,4 +1,4 @@
 ---
 ---
 
-Empty: only the controlled evaluation reads the open review runs. No production server has it.
+Empty: only the controlled evaluation reads the open review runs and asks the sessions. No production server has it.

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.trace;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
@@ -28,6 +30,7 @@ public class ReviewTraceController {
     private final ReviewTraceService traces;
     private final ReviewStepsService steps;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/trace")
     @Operation(
             operationId = "getReviewTrace",
@@ -41,6 +44,7 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls")
     @Operation(
             operationId = "listReviewCalls",
@@ -51,6 +55,7 @@ public class ReviewTraceController {
                 workspace.id(), reviewId, SecurityUtils.getCurrentAccountId().orElseThrow());
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/{reviewId}/calls/{callId}")
     @Operation(
             operationId = "getReviewCall",

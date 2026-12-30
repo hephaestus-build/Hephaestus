@@ -1,9 +1,13 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -12,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.CaseDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO.SettingDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.version.RuntimePackages;
 import de.tum.cit.aet.hephaestus.practices.version.WorkflowDrafts;
@@ -164,7 +169,7 @@ class CalibrationProofTest {
         var state = new State("1", "2", 3, 1, practices, "2", Map.of(), null, List.of(), 3L, policy, List.of());
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(state);
         when(trials.expected(8, 3, saved, at)).thenReturn(Optional.empty());
-        service.completed(new TrialFinished(8, 3, initial, "demo"));
+        service.adoptProven(new TrialFinished(8, 3, initial, "demo"));
         var paused = ArgumentCaptor.forClass(WorkflowDrafts.Decision.class);
         verify(drafts).decide(eq(8L), eq(3L), eq("demo"), eq(state), paused.capture());
         verifyNoInteractions(history);
@@ -178,6 +183,24 @@ class CalibrationProofTest {
         when(drafts.read(8, 3, "demo", null, true)).thenReturn(next);
         var stale = new SettingDTO("demo", 2, "automatic", criteria, false, BigDecimal.ONE);
         assertThatThrownBy(() -> service.configure(8, 3, stale)).isInstanceOf(InvalidInputException.class);
+    }
+
+    @Test
+    void shouldEndWithoutAnAdoptionWhenTheWorkflowIsGone() {
+        var drafts = mock(WorkflowDrafts.class);
+        var trials = new FinishedTrials(new WorkflowAdoption(
+                drafts,
+                mock(RuntimePackages.class),
+                mock(TrialHistory.class),
+                mock(CalibrationTrials.class),
+                Clock.systemUTC(),
+                JSON));
+        when(drafts.read(8, 3, "demo", null, true)).thenThrow(new EntityNotFoundException("Workflow", "demo"));
+
+        assertThatCode(() -> trials.on(new TrialFinished(8, 3, initial, "demo")))
+                .doesNotThrowAnyException();
+
+        verify(drafts, never()).decide(anyLong(), anyLong(), any(), any(), any());
     }
 
     @Test

@@ -4,7 +4,7 @@ import { StepRecord } from "@/areas/reviews/admin/workflows/StepRecord";
 import { withWidePage } from "@/stories/decorators";
 import { expectNoOverflowingElement } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
-import { exampleReview } from "./live-review-examples";
+import { exampleReview } from "./live-review-fixtures";
 import { LiveReview, type LiveReviewState } from "./LiveReview";
 
 const ready = (review: ReturnType<typeof exampleReview>): LiveReviewState => ({

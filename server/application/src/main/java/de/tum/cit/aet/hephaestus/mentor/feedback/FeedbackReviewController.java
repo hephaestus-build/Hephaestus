@@ -51,6 +51,7 @@ public class FeedbackReviewController {
     private final FeedbackReadService reader;
     private final FeedbackStoreService store;
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/feedback")
     @Operation(operationId = "listReviewFeedback")
     public OffsetPageDTO<ReviewFeedbackDTO> list(
@@ -75,6 +76,7 @@ public class FeedbackReviewController {
         return reader.reasons(workspace.id(), filter);
     }
 
+    @RateLimited(RateLimit.WORK_READ)
     @GetMapping("/feedback/{feedbackId}")
     @ApiResponse(responseCode = "200", description = "The feedback")
     @ApiResponse(

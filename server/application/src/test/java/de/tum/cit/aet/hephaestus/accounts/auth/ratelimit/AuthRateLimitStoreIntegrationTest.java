@@ -65,6 +65,7 @@ class AuthRateLimitStoreIntegrationTest extends BaseIntegrationTest {
                 configured.hostSubmission(),
                 configured.hostReviewRead(),
                 configured.openRequest(),
+                configured.workRead(),
                 configured.providerCall(),
                 configured.modelCheck(),
                 configured.startWork(),

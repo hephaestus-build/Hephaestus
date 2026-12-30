@@ -28,7 +28,7 @@ import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.evidence.bucket")
-final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
+final class S3EvidenceObjects implements EvidenceObjects {
     private final S3Client client;
     private final String bucket;
 
@@ -42,7 +42,7 @@ final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
         this(client(endpoint, region, access, secret), bucket);
     }
 
-    static S3Client client(URI endpoint, String region, String access, String secret) {
+    private static S3Client client(URI endpoint, String region, String access, String secret) {
         return S3Client.builder()
                 .endpointOverride(endpoint)
                 .region(Region.of(region))

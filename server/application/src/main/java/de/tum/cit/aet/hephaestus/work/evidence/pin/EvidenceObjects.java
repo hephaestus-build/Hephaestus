@@ -4,7 +4,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-interface EvidenceObjects {
+interface EvidenceObjects extends AutoCloseable {
     int MAX_BYTES = 16 * 1024 * 1024;
 
     String put(long workspaceId, UUID id, byte[] bytes);
@@ -16,4 +16,8 @@ interface EvidenceObjects {
     Set<Long> captureWorkspaces();
 
     void erase(long workspaceId, UUID id);
+
+    /** Only a store with a connection has something to close. */
+    @Override
+    default void close() {}
 }
