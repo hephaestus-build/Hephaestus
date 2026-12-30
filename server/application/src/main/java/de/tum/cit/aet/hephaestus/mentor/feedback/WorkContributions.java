@@ -118,7 +118,7 @@ public interface WorkContributions {
     enum Reason {
         REVISION,
         ACCESS,
-        /** A source may not be used here. The answer never says which one, whose choice or why. */
+        /** A source may not be used here. The answer never says which one or why. */
         SOURCES,
         DESTINATION
     }
