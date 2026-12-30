@@ -28,6 +28,7 @@ import {
 	rollup,
 } from "@/integrations/github/components/states";
 import { metrics } from "@/integrations/github/foundations/metrics";
+import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { address } from "@/lib/external-address";
 import { formatNumber } from "@/lib/numbers";
 import r from "./Checks.module.css";
@@ -35,6 +36,7 @@ import s from "@/integrations/github/foundations/Primer.module.css";
 
 export interface GitHubReviewer {
 	actor: GitHubActor;
+	href?: string;
 	state: ReviewerState;
 	/** Authorized destination where a writer can ask for another review. */
 	requestReviewUrl?: string;
@@ -52,12 +54,14 @@ export function GitHubReviewers({
 		<div className={cn(s.base, s.stack, r.reviewers, compact && s.compact)}>
 			<b className={s.muted}>Reviewers</b>
 			{people.length === 0 && <span className={s.muted}>No reviews</span>}
-			{people.map(({ actor, state, requestReviewUrl }) => {
+			{people.map(({ actor, state, requestReviewUrl, href }) => {
 				const status = reviewers[state];
 				const url = state === "REQUESTED" ? undefined : address(requestReviewUrl);
 				return (
 					<div className={s.group} key={actor.login}>
-						<GitHubIdentity actor={actor} register={register} />
+						<ProviderLink href={href}>
+							<GitHubIdentity actor={actor} register={register} />
+						</ProviderLink>
 						<span className={cn(s.end, s.line)}>
 							{url && (
 								<a

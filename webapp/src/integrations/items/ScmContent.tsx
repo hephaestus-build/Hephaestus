@@ -22,7 +22,7 @@ interface ScmContentProps {
 	detail: ScmDetail;
 	level: 2 | 3;
 	renderAuthor: (
-		author: Pick<UserInfo, "id" | "login"> & Pick<VisibleReference, "title">,
+		author: Pick<UserInfo, "id" | "login"> & Pick<VisibleReference, "title" | "avatarUrl" | "url">,
 	) => ReactElement;
 	renderBranch: (name: string) => ReactElement;
 	renderLabel: (label: { name: string; color: string }) => ReactElement;
@@ -49,7 +49,13 @@ export function ScmContent({
 	const { author } = work;
 	const byline =
 		author && isAvailableReference(author.reference)
-			? renderAuthor({ id: author.id, login: author.login, title: author.reference.title })
+			? renderAuthor({
+					id: author.id,
+					login: author.login,
+					title: author.reference.title,
+					avatarUrl: author.reference.avatarUrl,
+					url: author.reference.url,
+				})
 			: undefined;
 	const tags = labels.flatMap(({ id, reference, color }) => {
 		const name = isAvailableReference(reference)

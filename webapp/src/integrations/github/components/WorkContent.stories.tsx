@@ -16,6 +16,7 @@ const author = {
 		kind: "person",
 		title: "Ari Rowan",
 		nativeLabel: "ari-r",
+		url: "https://code.example.org/ari-r",
 	}),
 };
 const labels = [
@@ -47,6 +48,27 @@ const detail = {
 		updatedAt: hoursBefore(3),
 		checks: "SUCCESS",
 		reviewDecision: "APPROVED",
+		reviewers: [
+			{
+				state: "APPROVED",
+				user: {
+					id: 52,
+					login: "casey",
+					reference: exampleReference({
+						...openPull.origin,
+						kind: "person",
+						title: "Casey Park",
+						nativeLabel: "casey",
+						id: "52",
+						url: "https://code.example.org/casey",
+					}),
+				},
+			},
+			{
+				state: "COMMENTED",
+				user: { id: 53, login: "private", reference: { availability: "UNAVAILABLE" } },
+			},
+		],
 	},
 	sourceBranch: "fix/save-last-stop",
 	targetBranch: "main",
@@ -63,6 +85,12 @@ export const PullRequest = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("All checks have passed")).toBeVisible();
 		await expect(canvas.getByText("Changes approved")).toBeVisible();
+		await expect(canvas.getByRole("link", { name: /Casey Park/u })).toHaveAttribute(
+			"href",
+			"https://code.example.org/casey",
+		);
+		await expect(canvas.getByTitle("Approved")).toBeVisible();
+		await expect(canvas.queryByText("private")).toBeNull();
 		await expect(canvas.getByText("Ari Rowan").closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(
 			await canvas.findByRole("heading", { name: "How to check", level: 3 }),
