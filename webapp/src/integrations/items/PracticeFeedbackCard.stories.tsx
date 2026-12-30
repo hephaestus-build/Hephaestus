@@ -282,7 +282,7 @@ export const MarkdownBody = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		const lead = await canvas.findByText("Page size (#17)");
+		const lead = await canvas.findByText(/^Page size/u, { selector: "strong" }, { timeout: 5000 });
 		const bullets = lead.closest("ul");
 		if (!bullets) {
 			throw new Error("Expected the body's bullet list");
@@ -296,9 +296,17 @@ export const MarkdownBody = meta.story({
 		await expect(pageSize).toContainElement(lead);
 		await expect(lead).toHaveStyle({ fontWeight: "600" });
 		await expect(canvas.queryByText(/\*\*/u)).toBeNull();
-		// Formatting survives without turning the number into a link.
+		// Only a number in prose can refer to a reviewed item.
 		await expect(within(pageSize).getByText("20", { selector: "code" })).toBeVisible();
-		await expect(within(bullets).queryByRole("link")).toBeNull();
+		await expect(within(retries).getByRole("link", { name: /#19/u })).toHaveAttribute(
+			"href",
+			pullRequest(19).reference.url,
+		);
+		await expect(within(pageSize).getByRole("link", { name: /#17/u })).toHaveAttribute(
+			"href",
+			pullRequest(17).reference.url,
+		);
+		await expect(within(bullets).getAllByRole("link")).toHaveLength(3);
 		const timeline = within(canvas.getByRole("list", { name: "Where it happened" }));
 		await expect(timeline.getByRole("link", { name: /#17/u })).toHaveAttribute(
 			"href",
@@ -863,6 +871,12 @@ export const KeyboardFocus = meta.story({
 			name: /^Recurring in three pull requests/u,
 		});
 		before.focus();
+		for (const number of ["#19", "#20"]) {
+			await userEvent.tab();
+			await expect(link.ownerDocument.activeElement).toHaveAccessibleName(
+				new RegExp(`^${number}\\b`, "u"),
+			);
+		}
 		await userEvent.tab();
 		await expect(link).toHaveFocus();
 		// Focused, the link is underlined as the app's links are.

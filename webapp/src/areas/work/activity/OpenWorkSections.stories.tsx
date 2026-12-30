@@ -1,4 +1,4 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -12,7 +12,10 @@ import {
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
-import { OpenWorkSections } from "./OpenWorkSections";
+import type { OpenWork } from "@/api/types.gen";
+import { isAvailableReference } from "@/lib/item-reference";
+import { daysBefore } from "@/stories/story-clock";
+import { NeedsYou, OpenWorkSections } from "./OpenWorkSections";
 
 /**
  * Open work grouped by the action it needs, as GitHub's pull request inbox and GitLab's merge
@@ -22,6 +25,7 @@ import { OpenWorkSections } from "./OpenWorkSections";
 const meta = preview.meta({
 	parameters: { layout: "fullscreen" },
 	component: OpenWorkSections,
+	subcomponents: { NeedsYou },
 	decorators: [
 		// The two sections are siblings on the Activity page, which spaces them.
 		(Story) => (
@@ -119,7 +123,7 @@ export const MoreTeamRequestsThanListed = meta.story({
 export const NothingNeedsYou = meta.story({
 	args: { state: { status: "ready", openWork: ONLY_WAITING } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(
 			canvas.getByText("Hephaestus checks which work you can access before showing it here."),
 		).toBeVisible();
@@ -133,7 +137,7 @@ export const NothingNeedsYou = meta.story({
 export const NothingOpen = meta.story({
 	args: { state: { status: "ready", openWork: NOTHING_OPEN } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 		await expect(
 			canvas.queryByRole("button", { name: /Waiting on others/u }),
 		).not.toBeInTheDocument();
@@ -234,4 +238,70 @@ export const Failed = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
+});
+
+function directRequest(openWork: OpenWork, index: number, days: number, id: string) {
+	const work = openWork.reviewRequests.content[index];
+	if (!work || !isAvailableReference(work.reference)) {
+		throw new Error("Missing review request.");
+	}
+	return {
+		source: work.reference,
+		openWork: {
+			...NOTHING_OPEN,
+			viewerId: openWork.viewerId,
+			reviewRequests: {
+				hasMore: false,
+				content: [
+					{
+						...work,
+						reference: { ...work.reference, itemId: id },
+						reviewers: work.reviewers?.map((reviewer) =>
+							reviewer.user.id === openWork.viewerId
+								? { ...reviewer, requestedAt: daysBefore(days), requestedBy: work.author }
+								: reviewer,
+						),
+					},
+				],
+			},
+		},
+	};
+}
+
+export const AcrossTools = meta.story({
+	render: ({ state }) => (
+		<NeedsYou
+			state={state}
+			groups={{
+				status: "ready",
+				groups: [
+					directRequest(OPEN_WORK, 0, 1, "101"),
+					directRequest(GITLAB_OPEN_WORK, 1, 2, "102"),
+				],
+			}}
+			itemLink={(id) => <a href={`#item-${id}`} />}
+		/>
+	),
+	play: async ({ canvas }) => {
+		const list = within(canvas.getByRole("list", { name: "Work that needs your attention" }));
+		const earlier = list.getByRole("link", { name: /Batch the reviewer lookup/u });
+		const later = list.getByRole("link", { name: /Show open work/u });
+		await expect(earlier).toHaveAttribute("href", "#item-102");
+		await expect(earlier).toAppearBefore(later);
+		await expect(canvas.getAllByText(/asked for your review/u)).toHaveLength(2);
+		await expectNoPageOverflow();
+	},
+});
+export const NoRequests = meta.story({
+	render: () => <NeedsYou state={{ status: "ready", openWork: ONLY_WAITING }} />,
+});
+export const LoadingRequests = meta.story({
+	render: () => <NeedsYou state={{ status: "loading" }} />,
+});
+export const FailedRequests = meta.story({
+	render: () => (
+		<NeedsYou
+			state={{ status: "error", error: new Error("Unavailable"), pending: false, onRetry: fn() }}
+		/>
+	),
 });

@@ -631,6 +631,10 @@ describe("Your activity", () => {
 						ownActivitySources: ["17", "18"],
 					}),
 				),
+				http.get("*/workspaces/acme/activity/me/by-source", ({ request }) => {
+					record(request);
+					return HttpResponse.json([]);
+				}),
 				http.get("*/workspaces/acme/activity/me/work", ({ request }) => {
 					record(request);
 					return HttpResponse.json({ content: [workItem(1)] });
@@ -642,6 +646,7 @@ describe("Your activity", () => {
 			for (const read of readsOf("/activity/me/work")) {
 				expect(read.searchParams.getAll("repo")).toStrictEqual(["source:*"]);
 			}
+			await waitFor(() => expect(readsOf("/activity/me/by-source")).toHaveLength(1));
 			expect(readsOf("/activity/me")).toHaveLength(0);
 			expect(readsOf("/activity/me/open-work")).toHaveLength(0);
 		},
@@ -676,7 +681,7 @@ describe("Your activity", () => {
 		const user = userEvent.setup();
 		await screen.findByRole("tab", { name: "By item", selected: true }, ROUTE_RENDER_WAIT);
 		await user.click(screen.getByRole("tab", { name: "Open work" }));
-		await screen.findByRole("heading", { name: "Needs you" });
+		await screen.findByRole("heading", { name: "Needs your attention" });
 		expect(screen.queryByRole("radio", { name: "30 days" })).toBeNull();
 		await user.click(screen.getByRole("tab", { name: "Trends" }));
 		await screen.findByRole("link", { name: /^Reviews/u });
@@ -1075,7 +1080,7 @@ describe("Your activity", () => {
 	it("opens no level for a category it does not know", async () => {
 		renderRouteAtWithRouter("/w/acme/work?view=yours&list=open&detail=activity:bogus");
 
-		await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole("heading", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
 		expect(screen.queryByRole("dialog")).toBeNull();
 	});
 
@@ -1330,7 +1335,7 @@ describe("Your activity", () => {
 				router.history.back();
 			});
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/work"));
-			await screen.findByRole("heading", { name: "Needs you" }, ROUTE_RENDER_WAIT);
+			await screen.findByRole("heading", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
 			expect(asks).toStrictEqual([{ itemId: "item-pull-request-27" }]);
 		});
 
@@ -4013,7 +4018,7 @@ describe("Workspace activity", () => {
 
 		const level = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await within(level).findByRole("button", { name: "Treat as automation" });
-		expect(within(level).queryByRole("heading", { name: "Needs you" })).toBeNull();
+		expect(within(level).queryByRole("heading", { name: "Needs your attention" })).toBeNull();
 		expect(within(level).queryByRole("button", { name: "Hide from activity" })).toBeNull();
 	});
 

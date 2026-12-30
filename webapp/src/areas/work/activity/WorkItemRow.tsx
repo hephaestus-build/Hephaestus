@@ -1,8 +1,10 @@
 import { PlayIcon } from "lucide-react";
+import type { ReactElement } from "react";
 import type { WorkItem } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
 import { Button } from "@/components/ui/button";
 import { Item, ItemActions, ItemContent } from "@/components/ui/item";
+import type { ItemLinks } from "@/integrations/define-integration";
 import { RefGroup, useRefScope } from "@/integrations/items/ItemReference";
 import { describeRef } from "@/integrations/items/ladder";
 import { WorkCheck } from "@/integrations/items/WorkCheck";
@@ -11,7 +13,8 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { PeopleStack } from "./PeopleStack";
 import { WorkRowContent } from "./WorkRowContent";
 
-export interface WorkItemRowProps {
+export interface WorkItemRowProps extends Pick<ItemLinks, "itemLink"> {
+	reason?: ReactElement;
 	work: WorkItem;
 	/**
 	 * "Request review" at the row's end, on work the reader may ask a review of; `asking` while the
@@ -21,7 +24,7 @@ export interface WorkItemRowProps {
 }
 
 /** Reviewer verdicts, team requests and checks are independent of the work’s lifecycle. */
-export function WorkItemRow({ work, reviewNow }: WorkItemRowProps) {
+export function WorkItemRow({ work, reviewNow, reason, itemLink }: WorkItemRowProps) {
 	const { reference } = work;
 	const scope = useRefScope();
 	const target = isAvailableReference(reference)
@@ -37,22 +40,24 @@ export function WorkItemRow({ work, reviewNow }: WorkItemRowProps) {
 		<Item data-agent-hidden render={<li />} variant="row" size="sm" className="items-start">
 			<ItemContent className="min-w-[min(100%,24rem)] gap-1">
 				<WorkRowContent
+					itemLink={itemLink}
 					work={work}
 					captions={
 						target
 							? [
-									decision && (
-										<span key="decision" className="inline-flex items-center gap-1">
-											<decision.icon size={14} className={decision.ink} />
-											{decision.label}
-										</span>
-									),
+									reason ??
+										(decision && (
+											<span key="decision" className="inline-flex items-center gap-1">
+												<decision.icon size={14} className={decision.ink} />
+												{decision.label}
+											</span>
+										)),
 									teams.length > 0 && (
 										<span key="teams">
 											through <RefGroup items={teams.map((team) => team.reference)} level="named" />
 										</span>
 									),
-									work.updatedAt && (
+									!reason && work.updatedAt && (
 										<span key="updated">
 											updated <RelativeTime value={work.updatedAt} />
 										</span>

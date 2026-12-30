@@ -131,10 +131,13 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByRole("tab", { name: "By item", selected: true })).toBeVisible();
 		await expect(canvas.getByText("Your latest activity")).toHaveTextContent("Week of");
+		await expect(canvas.getByRole("heading", { name: "Needs your attention" })).toAppearBefore(
+			canvas.getByText("Your latest activity"),
+		);
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
 		await expect(args.onViewChange).toHaveBeenCalledWith("open");
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).toBeNull();
-		await expect(canvas.getByRole("heading", { name: "Needs you" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "Needs your attention" })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Assigned issues" })).toBeVisible();
 		await expect(canvas.queryByRole("radio", { name: "All time" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("tab", { name: "Trends" }));
@@ -172,7 +175,7 @@ export const FirstWeek = meta.story({
 		await expect(canvas.getByText("No activity in this range")).toBeVisible();
 		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
-		await expect(canvas.getByText("Nothing needs you")).toBeVisible();
+		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
 	},
 });
 
@@ -268,7 +271,7 @@ export const ReadsFailed = meta.story({
 		await userEvent.click(canvas.getByRole("tab", { name: "Open work" }));
 		await expect(canvas.getByText("We could not load open work")).toBeVisible();
 		// A failed read is no claim that there is nothing.
-		await expect(canvas.queryByText("Nothing needs you")).not.toBeInTheDocument();
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 		await expect(canvas.queryByText("No activity in this range")).not.toBeInTheDocument();
 	},
 });
@@ -276,7 +279,9 @@ export const ReadsFailed = meta.story({
 export const MembershipFailed = meta.story({
 	args: { account: { pending: false, status: "error", error: new Error("Network down"), onRetry } },
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("heading", { name: "Needs your attention" }),
+		).not.toBeInTheDocument();
 		await userEvent.click(canvas.getByRole("button", { name: /Retry/u }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 		// The same width as the loaded page, so a retry does not make the page jump.
@@ -305,7 +310,9 @@ export const NoConnectedAccount = meta.story({
 		await expect(
 			canvas.getByRole("heading", { level: 2, name: "No connected account" }),
 		).toBeVisible();
-		await expect(canvas.queryByRole("heading", { name: "Needs you" })).not.toBeInTheDocument();
+		await expect(
+			canvas.queryByRole("heading", { name: "Needs your attention" }),
+		).not.toBeInTheDocument();
 	},
 });
 

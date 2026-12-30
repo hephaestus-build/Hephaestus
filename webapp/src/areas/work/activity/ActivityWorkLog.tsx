@@ -344,7 +344,6 @@ function PlaceGroup({
 								<ActivityTimelineRow
 									key={item.id}
 									subjectId={subject.people === "several" ? undefined : subject.userId}
-
 									item={item}
 									{...frame}
 								/>

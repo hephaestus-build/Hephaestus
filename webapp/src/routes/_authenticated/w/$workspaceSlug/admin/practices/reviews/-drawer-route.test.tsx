@@ -350,7 +350,7 @@ describe("the overview", () => {
 		);
 		await screen.findByRole("heading", { name: "Queue" }, ROUTE_RENDER_WAIT);
 		// Approve first has ended, so the overview owes no decision and asks for none.
-		expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
+		expect(screen.queryByRole("heading", { name: "Needs your attention" })).toBeNull();
 		expect(
 			requestsTo("/practices/reviews/feedback").filter((url) =>
 				values(url, "state").includes("AWAITING_APPROVAL"),
