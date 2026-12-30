@@ -1,5 +1,10 @@
 import { UserRoundXIcon } from "lucide-react";
 import type { ReactNode, ReactElement } from "react";
+import type { OwnActivitySource } from "@/api/types.gen";
+import { previousPeriod, type ActivityPeriod } from "./activity-period";
+
+import { overviewOf, tallyOf } from "./activity-tally";
+import { ActivityGroups, NativeTrends, type GroupState, type SummaryState } from "./ActivityGroups";
 
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
@@ -9,7 +14,7 @@ import { PAGE_LABELS } from "@/lib/navigation-labels";
 
 import { TabsContent } from "@/components/ui/tabs";
 import type { ActivityOverviewState } from "./activity-buckets";
-import type { ActivityPeriod } from "./activity-period";
+
 import type { PersonalActivityView } from "./activity-search";
 import { ActivityTiles } from "./ActivityTiles";
 import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
@@ -28,8 +33,10 @@ export type ActivityAccount =
 export interface ActivityPageProps {
 	view: PersonalActivityView;
 	onViewChange: (view: PersonalActivityView) => void;
-	sourcePicker?: ReactNode;
+	toolFilter?: ReactNode;
 	itemsOnly?: boolean;
+	groups?: GroupState<OwnActivitySource>;
+	summary?: SummaryState;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
@@ -45,8 +52,10 @@ export interface ActivityPageProps {
 export function ActivityPage({
 	view: requestedView,
 	onViewChange,
-	sourcePicker,
+	toolFilter,
 	itemsOnly = false,
+	groups,
+	summary,
 	account,
 	period,
 	onPeriodChange,
@@ -75,7 +84,7 @@ export function ActivityPage({
 		return (
 			<PageLayout>
 				{header}
-				{sourcePicker}
+				{toolFilter}
 				<EmptyState
 					headingLevel={2}
 					icon={<UserRoundXIcon />}
@@ -92,7 +101,7 @@ export function ActivityPage({
 	}
 	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
 	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
-	const view = itemsOnly ? "timeline" : requestedView;
+	const view = itemsOnly && requestedView !== "trends" ? "timeline" : requestedView;
 	return (
 		<PageLayout>
 			{header}
@@ -103,7 +112,7 @@ export function ActivityPage({
 				itemsOnly={itemsOnly}
 				subject={{ people: "you", userId }}
 				timeline={timeline}
-				filters={sourcePicker}
+				filters={toolFilter}
 				period={period}
 				onPeriodChange={onPeriodChange}
 				updating={
@@ -114,15 +123,60 @@ export function ActivityPage({
 			>
 				<TabsContent value="trends">
 					<div className="space-y-8">
-						<ActivityPeriodSection period={period}>
-							<ActivityTiles state={overview} />
-						</ActivityPeriodSection>
-						<ActivityRepositories level={2} repositories={memberRepositoryState(overview)} />
+						{!itemsOnly &&
+							(groups ? (
+								<ActivityGroups state={groups}>
+									{({ current, previous }) => {
+										const before = previousPeriod(period, current);
+										const state: ActivityOverviewState = {
+											status: "ready",
+											overview: overviewOf(current),
+											stale: false,
+											span: current,
+											previous:
+												before && previous
+													? {
+															name: before.name,
+															tally: tallyOf(previous.counts, previous.breakdown),
+														}
+													: undefined,
+										};
+										return (
+											<div className="space-y-6">
+												<ActivityTiles state={state} />
+												<ActivityRepositories
+													level={3}
+													repositories={memberRepositoryState(state)}
+												/>
+											</div>
+										);
+									}}
+								</ActivityGroups>
+							) : (
+								<>
+									<ActivityPeriodSection period={period}>
+										<ActivityTiles state={overview} />
+									</ActivityPeriodSection>
+									<ActivityRepositories level={2} repositories={memberRepositoryState(overview)} />
+								</>
+							))}
+						{summary && <NativeTrends state={summary} period={period} />}
 					</div>
 				</TabsContent>
 				<TabsContent value="open">
 					<div className="space-y-8">
-						<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+						{groups ? (
+							<ActivityGroups state={groups}>
+								{(group) => (
+									<OpenWorkSections
+										state={{ status: "ready", openWork: group.openWork }}
+										reviewNow={reviewNow}
+									/>
+								)}
+							</ActivityGroups>
+						) : (
+							<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+						)}
 					</div>
 				</TabsContent>
 			</ActivityViews>

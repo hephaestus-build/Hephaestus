@@ -258,13 +258,16 @@ it("shows only the evidence and suggestion for the admitted review on this work"
 		item: request,
 		id: resultId,
 		reviewId,
-		problems: detailResult.problems.map((problem) => ({
+		evidence: null,
+		problems: detailResult.problems.slice(0, 1).map((problem) => ({
 			...problem,
 			resultId,
 			nextStep: "Check the last stop after a reload.",
 			citations: [
 				{
-					...problem.citations[0],piece:null,
+					...problem.citations[0],
+					piece: { kind: "QUOTE", quote: "expect(route).toBeDefined()", omissions: [] },
+					endLine: 37,
 					path: "route.test.ts",
 					startLine: 37,
 					quote: "expect(route).toBeDefined()",

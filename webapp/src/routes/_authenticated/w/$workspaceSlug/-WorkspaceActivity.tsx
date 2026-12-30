@@ -1,20 +1,30 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
+import {
+	getActivityBySourceOptions,
+	getSourceActivitySummaryOptions,
+	getUsersWithTeamsOptions,
+	listHiddenContributorsQueryKey,
+	updateActivityAutomationMutation,
+} from "@/api/@tanstack/react-query.gen";
+import {
+	periodQuery,
+	type ActivityPeriod,
+	periodFromSearch,
+	periodSearch,
+} from "@/areas/work/activity/activity-period";
+
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
-import { combinedActivity } from "@/areas/work/activity/combined-activity";
+
+import { panelState } from "@/lib/panel-state";
 
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
-import { useActivitySource } from "./-use-activity-source";
+import { useActivityFilters } from "./-use-activity-filters";
 
 import { isVisibleReference } from "@/lib/item-reference";
 import { entryLabel } from "@/lib/navigation-labels";
 import { toast } from "@/lib/toast";
 
-import {
-	getUsersWithTeamsOptions,
-	listHiddenContributorsQueryKey,
-	updateActivityAutomationMutation,
-} from "@/api/@tanstack/react-query.gen";
 import { type Options, updatePublicActivityObjection } from "@/api/sdk.gen";
 import type {
 	ActivityPerson,
@@ -22,11 +32,7 @@ import type {
 	UpdatePublicActivityObjectionData,
 } from "@/api/types.gen";
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
-import {
-	type ActivityPeriod,
-	periodFromSearch,
-	periodSearch,
-} from "@/areas/work/activity/activity-period";
+
 import {
 	parseActivityStack,
 	peopleDir,
@@ -41,11 +47,12 @@ import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
 import {
+	type ActivityScope,
 	useActivityFacets,
 	useActivityPeople,
 	useActivityPerson,
+	useMemberTimeline,
 	useActivityWork,
-	useSourceActivity,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
@@ -67,6 +74,9 @@ const ACTIVITY_READS = new Set([
 	"getActivityPerson",
 	"getActivityWork",
 	"getSourceActivity",
+	"getSourceActivitySummary",
+	"getOwnActivityBySource",
+	"getActivityBySource",
 ]);
 
 /** Where an account's classification is filed while it saves; the workspace follows it. */
@@ -106,17 +116,20 @@ export function WorkspaceActivity() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const { detailStack, view, peopleEnabled } = workspaceList(search);
-	const { selection, grammar, provider, sourcePicker } = useActivitySource(workspace, search);
+	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
 	const period = periodFromSearch(search);
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
-	const people = useActivityPeople({ ...scope, enabled: peopleEnabled });
-	const facets = useActivityFacets({ ...scope, enabled: peopleEnabled }, selection.hideCodeFilters);
-	const ready = people.status === "ready" ? people.people : undefined;
-	const syncing = useWorkspaceSyncing(workspaceSlug, ready?.people.length === 0);
-
+	const { people, facets, ready, syncing, groups, summary, timeline } = useWorkspaceActivityReads(
+		scope,
+		selection,
+		search,
+		peopleEnabled,
+		view,
+		workspace?.displayName,
+	);
 	const stackControls = useDetailStack();
 	const targets = detailStack.map(({ target }) => target);
 	const login = targets.find((target) => target.kind === "person")?.login;
@@ -128,28 +141,6 @@ export function WorkspaceActivity() {
 	const person = requestedPerson(matches);
 
 	// A copy is headed by whose work it lists: the team, the workspace, or the person opened.
-	const code = useActivityWork({
-		...scope,
-		repo: selection.timelineRepo,
-		workspace: true,
-		enabled: selection.readCode && view !== "trends",
-		copy: {
-			title: workspaceWorkTitle(
-				search.team,
-				selection.narrow(facets.data)?.teams,
-				workspace?.displayName,
-			),
-			people: true,
-		},
-	});
-	const other = useSourceActivity({
-		workspaceSlug,
-		period,
-		own: false,
-		source: selection.sourceKey,
-		enabled: selection.readOther,
-	});
-	const timeline = combinedActivity(selection.readCode ? code : undefined, other);
 	// In the page's scope, so a person's level counts what their row counts.
 	const personScope = { ...scope, userId: person?.person.id, enabled: person !== undefined };
 	const personName = activityPersonName(person?.person);
@@ -320,7 +311,9 @@ export function WorkspaceActivity() {
 	return (
 		<ActivityProvider value={provider}>
 			<WorkspaceActivityPage
-				sourcePicker={sourcePicker}
+				toolFilter={toolFilter}
+				groups={groups}
+				summary={summary}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
 				syncing={syncing}
@@ -396,4 +389,74 @@ function requestedPerson(matches: readonly ActivityPerson[]) {
 	return matches.length === 1 && isVisibleReference(matches[0]?.person.reference)
 		? matches[0]
 		: undefined;
+}
+
+function useWorkspaceActivityReads(
+	scope: ActivityScope,
+	selection: ReturnType<typeof useActivityFilters>["selection"],
+	search: WorkSearch,
+	peopleEnabled: boolean,
+	view: WorkSearch["list"],
+	workspaceName?: string,
+) {
+	const { workspaceSlug, period } = scope;
+	const people = useActivityPeople({
+		...scope,
+		enabled: peopleEnabled && !selection.hideCodeFilters,
+	});
+	const facets = useActivityFacets(
+		{ ...scope, enabled: peopleEnabled && !selection.hideCodeFilters },
+		!selection.readCode,
+	);
+	const ready = people.status === "ready" ? people.people : undefined;
+	const syncing = useWorkspaceSyncing(workspaceSlug, ready?.people.length === 0);
+
+	const grouped = selection.all && peopleEnabled && selection.readCode;
+	const groupParams = { ...periodQuery(period), team: search.team };
+	const groupedRead = useQuery({
+		...getActivityBySourceOptions({
+			path: { workspaceSlug },
+			query: groupParams,
+		}),
+		enabled: grouped,
+		gcTime: 0,
+	});
+	const summaryRead = useQuery({
+		...getSourceActivitySummaryOptions({
+			path: { workspaceSlug },
+			query: { ...groupParams, own: false, source: selection.sourceKey },
+		}),
+		enabled: selection.readOther && view === "trends",
+		gcTime: 0,
+	});
+	const timelineRequest = {
+		...scope,
+		repo: selection.timelineRepo,
+		workspace: true,
+		enabled: selection.readCode && view !== "trends",
+		copy: {
+			title: workspaceWorkTitle(search.team, selection.narrow(facets.data)?.teams, workspaceName),
+			people: true,
+		},
+	} as const;
+	const timeline = useMemberTimeline(
+		timelineRequest,
+		selection.readOther,
+		selection.sourceKey,
+		view !== "trends",
+	);
+	return {
+		people,
+		facets,
+		ready,
+		syncing,
+		timeline,
+		groups: grouped
+			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
+			: undefined,
+		summary:
+			selection.readOther && view === "trends"
+				? panelState(summaryRead, (summary) => ({ status: "ready" as const, summary }))
+				: undefined,
+	};
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { ActivityPeople } from "@/api/types.gen";
+import type { ActivitySourcePeople, ActivityPeople } from "@/api/types.gen";
+
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
@@ -12,6 +13,7 @@ import { capitalise } from "@/lib/text";
 import { useActivityGrammar } from "./activity-grammar";
 import { requestNoun } from "./activity-kind-defs";
 import { repositoryOptions, repositoryNoun } from "./activity-options";
+import { ActivityGroups, NativeTrends, type GroupState, type SummaryState } from "./ActivityGroups";
 
 import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
@@ -34,8 +36,10 @@ import { WorkspaceTrends } from "./WorkspaceTrends";
 export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
 
 export interface WorkspaceActivityPageProps {
-	sourcePicker?: ReactNode;
+	toolFilter?: ReactNode;
 	itemsOnly?: boolean;
+	groups?: GroupState<ActivitySourcePeople>;
+	summary?: SummaryState;
 	/** The title's id. The title takes focus when the row whose link had it leaves the people table. */
 	headingId: string;
 	/** A sync is running, so an empty table may not stay empty. */
@@ -61,8 +65,10 @@ export interface WorkspaceActivityPageProps {
 }
 
 export function WorkspaceActivityPage({
-	sourcePicker,
+	toolFilter,
 	itemsOnly = false,
+	groups,
+	summary,
 	headingId,
 	syncing,
 	view: requestedView,
@@ -80,13 +86,13 @@ export function WorkspaceActivityPage({
 	facetsError,
 	timeline,
 }: WorkspaceActivityPageProps) {
-	const grammar = useActivityGrammar();
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
+	const table = { order, onOrderChange, repo, headingId, syncing };
 	const repositories = facets?.repositories ?? [];
 	const noun = repositoryNoun(repositories);
 	const options = repositoryOptions(repositories, repo);
-	const view = itemsOnly ? "timeline" : requestedView;
+	const view = itemsOnly && requestedView !== "trends" ? "timeline" : requestedView;
 	return (
 		<PageLayout>
 			<PageHeader
@@ -105,7 +111,7 @@ export function WorkspaceActivityPage({
 				timeline={timeline}
 				filters={
 					<>
-						{sourcePicker}
+						{toolFilter}
 						{!itemsOnly && (
 							<>
 								<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
@@ -131,47 +137,108 @@ export function WorkspaceActivityPage({
 				}
 			>
 				<TabsContent value="trends">
-					<ActivityPeriodSection period={period}>
-						<p className="mb-3 max-w-2xl text-sm text-pretty text-muted-foreground">
-							{contributionsNote(requestNoun(grammar))}
-						</p>
-						<WorkspaceTrends people={people} period={period} />
-					</ActivityPeriodSection>
+					<div className="space-y-8">
+						<ActivityPeriodSection period={period}>
+							{!itemsOnly &&
+								(groups ? (
+									<ActivityGroups state={groups}>
+										{(group) => (
+											<Trends
+												people={{ status: "ready", people: group.people, stale: false }}
+												period={period}
+											/>
+										)}
+									</ActivityGroups>
+								) : (
+									<Trends people={people} period={period} />
+								))}
+							{summary && <NativeTrends state={summary} period={period} />}
+						</ActivityPeriodSection>
+					</div>
 				</TabsContent>
 				<TabsContent value="people" keepMounted={people.status === "ready"}>
 					<div className="space-y-8">
-						<Section
-							size="lg"
-							title="Activity by person"
-							description={contributionsNote(requestNoun(grammar))}
-						>
-							<ActivityPeopleTable
-								state={people}
-								audience="members"
-								order={order}
-								onOrderChange={onOrderChange}
-								repo={repo}
-								personLink={personLevelLink}
-								removedFocusId={headingId}
-								syncing={syncing}
+						{groups ? (
+							<ActivityGroups state={groups}>
+								{(group, label) => (
+									<Contributors
+										tool={label}
+										{...table}
+										people={{ status: "ready", people: group.people, stale: false }}
+									/>
+								)}
+							</ActivityGroups>
+						) : (
+							<Contributors
+								{...table}
+								people={people}
+								latest={view === "people" && <LatestActivity state={timeline} />}
 							/>
-						</Section>
-						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} />}
-						{ready && ready.automation.length > 0 && (
-							<Section
-								size="lg"
-								title="Automation"
-								description="Bots and accounts treated as automation, counted apart from people."
-							>
-								<div aria-busy={stale || undefined} data-stale={stale}>
-									<ActivityAutomationList automation={ready.automation} people={ready.people} />
-								</div>
-							</Section>
 						)}
+						{groups && view === "people" && <LatestActivity state={timeline} />}
 					</div>
 				</TabsContent>
 			</ActivityViews>
 		</PageLayout>
+	);
+}
+function Trends({ people, period }: Pick<WorkspaceActivityPageProps, "people" | "period">) {
+	const grammar = useActivityGrammar();
+	return (
+		<>
+			<p className="mb-3 max-w-2xl text-sm text-pretty text-muted-foreground">
+				{contributionsNote(requestNoun(grammar))}
+			</p>
+			<WorkspaceTrends people={people} period={period} />
+		</>
+	);
+}
+function Contributors({
+	tool,
+	latest,
+	people,
+	order,
+	onOrderChange,
+	repo,
+	headingId,
+	syncing,
+}: { tool?: string; latest?: ReactNode } & Pick<
+	WorkspaceActivityPageProps,
+	"people" | "order" | "onOrderChange" | "repo" | "headingId" | "syncing"
+>) {
+	const grammar = useActivityGrammar();
+	const ready = people.status === "ready" ? people.people : undefined;
+	const stale = people.status === "ready" && people.stale;
+	return (
+		<div className="space-y-8">
+			<Section
+				size="lg"
+				title={<>Activity by person{tool && <span className="sr-only"> on {tool}</span>}</>}
+				description={contributionsNote(requestNoun(grammar))}
+			>
+				<ActivityPeopleTable
+					state={people}
+					audience="members"
+					order={order}
+					onOrderChange={onOrderChange}
+					repo={repo}
+					personLink={personLevelLink}
+					removedFocusId={headingId}
+					syncing={syncing}
+				/>
+			</Section>
+			{latest}
+			{ready && ready.automation.length > 0 && (
+				<Section
+					size="lg"
+					title={<>Automation{tool && <span className="sr-only"> on {tool}</span>}</>}
+					description="Bots and accounts treated as automation, counted apart from people."
+				>
+					<div aria-busy={stale || undefined} data-stale={stale}>
+						<ActivityAutomationList automation={ready.automation} people={ready.people} />
+					</div>
+				</Section>
+			)}
+		</div>
 	);
 }

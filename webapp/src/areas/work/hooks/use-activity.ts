@@ -410,20 +410,24 @@ function useWorkCopy({
 	};
 }
 
-/** The other connected tools share one cursor, independent of the code history. */
-export function useSourceActivity({
+/** One cursor orders work across all permitted tools. Code rows carry their native activity facts. */
+function useSourceActivity({
 	workspaceSlug,
 	period,
 	own,
 	source,
+	team,
+	copy,
 	enabled,
 }: Pick<ActivityScope, "workspaceSlug" | "period"> & {
 	own: boolean;
 	source?: string;
+	team?: string;
+	copy?: CopyWorkActionProps;
 	enabled: boolean;
 }): MemberWorkLogState | undefined {
 	const path = { workspaceSlug };
-	const filter = { ...periodQuery(period), own, source, size: WORK_PAGE_SIZE };
+	const filter = { ...periodQuery(period), own, source, team, size: WORK_PAGE_SIZE };
 	const queryKey = getSourceActivityInfiniteQueryKey({ path, query: filter });
 	const query = useInfiniteQuery({
 		// Revoking a channel or disconnecting a source can erase work while this page is closed.
@@ -453,11 +457,25 @@ export function useSourceActivity({
 		(pages) => ({
 			period,
 			workspaceSlug,
-			items: [],
+			copy,
+			items: pages.flatMap((page) =>
+				page.content.flatMap((item) => {
+					const { scm, occurrences, itemId, outcome, hasLinkedWork } = item;
+					if (!scm || !isAvailableReference(item.reference)) {
+						return [];
+					}
+					const latest = occurrences.find(
+						(event) =>
+							event.occurredAt.getTime() === scm.lastOccurredAt.getTime() &&
+							event.kind === scm.occurrences[0]?.kind,
+					);
+					return [{ ...scm, itemId, outcome, hasLinkedWork, latestActor: latest?.actor }];
+				}),
+			),
 			sourceItems: pages.flatMap((page) =>
 				page.content.flatMap((item) => {
 					const latest = item.occurrences[0];
-					return latest && isAvailableReference(item.reference)
+					return !item.scm && latest && isAvailableReference(item.reference)
 						? [{ ...item, lastOccurredAt: latest.occurredAt }]
 						: [];
 				}),
@@ -517,9 +535,36 @@ function useLatestActors(workspaceSlug: string, items: ActivityWork[]) {
 
 /** The timeline, one piece of work per row, newest first, a page at a time, and its copy as text. */
 export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
-	const { userId, own = false, workspace = false, kinds, enabled = true } = work;
-	const { workspaceSlug, team, repo } = work;
 	const copy = useWorkCopy(work);
+	return useCodeActivity(work, copy);
+}
+
+/** Source control exports have their own bounded read, even when the timeline spans tools. */
+export function useMemberTimeline(
+	work: ActivityWorkRequest,
+	mixed: boolean,
+	source: string | undefined,
+	ready: boolean,
+) {
+	const copy = useWorkCopy(work);
+	const code = useCodeActivity({ ...work, enabled: !mixed && work.enabled !== false }, copy);
+	const history = useSourceActivity({
+		workspaceSlug: work.workspaceSlug,
+		period: work.period,
+		team: work.team,
+		own: work.own === true,
+		source,
+		enabled: mixed && ready,
+		copy: work.enabled === false ? undefined : copy,
+	});
+	return history ?? code;
+}
+
+function useCodeActivity(work: ActivityWorkRequest, copy: CopyWorkActionProps): MemberWorkLogState {
+	const { userId, own = false, workspace = false, kinds } = work;
+	const enabled = work.enabled !== false;
+	const { workspaceSlug, team, repo } = work;
+
 	const filter = { ...scopeQuery(work), kinds: kinds && [...kinds] };
 	const path = { workspaceSlug, ...(userId === undefined ? {} : { userId }) };
 	const request = { path, query: { ...filter, size: WORK_PAGE_SIZE } };
@@ -575,7 +620,8 @@ export function useActivityWork(work: ActivityWorkRequest): MemberWorkLogState {
 	useQueryReadRefusal(reader.infiniteKey, query.isError, query.error);
 	const syncing = useWorkspaceSyncing(
 		workspaceSlug,
-		query.isSuccess &&
+		enabled &&
+			query.isSuccess &&
 			!query.isPlaceholderData &&
 			loadedPages(query.data).every((page) => page.content.length === 0),
 	);

@@ -1,5 +1,6 @@
 import { expect, fn, screen, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { pull } from "@/stories/integrations/examples";
 
 import { LineTabsLink, LineTabsRail } from "@/components/patterns/details/LineTabsRail";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
@@ -24,7 +25,7 @@ import { daysBefore } from "@/stories/story-clock";
 
 import { ActivityProvider } from "./activity-grammar";
 import { activitySources } from "./activity-source";
-import { ActivitySourcePicker } from "./ActivitySourcePicker";
+import { ActivityToolFilter } from "./ActivityToolFilter";
 import { ActivityPeriodSection, ActivityViews } from "./ActivityViews";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
@@ -288,7 +289,7 @@ export const InWork = meta.story({
 		period: { kind: "preset", preset: "30d" },
 		facets: { teams: [], repositories: [] },
 		people: { status: "loading" },
-		sourcePicker: <ActivitySourcePicker choices={choices} onChange={fn()} onSelectAll={fn()} />,
+		toolFilter: <ActivityToolFilter choices={choices} onChange={fn()} />,
 		timeline: {
 			status: "ready",
 			stale: false,
@@ -324,8 +325,8 @@ export const MixedSources = meta.story({
 					<ActivityProvider value={selected?.provider}>
 						<WorkspaceActivityPage
 							{...args}
-							sourcePicker={
-								<ActivitySourcePicker
+							toolFilter={
+								<ActivityToolFilter
 									choices={choices}
 									selected={selected}
 									onChange={(next) => update({ source: next })}
@@ -369,7 +370,7 @@ export const MixedSources = meta.story({
 		await expect(canvas.getByRole("columnheader", { name: /Pull requests/u })).toBeVisible();
 		const latest = within(canvas.getByRole("list", { name: "Latest activity" }));
 		await expect(latest.getByRole("link", { name: /#2301.*GitHub/u })).toBeVisible();
-		await userEvent.click(canvas.getByRole("combobox", { name: "Activity source" }));
+		await userEvent.click(canvas.getByRole("combobox", { name: "Tool" }));
 		await userEvent.click(await screen.findByRole("option", { name: /GitLab/u }));
 		await expect(canvas.getByRole("columnheader", { name: /Merge requests/u })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /!2287.*GitLab/u })).toBeVisible();
@@ -398,7 +399,7 @@ export const FilteredReflow = meta.story({
 	...NARROW,
 	args: {
 		view: "timeline",
-		sourcePicker: <ActivitySourcePicker choices={choices} selected={github} onChange={fn()} />,
+		toolFilter: <ActivityToolFilter choices={choices} selected={github} onChange={fn()} />,
 		team: "payments",
 		facets: { teams: TEAMS, repositories: REPOSITORIES.slice(0, 1) },
 		repo: ["hephaestus-build/Hephaestus"],
@@ -548,12 +549,11 @@ export const Slack = meta.story({
 		view: "timeline",
 		itemsOnly: true,
 		period: atlasWeek.period,
-		sourcePicker: (
-			<ActivitySourcePicker
+		toolFilter: (
+			<ActivityToolFilter
 				choices={atlasSources}
 				selected={atlasSources.find(({ provider }) => provider === "SLACK")}
 				onChange={fn()}
-				onSelectAll={fn()}
 			/>
 		),
 		timeline: {
@@ -572,14 +572,13 @@ export const Slack = meta.story({
 		},
 	},
 	play: async ({ canvas, userEvent }) => {
-		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.getByRole("tab", { name: "Trends" })).toBeVisible();
+		await expect(canvas.queryByRole("tab", { name: "People" })).toBeNull();
 		await expect(canvas.queryByRole("combobox", { name: "Team" })).toBeNull();
 		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
 		await expect(canvas.queryByText(/History since/u)).toBeNull();
 		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
-		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
-			"Slack",
-		);
+		await expect(canvas.getByRole("combobox", { name: "Tool" })).toHaveTextContent("Slack");
 		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
 		const replies = await canvas.findByRole("button", {
 			name: /Which map should we cache offline.*Replied/u,
@@ -588,4 +587,35 @@ export const Slack = meta.story({
 		await expect(replies).toHaveAttribute("aria-expanded", "true");
 		await expectNoPageOverflow();
 	},
+});
+
+export const TrendsByTool = meta.story({
+	args: {
+		view: "trends",
+		toolFilter: <ActivityToolFilter choices={choices} onChange={fn()} />,
+		groups: {
+			status: "ready",
+			groups: [
+				{ source: pull, people: peopleOf(PEOPLE) },
+				{ source: project.reference, people: gitlabPeople },
+			],
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.getByRole("heading", { name: "GitHub" })).toBeVisible();
+		await expect(canvas.getByRole("heading", { name: "GitLab" })).toBeVisible();
+		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
+		await expect(canvas.getAllByRole("table", { name: "People" })).toHaveLength(2);
+		await expectNoPageOverflow();
+	},
+});
+export const LoadingTools = meta.story({ args: { view: "trends", groups: { status: "loading" } } });
+export const ToolReadFailed = meta.story({
+	args: {
+		view: "trends",
+		groups: { status: "error", pending: false, onRetry: fn(), error: new Error("Unavailable") },
+	},
+});
+export const NoContributors = meta.story({
+	args: { view: "trends", groups: { status: "ready", groups: [] } },
 });

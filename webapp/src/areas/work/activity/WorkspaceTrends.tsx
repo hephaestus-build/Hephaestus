@@ -1,5 +1,5 @@
 import { millisecondsInDay } from "date-fns/constants";
-import { useState } from "react";
+import { use, useState } from "react";
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import type { DateSpan } from "@/components/patterns/metrics/time-buckets";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
@@ -15,7 +15,7 @@ import {
 	type Interval,
 } from "./activity-action-chart";
 import type { PreviousPeriod } from "./activity-buckets";
-import { useActivityGrammar } from "./activity-grammar";
+import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
 import { activityCategory, tallyActions } from "./activity-kind-defs";
 import { periodLabel, type ActivityPeriod } from "./activity-period";
 import { ACTIVITY_CATEGORIES, categoryLevel, type ActivityCategory } from "./activity-search";
@@ -76,6 +76,7 @@ export function ActionTrends({
 	span: DateSpan;
 	personal?: { tally: ActivityTally; previous?: PreviousPeriod };
 }) {
+	const source = use(ActivityDetailSource);
 	const grammar = useActivityGrammar();
 	const [interval, setGrouping] = useState<Interval>(
 		span.to.getTime() - span.from.getTime() <= 31 * millisecondsInDay ? "DAY" : "WEEK",
@@ -151,6 +152,7 @@ export function ActionTrends({
 									def.headline.count(personal.tally) > 0) && (
 									<DetailStackLink
 										entry={categoryLevel(category)}
+										levelSearch={source === undefined ? undefined : { source }}
 										className="text-sm font-medium underline underline-offset-4"
 									>
 										Items in this chart

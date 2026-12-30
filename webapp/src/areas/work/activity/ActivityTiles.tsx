@@ -1,6 +1,6 @@
-import { useId } from "react";
+import { use, useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
-import { useActivityGrammar } from "./activity-grammar";
+import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
@@ -106,6 +106,7 @@ function ActivityTile({
 	previous: PreviousPeriod | undefined;
 }) {
 	const descriptionId = useId();
+	const source = use(ActivityDetailSource);
 	const grammar = useActivityGrammar();
 	const def: ActivityCategoryDef = activityCategory(category, grammar);
 	const Icon = def.icon;
@@ -148,7 +149,11 @@ function ActivityTile({
 					{card}
 				</button>
 			) : (
-				<DetailStackLink entry={categoryLevel(category)} {...trigger}>
+				<DetailStackLink
+					entry={categoryLevel(category)}
+					levelSearch={source === undefined ? undefined : { source }}
+					{...trigger}
+				>
 					{card}
 				</DetailStackLink>
 			)}

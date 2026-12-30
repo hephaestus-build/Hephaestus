@@ -8,7 +8,7 @@ import { weekStarts } from "./activity-tally";
 export type ActionSeries = ActivityPeople["actionSeries"];
 export type Interval = "DAY" | "WEEK";
 
-function dayStarts({ from, to }: DateSpan) {
+export function dayStarts({ from, to }: DateSpan) {
 	const starts: Date[] = [];
 	if (from >= to) {
 		return starts;

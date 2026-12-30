@@ -342,6 +342,18 @@ function servePracticesOff(readerRole: WorkspaceMembership["role"]) {
 
 const workSources = atlasWeek.sourceItems.map((item) => item.reference);
 const codeSources = atlasWeek.items.map(({ work }) => work.reference);
+const allWork = [
+	...atlasWeek.sourceItems,
+	...atlasWeek.items.map((scm) => ({
+		scm,
+		reference: scm.work.reference,
+		itemId: scm.itemId,
+		hasLinkedWork: scm.hasLinkedWork,
+		occurrences: scm.occurrences,
+		actions: scm.actions,
+		omitted: 0,
+	})),
+];
 const connectedWorkspace = workspaceListItem("acme", { activitySources: codeSources, workSources });
 
 describe("Your activity", () => {
@@ -461,7 +473,7 @@ describe("Your activity", () => {
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours");
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
-		expect(router.state.location.search.source).toBe(source);
+		expect(router.state.location.search.source).toBeUndefined();
 		expect(
 			readsOf("/work/activity").map(({ searchParams }) => Object.fromEntries(searchParams)),
 		).toStrictEqual([{ own: "true", range: "90d", source, size: "30" }]);
@@ -488,9 +500,9 @@ describe("Your activity", () => {
 		const user = userEvent.setup();
 		renderRouteAtWithRouter("/w/acme/work?view=yours");
 		await screen.findByText("Trail planning", undefined, ROUTE_RENDER_WAIT);
-		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await expect(screen.findAllByRole("option")).resolves.toHaveLength(3);
-		screen.getByRole("option", { name: "All sources" });
+		screen.getByRole("option", { name: "All tools" });
 		for (const { reference } of [thread, board]) {
 			screen.getByRole("option", { name: new RegExp(reference.origin.name, "u") });
 		}
@@ -627,13 +639,16 @@ describe("Your activity", () => {
 				}),
 			),
 			http.get("*/workspaces/acme/activity/me/work", () => HttpResponse.json({ content: [] })),
+			http.get("*/workspaces/acme/activity/me/by-source", ({ request }) => {
+				record(request);
+				return HttpResponse.json([]);
+			}),
 		);
 		const { router } = renderRouteAtWithRouter("/w/acme/work");
 		await screen.findByText("No activity in this range", undefined, ROUTE_RENDER_WAIT);
 		expect(router.state.location.search.view).toBe("workspace");
-		expect(
-			readsOf("/activity/me/open-work").map((url) => url.searchParams.get("source")),
-		).toStrictEqual(["18"]);
+		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+		expect(readsOf("/activity/me/by-source")).toHaveLength(1);
 	});
 
 	it("reads your Activity for the workspace identity", async () => {
@@ -941,10 +956,20 @@ describe("Your activity", () => {
 				}),
 			),
 		);
-		renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&source=18");
 		await screen.findByRole("heading", { name: "No connected account" }, ROUTE_RENDER_WAIT);
 		expect(readsOf("/activity/me")).toStrictEqual([]);
 		expect(readsOf("/activity/me/open-work")).toStrictEqual([]);
+		expect(readsOf("/activity/me/work")).toStrictEqual([]);
+		const user = userEvent.setup();
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("option", { name: /GitHub \(1\)/u }));
+		await waitFor(() => expect(readsOf("/activity/me/work").length).toBeGreaterThan(0));
+		expect(router.state.location.search.source).toBe("17");
+		for (const read of readsOf("/activity/me/work")) {
+			expect(read.searchParams.getAll("repo")).toStrictEqual(["source:17"]);
+		}
+		expect(screen.queryByRole("heading", { name: "No connected account" })).toBeNull();
 	});
 
 	it("tells a member with no connected account in the workspace how to connect one", async () => {
@@ -1259,14 +1284,14 @@ describe("Your activity", () => {
 				expect({
 					path: target.pathname,
 					detail: target.searchParams.getAll("detail"),
-				}).toStrictEqual({ path: "/w/acme/practices", detail: ["review:review-77"] });
+				}).toStrictEqual({ path: "/w/acme/reviews/review-77", detail: [] });
 				// Accepted is not started: the new review's own level says whether it is queued or running.
 				expect(note.textContent).not.toMatch(/started|running|queued/iu);
 				expect(asks).toStrictEqual([{ itemId }]);
 			},
 		);
 
-		it("follows the requested review to your practice profile, and Back returns without asking again", async () => {
+		it("follows the requested review to its own address, and Back returns without asking again", async () => {
 			const { asks } = serveReviewRequests();
 			const user = userEvent.setup();
 			const { router } = renderRouteAtWithRouter("/w/acme/work?view=yours&list=open");
@@ -1281,11 +1306,7 @@ describe("Your activity", () => {
 			);
 			const note = await screen.findByRole("note");
 			await user.click(within(note).getByRole("link", { name: "View requested review" }));
-			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/practices"));
-			expect(new URLSearchParams(router.state.location.searchStr).getAll("detail")).toStrictEqual([
-				"review:review-77",
-			]);
-
+			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/reviews/review-77"));
 			await act(async () => {
 				router.history.back();
 			});
@@ -1448,8 +1469,8 @@ describe("Your activity", () => {
 					asks,
 					betaAsks,
 				}).toStrictEqual({
-					path: "/w/beta/practices",
-					detail: ["review:review-88"],
+					path: "/w/beta/reviews/review-88",
+					detail: [],
 					asks: [{ itemId: "item-pull-request-27" }],
 					betaAsks: [{ itemId: "item-issue-52" }],
 				});
@@ -1915,7 +1936,7 @@ describe("Workspace activity", () => {
 				"*/workspaces/acme/work/activity",
 				({ request }) => {
 					requests.push(new URL(request.url));
-					return HttpResponse.json({ content: atlasWeek.sourceItems, nextCursor: "next-source" });
+					return HttpResponse.json({ content: allWork, nextCursor: "next-source" });
 				},
 				{ once: true },
 			),
@@ -1970,7 +1991,7 @@ describe("Workspace activity", () => {
 				"*/workspaces/acme/work/activity",
 				({ request }) => {
 					requests.push(new URL(request.url));
-					return HttpResponse.json({ content: atlasWeek.sourceItems });
+					return HttpResponse.json({ content: allWork });
 				},
 				{ once: true },
 			),
@@ -1986,19 +2007,23 @@ describe("Workspace activity", () => {
 		screen.getByText("Keep routes offline");
 		expect(requests[0]?.searchParams.get("own")).toBe("false");
 		expect(requests[0]?.searchParams.has("source")).toBe(false);
-		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual(["source:*"]);
-		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
+		expect(readsOf("/activity/work")).toHaveLength(0);
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
 		await user.click(await screen.findByRole("option", { name: new RegExp(origin.name, "u") }));
 		await waitFor(() => expect(requests.at(-1)?.searchParams.get("source")).toBe(origin.sourceKey));
 		await screen.findByText("Which map should we cache offline?");
 		expect(screen.queryByText("Keep routes offline")).toBeNull();
 		expect(screen.queryByText("Trail planning")).toBeNull();
 		expect(screen.queryByRole("tab", { name: "People" })).toBeNull();
-		expect(readsOf("/activity/work")).toHaveLength(1);
+		expect(readsOf("/activity/work")).toHaveLength(0);
 	});
 
 	it("scopes a workspace path to one connection and resets it on switch", async () => {
 		server.use(
+			http.get("*/workspaces/acme/activity/by-source", ({ request }) => {
+				record(request);
+				return HttpResponse.json([]);
+			}),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([
 					workspaceListItem("acme", {
@@ -2026,11 +2051,7 @@ describe("Workspace activity", () => {
 		const { router } = renderRouteAtWithRouter(
 			"/w/acme/work?view=workspace&list=people&source=18&repo=acme/api",
 		);
-		const picker = await screen.findByRole(
-			"combobox",
-			{ name: "Activity source" },
-			ROUTE_RENDER_WAIT,
-		);
+		const picker = await screen.findByRole("combobox", { name: "Tool" }, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
 				"source:18",
@@ -2045,8 +2066,8 @@ describe("Workspace activity", () => {
 			);
 		}
 		await user.click(screen.getByRole("tab", { name: "By item" }));
-		await user.click(screen.getByRole("combobox", { name: "Activity source" }));
-		await user.click(await screen.findByRole("option", { name: "All sources" }));
+		await user.click(screen.getByRole("combobox", { name: "Tool" }));
+		await user.click(await screen.findByRole("option", { name: "All tools" }));
 		await waitFor(() =>
 			expect(readsOf("/activity/work").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
 				"source:*",
@@ -2055,15 +2076,11 @@ describe("Workspace activity", () => {
 		expect(screen.queryByRole("combobox", { name: "Team" })).toBeNull();
 		expect(router.state.location.search.source).toBeUndefined();
 		await user.click(screen.getByRole("tab", { name: "Trends" }));
-		await waitFor(() =>
-			expect(screen.getByRole("combobox", { name: "Activity source" }).textContent).toContain(
-				"GitHub",
-			),
-		);
-		expect(router.state.location.search.source).toBe("17");
-		expect(readsOf("/activity/people").at(-1)?.searchParams.getAll("repo")).toStrictEqual([
-			"source:17",
-		]);
+		await waitFor(() => expect(router.state.location.search.list).toBe("trends"));
+		await waitFor(() => expect(readsOf("/activity/by-source")).toHaveLength(1));
+		expect(screen.getByRole("combobox", { name: "Tool" }).textContent).toContain("All tools");
+		expect(router.state.location.search.source).toBeUndefined();
+		expect(readsOf("/activity/people").every((read) => read.searchParams.has("repo"))).toBe(true);
 	});
 
 	/**
