@@ -1,6 +1,6 @@
 import { BACKGROUND_CONTEXT as cx } from "@earendil-works/chord/context";
-import { createModels, createProvider } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
+import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import {
 	type ConversationId,
 	Harness,
@@ -55,49 +55,50 @@ export async function conversation(
 
 // The gateway resolves the actual model and credentials after reserving the call.
 export function sessionModels(
-	modelId: string,
-	send: (request: Request, call: string) => Promise<Response>,
+	ids: string | string[],
+	send: (request: Request, call: string, modelId: string) => Promise<Response>,
 ) {
 	const models = createModels();
 	const api = openAICompletionsApi();
 	// Pi persists both the provider session id and the transcript before it requests a completion.
 	const transport =
-		(sessionId: string | undefined, context: unknown): typeof globalThis.fetch =>
+		(modelId: string, sessionId: string | undefined, context: unknown): typeof globalThis.fetch =>
 		async (input, init) => {
 			if (!sessionId) throw new Error("Missing provider session");
 			const call = await sha(JSON.stringify([modelId, sessionId, context]));
-			return send(new Request(input, init), call);
+			return send(new Request(input, init), call, modelId);
 		};
 	models.setProvider(
 		createProvider({
 			id: "gw",
 			baseUrl: "https://model.invalid/v1",
 			auth: { apiKey: { name: "runtime", resolve: async () => ({ auth: { apiKey: "runtime" } }) } },
-			models: [
-				{
-					id: modelId,
-					provider: "gw",
-					baseUrl: "https://model.invalid/v1",
-					name: modelId,
-					api: "openai-completions",
-					reasoning: false,
-					input: ["text"],
-					cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-					contextWindow: 120000,
-					maxTokens: 8192,
-				},
-			],
+			models: (typeof ids === "string" ? [ids] : ids).map(
+				(modelId) =>
+					({
+						id: modelId,
+						provider: "gw",
+						baseUrl: "https://model.invalid/v1",
+						name: modelId,
+						api: "openai-completions",
+						reasoning: false,
+						input: ["text"],
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						contextWindow: 120000,
+						maxTokens: 8192,
+					}) as const,
+			),
 			api: {
 				stream: (model, context, options) =>
 					api.stream(model, context, {
 						...options,
-						fetch: transport(options?.sessionId, context),
+						fetch: transport(model.id, options?.sessionId, context),
 						maxRetries: 0,
 					}),
 				streamSimple: (model, context, options) =>
 					api.streamSimple(model, context, {
 						...options,
-						fetch: transport(options?.sessionId, context),
+						fetch: transport(model.id, options?.sessionId, context),
 						maxRetries: 0,
 					}),
 			},
