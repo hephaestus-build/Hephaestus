@@ -42,7 +42,7 @@ export const SeveralPlaces = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Expand Atlas Lab" }));
 		await userEvent.click(canvas.getByRole("button", { name: "Platform" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith("one/nested");
-		await userEvent.click(canvas.getByRole("button", { name: "Everything" }));
+		await userEvent.click(canvas.getByRole("button", { name: "All connections" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith(undefined);
 	},
 });
@@ -50,7 +50,7 @@ export const OnePlace = meta.story({ args: { places: [org], value: "one/nested" 
 export const Phone = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas, userEvent, args }) => {
-		await userEvent.click(canvas.getByRole("button", { name: "Everything" }));
+		await userEvent.click(canvas.getByRole("button", { name: "All connections" }));
 		const choices = within(await screen.findByRole("dialog"));
 		await userEvent.click(choices.getByRole("button", { name: "Field Studies" }));
 		await expect(args.onChange).toHaveBeenLastCalledWith("second");
