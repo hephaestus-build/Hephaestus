@@ -132,6 +132,8 @@ export class Host {
 	binding: Binding;
 	mode: Start["mode"];
 	owner: { kind: "run"; id: string };
+	/** When the run must have its answer. A review has its own limits. */
+	deadline = Number.POSITIVE_INFINITY;
 	registry: DurableObjectStub<Run>;
 	constructor(env: Env, step: WorkflowStep, b: Binding, instance: string, mode: Start["mode"]) {
 		this.mode = mode;

@@ -8,7 +8,8 @@ export const refused = (reason: string) => ({ ok: false, reason });
 const status = (state: string) => ({ ok: true, value: { state } });
 interface Registration {
 	binding: Binding;
-	pin: Pin;
+	/** Absent for a text run, which reads no work and takes no event. */
+	pin?: Pin;
 	digest: string;
 	stopped: boolean;
 	started: boolean;
@@ -49,6 +50,7 @@ export class Run extends DurableObject<Env> {
 			}
 			const { pin } = saved;
 			if (
+				!pin ||
 				s.event.pin.work !== pin.work ||
 				Date.parse(s.cause.at) <= Date.parse(pin.asOf) ||
 				Date.parse(s.event.pin.asOf) <= Date.parse(pin.asOf) ||
@@ -162,10 +164,11 @@ export class Run extends DurableObject<Env> {
 					return this.current(instance, existing);
 				}
 				const body = start.parse(JSON.parse(raw));
+				const pin = body.mode === "text" ? undefined : body.pin;
 				if (!existing) {
 					await storage.put("registration", {
 						binding: auth,
-						pin: body.pin,
+						pin,
 						digest,
 						stopped: false,
 						started: false,
@@ -176,7 +179,7 @@ export class Run extends DurableObject<Env> {
 					await this.env.FLOW.create({ id: instance, params: { binding: auth, body } });
 					await storage.put("registration", {
 						binding: auth,
-						pin: body.pin,
+						pin,
 						digest,
 						stopped: false,
 						started: true,

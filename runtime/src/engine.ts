@@ -6,6 +6,7 @@ import { refused } from "./registry.ts";
 import { runReview } from "./review.ts";
 import { id, start } from "./schema.ts";
 import { event as runEvent } from "./signals.ts";
+import { runText } from "./text.ts";
 import { bounded, Host, ownerKey, sha, type Env, type Assignment } from "./transport.ts";
 
 const runOwner = z.strictObject({ kind: z.literal("run"), id });
@@ -22,7 +23,7 @@ const message = z.strictObject({
 	body: z.unknown(),
 });
 const identity = z.strictObject({
-	workspace: z.string().regex(/^[1-9]\d*$/u),
+	workspace: z.string().regex(/^(?:instance|[1-9]\d*)$/u),
 	generation: z.int().positive(),
 	principal: z.string().regex(/^(?:system|account:[1-9]\d*)$/u),
 	run: id,
@@ -56,11 +57,22 @@ function authenticate(
 		!auth.success ||
 		workspace !== auth.data.workspace ||
 		headers.get("x-runtime-owner") !== `run:${run}` ||
-		("generation" in data && data.generation !== auth.data.generation)
+		("generation" in data && data.generation !== auth.data.generation) ||
+		!scoped(data, auth.data)
 	) {
 		return;
 	}
 	return auth.data;
+}
+/** Only a text run has the scope of the instance. A control can name a run whose start is still in transit. */
+function scoped(
+	data: z.infer<typeof runEvent | typeof control | typeof start>,
+	{ workspace, principal }: z.infer<typeof identity>,
+) {
+	if (workspace !== "instance") {
+		return !("mode" in data) || data.mode !== "text";
+	}
+	return principal === "system" && ("op" in data || ("mode" in data && data.mode === "text"));
 }
 async function authorized(r: Request, env: Env) {
 	if (!env.TOKEN || env.TOKEN.length < 32) {
@@ -178,7 +190,8 @@ export class Review extends WorkflowEntrypoint<Env, Assignment> {
 	async run(event: WorkflowEvent<Assignment>, step: WorkflowStep) {
 		const { binding, body } = event.payload;
 		const host = new Host(this.env, step, binding, event.instanceId, body.mode);
-		const result = await runReview(host, body);
+		const result =
+			body.mode === "text" ? await runText(host, body) : await runReview(host, body);
 		await host.registry.finish(result);
 		return result;
 	}
