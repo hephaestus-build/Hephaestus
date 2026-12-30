@@ -96,6 +96,9 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
                 .filter(run -> run.id() == pipeline.id())
                 .orElse(null);
         if (selected == null) return;
+        var observation =
+                GitLabHeadPipeline.current(access, project.pathWithNamespace(), named.id(), named.iid(), selected);
+        if (observation == null) return;
         transactionTemplate.executeWithoutResult(status -> {
             if (!attempt.claim(STEP) || !contextResolver.mayStillWrite(target.context(), target.read())) return;
             pullRequestRepository
@@ -103,8 +106,7 @@ public class GitLabPipelineEventHandler extends GitLabEventHandling<GitLabPipeli
                     .filter(mr -> mr.getDeletedAt() == null
                             && mr.getNativeId() == named.id()
                             && selected.sha().equals(mr.getHeadRefOid()))
-                    .ifPresent(mr -> GitLabHeadPipeline.reported(selected.status(), selected.sha())
-                            .observeOn(mr, requestedAt));
+                    .ifPresent(mr -> observation.observeOn(mr, requestedAt));
         });
     }
 }

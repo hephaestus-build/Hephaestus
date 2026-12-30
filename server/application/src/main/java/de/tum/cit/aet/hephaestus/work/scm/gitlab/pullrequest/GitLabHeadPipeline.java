@@ -1,13 +1,16 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest;
 
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
+import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /**
  * What one read of a merge request showed about its head pipeline. GitLab answering that the head has no pipeline is
@@ -33,6 +36,42 @@ public record GitLabHeadPipeline(
 
     public static final GitLabHeadPipeline NO_PIPELINE = new GitLabHeadPipeline(Kind.NO_PIPELINE, null, null, null);
     public static final GitLabHeadPipeline NOT_CAPTURED = new GitLabHeadPipeline(Kind.NOT_CAPTURED, null, null, null);
+
+    /** A delayed hook cannot supply current jobs. GitLab has to select the same run around the read. */
+    public static @Nullable GitLabHeadPipeline current(
+            GitLabCalls.Access access,
+            String projectPath,
+            long mergeRequest,
+            int iid,
+            GitLabMergeRequestHead.Pipeline pipeline) {
+        HeadPipelineDetails snapshot = null;
+        try {
+            var jobs = GitLabMergeRequestFacts.readJobs(access, pipeline, false);
+            if (jobs.isPresent() && projectPath.length() <= 480 && projectPath.matches("[a-zA-Z0-9._/-]+")) {
+                String prefix = "/" + projectPath + "/-/";
+                snapshot = new HeadPipelineDetails(
+                        pipeline.sha(),
+                        prefix + "pipelines/" + pipeline.id(),
+                        jobs.get().jobs().stream()
+                                .map(job -> new HeadPipelineDetails.Job(
+                                        EvidenceReader.plain(job.name()),
+                                        EvidenceReader.plain(job.stage()),
+                                        job.status().toUpperCase(Locale.ROOT),
+                                        job.startedAt(),
+                                        job.finishedAt(),
+                                        prefix + "jobs/" + job.id()))
+                                .toList(),
+                        !jobs.get().truncated());
+            }
+        } catch (WebClientResponseException.Forbidden | WebClientResponseException.NotFound hidden) {
+            // Access to the merge request does not guarantee access to CI jobs.
+        }
+        if (GitLabMergeRequestHead.read(access, pipeline.projectId(), mergeRequest, iid)
+                .flatMap(head -> head.pipelineFor(pipeline.sha()))
+                .filter(pipeline::equals)
+                .isEmpty()) return null;
+        return new GitLabHeadPipeline(Kind.REPORTED, pipeline.status(), pipeline.sha(), snapshot);
+    }
 
     public static GitLabHeadPipeline reported(String status, String sha) {
         return new GitLabHeadPipeline(Kind.REPORTED, status, sha, null);

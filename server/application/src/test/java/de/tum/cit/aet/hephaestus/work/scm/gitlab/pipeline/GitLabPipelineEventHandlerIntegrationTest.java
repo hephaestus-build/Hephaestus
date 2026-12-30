@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pipeline.dto.GitLabPipelineEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestFacts;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestHead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteTestFixtures;
@@ -48,7 +49,9 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -172,6 +175,22 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         when(gitlab.ofWorkspace(eq(savedWorkspace.getId()), any(ConnectionFencingToken.class)))
                 .thenReturn(access);
         when(access.serverUrl()).thenReturn("https://gitlab.lrz.de");
+        var job = new GitLabMergeRequestFacts.Job(
+                101,
+                "Build package",
+                "build",
+                status,
+                null,
+                null,
+                new GitLabMergeRequestFacts.PipelineRef(id, 246765L, PIPELINE_SHA));
+        when(access.<List<GitLabMergeRequestFacts.Job>>read(
+                        any(),
+                        ArgumentMatchers.<ParameterizedTypeReference<List<GitLabMergeRequestFacts.Job>>>any(),
+                        eq("/projects/{project}/pipelines/{pipeline}/jobs?per_page={limit}"),
+                        eq(246765L),
+                        eq(id),
+                        eq(20)))
+                .thenReturn(ResponseEntity.ok(List.of(job)));
         var run = new GitLabMergeRequestHead.Pipeline(id, 246765L, PIPELINE_SHA, status, "feature", null);
         when(access.read(
                         any(),
@@ -191,6 +210,12 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         var checked = pullRequestRepository.findById(mr.getId()).orElseThrow();
         assertThat(checked.getHeadCheckState()).isEqualTo(CheckState.FAILURE);
         assertThat(checked.getHeadCheckSha()).isEqualTo(PIPELINE_SHA);
+        var jobs = Objects.requireNonNull(checked.getHeadPipelineDetails());
+        assertThat(jobs.path()).isEqualTo("/hephaestustest/demo-repository/-/pipelines/31");
+        assertThat(jobs.jobs()).singleElement().satisfies(job -> {
+            assertThat(job.path()).isEqualTo("/hephaestustest/demo-repository/-/jobs/101");
+            assertThat(job.status()).isEqualTo("FAILED");
+        });
         selected(31, "success");
         receive(pipeline("failed"));
         assertThat(pullRequestRepository.findById(mr.getId()).orElseThrow().getHeadCheckState())

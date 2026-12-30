@@ -122,24 +122,33 @@ public final class GitLabMergeRequestFacts {
         String commit = ScmVersion.reviewedHead(request.version());
         var pipeline = head().flatMap(row -> row.pipelineFor(commit)).orElse(null);
         if (pipeline == null || !permission.pipeline(request, pipeline.id())) return Optional.empty();
-        var response = access.<List<@Nullable Job>>read(
-                TIMEOUT,
-                new ParameterizedTypeReference<>() {},
-                "/projects/{project}/pipelines/{pipeline}/jobs?include_retried=true&per_page={limit}",
-                projectId(),
-                pipeline.id(),
-                LIMIT);
-        var rows = response.getBody();
-        if (rows == null || rows.size() > LIMIT) return Optional.empty();
-        var jobs = checkedJobs(pipeline, rows);
+        var jobs = readJobs(access, pipeline, true);
         if (jobs.isEmpty()
                 || !permission.pipeline(request, pipeline.id())
                 || head().flatMap(row -> row.pipelineFor(commit))
                         .filter(pipeline::equals)
                         .isEmpty()
                 || !permission.current(request)) return Optional.empty();
+        return jobs;
+    }
+
+    static Optional<Jobs> readJobs(
+            GitLabCalls.Access access, GitLabMergeRequestHead.Pipeline pipeline, boolean includeRetried) {
+        int limit = includeRetried ? LIMIT : 20;
+        var response = access.<List<@Nullable Job>>read(
+                TIMEOUT,
+                new ParameterizedTypeReference<>() {},
+                includeRetried
+                        ? "/projects/{project}/pipelines/{pipeline}/jobs?include_retried=true&per_page={limit}"
+                        : "/projects/{project}/pipelines/{pipeline}/jobs?per_page={limit}",
+                pipeline.projectId(),
+                pipeline.id(),
+                limit);
+        var rows = response.getBody();
+        if (rows == null || rows.size() > limit) return Optional.empty();
         String next = response.getHeaders().getFirst("X-Next-Page");
-        return Optional.of(new Jobs(pipeline, jobs.get(), rows.size() == LIMIT || (next != null && !next.isBlank())));
+        boolean truncated = rows.size() == limit || (next != null && !next.isBlank());
+        return checkedJobs(pipeline, rows).map(jobs -> new Jobs(pipeline, jobs, truncated));
     }
 
     static Optional<List<Job>> checkedJobs(GitLabMergeRequestHead.Pipeline pipeline, List<@Nullable Job> rows) {
