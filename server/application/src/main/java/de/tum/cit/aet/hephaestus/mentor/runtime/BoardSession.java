@@ -109,7 +109,8 @@ public class BoardSession {
         var id = event.reviewId();
         var existing = store.recorded(ws, held.board(), id);
         if (action.has("quiet")) {
-            if (!action.path("quiet").isBoolean() || !action.path("quiet").booleanValue() || action.has("text"))
+            if (!action.path("quiet").isBoolean() || !action.path("quiet").booleanValue()
+                    || !action.path("reason").isString() || action.path("reason").asString().isBlank())
                 throw new SecurityException();
             if (existing.isPresent()) return refused();
             feedback.withheld(ws, id, Reason.NO_UPDATE);
@@ -130,17 +131,19 @@ public class BoardSession {
         return reply.put("state", "confirmed").put("nativeId", store.write(post).toString());
     }
 
-    static void check(JsonNode action, ResultAccepted event, String at) {
+    private static void check(JsonNode action, ResultAccepted event, String at) {
         String review = event.reviewId().toString();
         String result = event.resultId().toString();
-        if (!review.equals(action.path("review").asString("")) || !result.equals(action.path("result").asString(""))
+        if (action.size() != (action.has("quiet") ? 7 : 6)
+                || action.path("cause").size() != 3 || action.path("destination").size() != 2
+                || !review.equals(action.path("review").asString("")) || !result.equals(action.path("result").asString(""))
                 || !"review".equals(action.at("/cause/source").asString(""))
                 || !(result + "/" + event.accountId()).equals(action.at("/cause/id").asString(""))
                 || !at.equals(action.at("/cause/at").asString(""))
                 || !"app".equals(action.at("/destination/kind").asString(""))
                 || !("board:" + review).equals(action.at("/destination/id").asString(""))
-                || !action.path("decision").isString() || !action.path("decision").asString().matches("[1-9][0-9]{0,18}")
-                || action.has("workComment") || action.has("discussion")) throw new SecurityException();
+                || !action.path("decision").isString() || !action.path("decision").asString().matches("[1-9][0-9]{0,18}"))
+            throw new SecurityException();
     }
 
     private static JsonNode refused() {
