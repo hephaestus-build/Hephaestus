@@ -4,7 +4,7 @@ import { useId } from "react";
 import { getPersonOptions, getWorkPlacesOptions } from "@/api/@tanstack/react-query.gen";
 import type { Places, Person } from "@/api/types.gen";
 import { directoryData } from "@/areas/workspaces/people/directory";
-import { peopleStack, workAddress } from "@/areas/workspaces/people/people-address";
+import { peopleStack } from "@/areas/workspaces/people/people-address";
 import {
 	PeopleDirectory,
 	PeopleTable,
@@ -19,6 +19,7 @@ import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { allPlaces } from "@/integrations/places/people";
 import { queryLoadState, type LoadState } from "@/lib/panel-state";
 import { NoWorkspaceContainer } from "@/routes/-NoWorkspaceContainer";
+import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { retainedRead } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -63,16 +64,12 @@ function Roster({
 }
 
 function Directory({
-	viewer,
 	retryRef,
 	workspaceSlug,
-	workspaceName,
 	places,
 	person,
 	search,
 }: ScreenProps & {
-	viewer: React.ComponentProps<typeof PeopleDirectory>["viewer"];
-	workspaceName: string;
 	places: Places;
 	retryRef: React.Ref<HTMLButtonElement>;
 }) {
@@ -109,15 +106,13 @@ function Directory({
 			}
 		}
 	}
-	const data = directoryData(places, [...list, ...extra]);
+	const data = directoryData(places, [...list, ...extra], useAuth().getUserId());
 	const visible = new Set(list.map((row) => row.key));
 	return (
 		<PeopleDirectory
-			viewer={viewer}
 			retryRef={retryRef}
 			data={data}
 			workspaceSlug={workspaceSlug}
-			workspaceName={workspaceName}
 			view={{ place, q, person }}
 			visiblePeople={data.people.filter((entry) => visible.has(entry.id))}
 			state={rows}
@@ -135,7 +130,6 @@ function Directory({
 					resetScroll: false,
 				});
 			}}
-			workHref={(target) => workAddress(workspaceSlug, target)}
 		/>
 	);
 }
@@ -151,7 +145,6 @@ export function PeopleScreen(props: ScreenProps) {
 	const {
 		chromeWorkspace: workspace,
 		role,
-		isAdmin,
 		error,
 		isLoading,
 		retryPending,
@@ -196,16 +189,7 @@ export function PeopleScreen(props: ScreenProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert retryRef={retryRef} title="Couldn’t load filters" {...state} />
 			)}
-			{data && (
-				<Directory
-					viewer={isAdmin ? "admin" : "member"}
-					retryRef={retryRef}
-					{...props}
-					key={workspaceSlug}
-					workspaceName={workspace.displayName}
-					places={data}
-				/>
-			)}
+			{data && <Directory retryRef={retryRef} {...props} key={workspaceSlug} places={data} />}
 		</PageLayout>
 	);
 }

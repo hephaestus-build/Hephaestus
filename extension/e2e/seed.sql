@@ -36,13 +36,13 @@ INSERT INTO identity_provider (type, server_url, created_at)
 VALUES ('GITLAB', 'https://gitlab.example.test', now())
 ON CONFLICT (type, server_url) DO NOTHING;
 
-INSERT INTO workspace (id, account_login, account_type, created_at, display_name, public_activity_enabled, slug, status,
+INSERT INTO workspace (id, account_login, account_type, created_at, display_name, slug, status,
   practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
 SELECT w.* FROM (VALUES
-  (20, 'ext', 'ORG', now(), 'Extension E2E', false, 'ext-e2e', 'ACTIVE', true, true, true),
+  (20, 'ext', 'ORG', now(), 'Extension E2E', 'ext-e2e', 'ACTIVE', true, true, true),
   -- A separate repository is monitored by two workspaces, for frame-local workspace choice.
   -- The ordinary ext/demo work remains unambiguous for the other browser tests.
-  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', false, 'ext-e2e-alternate', 'ACTIVE', true, false, false)
+  (21, 'ext-choice', 'ORG', now(), 'Extension E2E alternate', 'ext-e2e-alternate', 'ACTIVE', true, false, false)
 ) AS w
 -- The slug reservation trigger runs before ON CONFLICT could skip an existing workspace.
 WHERE NOT EXISTS (SELECT 1 FROM workspace existing WHERE existing.id = w.column1);

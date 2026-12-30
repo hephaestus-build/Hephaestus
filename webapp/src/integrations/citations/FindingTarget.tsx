@@ -13,7 +13,7 @@ import { hasText } from "@/lib/text";
 type Target =
 	| { messageTs: string; text: string }
 	| { section: FigJamSection }
-	| { passage: string };
+	| { passage: string; heading?: string; documentText?: string };
 
 interface Destination {
 	target: Target;
@@ -58,7 +58,7 @@ function locate(
 	item: VisibleReference,
 	revision: string | undefined,
 	target: Target,
-): string | undefined {
+): { label: string; anchor?: string } | undefined {
 	function belongs(ref: VisibleReference) {
 		return (
 			ref.origin.provider === item.origin.provider && ref.origin.sourceKey === item.origin.sourceKey
@@ -74,7 +74,7 @@ function locate(
 			hasText(turn.text) &&
 			turn.text === target.text
 		) {
-			return "View message";
+			return { label: "View message", anchor: `message:${target.messageTs}` };
 		}
 	}
 	if (!hasText(revision)) {
@@ -86,9 +86,14 @@ function locate(
 		piece.version === revision &&
 		hasText(piece.quote) &&
 		target.passage.includes(piece.quote) &&
-		target.passage.indexOf(piece.quote) === target.passage.lastIndexOf(piece.quote)
+		target.passage.indexOf(piece.quote) === target.passage.lastIndexOf(piece.quote) &&
+		(target.documentText === undefined ||
+			target.documentText.indexOf(piece.quote) === target.documentText.lastIndexOf(piece.quote))
 	) {
-		return "View passage";
+		return {
+			label: "View passage",
+			anchor: hasText(target.heading) ? `passage:${target.heading}` : undefined,
+		};
 	}
 	if (piece.kind !== "SECTION" || !("section" in target) || piece.version !== revision) {
 		return;
@@ -97,12 +102,22 @@ function locate(
 		({ element }) =>
 			isAvailableReference(element) && belongs(element) && element.id === piece.selectedId,
 	);
-	return node &&
-		target.section.elements.some(
-			(entry) => `${revision}/${entry.id}` === piece.selectedId && entry.text === node.text,
-		)
-		? (target.section.title ?? "View section")
-		: undefined;
+	const entry =
+		node &&
+		target.section.elements.find(
+			(candidate) =>
+				`${revision}/${candidate.id}` === piece.selectedId && candidate.text === node.text,
+		);
+	if (!entry || !hasText(entry.text.trim())) {
+		return;
+	}
+	let anchor: string | undefined;
+	if (entry.kind === "sticky" && hasText(entry.id.trim())) {
+		anchor = `sticky:${entry.id}`;
+	} else if (hasText(target.section.id)) {
+		anchor = `section:${target.section.id}`;
+	}
+	return { label: target.section.title ?? "View section", anchor };
 }
 
 export function useFindingDestination(piece: EvidencePiece | undefined, item?: VisibleReference) {
@@ -111,8 +126,8 @@ export function useFindingDestination(piece: EvidencePiece | undefined, item?: V
 		return;
 	}
 	const matches = locations.destinations.flatMap(({ target, element }) => {
-		const label = locate(piece, item, locations.revision, target);
-		return hasText(label) ? [{ element, label }] : [];
+		const match = locate(piece, item, locations.revision, target);
+		return match ? [{ element, ...match }] : [];
 	});
 	return matches.length === 1 ? matches[0] : undefined;
 }

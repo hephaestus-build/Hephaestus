@@ -221,7 +221,6 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("partial-pull-requests");
         workspace.setDisplayName("Partial pull requests");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);

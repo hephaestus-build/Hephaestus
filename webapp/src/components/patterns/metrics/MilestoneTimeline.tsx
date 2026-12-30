@@ -37,6 +37,16 @@ const RELEASE = { one: "release", many: "releases" };
 
 /** Names on the line need this share of its width each, or they run into each other. */
 const NAME_ROOM = 0.11;
+/**
+ * Where a name stands over its mark. Near an end of the line it grows inward, so it stays inside
+ * the picture. A narrow line carries no names: the list under it has them.
+ */
+function nameSide(at: number): string {
+	if (at > 0.85) {
+		return "right-0";
+	}
+	return at < 0.15 ? "left-0" : "left-1/2 -translate-x-1/2";
+}
 
 /**
  * Milestones on a line of time, the gaps to scale: how often something ships and when the last
@@ -84,7 +94,7 @@ export function MilestoneTimeline({
 	}
 	const everyMonth = Math.ceil(months.length / 6);
 	return (
-		<div className={cn("space-y-3", className)}>
+		<div className={cn("@container space-y-3", className)}>
 			<div aria-hidden className="relative h-14">
 				<span className="absolute inset-x-0 top-8 h-px bg-border" />
 				{months.map((month, index) => (
@@ -120,7 +130,12 @@ export function MilestoneTimeline({
 							style={left}
 						>
 							{onLine.has(milestone.key) && (
-								<span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-xs font-medium whitespace-nowrap text-foreground">
+								<span
+									className={cn(
+										"absolute bottom-4 hidden text-xs font-medium whitespace-nowrap text-foreground @xl:block",
+										nameSide(position(milestone.at)),
+									)}
+								>
 									{milestone.label}
 								</span>
 							)}

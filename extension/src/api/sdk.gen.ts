@@ -232,9 +232,6 @@ import type {
 	AllowMyProductFeedbackPublicData,
 	AllowMyProductFeedbackPublicErrors,
 	AllowMyProductFeedbackPublicResponses,
-	AnswerPublicActivityOnboardingData,
-	AnswerPublicActivityOnboardingErrors,
-	AnswerPublicActivityOnboardingResponses,
 	AppointWorkspaceOwnerData,
 	AppointWorkspaceOwnerErrors,
 	AppointWorkspaceOwnerResponses,
@@ -743,24 +740,6 @@ import type {
 	GetProvidersData,
 	GetProvidersErrors,
 	GetProvidersResponses,
-	GetPublicActivityChoiceData,
-	GetPublicActivityChoiceErrors,
-	GetPublicActivityChoiceResponses,
-	GetPublicActivityData,
-	GetPublicActivityErrors,
-	GetPublicActivityOnboardingData,
-	GetPublicActivityOnboardingErrors,
-	GetPublicActivityOnboardingResponses,
-	GetPublicActivityPersonData,
-	GetPublicActivityPersonErrors,
-	GetPublicActivityPersonResponses,
-	GetPublicActivityPersonWorkData,
-	GetPublicActivityPersonWorkErrors,
-	GetPublicActivityPersonWorkResponses,
-	GetPublicActivityPolicyData,
-	GetPublicActivityPolicyErrors,
-	GetPublicActivityPolicyResponses,
-	GetPublicActivityResponses,
 	GetPublicUsageData,
 	GetPublicUsageErrors,
 	GetPublicUsagePolicyData,
@@ -859,9 +838,6 @@ import type {
 	GetWorkspacePasskeyPolicyData,
 	GetWorkspacePasskeyPolicyErrors,
 	GetWorkspacePasskeyPolicyResponses,
-	GetWorkspacePublicActivitySettingsData,
-	GetWorkspacePublicActivitySettingsErrors,
-	GetWorkspacePublicActivitySettingsResponses,
 	GetWorkspaceResponses,
 	GetWorkspaceSetupData,
 	GetWorkspaceSetupErrors,
@@ -1496,18 +1472,9 @@ import type {
 	UpdateProductFeedbackSharingData,
 	UpdateProductFeedbackSharingErrors,
 	UpdateProductFeedbackSharingResponses,
-	UpdatePublicActivityChoiceData,
-	UpdatePublicActivityChoiceErrors,
-	UpdatePublicActivityChoiceResponses,
-	UpdatePublicActivityData,
-	UpdatePublicActivityErrors,
 	UpdatePublicActivityObjectionData,
 	UpdatePublicActivityObjectionErrors,
 	UpdatePublicActivityObjectionResponses,
-	UpdatePublicActivityPolicyData,
-	UpdatePublicActivityPolicyErrors,
-	UpdatePublicActivityPolicyResponses,
-	UpdatePublicActivityResponses,
 	UpdatePublicUsagePolicyData,
 	UpdatePublicUsagePolicyErrors,
 	UpdatePublicUsagePolicyResponses,
@@ -4022,58 +3989,6 @@ export const adminUpdateOperatorStatement = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * Get the instance public activity policy
- */
-export const getPublicActivityPolicy = <ThrowOnError extends boolean = false>(
-	options?: Options<GetPublicActivityPolicyData, ThrowOnError>,
-): RequestResult<GetPublicActivityPolicyResponses, GetPublicActivityPolicyErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		GetPublicActivityPolicyResponses,
-		GetPublicActivityPolicyErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/public-activity",
-		...options,
-	});
-
-/**
- * Allow or stop public activity pages
- */
-export const updatePublicActivityPolicy = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePublicActivityPolicyData, ThrowOnError>,
-): RequestResult<
-	UpdatePublicActivityPolicyResponses,
-	UpdatePublicActivityPolicyErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		UpdatePublicActivityPolicyResponses,
-		UpdatePublicActivityPolicyErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/settings/public-activity",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Get the public address of this server and whether provider changes are stopped
  */
 export const adminGetPublicAddress = <ThrowOnError extends boolean = false>(
@@ -5191,44 +5106,6 @@ export const getPublicUsage = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Read human contributions to public repositories
- */
-export const getPublicActivity = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicActivityData, ThrowOnError>,
-): RequestResult<GetPublicActivityResponses, GetPublicActivityErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetPublicActivityResponses, GetPublicActivityErrors, ThrowOnError>(
-		{ url: "/public/workspaces/{slug}/activity", ...options },
-	);
-
-/**
- * Read a person's published repository contributions
- */
-export const getPublicActivityPerson = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicActivityPersonData, ThrowOnError>,
-): RequestResult<GetPublicActivityPersonResponses, GetPublicActivityPersonErrors, ThrowOnError> =>
-	(options.client ?? client).get<
-		GetPublicActivityPersonResponses,
-		GetPublicActivityPersonErrors,
-		ThrowOnError
-	>({ url: "/public/workspaces/{slug}/activity/people/{login}", ...options });
-
-/**
- * Read a person's published work timeline
- */
-export const getPublicActivityPersonWork = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicActivityPersonWorkData, ThrowOnError>,
-): RequestResult<
-	GetPublicActivityPersonWorkResponses,
-	GetPublicActivityPersonWorkErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPublicActivityPersonWorkResponses,
-		GetPublicActivityPersonWorkErrors,
-		ThrowOnError
-	>({ url: "/public/workspaces/{slug}/activity/people/{login}/work", ...options });
-
-/**
  * Delete the current account (GDPR Art. 17)
  */
 export const deleteCurrentUser = <ThrowOnError extends boolean = false>(
@@ -6074,114 +5951,6 @@ export const savePersonalGoal = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Get your account-wide public activity choice
- */
-export const getPublicActivityChoice = <ThrowOnError extends boolean = false>(
-	options?: Options<GetPublicActivityChoiceData, ThrowOnError>,
-): RequestResult<GetPublicActivityChoiceResponses, GetPublicActivityChoiceErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		GetPublicActivityChoiceResponses,
-		GetPublicActivityChoiceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/public-activity",
-		...options,
-	});
-
-/**
- * Show or hide your activity on all public pages
- */
-export const updatePublicActivityChoice = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePublicActivityChoiceData, ThrowOnError>,
-): RequestResult<
-	UpdatePublicActivityChoiceResponses,
-	UpdatePublicActivityChoiceErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		UpdatePublicActivityChoiceResponses,
-		UpdatePublicActivityChoiceErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/public-activity",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Check your public-workspace onboarding
- */
-export const getPublicActivityOnboarding = <ThrowOnError extends boolean = false>(
-	options: Options<GetPublicActivityOnboardingData, ThrowOnError>,
-): RequestResult<
-	GetPublicActivityOnboardingResponses,
-	GetPublicActivityOnboardingErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetPublicActivityOnboardingResponses,
-		GetPublicActivityOnboardingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/public-activity/workspaces/{slug}/onboarding",
-		...options,
-	});
-
-/**
- * Show or hide yourself and finish this workspace's onboarding
- */
-export const answerPublicActivityOnboarding = <ThrowOnError extends boolean = false>(
-	options: Options<AnswerPublicActivityOnboardingData, ThrowOnError>,
-): RequestResult<
-	AnswerPublicActivityOnboardingResponses,
-	AnswerPublicActivityOnboardingErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		AnswerPublicActivityOnboardingResponses,
-		AnswerPublicActivityOnboardingErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/public-activity/workspaces/{slug}/onboarding",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Read the notice of the last restore
  */
 export const getRestoreNotice = <ThrowOnError extends boolean = false>(
@@ -6874,7 +6643,7 @@ export const updateActivityAutomation = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Honor a contributor publication objection, or restore workspace visibility
+ * Hide a contributor from activity, or show them again
  */
 export const updatePublicActivityObjection = <ThrowOnError extends boolean = false>(
 	options: Options<UpdatePublicActivityObjectionData, ThrowOnError>,
@@ -12706,60 +12475,6 @@ export const submitWorkspaceProductFeedback = <ThrowOnError extends boolean = fa
 			},
 		],
 		url: "/workspaces/{workspaceSlug}/product-feedback",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Get public activity and search indexing settings
- */
-export const getWorkspacePublicActivitySettings = <ThrowOnError extends boolean = false>(
-	options: Options<GetWorkspacePublicActivitySettingsData, ThrowOnError>,
-): RequestResult<
-	GetWorkspacePublicActivitySettingsResponses,
-	GetWorkspacePublicActivitySettingsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).get<
-		GetWorkspacePublicActivitySettingsResponses,
-		GetWorkspacePublicActivitySettingsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/public-activity",
-		...options,
-	});
-
-/**
- * Change the supplied public activity settings
- *
- * Omitted or null fields stay unchanged. Turning the page off resets search indexing and the choice to name contributors without an account.
- */
-export const updatePublicActivity = <ThrowOnError extends boolean = false>(
-	options: Options<UpdatePublicActivityData, ThrowOnError>,
-): RequestResult<UpdatePublicActivityResponses, UpdatePublicActivityErrors, ThrowOnError> =>
-	(options.client ?? client).patch<
-		UpdatePublicActivityResponses,
-		UpdatePublicActivityErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/public-activity",
 		...options,
 		headers: {
 			"Content-Type": "application/json",

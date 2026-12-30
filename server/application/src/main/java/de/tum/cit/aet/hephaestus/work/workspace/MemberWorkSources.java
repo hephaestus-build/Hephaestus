@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,7 +33,9 @@ public class MemberWorkSources {
 
     public Map<IntegrationKind, List<ProviderReference>> visible(long workspaceId, long accountId) {
         var sources = new HashMap<IntegrationKind, List<ProviderReference>>();
-        var readable = access.confirmedByConnection(workspaceId, accountId);
+        var readable = access.features(workspaceId, accountId).keySet().stream()
+                .map(RepositoryReadAccess.Source::connectionId)
+                .collect(Collectors.toSet());
         var links = identities.activeLinksForAccount(accountId);
         var ids = links.stream()
                 .map(AccountIdentityQuery.IdentityView::providerId)
@@ -45,7 +46,7 @@ public class MemberWorkSources {
             var kind = IntegrationKind.of(source.type());
             if (kind == null) continue;
             boolean visible = kind.family() == IntegrationFamily.SCM
-                    ? !readable.getOrDefault(source.connectionId(), Set.of()).isEmpty()
+                    ? readable.contains(source.connectionId())
                     : !source.teamId().isBlank()
                             && current.stream()
                                     .noneMatch(other -> other.connectionId() != source.connectionId()

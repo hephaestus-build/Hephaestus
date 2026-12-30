@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.place;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
@@ -104,18 +105,29 @@ interface ScmPlaceRepository extends Repository<User, Long> {
 
     /** Who acted in these repositories, or stands on their open work. */
     @Query(value = """
-        WITH actor AS (
+        WITH open_work AS (
+            SELECT id, author_id FROM issue
+            WHERE state='OPEN' AND deleted_at IS NULL
+              AND ((issue_type='ISSUE' AND repository_id=ANY(CAST(:issues AS bigint[])))
+                OR (issue_type='PULL_REQUEST' AND repository_id=ANY(CAST(:changes AS bigint[]))))
+        ), actor AS (
             SELECT e.actor_id AS id FROM activity_event e
-            WHERE e.workspace_id = :workspaceId AND e.repository_id = ANY(CAST(:repositories AS bigint[]))
-            UNION SELECT w.author_id FROM issue w
-            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
-            UNION SELECT a.user_id FROM issue w JOIN issue_assignee a ON a.issue_id = w.id
-            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
-            UNION SELECT q.user_id FROM issue w JOIN pull_request_requested_reviewers q ON q.pull_request_id = w.id
-            WHERE w.repository_id = ANY(CAST(:repositories AS bigint[])) AND w.state = 'OPEN' AND w.deleted_at IS NULL
+            LEFT JOIN issue_comment note ON e.target_type='issue_comment' AND note.id=e.target_id
+            LEFT JOIN issue parent ON parent.id=note.issue_id AND parent.repository_id=e.repository_id
+            WHERE e.workspace_id = :workspaceId AND e.connection_id=:connectionId
+              AND ((e.repository_id=ANY(CAST(:issues AS bigint[])) AND (e.target_type='issue' OR parent.issue_type='ISSUE'))
+                OR (e.repository_id=ANY(CAST(:changes AS bigint[])) AND
+                    (e.target_type IN ('pull_request','review','review_comment') OR parent.issue_type='PULL_REQUEST')))
+              AND (e.target_type <> 'review_comment' OR EXISTS (
+                  SELECT 1 FROM pull_request_review_comment c WHERE c.id=e.target_id AND
+        """ + PullRequestReviewCommentRepository.SUBMITTED + """
+              ))
+            UNION SELECT w.author_id FROM open_work w
+            UNION SELECT a.user_id FROM open_work w JOIN issue_assignee a ON a.issue_id = w.id
+            UNION SELECT q.user_id FROM open_work w JOIN pull_request_requested_reviewers q ON q.pull_request_id = w.id
         )
         SELECT""" + " " + ACCOUNT + """
         FROM actor JOIN "user" u ON u.id = actor.id WHERE u.type IN ('USER', 'BOT')
         """, nativeQuery = true)
-    List<Account> actors(long workspaceId, Long[] repositories);
+    List<Account> actors(long workspaceId, long connectionId, Long[] issues, Long[] changes);
 }

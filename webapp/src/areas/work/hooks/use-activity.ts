@@ -53,7 +53,6 @@ import {
 	previousPeriod,
 } from "@/areas/work/activity/activity-period";
 import { overviewOf, tallyOf } from "@/areas/work/activity/activity-tally";
-import type { ActivityPeopleState } from "@/areas/work/activity/ActivityPeopleTable";
 import type { MemberWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
 import type { CopyWorkActionProps, WorkCopyState } from "@/areas/work/activity/CopyWorkAction";
 import type { OpenWorkState } from "@/areas/work/activity/OpenWorkSections";
@@ -63,6 +62,7 @@ import {
 	sourceActivityMarkdown,
 	workLogMarkdown,
 } from "@/areas/work/activity/work-log-markdown";
+import type { ActivityPeopleState } from "@/areas/work/activity/workspace-people";
 import { refKey } from "@/integrations/items/ladder";
 import { copyRichText } from "@/lib/clipboard";
 import { browserTimeZone } from "@/lib/dates";

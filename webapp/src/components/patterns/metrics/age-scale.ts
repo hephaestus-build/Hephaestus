@@ -4,35 +4,50 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** The marks of an age axis, each a length a reader says without a calculator. */
 export const AGE_TICKS = [
-	{ ms: HOUR_MS, label: "1 h" },
-	{ ms: DAY_MS, label: "1 d" },
-	{ ms: 7 * DAY_MS, label: "1 w" },
-	{ ms: 30 * DAY_MS, label: "1 mo" },
-	{ ms: 90 * DAY_MS, label: "3 mo" },
-	{ ms: 365 * DAY_MS, label: "1 y" },
+	{ ms: HOUR_MS, label: "1\u00A0h" },
+	{ ms: DAY_MS, label: "1\u00A0d" },
+	{ ms: 3 * DAY_MS, label: "3\u00A0d" },
+	{ ms: 7 * DAY_MS, label: "1\u00A0wk" },
+	{ ms: 30 * DAY_MS, label: "1\u00A0mo" },
+	{ ms: 90 * DAY_MS, label: "3\u00A0mo" },
+	{ ms: 365 * DAY_MS, label: "1\u00A0yr" },
 ] as const;
+
+const YEARS = { ms: 365 * DAY_MS, short: "yr", one: "year", many: "years" } as const;
+/** Each unit with the age under which it is the one to write. Anything older is written in years. */
+const UNITS = [
+	{ under: HOUR_MS, ms: MINUTE_MS, short: "min", one: "minute", many: "minutes" },
+	{ under: 2 * DAY_MS, ms: HOUR_MS, short: "h", one: "hour", many: "hours" },
+	{ under: 14 * DAY_MS, ms: DAY_MS, short: "d", one: "day", many: "days" },
+	{ under: 60 * DAY_MS, ms: 7 * DAY_MS, short: "wk", one: "week", many: "weeks" },
+	{ under: 730 * DAY_MS, ms: 30 * DAY_MS, short: "mo", one: "month", many: "months" },
+] as const;
+
+function inUnit(ms: number) {
+	const unit = UNITS.find(({ under }) => ms < under) ?? YEARS;
+	return { unit, count: Math.round(ms / unit.ms) };
+}
 
 /**
  * An age or a duration in one unit, as an axis or a figure writes it: "40 min", "5 h", "11 d",
- * "4 mo". One unit, because two ("1 d 3 h") read as precision that a median of a few items does not have.
+ * "3 wk", "4 mo". One unit, because two ("1 d 3 h") read as precision that a median of a few
+ * items does not have. The space does not break.
  */
 export function shortDuration(ms: number): string {
 	if (ms < MINUTE_MS) {
-		return "under 1 min";
+		return "under 1\u00A0min";
 	}
-	if (ms < HOUR_MS) {
-		return `${Math.round(ms / MINUTE_MS)} min`;
+	const { unit, count } = inUnit(ms);
+	return `${count}\u00A0${unit.short}`;
+}
+
+/** The same age with its unit written out, as it is read aloud: "5 hours". */
+export function spokenDuration(ms: number): string {
+	if (ms < MINUTE_MS) {
+		return "under 1 minute";
 	}
-	if (ms < 2 * DAY_MS) {
-		return `${Math.round(ms / HOUR_MS)} h`;
-	}
-	if (ms < 60 * DAY_MS) {
-		return `${Math.round(ms / DAY_MS)} d`;
-	}
-	if (ms < 730 * DAY_MS) {
-		return `${Math.round(ms / (30 * DAY_MS))} mo`;
-	}
-	return `${Math.round(ms / (365 * DAY_MS))} y`;
+	const { unit, count } = inUnit(ms);
+	return `${count} ${count === 1 ? unit.one : unit.many}`;
 }
 
 export interface AgeScale {
@@ -77,3 +92,6 @@ export function quartiles(
 	};
 	return { q1: at(0.25), median: at(0.5), q3: at(0.75) };
 }
+
+/** Fewer durations than this have no median: one slow item would be the whole figure. */
+export const MIN_FOR_MEDIAN = 5;

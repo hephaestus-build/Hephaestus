@@ -17,6 +17,26 @@ const BAR = 4;
 const GAP = 2;
 
 /**
+ * The counted buckets, in runs without a gap: a line stops at a bucket that was not counted and
+ * does not fall to zero there. A run of one bucket is a point.
+ */
+function runsOf(values: readonly (number | null)[]): { index: number; value: number }[][] {
+	const runs: { index: number; value: number }[][] = [];
+	let open = false;
+	for (const [index, value] of values.entries()) {
+		if (value === null) {
+			open = false;
+		} else if (open) {
+			runs.at(-1)?.push({ index, value });
+		} else {
+			runs.push([{ index, value }]);
+			open = true;
+		}
+	}
+	return runs;
+}
+
+/**
  * A series in the height of a line of text, for a table cell or beside a figure. It has its own
  * scale from zero: it shows the shape of one row over time and never a comparison with the next
  * row. A plain SVG, because a chart library per row of a long table costs more than the marks.
@@ -58,18 +78,34 @@ export function Spark({ values, label, shape = "bars", lastOpen = false, classNa
 					);
 				})
 			) : (
-				<polyline
-					points={values
-						.map(
-							(value, index) => `${index * (BAR + GAP) + BAR / 2},${HEIGHT - height(value ?? 0)}`,
-						)
-						.join(" ")}
-					fill="none"
-					stroke="currentColor"
-					strokeWidth={1.5}
-					strokeLinejoin="round"
-					strokeLinecap="round"
-				/>
+				<>
+					{runsOf(values).map((run) =>
+						run.length === 1 ? (
+							<circle
+								key={run[0]?.index}
+								cx={(run[0]?.index ?? 0) * (BAR + GAP) + BAR / 2}
+								cy={HEIGHT - height(run[0]?.value ?? 0)}
+								r={1.5}
+								fill="currentColor"
+							/>
+						) : (
+							<polyline
+								key={run[0]?.index}
+								points={run
+									.map(
+										({ index, value }) =>
+											`${index * (BAR + GAP) + BAR / 2},${HEIGHT - height(value)}`,
+									)
+									.join(" ")}
+								fill="none"
+								stroke="currentColor"
+								strokeWidth={1.5}
+								strokeLinejoin="round"
+								strokeLinecap="round"
+							/>
+						),
+					)}
+				</>
 			)}
 		</svg>
 	);

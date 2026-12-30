@@ -35,6 +35,7 @@ import { ChangedFile, ChangesPanel } from "./WorkChanges";
 import { hasPipeline, PipelinePanel, PipelineWidget } from "./WorkPipeline";
 import page from "./WorkPage.module.css";
 import css from "@/integrations/gitlab/foundations/Colors.module.css";
+import layout from "@/integrations/items/item-page.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	detail: GitLabDetail;
@@ -336,7 +337,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 					<Approval detail={detail} />
 				</>
 			)}
-			<ReviewLines value={context}>{review}</ReviewLines>
+
 			{(comments > 0 || partial) && (
 				<section className={cn(css.stack, page.block)} aria-label="Activity">
 					<Title className={page.sectionTitle}>Activity</Title>
@@ -370,6 +371,11 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 			)}
 		</div>
 	);
+	const finding = (
+		<div className={layout.review} hidden={tabs && view !== "overview"}>
+			<ReviewLines value={context}>{review}</ReviewLines>
+		</div>
+	);
 	const side = <Side detail={detail} parts={parts} />;
 	const noun = capitalise(reference.noun.one);
 	return (
@@ -401,8 +407,9 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 							</TabsTrigger>
 						)}
 					</TabsList>
-					<div className={page.body}>
-						<div className={page.main}>
+					<div className={cn(layout.columns, page.body)}>
+						{finding}
+						<div className={cn(layout.content, page.main)}>
 							<TabsContent value="overview" keepMounted className={page.panel}>
 								{overview}
 							</TabsContent>
@@ -428,8 +435,9 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 					</div>
 				</Tabs>
 			) : (
-				<div className={page.body}>
-					<div className={page.main}>{overview}</div>
+				<div className={cn(layout.columns, page.body)}>
+					{finding}
+					<div className={cn(layout.content, page.main)}>{overview}</div>
 					{side}
 				</div>
 			)}
@@ -482,7 +490,9 @@ export function WorkPart({ detail, anchor, ...parts }: WorkPageProps & { anchor:
 			/>
 			{/* A finding registers its note on a line only while its review is mounted. */}
 			<div hidden>
-				<ReviewLines value={context}>{review}</ReviewLines>
+				<ReviewLines value={context && { ...context, focus: line && { line, side } }}>
+					{review}
+				</ReviewLines>
 			</div>
 		</div>
 	);

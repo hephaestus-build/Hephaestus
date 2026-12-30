@@ -58,27 +58,35 @@ export type LevelErrorProps = ReadRetry & {
 
 /** A level whose read failed. */
 export function LevelError({ what, ...read }: LevelErrorProps) {
-	return <QueryErrorAlert title={`We could not load ${what}`} {...read} />;
+	return <QueryErrorAlert title={`Couldn’t load ${what}`} {...read} />;
 }
 
 export interface LevelNotAvailableProps {
-	/** The thing in the tool's words: "pull request", "merge request", "channel". */
+	/** The thing in the tool's words: "pull request", "merge request", "channel", or "person". */
 	what: string;
-	/** The tool as the reader knows it: "GitHub", "FigJam". */
-	toolName: string;
+	/**
+	 * The tool as the reader knows it: "GitHub", "FigJam". Leave it out when the read names no tool
+	 * record. The level then says only that the thing is unavailable.
+	 */
+	toolName?: string;
 	/** The address of the thing in the tool, where the read gives one. */
 	href?: string;
 }
 
-/** The thing exists, and the reader has no access to it in its tool. */
+/**
+ * The reader cannot open the thing. With a tool, the read confirmed that it exists there. Without
+ * one, nothing is known about it, so nothing more is said.
+ */
 export function LevelNotAvailable({ what, toolName, href }: LevelNotAvailableProps) {
-	const target = address(href);
+	const target = toolName === undefined ? undefined : address(href);
 	return (
 		<EmptyState
 			variant="plain"
 			icon={<LockIcon aria-hidden />}
 			title={`${capitalise(what)} unavailable`}
-			description={`This ${what} exists, but you can’t open it in ${toolName}.`}
+			description={
+				toolName !== undefined && `This ${what} exists, but you can’t open it in ${toolName}.`
+			}
 			action={
 				target && (
 					<InlineLink href={target.href} external tone="action" size="sm">

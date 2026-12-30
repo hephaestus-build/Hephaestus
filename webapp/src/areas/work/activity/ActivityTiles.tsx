@@ -1,10 +1,9 @@
-import { use, useId } from "react";
+import { useId } from "react";
 import { type DateSpan, deltaPhrase } from "@/components/patterns/metrics/time-buckets";
-import { ActivityDetailSource, useActivityGrammar } from "./activity-grammar";
+import { useActivityGrammar } from "./activity-grammar";
 import { ActionTrends } from "./WorkspaceTrends";
 
 import { cn } from "cn";
-import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { STAT_TILE_GRID, StatTile, StatTileSkeleton } from "@/components/patterns/metrics/StatTile";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { FOCUS_RING } from "@/components/ui/focus";
@@ -22,9 +21,10 @@ import {
 	weeksSummary,
 } from "./activity-buckets";
 import { activityTile, tallyActions } from "./activity-kind-defs";
-import { ACTIVITY_CATEGORIES, type ActivityCategory, categoryLevel } from "./activity-search";
+import { ACTIVITY_CATEGORIES, type ActivityCategory } from "./activity-search";
 import type { ActivityOverview } from "./activity-tally";
 import { ACTIVITY_TONES } from "./activity-tones";
+import { CategoryLink } from "./CategoryLink";
 
 export interface ActivityTilesProps {
 	state: ActivityOverviewState;
@@ -106,7 +106,6 @@ function ActivityTile({
 	previous: PreviousPeriod | undefined;
 }) {
 	const descriptionId = useId();
-	const source = use(ActivityDetailSource);
 	const grammar = useActivityGrammar();
 	const def = activityTile(category, grammar);
 	const Icon = def.icon;
@@ -152,13 +151,9 @@ function ActivityTile({
 					{card}
 				</button>
 			) : (
-				<DetailStackLink
-					entry={categoryLevel(category)}
-					levelSearch={source === undefined ? undefined : { source }}
-					{...trigger}
-				>
+				<CategoryLink category={category} {...trigger}>
 					{card}
-				</DetailStackLink>
+				</CategoryLink>
 			)}
 			<span id={descriptionId} hidden>
 				{[weeksSummary(overview, span, def.headline.count, def.headline.noun), delta]

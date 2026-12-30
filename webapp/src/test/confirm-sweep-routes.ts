@@ -10,6 +10,7 @@ import { type FileRoutesById, routeTree } from "@/routeTree.gen";
 import { openProfileReviewDetail } from "@/stories/profile-reviews-story-mock-data";
 import type { SweptRoute } from "@/test/confirm-sweep";
 import {
+	DIRECTORY_PERSON,
 	GITLAB_WORKSPACE,
 	MCP_REQUEST,
 	MENTORING_PLAN_ID,
@@ -121,18 +122,14 @@ export const INSTANCE_ROUTES = {
 	"/_authenticated/admin/settings": {
 		url: "/admin/settings",
 		heading: "Settings",
-		mustReach: ["Allow public activity pages", "Publish statistics", "Personal admin protection"],
+		mustReach: ["Publish statistics", "Personal admin protection"],
 	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI models" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "People" },
 	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
-const WORKSPACE_SETTING_SWITCHES = [
-	"Publish the page",
-	"Allow search engines",
-	"Require admin passkeys",
-];
+const WORKSPACE_SETTING_SWITCHES = ["Require admin passkeys"];
 
 export const WORKSPACE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/": {
@@ -265,9 +262,10 @@ export const PRACTICE_ADMIN_ROUTES = {
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/": { url: "/w/acme", heading: "Practices" },
 	"/_authenticated/w/$workspaceSlug/people_/$personId": {
-		url: "/w/acme/people/1",
-		heading: "Activity",
+		url: `/w/acme/people/${DIRECTORY_PERSON.key}`,
+		heading: "Ada Lovelace",
 	},
 	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
 		url: "/w/acme/practices/explain-the-change",

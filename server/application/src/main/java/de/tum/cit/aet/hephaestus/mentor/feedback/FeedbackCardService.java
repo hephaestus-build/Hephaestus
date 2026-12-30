@@ -140,11 +140,11 @@ public class FeedbackCardService {
         statuses.forEach((id, status) -> {
             var card = Objects.requireNonNull(carded.cards().get(id));
             var row = card.row();
-            // The request can withhold an edit before its first write. The original comment can still need removal.
-            boolean retryRemoval = row != null
-                    && facts.editedById().getOrDefault(row.getId(), List.of()).stream()
-                            .anyMatch(copy -> copy.getRemovalAskedAt() != null && copy.removalRetryable());
-            if (!REMOVABLE.contains(status.state()) && !retryRemoval) return;
+            boolean hasRemovableLocation = row != null
+                    && (facts.copies(row).stream().anyMatch(FeedbackCopy::located)
+                            || facts.editedById().getOrDefault(row.getId(), List.of()).stream()
+                                    .anyMatch(copy -> copy.getRemovalAskedAt() != null && copy.removalRetryable()));
+            if (!REMOVABLE.contains(status.state()) && !hasRemovableLocation) return;
             candidates.put(id, card.itemId());
             // A card without words answers the feedback on the work. Only one that its copy keeps on the page can need
             // it.

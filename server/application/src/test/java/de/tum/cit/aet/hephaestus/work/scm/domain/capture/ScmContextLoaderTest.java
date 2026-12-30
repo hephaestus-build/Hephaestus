@@ -28,7 +28,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -86,9 +85,11 @@ class ScmContextLoaderTest extends BaseUnitTest {
     }
 
     private void confirmed(List<Repository> repositories) {
-        when(access.confirmedByConnection(WS, ACCOUNT))
-                .thenReturn(
-                        Map.of(7L, repositories.stream().map(Repository::getId).collect(Collectors.toSet())));
+        when(access.features(WS, ACCOUNT))
+                .thenReturn(repositories.stream()
+                        .collect(Collectors.toMap(
+                                repository -> new RepositoryReadAccess.Source(7L, repository.getId()),
+                                ignored -> RepositoryReadAccess.Feature.ALL)));
     }
 
     private static PullRequest pullRequest(Repository repository, int number, Issue.State state) {

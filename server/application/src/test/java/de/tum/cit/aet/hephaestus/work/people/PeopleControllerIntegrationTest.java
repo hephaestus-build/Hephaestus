@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.people;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.jayway.jsonpath.JsonPath;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -59,6 +60,9 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private TeamMembershipRepository teamMemberships;
+
+    @Autowired
+    private PeopleService people;
 
     @Autowired
     private RepositoryRepository repositories;
@@ -190,6 +194,23 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "github.account." + stranger.getId());
         refused(person(hidden), as(reader), 404);
         refused("/people/github.account." + stranger.getId(), as(reader), 404);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveTheAccountsBehindAKeyOnlyToAReaderWhoSeesThePerson() {
+        var visitor = persistUser("visitor");
+        var stranger = persistUser("stranger");
+        openIssue(readable, visitor, 1);
+        openIssue(restricted, stranger, 2);
+        long me = accountId(reader);
+
+        assertThat(people.accounts(workspace.getId(), me, "github.account." + visitor.getId()))
+                .extracting(ProviderReference.Visible::id)
+                .containsExactly(visitor.getId().toString());
+        assertThat(people.accounts(workspace.getId(), me, "github.account." + stranger.getId()))
+                .isEmpty();
+        assertThat(people.accounts(workspace.getId(), me, "member.0")).isEmpty();
     }
 
     @Test

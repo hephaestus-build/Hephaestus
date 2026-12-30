@@ -73,7 +73,9 @@ describe("People directory", () => {
 					],
 				},
 			],
+			"12",
 		);
+		expect(directory.people.map((row) => row.isYou)).toStrictEqual([true, false]);
 		expect(directory.people.map((row) => row.id)).toStrictEqual(["member/1", "other"]);
 		expect(directory.people[0]?.accounts).toMatchObject([
 			{ key: "source/actor?1", places: ["alpha", "beta", "gamma"], host: undefined },

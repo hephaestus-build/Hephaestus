@@ -11,7 +11,7 @@ import { RestoreNoticeBanner } from "@/areas/accounts/restore-notice/RestoreNoti
  */
 export default function RestoreNoticeContainer({ showBanner }: { showBanner: boolean }) {
 	const router = useRouter();
-	// A page that renders its loader's data, such as the public activity page, holds it outside every query.
+	// A route holds what its gate and its loader read outside every query.
 	const { banner, onDismiss } = useRestoreNotice(() => {
 		void router.invalidate();
 	});

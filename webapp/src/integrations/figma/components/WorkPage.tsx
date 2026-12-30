@@ -15,19 +15,16 @@ import { firstNonBlank } from "@/lib/text";
 import { Timestamp } from "./Timestamp";
 import { BoardFacts, WorkContent } from "./WorkContent";
 import styles from "@/integrations/figma/foundations/tokens.module.css";
+import layout from "@/integrations/items/item-page.module.css";
 
 export interface WorkPageProps extends ItemParts {
 	detail: FigJamDetail;
 }
 
-/**
- * A board as FigJam opens it: the file name with its place, then the canvas with each section.
- * The facts stand beside it from 1024 px on a page, and below it in a drawer.
- */
+/** The submitted FigJam board groups notes by section and keeps notes outside sections separate. */
 export function WorkPage({
 	reference,
 	level,
-	density,
 	review,
 	links,
 	history,
@@ -46,7 +43,7 @@ export function WorkPage({
 	const submitted = asDate(detail.submittedAt);
 	const Heading = level === 2 ? "h1" : "h2";
 	return (
-		<article className="grid min-w-0 gap-6">
+		<article className={cn(layout.page, "grid min-w-0 gap-6")}>
 			<header className={cn(styles.root, "grid min-w-0 gap-2")}>
 				{place && path !== undefined && (
 					<FigmaPath
@@ -99,14 +96,9 @@ export function WorkPage({
 					{open}
 				</div>
 			</header>
-			<div
-				className={cn(
-					"grid min-w-0 items-start gap-6",
-					density === "page" && "lg:grid-cols-[minmax(0,1fr)_16rem]",
-				)}
-			>
-				<div className="grid min-w-0 gap-6">
-					{review}
+			<div className={layout.columns}>
+				<div className={layout.review}>{review}</div>
+				<div className={cn(layout.content, "grid min-w-0 gap-6")}>
 					<WorkContent detail={detail} level={level} />
 					{history}
 				</div>

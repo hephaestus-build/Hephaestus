@@ -2,21 +2,22 @@ import type { ReactElement } from "react";
 
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
+import {
+	type PersonIdentity,
+	personAccount,
+	personName,
+} from "@/integrations/levels/person-header-parts";
+import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
+import { isVisibleReference } from "@/lib/item-reference";
 
 import type { ActivityPersonIdentity } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import { ActivityEmpty, type ActivityAbsence } from "./ActivityEmpty";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
-import { PersonActivityHeader } from "./PersonActivityHeader";
 import { PersonActivitySections, type ActivityRepositoryState } from "./PersonActivitySections";
 
-export interface PersonActivityLevelProps {
-	nested?: boolean;
-	path: LevelPath;
+export interface PersonActivityBodyProps {
 	userId?: number;
-	/** The person as the people list carries them; no profile is shown until it arrives. */
-	user?: ActivityPersonIdentity;
-	identityLoading?: boolean;
 	/** The period has no matching person, or the route cannot identify them. */
 	absent?: ActivityAbsence;
 	scope?: string;
@@ -30,6 +31,30 @@ export interface PersonActivityLevelProps {
 	hideAction?: ReactElement;
 }
 
+export interface PersonActivityLevelProps extends PersonActivityBodyProps {
+	nested?: boolean;
+	path: LevelPath;
+	/** The person as the people list carries them; no profile is shown until it arrives. */
+	user?: ActivityPersonIdentity;
+	identityLoading?: boolean;
+}
+
+/** The header's person, from the row that the people list carries. */
+export function activityPersonIdentity(user: ActivityPersonIdentity | undefined): PersonIdentity {
+	if (user === undefined) {
+		return { name: "Person", accounts: [] };
+	}
+	const { reference, login } = user;
+	if (!isVisibleReference(reference)) {
+		return { name: "Person unavailable", accounts: [] };
+	}
+	return {
+		name: personName(reference, login),
+		avatarUrl: reference.avatarUrl,
+		accounts: [personAccount(reference, login)],
+	};
+}
+
 /**
  * One person's activity over workspace activity: their tiles, repositories and timeline in the
  * page's period and scope. Their provider profile is one link away.
@@ -37,9 +62,26 @@ export interface PersonActivityLevelProps {
 export function PersonActivityLevel({
 	nested,
 	path,
-	userId,
 	user,
 	identityLoading,
+	...body
+}: PersonActivityLevelProps) {
+	return (
+		<>
+			<PersonLevelHeader
+				nested={nested}
+				path={path}
+				loading={identityLoading}
+				{...activityPersonIdentity(user)}
+			/>
+			<PersonActivityBody {...body} />
+		</>
+	);
+}
+
+/** What a person's level shows under its header, whichever header the page gives it. */
+export function PersonActivityBody({
+	userId,
 	absent = false,
 	scope,
 	period,
@@ -48,17 +90,11 @@ export function PersonActivityLevel({
 	workLog,
 	automationAction,
 	hideAction,
-}: PersonActivityLevelProps) {
+}: PersonActivityBodyProps) {
 	return (
 		<>
-			<PersonActivityHeader
-				nested={nested}
-				path={path}
-				person={user}
-				loading={identityLoading}
-				scope={scope}
-			/>
 			<DrawerBody className="flex flex-col gap-8 pt-2">
+				{scope !== undefined && <p className="text-sm text-muted-foreground">{scope}</p>}
 				{absent === false ? (
 					<PersonActivitySections
 						level={3}

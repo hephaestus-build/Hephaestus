@@ -78,7 +78,7 @@ public class ActivityController {
     private final OpenWorkService openWorkService;
     private final ActivityPeopleService peopleService;
     private final ActivityAutomationService automationService;
-    private final PublicActivityObjectionService publicObjections;
+    private final HiddenContributorService hiddenContributors;
 
     @GetMapping("/hidden-contributors")
     @RequireAtLeastWorkspaceAdmin
@@ -87,7 +87,7 @@ public class ActivityController {
             summary = "List the contributors without a membership whom an admin hid from activity")
     @ApiResponse(responseCode = "200", description = "Hidden contributors listed")
     public List<HiddenContributorDTO> listHiddenContributors(WorkspaceContext workspaceContext) {
-        return publicObjections.hiddenContributors(workspaceContext.id());
+        return hiddenContributors.hiddenContributors(workspaceContext.id());
     }
 
     @PatchMapping("/people/{userId}/public-visibility")
@@ -95,11 +95,11 @@ public class ActivityController {
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_VISIBILITY")
     @Operation(
             operationId = "updatePublicActivityObjection",
-            summary = "Honor a contributor publication objection, or restore workspace visibility")
+            summary = "Hide a contributor from activity, or show them again")
     @ApiResponse(responseCode = "204", description = "Contributor visibility updated")
     public ResponseEntity<Void> updatePublicActivityObjection(
             WorkspaceContext workspaceContext, @PathVariable long userId, @RequestParam boolean hidden) {
-        publicObjections.hide(workspaceContext.id(), userId, hidden);
+        hiddenContributors.hide(workspaceContext.id(), userId, hidden);
         return ResponseEntity.noContent().build();
     }
 

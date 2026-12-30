@@ -9,6 +9,7 @@ import type {
 } from "@/api/types.gen";
 import type { Glyph } from "@/components/patterns/status/status-def";
 import type { CitationViews } from "./citations/views";
+import type { WorkListItem } from "./items/work-list-item";
 import type { NativeProps } from "./native";
 import type { PeopleAdapter } from "./places/people";
 
@@ -60,7 +61,21 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 	};
 }
 
+export interface WorkColumn {
+	key:
+		| "title"
+		| "author"
+		| "reviewer"
+		| "assignee"
+		| "comments"
+		| "milestone"
+		| "opened"
+		| "updated";
+	label: string;
+}
+
 export interface ActivityMeasure {
+	columns?: readonly WorkColumn[];
 	eventLabels?: Readonly<Record<string, string>>;
 	icon?: Glyph;
 	kind: string;
@@ -71,9 +86,10 @@ export interface ActivityMeasure {
 export interface LibraryAdapter {
 	partLabel?: (anchor: string, response: GetWorkItemResponse) => string | null;
 	activityMeasures?: readonly ActivityMeasure[];
+	reviewSections?: { requests: string; changes: string; failed: string };
 	people?: PeopleAdapter;
 	order?: number;
-	/** Public pages have no workspace options. These labels confer no capabilities. */
+	/** A page can name these without workspace options. The labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;
 	/** Plain-text copies use these counts without loading the tool’s views. */
 	activityNouns?: ReadonlyMap<string, WorkNoun>;
@@ -112,12 +128,11 @@ export interface ItemLinks {
 /** The integration places the review and navigation in the native reading order. */
 export interface ItemParts extends ItemLinks {
 	density: "level" | "page";
-	threadId?: string;
 	reference: VisibleReference;
 	level: 2 | 3;
 	asOf: Date;
 	revision?: string;
-	review: ReactElement;
+	review?: ReactElement;
 	links?: ReactElement;
 	history?: ReactElement;
 	discussion?: ReactElement;
@@ -125,16 +140,19 @@ export interface ItemParts extends ItemLinks {
 }
 
 export interface NativeWorkProps extends Pick<ItemLinks, "personLink" | "placeLink"> {
-	item: WorkItem;
+	item: WorkItem | WorkListItem;
 	reference: VisibleReference;
 	size: "reference" | "row" | "card";
 	link?: ReactElement;
 	hidePlace?: boolean;
+	/** The list has a separate time column. */
+	hideTime?: boolean;
 	aside?: ReactNode;
 }
 
 export interface NativeSourceProps extends Omit<NativeWorkProps, "item"> {
 	activity?: SourceActivity;
+	listed?: WorkListItem;
 }
 
 export interface Artwork {

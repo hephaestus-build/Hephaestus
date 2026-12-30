@@ -79,6 +79,7 @@ public class Membership {
     @Column(name = "work_visited_at")
     private @Nullable Instant workVisitedAt;
 
+    /** Whether the member answered the public activity question. The pages are removed, so nothing reads it. */
     @ColumnDefault("false")
     @Column(name = "public_activity_seen", nullable = false)
     private boolean publicActivitySeen;

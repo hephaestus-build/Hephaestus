@@ -20,17 +20,13 @@ import { coverageNote } from "./activity-coverage";
 import { contributionsNote } from "./activity-people-rows";
 import type { ActivityPeriod } from "./activity-period";
 import type { WorkspaceActivityView } from "./activity-search";
-import { ActivityAutomationList } from "./ActivityAutomationList";
-import {
-	type ActivityPeopleState,
-	ActivityPeopleTable,
-	type PeopleOrder,
-} from "./ActivityPeopleTable";
 import { ActivityTeamPicker } from "./ActivityTeamPicker";
 import { ActivityViews, ActivityPeriodSection } from "./ActivityViews";
 import type { ActivityWorkLogState } from "./ActivityWorkLog";
 import { LatestActivity } from "./LatestActivity";
-import { personLevelLink } from "./people-links";
+import { type ActivityPeopleState, workspacePeopleState } from "./workspace-people";
+import { WorkspacePeopleList } from "./WorkspacePeopleTable";
+
 import { WorkspaceTrends } from "./WorkspaceTrends";
 
 /** What the team and repository pickers offer: the same in every scope. */
@@ -55,8 +51,8 @@ export interface WorkspaceActivityPageProps {
 	/** Repositories by full path; none is every repository. */
 	repo: readonly string[];
 	onRepoChange: (repo: string[]) => void;
-	order: PeopleOrder;
-	onOrderChange: (order: PeopleOrder) => void;
+	byName: boolean;
+	onByNameChange: (byName: boolean) => void;
 	people: ActivityPeopleState;
 	/** The picker options, from cached people or the separate timeline read. */
 	facets: ActivityFacets | undefined;
@@ -80,8 +76,8 @@ export function WorkspaceActivityPage({
 	onTeamChange,
 	repo,
 	onRepoChange,
-	order,
-	onOrderChange,
+	byName,
+	onByNameChange,
 	people,
 	facets,
 	facetsError,
@@ -89,7 +85,7 @@ export function WorkspaceActivityPage({
 }: WorkspaceActivityPageProps) {
 	const ready = people.status === "ready" ? people.people : undefined;
 	const stale = people.status === "ready" && people.stale;
-	const table = { order, onOrderChange, repo, headingId, syncing };
+	const grammar = useActivityGrammar();
 	const repositories = facets?.repositories ?? [];
 	const noun = repositoryNoun(repositories);
 	const options = repositoryOptions(repositories, repo);
@@ -99,7 +95,7 @@ export function WorkspaceActivityPage({
 			<PageHeader
 				headingId={headingId}
 				title={PAGE_LABELS["workspace-activity"]}
-				description={!itemsOnly && ready && coverageNote(ready.coverage, noun)}
+				description={view !== "people" && !itemsOnly && ready && coverageNote(ready.coverage, noun)}
 			/>
 			{facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
@@ -157,84 +153,29 @@ export function WorkspaceActivityPage({
 						</ActivityPeriodSection>
 					</div>
 				</TabsContent>
-				<TabsContent value="people" keepMounted={people.status === "ready"}>
+				<TabsContent value="people" keepMounted={(groups ?? people).status === "ready"}>
 					<div className="space-y-8">
-						{groups ? (
-							<ActivityGroups state={groups}>
-								{(group, label) => (
-									<Contributors
-										tool={label}
-										{...table}
-										people={{ status: "ready", people: group.people, stale: false }}
-									/>
-								)}
-							</ActivityGroups>
-						) : (
-							<Contributors
-								{...table}
-								people={people}
-								latest={view === "people" && <LatestActivity state={timeline} />}
+						<Section
+							size="lg"
+							title="Activity by person"
+							info={
+								<InfoTip label="How contributions are counted">
+									{contributionsNote(requestNoun(grammar))}
+								</InfoTip>
+							}
+						>
+							<WorkspacePeopleList
+								state={workspacePeopleState(people, groups)}
+								removedFocusId={headingId}
+								syncing={syncing}
+								byName={byName}
+								onByNameChange={onByNameChange}
 							/>
-						)}
-						{groups && view === "people" && <LatestActivity state={timeline} />}
+						</Section>
+						{view === "people" && <LatestActivity state={timeline} />}
 					</div>
 				</TabsContent>
 			</ActivityViews>
 		</PageLayout>
-	);
-}
-function Contributors({
-	tool,
-	latest,
-	people,
-	order,
-	onOrderChange,
-	repo,
-	headingId,
-	syncing,
-}: { tool?: string; latest?: ReactNode } & Pick<
-	WorkspaceActivityPageProps,
-	"people" | "order" | "onOrderChange" | "repo" | "headingId" | "syncing"
->) {
-	const grammar = useActivityGrammar();
-	const ready = people.status === "ready" ? people.people : undefined;
-	const stale = people.status === "ready" && people.stale;
-	return (
-		<div className="space-y-8">
-			<Section
-				size="lg"
-				title={
-					<>Activity by person{tool !== undefined && <span className="sr-only"> on {tool}</span>}</>
-				}
-				info={
-					<InfoTip label="How contributions are counted" nameContext={tool}>
-						{contributionsNote(requestNoun(grammar))}
-					</InfoTip>
-				}
-			>
-				<ActivityPeopleTable
-					state={people}
-					audience="members"
-					order={order}
-					onOrderChange={onOrderChange}
-					repo={repo}
-					personLink={personLevelLink}
-					removedFocusId={headingId}
-					syncing={syncing}
-				/>
-			</Section>
-			{latest}
-			{ready && ready.automation.length > 0 && (
-				<Section
-					size="lg"
-					title={<>Automation{tool !== undefined && <span className="sr-only"> on {tool}</span>}</>}
-					description="Bots and accounts treated as automation, counted apart from people."
-				>
-					<div aria-busy={stale || undefined} data-stale={stale}>
-						<ActivityAutomationList automation={ready.automation} people={ready.people} />
-					</div>
-				</Section>
-			)}
-		</div>
 	);
 }

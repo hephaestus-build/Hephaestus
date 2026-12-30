@@ -3,7 +3,7 @@ import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 import { InlineLink } from "@/components/ui/inline-link";
 import { adapter } from "@/integrations/figma/artwork";
-import { itemPageParts } from "@/stories/integrations/item-page-parts";
+import { itemPageParts, itemPageReview } from "@/stories/integrations/item-page-parts";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { boardDetail, boardWork } from "./work-example";
@@ -20,7 +20,7 @@ const meta = preview.meta({
 	component: WorkPage,
 	parameters: { layout: "padded" },
 	args: {
-		...itemPageParts("board"),
+		...itemPageParts,
 		reference,
 		level: 2,
 		density: "page",
@@ -32,6 +32,7 @@ const meta = preview.meta({
 
 /** The page as the item route builds it: through the tool's own `workDetail`. */
 export const Default = meta.story({
+	tags: ["page"],
 	render: (args) => <Suspense>{adapter.workDetail(boardWork)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
@@ -44,11 +45,36 @@ export const Default = meta.story({
 		const side = within(canvas.getByRole("complementary", { name: "Board details" }));
 		await expect(side.getByRole("link", { name: "What we try next" })).toHaveAttribute(
 			"href",
-			"#section%3A12%3A20",
+			"#section:12:20",
 		);
 		// The header already names who submitted the board.
 		await expect(side.queryByText("Submitted by")).toBeNull();
 		await expect(canvas.getByRole("list", { name: "What riders told us" })).toBeVisible();
+	},
+});
+
+export const WideDrawer = meta.story({
+	args: {
+		level: 3,
+		density: "level",
+		review: itemPageReview(
+			{ reference, level: 3 },
+			"Name the next step",
+			"Who will check the reopening date with the operator?",
+		),
+	},
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const side = await canvas.findByRole("complementary");
+		const content = side.previousElementSibling;
+		const review = canvas
+			.getByRole("region", { name: "Hephaestus review" })
+			.getBoundingClientRect();
+		await expect(review.left).toBe(side.getBoundingClientRect().left);
+		await expect(review.bottom).toBeLessThan(side.getBoundingClientRect().top);
+		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
+			content?.getBoundingClientRect().right ?? Infinity,
+		);
 	},
 });
 
@@ -89,15 +115,15 @@ export const InProject = meta.story({
 
 /** One section, and one sticky note, for a link to that part. An unknown address gives nothing. */
 export const OnePart = meta.story({
-	render: () => {
+	render: (args) => {
 		const detail = adapter.workDetail(boardWork);
 		return (
 			<Suspense>
 				<div className="grid gap-4">
-					{detail?.renderPart("section:12:20")}
-					{detail?.renderPart("sticky:12:9")}
-					{detail?.renderPart("sticky:12:5") ?? <p>No such sticky note</p>}
-					{detail?.renderPart("section:0:0") ?? <p>No such section</p>}
+					{detail?.renderPart("section:12:20", args)}
+					{detail?.renderPart("sticky:12:9", args)}
+					{detail?.renderPart("sticky:12:5", args) ?? <p>No such sticky note</p>}
+					{detail?.renderPart("section:0:0", args) ?? <p>No such section</p>}
 				</div>
 			</Suspense>
 		);

@@ -68,8 +68,7 @@ export const Default = meta.story({
 		const name = canvas.getByRole("heading", { level: 1, name: /Ilse Brandvold/u });
 		await expect(name).toBeVisible();
 		await expect(canvas.getByText("You")).toBeVisible();
-		const [accounts] = canvas.getAllByText("+2");
-		await expect(accounts).toHaveTextContent("+2 more accounts");
+		await expect(canvas.getByRole("button", { name: "2 more accounts" })).toBeVisible();
 		// The name and the facts are about a person, so the page tools do not read them.
 		await expect(within(name).getByText("Ilse Brandvold")).toHaveAttribute("data-agent-hidden");
 		await expect(canvas.getByText("@ilse").closest("[data-agent-hidden]")).not.toBeNull();

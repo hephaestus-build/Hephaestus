@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.work.spi.WorkChangesDTO;
 import java.io.ByteArrayOutputStream;
@@ -73,7 +74,12 @@ public class ReviewedDiff {
                 || connection == null
                 || !connection.toString().equals(work.origin().sourceKey())
                 || !work.origin().provider().equals(item.sourceTool())
-                || access.proof(item.workspaceId(), connection, repositoryId, accountId)
+                || access.proof(
+                                item.workspaceId(),
+                                connection,
+                                repositoryId,
+                                accountId,
+                                Set.of(Feature.CHANGES, Feature.FILES))
                         .isEmpty()
                 || !authors.partlyWithheld(List.of(item), SourceReadAudience.PROCESSING)
                         .isEmpty()

@@ -1,0 +1,89 @@
+import { expect, fn, within } from "storybook/test";
+import preview, { isolatedDocs } from "#.storybook/preview";
+import { placeLevel } from "@/integrations/levels/level-kinds";
+import { allPlaces } from "@/integrations/places/people";
+import { InLevelStack } from "@/stories/level-stack";
+import { settledDrawerPanel } from "@/stories/overlay";
+import { atlas, placeAction, withDirectory, rosterFor } from "./people-examples";
+import { PeopleTable, PeopleWorkLink } from "./PeopleDirectory";
+import { PlaceDrawer } from "./PlaceDrawer";
+
+const places = allPlaces(atlas.places);
+function group(key: string) {
+	const place = places.find((entry) => entry.key === key);
+	if (!place) {
+		throw new Error(key);
+	}
+	const work = (person: (typeof atlas.people)[number]) => (
+		<PeopleWorkLink workspaceSlug="atlas" person={person} place={key} />
+	);
+	return {
+		place,
+		workspaceSlug: "atlas",
+		places,
+		roster: rosterFor(atlas)(key, work),
+	};
+}
+const team = group("11/2");
+const meta = preview.meta({
+	component: PlaceDrawer,
+	tags: ["drawer-level"],
+	decorators: [withDirectory],
+	parameters: {
+		docs: isolatedDocs,
+		layout: "fullscreen",
+		router: { initialUrl: "/w/atlas/people" },
+	},
+	args: {
+		...team,
+		path: { behind: [{ depth: 0, label: "People" }], onClose: fn() },
+		nested: false,
+		onSelect: fn(),
+	},
+	render: (args) => (
+		<InLevelStack path={args.path} entry={placeLevel(args.place?.key ?? "unavailable")}>
+			{(level) => <PlaceDrawer {...args} {...level} />}
+		</InLevelStack>
+	),
+});
+export const Team = meta.story({
+	play: async ({ args, userEvent }) => {
+		await settledDrawerPanel();
+		await userEvent.click(await placeAction("Show only this team", "button"));
+		await expect(args.onSelect).toHaveBeenCalledWith("11/2");
+	},
+});
+export const Group = meta.story({ args: group("21/1") });
+export const Channel = meta.story({ args: group("31/2") });
+export const Collection = meta.story({ args: group("41/2") });
+export const Empty = meta.story({
+	args: { roster: <PeopleTable rows={[]} places={[]} work={() => null} /> },
+});
+export const Loading = meta.story({
+	args: {
+		roster: <PeopleTable state={{ status: "loading" }} rows={[]} places={[]} work={() => null} />,
+	},
+});
+const onRetry = fn();
+export const ErrorState = meta.story({
+	name: "Error",
+	args: {
+		roster: (
+			<PeopleTable
+				state={{ status: "error", error: new Error("offline"), pending: false, onRetry }}
+				rows={[]}
+				places={[]}
+				work={() => null}
+			/>
+		),
+	},
+	play: async ({ userEvent }) => {
+		const panel = within(await settledDrawerPanel());
+		await userEvent.click(panel.getByRole("button", { name: "Retry" }));
+		await expect(onRetry).toHaveBeenCalledOnce();
+	},
+});
+export const Unavailable = meta.story({
+	args: { place: undefined, roster: undefined },
+});
+export const Phone = meta.story({ globals: { viewport: { value: "reflow" } } });

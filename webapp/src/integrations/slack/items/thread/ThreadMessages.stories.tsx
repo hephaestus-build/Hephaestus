@@ -31,7 +31,7 @@ export const Complete = meta.story({
 		await expect(canvas.getAllByText("Jonas Weber")).toHaveLength(2);
 		await expect(canvas.getByText("Priya Nair")).toBeVisible();
 		await expect(canvas.queryByText("Unknown account")).toBeNull();
-		await expect(canvas.queryByText("This is part of the thread.")).toBeNull();
+		await expect(canvas.queryByText(/Partial thread/u)).toBeNull();
 		await expect(canvas.queryByText(/As of/u)).toBeNull();
 		const [sent] = canvas.getAllByText("about 3 hours ago");
 		await expect(sent).toHaveAttribute("datetime", threadStarted.toISOString());
@@ -47,7 +47,7 @@ export const Default = meta.story({
 		);
 		await expect(canvas.getByText("35 minutes ago")).toBeVisible();
 		await expect(canvas.queryByText("Reply")).toBeNull();
-		await expect(canvas.queryByText("This is part of the thread.")).toBeNull();
+		await expect(canvas.queryByText(/Partial thread/u)).toBeNull();
 		await expect(canvas.queryByText("Attachment")).toBeNull();
 	},
 });
@@ -87,7 +87,7 @@ export const Partial = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This is part of the thread.")).toBeVisible();
+		await expect(canvas.getByText("Partial thread · 1 message shown")).toBeVisible();
 		await expect(canvas.getByText(/\(edited\)/iu)).toBeVisible();
 		await expect(canvas.getByRole("img", { name: "ready_for_a_second_look" })).toBeVisible();
 		await expect(canvas.queryByRole("img", { name: "Add reaction" })).toBeNull();

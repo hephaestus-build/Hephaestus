@@ -100,11 +100,11 @@ export interface WorldLinkTo {
 }
 /** Who reads the world: "you" on a page. */
 export interface WorldViewer {
-	kind: "MEMBER" | "ADMIN";
+	kind: "MEMBER";
 	personId: number;
 }
 
-export interface WorldReviewer {
+interface WorldReviewer {
 	personId: number;
 	state: ReviewerState;
 	/** When the review was asked for. A request that still waits is counted from here. */
@@ -171,58 +171,32 @@ export interface WorldMoment {
 }
 
 /** People that a story asks for by what they are. */
+/** The people that the reads and stories name. */
 export interface WorldCast {
 	maintainer: number;
-	newcomer: number;
-	away: number;
-	left: number;
-	dependencyBot: number;
 	reviewBot: number;
-	oneToolOnly: number;
-	longName: number;
-	noName: number;
 	student: number;
-	/** The signed-in developer on Monday morning: two requests wait, and their own pull request has one open point. */
+	/** The signed-in developer: two review requests wait for this person. */
 	mondayReader: number;
-	/** The lead of `picks.weeklyTeam`, and a member with three open things in it. */
-	weeklyLead: number;
-	weeklyMember: number;
-	/** A reviewer with ten requests that wait. */
-	busyReviewer: number;
 	/** A contributor from outside the organization. */
 	outsider: number;
 }
 
 /** Work that a story asks for by what it is. */
+/** The pieces of work and places that a story opens by name. */
 export interface WorldPicks {
 	hugePullRequest: string;
-	oldestOpenPullRequest: string;
-	waitingForAwayReviewer: string;
 	incidentThread: string;
-	postmortem: string;
 	releaseChecklist: string;
 	retroBoard: string;
-	closedToReader: string;
 	longestTitle: string;
-	/** The developer's own open pull request, with one open point of practice feedback. */
-	feedbackPullRequest: string;
-	/** A question in Slack that became an issue, a pull request and a recorded decision. */
-	decisionThread: string;
-	decisionDocument: string;
-	/** A pull request of somebody from outside that nobody answered. */
-	firstAnswerWaiting: string;
 	/** The place of the course team that merged nothing for two weeks. */
 	quietTeam: string;
-	/** The place of the team that a lead looks at before the weekly meeting. */
+	/** The place of a team with work that waits for review. */
 	weeklyTeam: string;
-	/** The request to the reader that starts a chain: it closes an issue, decided in a thread, written down in a passage. */
+	/** A request to the reader. It closes an issue that was decided in a thread and written down in a document. */
 	mondayPullRequest: string;
-	/** The other request to the reader. Hephaestus said nothing about it. */
-	mondaySecondPullRequest: string;
 	mondayIssue: string;
-	mondayThread: string;
-	/** The document with the passage. */
-	mondayPassage: string;
 }
 
 export interface WorldRelease {

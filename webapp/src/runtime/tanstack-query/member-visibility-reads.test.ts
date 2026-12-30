@@ -5,14 +5,13 @@ import {
 	getActivityPeopleQueryKey,
 	getSourceActivityInfiniteQueryKey,
 	getAllTeamsQueryKey,
-	getPublicActivityQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 
 import { resetWorkspaceReads } from "./invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "./member-visibility-reads";
 
 describe("member visibility reads", () => {
-	it("drops the team rosters, activity people and public activity of the submitted workspace and no other", async () => {
+	it("drops the team rosters and activity people of the submitted workspace and no other", async () => {
 		const queryClient = new QueryClient();
 		const acmeTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } });
 		const acmePeople = getActivityPeopleQueryKey({
@@ -23,10 +22,8 @@ describe("member visibility reads", () => {
 			path: { workspaceSlug: "acme" },
 			query: { range: "90d", own: false },
 		});
-		const acmePublic = getPublicActivityQueryKey({ path: { slug: "acme" } });
-		const betaPublic = getPublicActivityQueryKey({ path: { slug: "beta" } });
 		const betaTeams = getAllTeamsQueryKey({ path: { workspaceSlug: "beta" } });
-		for (const key of [acmeTeams, acmePeople, acmeWork, acmePublic, betaPublic, betaTeams]) {
+		for (const key of [acmeTeams, acmePeople, acmeWork, betaTeams]) {
 			queryClient.setQueryData(key, ["Bob"]);
 		}
 
@@ -35,8 +32,6 @@ describe("member visibility reads", () => {
 		expect(queryClient.getQueryData(acmeTeams)).toBeUndefined();
 		expect(queryClient.getQueryData(acmeWork)).toBeUndefined();
 		expect(queryClient.getQueryData(acmePeople)).toBeUndefined();
-		expect(queryClient.getQueryData(acmePublic)).toBeUndefined();
-		expect(queryClient.getQueryData(betaPublic)).toStrictEqual(["Bob"]);
 		expect(queryClient.getQueryData(betaTeams)).toStrictEqual(["Bob"]);
 	});
 });

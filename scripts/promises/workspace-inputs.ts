@@ -276,7 +276,6 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The stored runs have expired evidence. Only a step or target can return its expired state.":
 		/^GET \/workspaces\/\{workspaceSlug\}\/(?:my-reviews\/\{review\}\/)?runs\/\{run\}\/events path (?:run|review)$/u,
-	"The workspace has no public page.": /^GET \/(?:public|user\/public-activity)\//u,
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
 		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,

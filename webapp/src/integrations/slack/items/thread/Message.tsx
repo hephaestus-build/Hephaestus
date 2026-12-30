@@ -1,5 +1,6 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
+import type { ReactNode, ReactElement } from "react";
+import { InlineLink } from "@/components/ui/inline-link";
 import type { Register } from "@/integrations/define-integration";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import { Avatar as Photo } from "@/integrations/slack/components/Avatar";
@@ -40,6 +41,7 @@ export interface PostedMessage {
 	/** The shared clock. With it, a dated message shows how long ago it was sent. */
 	now?: number;
 	timeUrl?: string;
+	timeLink?: ReactElement;
 	text: Body;
 	reactions?: readonly ReactionInfo[];
 	replies?: Replies;
@@ -163,11 +165,16 @@ export function SlackMessage({
 		);
 	}
 	const { author, time, notice, broadcast, text, replies, reactions } = message;
-	const stamp = time !== undefined && (
-		<ProviderLink href={message.timeUrl}>
-			<Timestamp time={time} now={message.now} />
-		</ProviderLink>
-	);
+	const timestamp = time !== undefined && <Timestamp time={time} now={message.now} />;
+	const stamp =
+		time !== undefined &&
+		(message.timeLink ? (
+			<InlineLink render={message.timeLink} tone="inherit">
+				{timestamp}
+			</InlineLink>
+		) : (
+			<ProviderLink href={message.timeUrl}>{timestamp}</ProviderLink>
+		));
 	return (
 		<div
 			className={cn(s.root, m.message, !compact && s.surface)}

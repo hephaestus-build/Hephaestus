@@ -32,7 +32,7 @@ export function placeMark({ place }: PlaceIdentity, loading: boolean) {
 		levelMarkSkeleton()
 	) : (
 		<span className="flex size-10 shrink-0 items-center justify-center">
-			<PlacePicture place={{ ...place, key: place.name }} size="lg" />
+			<PlacePicture place={place} size="lg" />
 		</span>
 	);
 }

@@ -103,7 +103,7 @@ export const ErrorState = meta.story({
 	),
 	play: async ({ userEvent }) => {
 		const level = within(await settledDrawerPanel());
-		await expect(level.getByText("We could not load the work in api")).toBeVisible();
+		await expect(level.getByText("Couldn’t load the work in api")).toBeVisible();
 		await userEvent.click(level.getByRole("button", { name: "Retry" }));
 		await expect(onRetry).toHaveBeenCalledOnce();
 	},
@@ -153,6 +153,17 @@ export const NotAvailableWithoutAddress = meta.story({
 		const level = within(await settledDrawerPanel());
 		await expect(level.getByText("Channel unavailable")).toBeVisible();
 		await expect(level.queryByRole("link", { name: /Slack/u })).not.toBeInTheDocument();
+	},
+});
+
+/** The address holds a key that names no record of a tool. Whether the thing exists is not known. */
+export const NotAvailableWithoutTool = meta.story({
+	render: () => <LevelNotAvailable what="person" />,
+	play: async () => {
+		const level = within(await settledDrawerPanel());
+		await expect(level.getByText("Person unavailable")).toBeVisible();
+		await expect(level.queryByText(/exists/u)).not.toBeInTheDocument();
+		await expect(level.queryByRole("link", { name: /^Go to/u })).not.toBeInTheDocument();
 	},
 });
 

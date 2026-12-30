@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.spi.EvidencePiece;
 import de.tum.cit.aet.hephaestus.work.spi.EvidenceReader;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -83,8 +85,15 @@ class ChangeEvidence implements EvidenceReader.Local {
                                 || PullRequestContentSource.CHECKS.equals(
                                         request.citation().source()))
                 .orElse(null);
+        var required = item.kind().equals(ScmItemEvents.ISSUE)
+                ? Set.of(Feature.ISSUES)
+                : request.citation() == null
+                                || PullRequestContentSource.CHECKS.equals(
+                                        request.citation().source())
+                        ? Set.of(Feature.CHANGES)
+                        : Set.of(Feature.CHANGES, Feature.FILES);
         if (work == null
-                || access.proof(ws, connection, work.repositoryId(), request.reader())
+                || access.proof(ws, connection, work.repositoryId(), request.reader(), required)
                         .isEmpty()) return UNAVAILABLE;
         var page = references.page(ws).onConnection(connection);
         var place =

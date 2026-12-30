@@ -4081,61 +4081,6 @@ export const zProviderState = z.object({
 	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 });
 
-export const zPublicActivityAnswer = z.enum(["NOT_ANSWERED", "SHOWN", "HIDDEN"]);
-
-export const zPublicActivityChoice = z.object({
-	visible: z.boolean(),
-});
-
-export const zPublicActivityCounts = z.object({
-	activeWeeks: z.int(),
-	contributions: z.int(),
-	issuesOpened: z.int(),
-	peopleHelped: z.int(),
-	pullRequestsMerged: z.int(),
-	pullRequestsOpened: z.int(),
-	pullRequestsReviewed: z.int(),
-});
-
-export const zPublicActivityHighlights = z.object({
-	firstContributors: z.array(z.string()),
-});
-
-export const zPublicActivityOnboarding = z.object({
-	seen: z.boolean(),
-	visible: z.boolean(),
-});
-
-export const zPublicActivityOnboardingRequest = z.object({
-	visible: z.boolean(),
-});
-
-/**
- * The policy with the revision that a change must name in <code>If-Match</code>.
- */
-export const zPublicActivityPolicy = z.object({
-	allowed: z.boolean(),
-	etag: z.string(),
-});
-
-export const zPublicActivityReviewBreakdown = z.object({
-	approvals: z.int(),
-	changeRequests: z.int(),
-	commentReviews: z.int(),
-});
-
-export const zPublicActivityPersonWeek = z.object({
-	breakdown: zPublicActivityReviewBreakdown,
-	counts: zPublicActivityCounts,
-	start: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-});
-
-export const zPublicActivityWorkspaceSettings = z.object({
-	allowSearchEngines: z.boolean(),
-	contributorsWithoutAccount: z.boolean(),
-	enabled: z.boolean(),
-});
-
 /**
  * Both addresses with the revision that a confirmation must name in <code>If-Match</code>.
  */
@@ -6781,10 +6726,6 @@ export const zUpdateProductFeedbackSharing = z.object({
 	mention: z.boolean(),
 });
 
-export const zUpdatePublicActivityPolicy = z.object({
-	allowed: z.boolean(),
-});
-
 export const zUpdatePublicUsagePolicy = z.object({
 	allowed: z.boolean(),
 });
@@ -6888,15 +6829,6 @@ export const zUpdateWorkspaceLlmModelRequest = z.object({
 
 export const zUpdateWorkspacePasskeyPolicy = z.object({
 	required: z.boolean(),
-});
-
-/**
- * Only supplied non-null settings change. Turning the page off resets the other settings.
- */
-export const zUpdateWorkspacePublicActivityRequest = z.object({
-	allowSearchEngines: z.boolean().nullish(),
-	contributorsWithoutAccount: z.boolean().nullish(),
-	publicActivityEnabled: z.boolean().nullish(),
 });
 
 /**
@@ -7819,60 +7751,6 @@ export const zProblemDetail = z.object({
 	type: zProblemType.optional(),
 	what: z.string().optional(),
 	withheldReason: z.string().optional(),
-});
-
-export const zPublicActivityPerson = z.object({
-	counts: zPublicActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	login: z.string(),
-	reference: zProviderReference,
-	weeks: z.array(zActivitySparklineWeek),
-});
-
-export const zPublicActivityPersonIdentity = z.object({
-	login: z.string(),
-	reference: zProviderReference,
-});
-
-export const zPublicActivityRepository = z.object({
-	key: z.string(),
-	reference: zProviderReference,
-});
-
-/**
- * The public contract excludes account details, teams, automation and private activity.
- */
-export const zPublicActivity = z.object({
-	allowSearchEngines: z.boolean(),
-	coverage: zActivityCoverage,
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	highlights: zPublicActivityHighlights,
-	people: z.array(zPublicActivityPerson),
-	providerType: zIdentityProviderType.optional(),
-	repositories: z.array(zPublicActivityRepository),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	workspaceName: z.string(),
-});
-
-export const zPublicActivityPersonRepository = z.object({
-	counts: zPublicActivityCounts,
-	repository: zPublicActivityRepository,
-	rowKey: z.string(),
-});
-
-/**
- * One published person's public contributions. Excludes account details, teams, automation and private activity.
- */
-export const zPublicActivityPersonDetail = z.object({
-	breakdown: zPublicActivityReviewBreakdown,
-	counts: zPublicActivityCounts,
-	firstContributionAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	person: zPublicActivityPersonIdentity,
-	repositories: z.array(zPublicActivityPersonRepository),
-	supportedKinds: z.array(zActivityKind),
-	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	weeks: z.array(zPublicActivityPersonWeek),
 });
 
 /**
@@ -8973,32 +8851,6 @@ export const zActivitySourcePeople = z.object({
 	source: zProviderReference,
 });
 
-export const zPublicActivityWorkSummary = z.object({
-	isDraft: z.boolean(),
-	reference: zProviderReference,
-	repository: zPublicActivityRepository,
-	state: zIssueState,
-	type: zWorkItemType,
-});
-
-/**
- * One piece of the selected person's published work; no account, author or other participant data.
- */
-export const zPublicActivityWork = z.object({
-	actions: z.array(zActivityAction),
-	id: z.string(),
-	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	work: zPublicActivityWorkSummary,
-});
-
-/**
- * One page of a list that a client reads forward with a cursor
- */
-export const zCursorPageDtoPublicActivityWork = z.object({
-	content: z.array(zPublicActivityWork),
-	nextCursor: z.string().optional(),
-});
-
 export const zWorkMessageDetails = z.object({
 	files: z.array(zWorkAttachment),
 	observedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -9569,7 +9421,6 @@ export const zWorkspaceMembership = z.object({
 	inReviewScope: z.boolean(),
 	joinedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	leftAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	publicActivity: zPublicActivityAnswer.nullable(),
 	role: zMembershipWorkspaceRole,
 	roleSource: zMembershipRoleSource,
 });
@@ -9848,7 +9699,6 @@ export const zWorkspace = z.object({
 	practiceReviewRequestEnabled: z.boolean(),
 	practicesEnabled: z.boolean(),
 	providerType: zIdentityProviderType.optional(),
-	publicActivityEnabled: z.boolean(),
 	serverUrl: z.string().optional(),
 	status: zWorkspaceStatus,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -9871,7 +9721,6 @@ export const zWorkspaceListItem = z.object({
 	linkHosts: z.array(z.string()),
 	onlyOwner: z.boolean(),
 	practicesEnabled: z.boolean(),
-	publishesPublicActivity: z.boolean(),
 	sites: z.array(zProviderReference),
 	status: zWorkspaceStatus,
 	workSources: z.array(zProviderReference),

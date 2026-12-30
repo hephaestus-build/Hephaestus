@@ -47,7 +47,6 @@ public record AuthRateLimitProperties(
         @NestedConfigurationProperty @Valid @NotNull BucketLimit syncTrigger,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit gitlabTokenValidation,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit mcpCall,
-        @NestedConfigurationProperty @Valid @NotNull BucketLimit publicActivity,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit publicUsage,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit browserReports,
         @NestedConfigurationProperty @Valid @NotNull BucketLimit hostPairing,

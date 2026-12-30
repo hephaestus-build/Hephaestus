@@ -16,13 +16,13 @@ import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-ev
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
 import { refText } from "@/integrations/items/ladder";
 import { count } from "@/integrations/items/phrasing";
+import { WorkRow } from "@/integrations/items/WorkRow";
 import { formatDate, formatDateTime, formatDayTime, formatShortDay, formatTime } from "@/lib/dates";
 import { isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { hasText } from "@/lib/text";
 import { ActionChips } from "./ActionChip";
 import { cellEvents, type TimelineColumn } from "./activity-timeline";
-import { WorkRowContent } from "./WorkRowContent";
 
 interface TimelineProps {
 	columns: TimelineColumn[];
@@ -322,12 +322,12 @@ export function ActivityTimelineRow({
 				<div className="flex min-w-0 items-start">
 					<ItemContent>
 						{work && (
-							<WorkRowContent itemId={item.itemId} inPlace={inPlace} work={work} captions={[]} />
-						)}
-						{item.activity && (
-							<div className="ps-5 empty:hidden">
-								<ActivityItemFacts item={item.activity} />
-							</div>
+							<WorkRow
+								item={item.activity ?? work}
+								itemId={item.itemId}
+								hidePlace={inPlace}
+								aside={item.activity?.scm && <ActivityItemFacts item={item.activity} />}
+							/>
 						)}
 					</ItemContent>
 					<LinkedWorkAction item={item} />

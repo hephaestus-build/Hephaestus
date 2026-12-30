@@ -69,6 +69,8 @@ export interface LineFinding {
 }
 export const ReviewLines = createContext<{
 	changes: WorkChanges;
+	/** Nearby lines give context. Only the exact side and line can carry the selected finding. */
+	focus?: { line: EvidenceLine; side?: "OLD" | "NEW" };
 	onNavigate?: () => void;
 	setFindings: Dispatch<SetStateAction<LineFinding[]>>;
 } | null>(null);

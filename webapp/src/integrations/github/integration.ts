@@ -6,12 +6,39 @@ import { pullRequest, repository, team } from "./vocabulary";
 
 export const adapter = {
 	people,
+	reviewSections: {
+		requests: "Review requested",
+		changes: "Changes requested",
+		failed: "Checks failing",
+	},
 	partLabel: (anchor, { github }) =>
 		filePartLabel(anchor, github?.work.type === "PULL_REQUEST" ? github.changes : undefined),
 	activityMeasures: [
-		{ kind: "scm.pull_request", label: "Pull requests", state: "OPEN" },
+		{
+			kind: "scm.pull_request",
+			label: "Pull requests",
+			columns: [
+				{ key: "title", label: "Pull request" },
+				{ key: "author", label: "Author" },
+				{ key: "reviewer", label: "Reviewers" },
+				{ key: "comments", label: "Comments" },
+				{ key: "updated", label: "Updated" },
+			],
+			state: "OPEN",
+		},
 		{ kind: "scm.pull_request_review", label: "Reviews" },
-		{ kind: "scm.issue", label: "Issues", state: "OPEN" },
+		{
+			kind: "scm.issue",
+			label: "Issues",
+			columns: [
+				{ key: "title", label: "Issue" },
+				{ key: "assignee", label: "Assignees" },
+				{ key: "milestone", label: "Milestone" },
+				{ key: "comments", label: "Comments" },
+				{ key: "updated", label: "Updated" },
+			],
+			state: "OPEN",
+		},
 	],
 	provider: "GITHUB",
 	publicHost: "github.com",

@@ -70,7 +70,10 @@ export const Discussion = meta.story({
 	},
 	play: async ({ canvas, userEvent }) => {
 		const trigger = await canvas.findByRole("button", { name: /Replied.*Ari Rowan/u });
-		await expect(canvas.getByText("Jo Kim")).toBeVisible();
+		// The thread names who started it, in Slack's own row.
+		await expect(await canvas.findByText("Active", { exact: false })).toBeVisible();
+		const starters = canvas.getAllByText("Jo Kim");
+		await expect(starters.some((name) => name.checkVisibility())).toBe(true);
 		await userEvent.click(trigger);
 		await expect(await canvas.findByText("Posted first message")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: /Linked work for/u })).toHaveAttribute(

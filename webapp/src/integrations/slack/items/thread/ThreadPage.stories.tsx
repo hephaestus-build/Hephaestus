@@ -16,7 +16,7 @@ const open = (
 	</InlineLink>
 );
 const page = {
-	...itemPageParts("thread"),
+	...itemPageParts,
 	reference,
 	level: 2,
 	density: "page",
@@ -38,11 +38,13 @@ const meta = preview.meta({
 
 /** The page as the item route builds it: through the tool's own `workDetail`. */
 export const Default = meta.story({
+	tags: ["page"],
 	render: (args) => <Suspense>{adapter.workDetail(threadWork)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
-		// A thread has no title of its own. Its first message is not a heading.
-		await expect(title).toHaveTextContent(/^Thread·.*route-planning/u);
+		await expect(title).toHaveTextContent(
+			"Should the route keep a stop that closed for the winter?",
+		);
 		await expect(canvas.queryByText(/As of/u)).toBeNull();
 		await expect(canvas.getAllByRole("heading", { level: 1 })).toHaveLength(1);
 		await expect(canvas.getByRole("link", { name: /route-planning/u })).toHaveAttribute(
@@ -60,7 +62,18 @@ export const Default = meta.story({
 		await expect(count?.compareDocumentPosition(reply)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 		const side = within(canvas.getByRole("complementary", { name: "Thread details" }));
 		await expect(side.getByText("Priya Nair")).toBeVisible();
-		await expect(side.getByText("Linked work")).toBeVisible();
+	},
+});
+
+export const WideDrawer = meta.story({
+	args: { level: 3, density: "level" },
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const side = await canvas.findByRole("complementary");
+		const content = side.previousElementSibling;
+		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
+			content?.getBoundingClientRect().right ?? Infinity,
+		);
 	},
 });
 
@@ -68,7 +81,9 @@ export const Drawer = meta.story({
 	args: { level: 3, density: "level" },
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("heading", { level: 2, name: /^Thread/u })).toBeVisible();
+		await expect(
+			canvas.getByRole("heading", { level: 2, name: /Should the route keep/u }),
+		).toBeVisible();
 		await expect(canvas.queryByRole("heading", { level: 1 })).toBeNull();
 		await expectNoPageOverflow();
 	},
@@ -77,7 +92,11 @@ export const Drawer = meta.story({
 /** Part of a thread claims no reply count, in the header or beside it. */
 export const PartOfThread = meta.story({
 	args: {
-		thread: { ...threadWork.discussion, partial: true },
+		thread: {
+			...threadWork.discussion,
+			partial: true,
+			messages: threadWork.discussion.messages.slice(2),
+		},
 		discussion: (
 			<ThreadMessages
 				discussion={{
@@ -90,20 +109,20 @@ export const PartOfThread = meta.story({
 		),
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("This is part of the thread.")).toBeVisible();
+		await expect(canvas.getByText("Partial thread · 3 messages shown")).toBeVisible();
 		await expect(canvas.queryByText(/\d replies/u)).toBeNull();
 	},
 });
 
 /** One message alone, for a link to that part. An unknown address gives nothing. */
 export const OneMessage = meta.story({
-	render: () => {
+	render: (args) => {
 		const detail = adapter.workDetail(threadWork);
 		const ts = threadWork.discussion.messages[2]?.ts ?? "";
 		return (
 			<Suspense>
-				{detail?.renderPart(`message:${ts}`)}
-				{detail?.renderPart("message:0") ?? <p>No such message</p>}
+				{detail?.renderPart(`message:${ts}`, args)}
+				{detail?.renderPart("message:0", args) ?? <p>No such message</p>}
 			</Suspense>
 		);
 	},

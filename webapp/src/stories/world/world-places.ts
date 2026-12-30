@@ -247,7 +247,7 @@ const PLACES: readonly PlaceSeed[] = [
 	},
 ];
 
-export const TEAMS_GROUP = "gl:course/ws26/teams";
+const TEAMS_GROUP = "gl:course/ws26/teams";
 
 function pathOf(definition: PlaceSeed, parent: WorldPlace | undefined): string {
 	if (parent === undefined || parent.kind === "chat.workspace") {

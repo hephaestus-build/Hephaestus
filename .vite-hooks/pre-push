@@ -14,18 +14,30 @@ esac
 # Git writes one line per ref it updates: <local ref> <local sha> <remote ref> <remote sha>. It leaves
 # out a ref the remote already has at that commit, so a repeated push sends none. A line whose local
 # sha is the remote's, or all zeros for a deleted ref, brings nothing to check either.
+# A push of one ref to a branch that the remote has checks what it adds to that branch: `since` is
+# the remote's head. A new branch has all zeros there, and it and a push of several refs compare
+# with main as before.
 new_commits=false
+updated=0
+since=
 while read -r _ local_sha _ remote_sha; do
 	case "$local_sha" in
 		*[!0]*) ;;
 		*) continue ;;
 	esac
-	[ "$local_sha" = "$remote_sha" ] || new_commits=true
+	[ "$local_sha" = "$remote_sha" ] && continue
+	new_commits=true
+	updated=$((updated + 1))
+	since=$remote_sha
 done
+case "$updated $since" in
+	"1 "*[!0]*) ;;
+	*) since= ;;
+esac
 if [ "$new_commits" = false ]; then
 	echo "pre-push: the remote already has what this push sends, so the push checks do not run." >&2
 	exit 0
 fi
 # Before `vp`, which an install from an older lockfile may not even start.
 "$(dirname -- "$0")/run" pre-push node "$(dirname -- "$0")/../scripts/check-install.ts" || exit 1
-exec "$(dirname -- "$0")/run" pre-push vp run check:push
+exec "$(dirname -- "$0")/run" pre-push vp run check:push ${since:+--since "$since"}

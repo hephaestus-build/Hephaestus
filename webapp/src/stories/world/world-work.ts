@@ -52,7 +52,7 @@ export const weekStart = (draft: Draft, week: number): number =>
 	need(draft.weekStarts[week], `week ${week}`).getTime();
 export const weekOf = (draft: Draft, at: number): number =>
 	Math.max(0, Math.min(LAST_WEEK, Math.floor((at - draft.from) / WEEK)));
-export const placeOf = (draft: Draft, id: string): WorldPlace =>
+const placeOf = (draft: Draft, id: string): WorldPlace =>
 	need(draft.places.byId.get(id), `place ${id}`);
 export const placesOf = (draft: Draft, tool: Tool, kind: string): WorldPlace[] =>
 	draft.places.places.filter(
@@ -187,7 +187,7 @@ export function authorFor(
 
 type Fate = "merged" | "closed" | "open";
 
-export interface ChangeOptions {
+interface ChangeOptions {
 	tool: "GITHUB" | "GITLAB";
 	placeId: string;
 	author?: WorldPerson;
@@ -551,7 +551,7 @@ export function addChange(draft: Draft, random: Random, options: ChangeOptions):
 	return item;
 }
 
-export interface IssueOptions {
+interface IssueOptions {
 	tool: "GITHUB" | "GITLAB";
 	placeId: string;
 	title: string;

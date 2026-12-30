@@ -19,7 +19,7 @@ const meta = preview.meta({
 	component: WorkPage,
 	parameters: { layout: "padded" },
 	args: {
-		...itemPageParts("document"),
+		...itemPageParts,
 		reference,
 		level: 2,
 		density: "page",
@@ -32,6 +32,7 @@ const meta = preview.meta({
 
 /** The page as the item route builds it: through the tool's own `workDetail`. */
 export const Default = meta.story({
+	tags: ["page"],
 	render: (args) => <Suspense>{adapter.workDetail(documentWork, 2)?.renderItem(args)}</Suspense>,
 	play: async ({ canvas }) => {
 		const title = await canvas.findByRole("heading", { level: 1 });
@@ -51,15 +52,28 @@ export const Default = meta.story({
 		const side = within(canvas.getByRole("complementary", { name: "Document details" }));
 		await expect(side.getByRole("link", { name: "What the directions do" })).toHaveAttribute(
 			"href",
-			"#passage%3AWhat%20the%20directions%20do",
+			"#passage:What%20the%20directions%20do",
 		);
-		await expect(side.getByText(documentWork.revision)).toBeVisible();
+		await expect(side.queryByText(documentWork.revision)).toBeNull();
+		await expect(side.getByText("Last revision")).toBeVisible();
 		// The header already names the collection and the author.
 		await expect(side.queryByText("Collection")).toBeNull();
 		await expect(side.queryByText("Author")).toBeNull();
 		await expect(
 			await canvas.findByRole("heading", { level: 3, name: "What the rider sees" }),
 		).toBeVisible();
+	},
+});
+
+export const WideDrawer = meta.story({
+	args: { level: 3, density: "level" },
+	globals: { viewport: { value: "desktop" } },
+	play: async ({ canvas }) => {
+		const side = await canvas.findByRole("complementary");
+		const content = side.previousElementSibling;
+		await expect(side.getBoundingClientRect().left).toBeGreaterThan(
+			content?.getBoundingClientRect().right ?? Infinity,
+		);
 	},
 });
 

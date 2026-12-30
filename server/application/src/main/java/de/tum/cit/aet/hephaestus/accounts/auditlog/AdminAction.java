@@ -87,8 +87,6 @@ public sealed interface AdminAction {
 
     record SilentModeChanged(boolean engaged, @Nullable String reason) implements AdminAction {}
 
-    record PublicActivityChanged(long actor, boolean allowed) implements AdminAction {}
-
     record OperatorStatementChanged(long actor) implements AdminAction {}
 
     record PublicUsageChanged(long actor, boolean allowed) implements AdminAction {}

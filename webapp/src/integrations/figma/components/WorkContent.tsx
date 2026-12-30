@@ -1,4 +1,5 @@
 import { cn } from "cn";
+import { use, type ReactElement } from "react";
 import type { FigJamDetail, FigJamElement, FigJamSection, FigJamBounds } from "@/api/types.gen";
 import { PersonAvatar } from "@/components/ui/avatar";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -7,6 +8,7 @@ import { FindingTarget } from "@/integrations/citations/FindingTarget";
 import type { ItemLinks } from "@/integrations/define-integration";
 import { JamCanvas, JamSection, StickyNote } from "@/integrations/figma/items/board/FigJam";
 import { BoardEntry } from "@/integrations/figma/items/board/Preview";
+import { ItemPartLink } from "@/integrations/items/ArrivalTarget";
 import { asDate } from "@/lib/dates";
 import { address } from "@/lib/external-address";
 import { isAvailableReference } from "@/lib/item-reference";
@@ -60,7 +62,15 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 }
 
 /** One section, or one sticky note of it, for a link to that part alone. */
-export function BoardPart({ section, elementId }: { section: FigJamSection; elementId?: string }) {
+export function BoardPart({
+	section,
+	elementId,
+	review,
+}: {
+	section: FigJamSection;
+	elementId?: string;
+	review?: ReactElement;
+}) {
 	const title = hasText(section.title?.trim()) ? section.title : undefined;
 	const entries = boardEntries(section);
 	const note = entries.filter(({ element }) => element?.id === elementId);
@@ -75,6 +85,14 @@ export function BoardPart({ section, elementId }: { section: FigJamSection; elem
 					)}
 				</JamSection>
 			</JamCanvas>
+			{review && <div hidden>{review}</div>}
+			<FindingTarget
+				section={
+					elementId === undefined
+						? section
+						: { ...section, elements: section.elements.filter(({ id }) => id === elementId) }
+				}
+			/>
 		</div>
 	);
 }
@@ -249,6 +267,18 @@ function legibleScale({ text, author, box }: Placed) {
 	return words / Math.sqrt(box.width * box.height);
 }
 
+function BoardNote({ element, text, author }: Entry) {
+	const partLink = use(ItemPartLink);
+	const note = <StickyNote note={{ text, author }} fill={stickyColor(element)} />;
+	return partLink && element && hasText(element.id.trim()) ? (
+		<InlineLink className="grid" render={partLink(`sticky:${element.id}`)} tone="inherit">
+			{note}
+		</InlineLink>
+	) : (
+		note
+	);
+}
+
 function Loose({ entries, title }: { entries: Entry[]; title?: string }) {
 	return (
 		<ul
@@ -260,7 +290,7 @@ function Loose({ entries, title }: { entries: Entry[]; title?: string }) {
 					{element && element.kind !== "sticky" ? (
 						<BoardEntry kind={element.kind} text={text} />
 					) : (
-						<StickyNote note={{ text, author }} fill={stickyColor(element)} />
+						<BoardNote text={text} author={author} element={element} />
 					)}
 				</li>
 			))}
@@ -332,7 +362,7 @@ function SectionEntries({
 							}}
 						>
 							{element.kind === "sticky" ? (
-								<StickyNote note={{ text, author }} fill={stickyColor(element)} />
+								<BoardNote text={text} author={author} element={element} />
 							) : (
 								<bdi className={b.words} data-kind={element.kind}>
 									{text}

@@ -38,7 +38,10 @@ export const EarlierRevision = meta.story({
 	globals: { viewport: { value: "reflow" }, theme: "dark" },
 	args: { detail: { ...documentDetail, revision: "5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2")).toBeVisible();
+		await expect(
+			canvas.getByText("Revision shown").nextElementSibling?.querySelector("time"),
+		).toHaveAttribute("datetime", documentDetail.revisions[1]?.createdAt.toISOString());
+		await expect(canvas.queryByText("5d2b1c9a-7e43-4a8e-b0f6-91c3d2e4a7b2")).toBeNull();
 		await expectNoPageOverflow();
 	},
 });

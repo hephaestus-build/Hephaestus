@@ -48,7 +48,7 @@ interface FeedbackPublicationRepository extends Repository<Feedback, UUID> {
                encode(sha256(convert_to(:binding, 'UTF8')), 'hex') AS "emptyContext",
                EXISTS(SELECT 1 FROM feedback_copy c JOIN LATERAL public.comment_receipts(c.workspace_id,ARRAY[c.id]) cp ON cp.owner_id=c.feedback_id JOIN sibling s ON s.id = c.feedback_id
                  WHERE c.workspace_id = :workspaceId AND cp.write_started_at IS NOT NULL AND cp.posted_at IS NULL
-                   AND cp.external_ref IS NULL AND cp.readback IS DISTINCT FROM 'ABSENT') AS "unresolved"
+                   AND cp.external_ref IS NULL AND cp.edited_ref IS NULL AND cp.readback IS DISTINCT FROM 'ABSENT') AS "unresolved"
         """, nativeQuery = true)
     PublicationFacts facts(
             @Param("workspaceId") long workspaceId,

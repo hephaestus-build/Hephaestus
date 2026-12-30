@@ -132,9 +132,9 @@ export async function teamWorkspace(
 ): Promise<TeamWorkspace> {
 	const slug = `p-${randomUUID().slice(0, 12)}`;
 	const id = await insert(
-		`INSERT INTO workspace (account_login, account_type, created_at, display_name, public_activity_enabled, slug,
+		`INSERT INTO workspace (account_login, account_type, created_at, display_name, slug,
 			status, practices_enabled, practice_review_event_enabled, practice_review_request_enabled)
-		VALUES ($1::text, 'ORG', now(), $1::text, false, $1::text, 'ACTIVE', true, true, true)`,
+		VALUES ($1::text, 'ORG', now(), $1::text, $1::text, 'ACTIVE', true, true, true)`,
 		[slug],
 	);
 	await query("INSERT INTO practice_settings (workspace_id, version) VALUES ($1, 0)", [id]);
@@ -173,8 +173,8 @@ export async function teamWorkspace(
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,
-			name_with_owner, visibility, native_id, provider_id)
-		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4)`,
+			name_with_owner, visibility, native_id, provider_id, issues_access, merge_requests_access, repository_access, feature_access_read_at)
+		VALUES (now(), now(), $1, false, false, true, 'project', $2, 'PRIVATE', $3, $4, 'ENABLED', 'ENABLED', 'ENABLED', now())`,
 		[`${gitlab}/${project}`, project, native, providerId],
 	);
 	await query(
@@ -436,6 +436,19 @@ export async function openMergeRequest(
 		provider: { id: native, number, head },
 		userId: String(author?.id),
 	};
+}
+
+export async function teamReviewRequest(teamId: string, request: MergeRequest): Promise<void> {
+	await query(
+		`INSERT INTO team_inherited_member (team_id, user_id, native_role)
+		VALUES ($1, $2, 'DEVELOPER')`,
+		[teamId, request.userId],
+	);
+	await query(
+		`INSERT INTO pull_request_requested_team (pull_request_id, team_id, requested_by_id, requested_at)
+		SELECT source_id, $2, $3, now() FROM item WHERE id = $1 AND kind = 'scm.pull_request'`,
+		[request.itemId, teamId, request.userId],
+	);
 }
 
 export interface FinishedReview {

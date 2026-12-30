@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.PasskeySignInPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClientRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
-import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicActivityReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.PublicUsageReadRequestMatcher;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationScopeEpoch;
@@ -280,7 +279,7 @@ public class SecurityConfig {
             http.addFilterBefore(staleAuthCookieFilter, BearerTokenAuthenticationFilter.class);
         }
 
-        http.addFilterBefore(new PublicActivityReadFilter(), CsrfFilter.class);
+        http.addFilterBefore(new CookieFreeReadFilter(), CsrfFilter.class);
         http.csrf(csrf -> csrf.spa()
                 .csrfTokenRepository(csrfTokenRepository())
                 // A JWT request validates an existing session; it is not a new sign-in. Resetting
@@ -361,7 +360,6 @@ public class SecurityConfig {
             // Public workspace provider discovery (workspace creation UI)
             requests.requestMatchers(api.matcher(HttpMethod.GET, "/workspaces/providers"))
                     .permitAll();
-            requests.requestMatchers(PublicActivityReadRequestMatcher.MATCHER).permitAll();
             requests.requestMatchers(PublicUsageReadRequestMatcher.MATCHER).permitAll();
             // The web app's page and files (ADR 0100). permitAll, not ignoring, so they carry the security headers.
             requests.requestMatchers(WebAppRequests.MATCHER).permitAll();
@@ -390,13 +388,11 @@ public class SecurityConfig {
      * An anonymous read gets no cookie, so neither the public read nor a file of the web app publishes a per-client SPA
      * CSRF cookie. The web app gets it from its first API response that passes the CSRF filter.
      */
-    private static final class PublicActivityReadFilter extends OncePerRequestFilter {
+    private static final class CookieFreeReadFilter extends OncePerRequestFilter {
         @Override
         protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                 throws ServletException, IOException {
-            if (PublicActivityReadRequestMatcher.MATCHER.matches(request)
-                    || PublicUsageReadRequestMatcher.MATCHER.matches(request)
-                    || WebAppRequests.MATCHER.matches(request)) {
+            if (PublicUsageReadRequestMatcher.MATCHER.matches(request) || WebAppRequests.MATCHER.matches(request)) {
                 CsrfFilter.skipRequest(request);
             }
             chain.doFilter(request, response);

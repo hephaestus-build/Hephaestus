@@ -3,7 +3,7 @@ import { Fragment, type ReactElement, type ReactNode } from "react";
 import type { EvidenceLine } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import { diffLine, linkedGutter } from "@/integrations/citations/diff-line";
-import type { Register } from "@/integrations/define-integration";
+import type { Register, ItemLinks } from "@/integrations/define-integration";
 import { DocCode } from "@/integrations/gitlab/foundations/glyphs";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
 import type { LineNotes } from "@/integrations/items/scm-conversation";
@@ -57,14 +57,14 @@ function diffLines(input: string, offsets?: { old: number; next: number }) {
 }
 
 export function GitLabDiff({
-	fileLink,
+	partLink,
 	diff,
 	register,
 	offsets,
 	children,
 }: {
 	children?: ReactElement;
-	fileLink?: ReactElement;
+	partLink?: ItemLinks["partLink"];
 	diff: Diff;
 	register: Register;
 	offsets?: { old: number; next: number };
@@ -93,6 +93,32 @@ export function GitLabDiff({
 				(line) => (selection.side === "NEW" ? line.next : line.old) === selection.endLine,
 			)
 		: -1;
+	function numberLink(side: "OLD" | "NEW", line: (typeof lines)[number]) {
+		const value = side === "OLD" ? line.old : line.next;
+		if (value === undefined) {
+			return null;
+		}
+		if (partLink && diff.location !== undefined && diff.lines?.[line.index]) {
+			return (
+				<InlineLink
+					render={partLink(`file:${diff.location}:${side}:${value}`)}
+					aria-label={`${side === "OLD" ? "Original" : "New"} line ${value}`}
+					tone="inherit"
+					className="inline-flex min-h-6 min-w-6 items-center justify-end whitespace-nowrap"
+				>
+					{value}
+				</InlineLink>
+			);
+		}
+		return (
+			<ProviderLink
+				className="justify-end whitespace-nowrap"
+				href={side === targetSide ? diff.lines?.[line.index]?.url : undefined}
+			>
+				{value}
+			</ProviderLink>
+		);
+	}
 	function renderLines(rows: typeof lines) {
 		return (
 			<code dir="ltr" className={css.code} style={{ "--linked-gutter": gutter }}>
@@ -103,30 +129,8 @@ export function GitLabDiff({
 						data-selection={selected(line.old, line.next)}
 						key={line.index}
 					>
-						<span>
-							<ProviderLink
-								className="justify-end whitespace-nowrap"
-								href={
-									line.old !== undefined && targetSide === "OLD"
-										? diff.lines?.[line.index]?.url
-										: undefined
-								}
-							>
-								{line.old}
-							</ProviderLink>
-						</span>
-						<span>
-							<ProviderLink
-								className="justify-end whitespace-nowrap"
-								href={
-									line.next !== undefined && targetSide === "NEW"
-										? diff.lines?.[line.index]?.url
-										: undefined
-								}
-							>
-								{line.next}
-							</ProviderLink>
-						</span>
+						<span>{numberLink("OLD", line)}</span>
+						<span>{numberLink("NEW", line)}</span>
 						<span>{line.text}</span>
 					</span>
 				))}
@@ -171,8 +175,8 @@ export function GitLabDiff({
 						<>
 							<DocCode />
 							<bdi className={css.strong}>
-								{fileLink ? (
-									<InlineLink render={fileLink} tone="inherit">
+								{partLink ? (
+									<InlineLink render={partLink(`file:${diff.location}`)} tone="inherit">
 										{diff.location}
 									</InlineLink>
 								) : (

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.provider.scm;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.KindNames;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewCommentRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -59,7 +60,9 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
           SELECT octet_length(c.body)+coalesce(octet_length(c.diff_hunk),0) AS bytes,
                  c.provider_id=w.provider_id AND c.author_id IS NOT NULL AND c.body IS NOT NULL
                  AND NOT c.authored_text_erased AND length(c.path)<=1024 AND t.provider_id=w.provider_id
-                 AND t.pull_request_id=w.id AND t.id IS NOT NULL
+                 AND t.pull_request_id=w.id AND t.id IS NOT NULL AND
+        """ + PullRequestReviewCommentRepository.SUBMITTED + """
+
                  AND (c.in_reply_to_id IS NULL OR (parent.pull_request_id=w.id
                      AND parent.thread_id=t.id AND parent.provider_id=w.provider_id)) AS allowed
           FROM item i JOIN issue w ON i.source_id=w.id
@@ -85,7 +88,7 @@ interface ScmEvidenceStore extends Repository<Issue, Long> {
         FROM item i JOIN issue w ON i.source_id=w.id AND w.deleted_at IS NULL
         JOIN pull_request_review_thread t ON t.pull_request_id=w.id AND t.provider_id=w.provider_id
         JOIN pull_request_review_comment c ON c.thread_id=t.id AND c.pull_request_id=w.id AND c.provider_id=w.provider_id
-        WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id AND t.id=:threadId AND NOT c.authored_text_erased
-        """)
+        WHERE i.workspace_id=:workspaceId AND i.connection_id=:connectionId AND i.kind=:pull AND i.removed_at IS NULL AND w.id=:id AND t.id=:threadId AND NOT c.authored_text_erased AND
+        """ + PullRequestReviewCommentRepository.SUBMITTED)
     List<ThreadState> thread(long workspaceId, long connectionId, long id, String pull, long threadId);
 }

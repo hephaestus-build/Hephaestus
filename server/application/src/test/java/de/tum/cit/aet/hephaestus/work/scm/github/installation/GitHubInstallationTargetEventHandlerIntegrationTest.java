@@ -72,7 +72,6 @@ class GitHubInstallationTargetEventHandlerIntegrationTest extends BaseIntegratio
                 .withSlug(login.toLowerCase(Locale.ROOT))
                 .withAccountType(type)
                 .build();
-        workspace.setPublicActivityEnabled(true);
         var saved = workspaceRepository.saveAndFlush(workspace);
         var connection =
                 new Connection(saved.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(installationId, null));

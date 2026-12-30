@@ -367,6 +367,7 @@ function PreviewTrigger({
 					{children}
 				</HoverCardTrigger>
 				<HoverCardContent
+					container={document.body}
 					data-agent-hidden
 					className="max-h-(--available-height) w-80 overflow-y-auto overscroll-contain print:hidden"
 				>
@@ -377,6 +378,7 @@ function PreviewTrigger({
 	}
 	return (
 		<TipPopover
+			container={document.body}
 			trigger={
 				<button
 					type="button"
@@ -561,6 +563,7 @@ function GroupButton({
 }) {
 	return (
 		<TipPopover
+			container={document.body}
 			trigger={
 				<button
 					type="button"

@@ -149,9 +149,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("validateGitLabToken", "gitlab-token-validation"),
                         Map.entry("listGitLabProjects", "gitlab-token-validation"),
                         Map.entry("getPublicUsage", "public-usage"),
-                        Map.entry("getPublicActivity", "public-activity"),
-                        Map.entry("getPublicActivityPerson", "public-activity"),
-                        Map.entry("getPublicActivityPersonWork", "public-activity"),
                         Map.entry("reportWebVitals", "browser-reports"),
                         Map.entry("reportBrowserFaults", "browser-reports"),
                         Map.entry("createHostPairing", "host-pairing"),
@@ -251,27 +248,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
         var request = new MockHttpServletRequest(method, path);
         filter(props()).doFilter(request, new MockHttpServletResponse(), (req, res) -> {});
         assertThat(capturedConfigs.keySet()).containsExactly(bucket + ":ip:" + request.getRemoteAddr());
-    }
-
-    @Test
-    void shouldShareThePublicActivityLimitAcrossWorkspaceSlugsButNotClientIps() throws Exception {
-        var limited = filter(props());
-        for (int i = 0; i < 60; i++) {
-            var request = new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity");
-            request.setRemoteAddr("192.0.2.1");
-            limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
-        }
-        var request = new MockHttpServletRequest("GET", "/api/public/workspaces/bravo/activity/people/developer");
-        request.setRemoteAddr("192.0.2.1");
-        var blocked = new MockHttpServletResponse();
-        limited.doFilter(request, blocked, mock(FilterChain.class));
-        assertThat(blocked.getStatus()).isEqualTo(429);
-        assertThat(blocked.getHeader("Retry-After")).isNotBlank();
-        assertThat(blocked.getContentType()).startsWith("application/problem+json");
-        request.setRemoteAddr("192.0.2.2");
-        var independent = new MockHttpServletResponse();
-        limited.doFilter(request, independent, mock(FilterChain.class));
-        assertThat(independent.getStatus()).isEqualTo(200);
     }
 
     // B3: an editor host has no credential when it asks to pair, so its budget is the client address's
@@ -392,66 +368,13 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldUseTheConfiguredAnonymousPublicBudgetForGetAndHead() throws Exception {
-        var defaults = props();
-        var configured = new AuthRateLimitProperties(
-                true,
-                defaults.oauthAuthorization(),
-                defaults.refresh(),
-                defaults.clientSession(),
-                defaults.deleteUser(),
-                defaults.export(),
-                defaults.conversationTurns(),
-                defaults.reviewRequest(),
-                defaults.syncTrigger(),
-                defaults.gitlabTokenValidation(),
-                defaults.mcpCall(),
-                new BucketLimit(1, Duration.ofHours(1)),
-                defaults.publicUsage(),
-                defaults.browserReports(),
-                defaults.hostPairing(),
-                defaults.hostCodeEntry(),
-                defaults.hostSession(),
-                defaults.hostSubmission(),
-                defaults.hostReviewRead(),
-                defaults.openRequest(),
-                defaults.providerCall(),
-                defaults.modelCheck(),
-                defaults.startWork(),
-                defaults.fileExport());
-        var limited = filter(configured);
-        limited.doFilter(
-                new MockHttpServletRequest("GET", "/api/public/workspaces/alpha/activity"),
-                new MockHttpServletResponse(),
-                mock(FilterChain.class));
-        var blocked = new MockHttpServletResponse();
-        limited.doFilter(
-                new MockHttpServletRequest("HEAD", "/api/public/workspaces/alpha/activity/people/developer/work"),
-                blocked,
-                mock(FilterChain.class));
-        assertThat(blocked.getStatus()).isEqualTo(429);
-    }
-
-    @Test
-    void shouldKeepThePublicUsageBudgetApartFromPublicActivity() throws Exception {
+    void shouldChargeAPublicUsageReadToItsOwnBudget() throws Exception {
         var limited = filter(props());
         limited.doFilter(
                 new MockHttpServletRequest("GET", "/api/public/usage"),
                 new MockHttpServletResponse(),
                 mock(FilterChain.class));
         assertThat(store).containsOnlyKeys("public-usage:ip:127.0.0.1");
-    }
-
-    @Test
-    void shouldNotChargeSignedInPublicReadsToTheAnonymousIpBudget() throws Exception {
-        var limited = filter(props());
-        authenticateAs("campus-member");
-        var request = new MockHttpServletRequest("HEAD", "/api/public/workspaces/alpha/activity");
-        limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
-        assertThat(store).isEmpty();
-        SecurityContextHolder.clearContext();
-        limited.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
-        assertThat(store).containsOnlyKeys("public-activity:ip:127.0.0.1");
     }
 
     @Test
@@ -550,7 +473,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new BucketLimit(30, Duration.ofMinutes(10)),
                 new BucketLimit(120, Duration.ofMinutes(1)),
                 new BucketLimit(60, Duration.ofMinutes(1)),
-                new BucketLimit(60, Duration.ofMinutes(1)),
                 new BucketLimit(2, Duration.ofMinutes(1)),
                 new BucketLimit(2, Duration.ofMinutes(1)),
                 new BucketLimit(2, Duration.ofMinutes(1)),
@@ -606,7 +528,6 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                 new BucketLimit(1, Duration.ofHours(1)),
                 new BucketLimit(1, Duration.ofHours(1)),
                 new BucketLimit(1, Duration.ofMinutes(1)),
-                new BucketLimit(60, Duration.ofMinutes(1)),
                 new BucketLimit(60, Duration.ofMinutes(1)),
                 new BucketLimit(1, Duration.ofMinutes(1)),
                 new BucketLimit(1, Duration.ofMinutes(1)),
@@ -955,7 +876,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"POST,/api/workspaces/demo/conversation/turns", "GET,/api/public/workspaces/demo/activity"})
+    @CsvSource({"POST,/api/workspaces/demo/conversation/turns", "GET,/api/public/usage"})
     void costlyRequestFailsClosedWhenBucketBackendThrows(String method, String path) throws Exception {
         if (!path.startsWith("/api/public/")) authenticateAs("42");
         BucketResolver throwing = (key, config) -> {

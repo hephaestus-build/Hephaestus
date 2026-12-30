@@ -190,7 +190,6 @@ class DataIsolationArchitectureTest extends HephaestusArchitectureTest {
             "OperatorStatement", // Who runs this server
             "DatabaseRestore", // The last restore of the whole database
             "SilentMode", // One state for all sends of this instance
-            "PublicActivityChoice", // Whether workspaces of this instance may publish their activity page
             "ReleaseActivation", // Each rollout of this instance's server, by its Deployment revision
             "GitHubWebhookRedeliveryPosition" // Where webhook redelivery of the instance's one GitHub App reads from
             );

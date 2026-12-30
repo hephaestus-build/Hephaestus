@@ -19,7 +19,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { InlineLink } from "@/components/ui/inline-link";
 import { LoadingRegion } from "@/components/ui/loading-region";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { ItemLinks } from "@/integrations/define-integration";
+import { ItemPartLink } from "@/integrations/items/ArrivalTarget";
 import { ItemReference } from "@/integrations/items/ItemReference";
 import { refKey } from "@/integrations/items/ladder";
 import { ReviewLines, citedLine } from "@/integrations/items/scm-conversation";
@@ -36,7 +36,7 @@ const Content = lazy(async () => {
 	return { default: module.Content };
 });
 
-export const FindingLink = createContext<ItemLinks["partLink"]>(undefined);
+export const PartOnly = createContext(false);
 export const ReviewedItem = createContext<VisibleReference | undefined>(undefined);
 
 export function sameItem(item: VisibleReference | undefined, source: ProviderReference) {
@@ -63,14 +63,28 @@ function FindingNote({ id, children }: { id: string; children: ReactNode }) {
 }
 
 function Jump({
+	anchor,
 	id,
 	children,
 	onNavigate,
 }: {
 	id: string;
+	anchor?: string;
 	children: ReactNode;
 	onNavigate?: () => void;
 }) {
+	if (use(PartOnly)) {
+		return null;
+	}
+	const partLink = use(ItemPartLink);
+	if (partLink && hasText(anchor)) {
+		return (
+			<InlineLink render={partLink(anchor)} tone="action">
+				{children}
+			</InlineLink>
+		);
+	}
+
 	return (
 		<InlineLink href={`#${id}`} tone="prose" onClick={onNavigate}>
 			{children}
@@ -108,7 +122,6 @@ function LineFinding({
 		setFindings((previous) => [...previous, { id, line, note }]);
 		return () => setFindings((previous) => previous.filter((entry) => entry.id !== id));
 	}, [id, line, children, setFindings, piece.omissions]);
-	const partLink = use(FindingLink);
 	const label = (
 		<>
 			<code dir="ltr" className="text-xs wrap-anywhere">
@@ -117,15 +130,12 @@ function LineFinding({
 			{piece.side === "OLD" && <> · {DIFF_SIDE_LABELS.OLD}</>}
 		</>
 	);
-	return partLink ? (
-		<InlineLink
-			tone="action"
-			render={partLink(`file:${piece.path}:${piece.side}:${piece.endLine}`)}
+	return (
+		<Jump
+			id={id}
+			anchor={`file:${piece.path}:${piece.side}:${piece.endLine}`}
+			onNavigate={lines?.onNavigate}
 		>
-			{label}
-		</InlineLink>
-	) : (
-		<Jump id={id} onNavigate={lines?.onNavigate}>
 			{label}
 		</Jump>
 	);
@@ -197,13 +207,18 @@ export function EvidenceExcerpt({
 	if (destination && rendersContent(children)) {
 		return (
 			<>
-				<Jump id={id}>{destination.label}</Jump>
+				<Jump id={id} anchor={destination.anchor}>
+					{destination.label}
+				</Jump>
 				{createPortal(<FindingNote id={id}>{children}</FindingNote>, destination.element)}
 			</>
 		);
 	}
 	if (onItem && lines && piece.kind === "DIFF" && rendersContent(children)) {
 		const line = citedLine(lines.changes, piece);
+		if (lines.focus && (lines.focus.line !== line || lines.focus.side !== piece.side)) {
+			return null;
+		}
 		if (line) {
 			return (
 				<LineFinding piece={piece} line={line}>
@@ -211,6 +226,10 @@ export function EvidenceExcerpt({
 				</LineFinding>
 			);
 		}
+	}
+	// An isolated part takes only findings that matched its mounted content.
+	if (use(PartOnly)) {
+		return null;
 	}
 	const inlineNote =
 		piece.kind === "DIFF" ||

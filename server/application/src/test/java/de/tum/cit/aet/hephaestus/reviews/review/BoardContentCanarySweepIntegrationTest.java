@@ -171,15 +171,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry(
-                    "/public/workspaces/{slug}/activity/people/{login}",
-                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    "/public/workspaces/{slug}/activity/people/{login}/work",
-                    "Public activity of provider work by login; it holds no review content (ADR 0045)."),
-            Map.entry(
-                    "/user/public-activity/workspaces/{slug}/onboarding",
-                    "The person's own public-activity choice; no review content."),
-            Map.entry(
                     W + "/activity/people/{userId}",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
@@ -273,9 +264,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
                     "MyProductFeedbackDTO: the person's own reports about the product, tied to no review."),
             Map.entry("/product-feedback/sharing", "ProductFeedbackSharingDTO: consent flags and a repository name."),
             Map.entry("/public/usage", "PublicUsageDTO: instance-wide counts."),
-            Map.entry(
-                    "/public/workspaces/{slug}/activity",
-                    "PublicActivityDTO: provider activity counts by login (ADR 0045)."),
             Map.entry("/user", "CurrentUserViewDTO: the account's identity, roles and consent."),
             Map.entry("/user/ai-choice", "AccountAiChoiceDTO: one choice and its time."),
             Map.entry("/user/consent", "ConsentStatusDTO: the notice version and consent flags."),
@@ -294,7 +282,6 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest impleme
             Map.entry("/user/mentor-profile", "The account holder sets the development areas and work preferences."),
             Map.entry("/user/personal-goal", "PersonalGoalDTO: the person's own goal, in their words."),
             Map.entry("/user/personal-ai", "PersonalAiReadinessDTO: one readiness state; no review content."),
-            Map.entry("/user/public-activity", "PublicActivityChoiceDTO: one flag."),
             Map.entry("/user/restore-notice", "RestoreNoticeDTO: two restore times and one flag."),
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),

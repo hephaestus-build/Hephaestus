@@ -12,6 +12,7 @@ import { panelState, combinePanelStates, queryLoadState, type LoadState } from "
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 
 import { useActivityFilters } from "./-use-activity-filters";
+import { WorkLevels } from "./-WorkLevels";
 
 import { settingsLink } from "@/lib/commands/settings-pages";
 import { address } from "@/lib/external-address";
@@ -24,8 +25,11 @@ import { useRequestPracticeReview } from "@/areas/reviews/hooks/use-request-prac
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
 import { ACTIVITY_CATEGORY_DEFS, activityCategory } from "@/areas/work/activity/activity-kind-defs";
 
-import { activityLevels, SELF_ACTIVITY_LEVEL_KINDS } from "@/areas/work/activity/activity-search";
-import { ActivityDetailDrawer } from "@/areas/work/activity/ActivityDetailDrawer";
+import {
+	openCategory,
+	SELF_WORK_LEVEL_KINDS,
+	workStack,
+} from "@/areas/work/activity/activity-search";
 import { type ActivityAccount, ActivityPage } from "@/areas/work/activity/ActivityPage";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
 import {
@@ -72,7 +76,7 @@ export function YourActivity() {
 	const setSearch = useSearchState();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const detailStack = activityLevels(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
+	const detailStack = workStack(search.detail, SELF_WORK_LEVEL_KINDS);
 	const view = search.list === "people" ? "timeline" : (search.list ?? "timeline");
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
@@ -84,7 +88,6 @@ export function YourActivity() {
 	);
 
 	const stackControls = useDetailStack();
-	const openCategory = detailStack.find(({ target }) => target.kind === "activity")?.target;
 
 	const period = periodFromSearch(search);
 	const scope = {
@@ -94,7 +97,7 @@ export function YourActivity() {
 		repo: selection.repo,
 		enabled: selection.readCode && account.status === "ready",
 	};
-	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
+	const category = openCategory(detailStack);
 	const singleAccount = scope.enabled && !selection.all;
 	const openWork = useOpenWork({
 		workspaceSlug,
@@ -260,7 +263,9 @@ export function YourActivity() {
 				overview={overview}
 				timeline={timeline}
 			/>
-			<ActivityDetailDrawer
+			<WorkLevels
+				workspaceSlug={workspaceSlug}
+				kinds={SELF_WORK_LEVEL_KINDS}
 				stack={scope.enabled || selection.readOther ? detailStack : []}
 				onClose={stackControls.close}
 				pageLabel={entryLabel("activity")}

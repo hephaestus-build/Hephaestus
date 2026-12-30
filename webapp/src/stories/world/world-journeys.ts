@@ -1,19 +1,12 @@
 import { addMonday, type Monday } from "./world-monday";
-import { addSharedDocument, link, type Scene } from "./world-story";
+import type { Scene } from "./world-story";
 import { DAY, HOUR, need, type WorldItem, type WorldPerson } from "./world-types";
-import { addChange, addIssue, emit, newItem, placesOf, quietTeamOf, weekStart } from "./world-work";
+import { addChange, addIssue, quietTeamOf } from "./world-work";
 
-/** What the journeys of the work pages need, beyond what a normal week brings. */
-export interface Journeys extends Monday {
+/** What the stories of the work pages need, beyond what a normal week brings. */
+interface Journeys extends Monday {
 	mondayReader: WorldPerson;
-	weeklyLead: WorldPerson;
-	weeklyMember: WorldPerson;
-	busyReviewer: WorldPerson;
 	outsider: WorldPerson;
-	feedbackPullRequest: string;
-	decisionThread: string;
-	decisionDocument: string;
-	firstAnswerWaiting: string;
 	quietTeam: string;
 	weeklyTeam: string;
 }
@@ -68,24 +61,14 @@ function addRequest(
 }
 
 /** A member of the core with ten requests, from an hour to eleven days old. */
-function addQueues(
-	scene: Scene,
-): Pick<
-	Journeys,
-	| "mondayReader"
-	| "weeklyLead"
-	| "weeklyMember"
-	| "busyReviewer"
-	| "feedbackPullRequest"
-	| "weeklyTeam"
-> {
+function addQueues(scene: Scene): Pick<Journeys, "mondayReader" | "weeklyTeam"> {
 	const { draft, random, cast } = scene;
 	const busyReviewer = cast.reviewers.find((person) => person.role === "core") ?? scene.maintainer;
 	for (const [index, days] of QUEUE_DAYS.entries()) {
 		addRequest(scene, busyReviewer, days, index);
 	}
 	const developer = cast.reviewers.find((person) => person.role === "regular") ?? scene.maintainer;
-	// The developer's own change: reviewed, with one point of feedback that is still open.
+	// The developer's own change.
 	const own = addChange(draft, random, {
 		tool: "GITHUB",
 		placeId: scene.core,
@@ -99,19 +82,11 @@ function addQueues(
 		lines: 240,
 	});
 	own.isDraft = false;
-	return {
-		mondayReader: developer,
-		busyReviewer,
-		feedbackPullRequest: own.id,
-		...addWeekly(scene, busyReviewer),
-	};
+	return { mondayReader: developer, weeklyTeam: addWeekly(scene, busyReviewer) };
 }
 
 /** The team that a lead looks at before the weekly meeting: one member has three open things, one waits since eight days. */
-function addWeekly(
-	scene: Scene,
-	reviewer: WorldPerson,
-): Pick<Journeys, "weeklyLead" | "weeklyMember" | "weeklyTeam"> {
+function addWeekly(scene: Scene, reviewer: WorldPerson): string {
 	const { draft, random, cast } = scene;
 	const weeklyTeam = draft.places.byId.has("gh:a@ingest") ? "gh:a@ingest" : "gh:a@maintainers";
 	const team = need(draft.places.byId.get(weeklyTeam), "team");
@@ -143,11 +118,11 @@ function addWeekly(
 		staysOpen: true,
 	});
 	issue.assigneeIds = [weeklyMember.id];
-	return { weeklyLead, weeklyMember, weeklyTeam };
+	return weeklyTeam;
 }
 
 /** Pull requests and issues of people from outside the organization that no person answered. */
-function addOutsideWork(scene: Scene): Pick<Journeys, "outsider" | "firstAnswerWaiting"> {
+function addOutsideWork(scene: Scene): WorldPerson {
 	const { draft, random, cast } = scene;
 	const outside = cast.authors.filter((person) => person.outside);
 	const outsider = outside[0] ?? scene.maintainer;
@@ -191,7 +166,7 @@ function addOutsideWork(scene: Scene): Pick<Journeys, "outsider" | "firstAnswerW
 	for (const change of changes) {
 		change.isDraft = false;
 	}
-	return { outsider, firstAnswerWaiting: need(changes[0], "change").id };
+	return outsider;
 }
 
 /** The team that fell silent: three merge requests ask the tutor since more than two weeks. */
@@ -231,74 +206,12 @@ function addQuietTeam(scene: Scene): string {
 	return teamPlaceId;
 }
 
-/** A question that became a decision: Slack thread, issue, pull request, document. */
-function addDecision(scene: Scene): Pick<Journeys, "decisionThread" | "decisionDocument"> {
-	const { draft, random, cast, maintainer, voices } = scene;
-	const at = weekStart(draft, 17) + DAY + 10 * HOUR;
-	const channel = draft.places.byId.has("sl:dev-core")
-		? "sl:dev-core"
-		: need(placesOf(draft, "SLACK", "chat.channel")[0], "channel").id;
-	const asker = voices.at(-1) ?? maintainer;
-	const thread = newItem(draft, {
-		tool: "SLACK",
-		kind: "chat.thread",
-		placeId: channel,
-		title:
-			"Why do we keep the offline queue in SQLite? The gauges at the pier lose readings when the file is locked.",
-		at,
-		authorId: asker.id,
-		state: "ACTIVE",
-		hasBody: false,
-	});
-	emit(draft, thread, "CREATED", at, asker.id);
-	thread.commentCount = 16;
-	for (let reply = 0; reply < thread.commentCount; reply += 1) {
-		emit(draft, thread, "REPLIED", at + random.next() * 2 * DAY, random.pick(voices).id);
-	}
-	const issue = addIssue(draft, random, {
-		tool: "GITHUB",
-		placeId: scene.core,
-		title: "Decide where the offline queue of a gauge lives",
-		at: at + 5 * HOUR,
-		author: asker,
-		pool: cast.reviewers,
-	});
-	const rfcs = draft.places.byId.has("gh:a/tidewater-rfcs") ? "gh:a/tidewater-rfcs" : scene.core;
-	const change = addChange(draft, random, {
-		tool: "GITHUB",
-		placeId: rfcs,
-		author: maintainer,
-		at: at + 3 * DAY,
-		title: "docs(rfc): the offline queue stays in SQLite, with one writer",
-		reviewerPool: cast.reviewers,
-		fate: "merged",
-		hoursOpen: 4 * 24,
-		rounds: 2,
-		reviewers: 3,
-		lines: 180,
-	});
-	const document = addSharedDocument(
-		scene,
-		"ol:engineering/architecture",
-		"Decision: the offline queue stays in SQLite",
-		at + 8 * DAY,
-		{ revisions: 7, comments: 5 },
-	);
-	link(issue, "DISCUSSED_IN", thread);
-	link(change, "CLOSES", issue);
-	link(issue, "DESCRIBED_IN", document);
-	link(document, "MENTIONS", thread);
-	link(document, "MENTIONS", change);
-	return { decisionThread: thread.id, decisionDocument: document.id };
-}
-
 export function addJourneys(scene: Scene): Journeys {
 	const queues = addQueues(scene);
 	return {
 		...queues,
 		...addMonday(scene, queues.mondayReader),
-		...addOutsideWork(scene),
+		outsider: addOutsideWork(scene),
 		quietTeam: addQuietTeam(scene),
-		...addDecision(scene),
 	};
 }

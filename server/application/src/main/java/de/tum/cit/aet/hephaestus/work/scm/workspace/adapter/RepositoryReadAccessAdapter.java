@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository.FeatureAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator.Permission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -20,6 +21,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,6 +32,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +48,12 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
     private final IdentityProviderLookup providers;
     private final Clock clock;
 
-    private record MonitoredRepository(long id, AvailableMonitor selection, Monitor monitor) {
+    private record MonitoredRepository(
+            long id,
+            AvailableMonitor selection,
+            Monitor monitor,
+            Set<Feature> features,
+            @Nullable Instant levelsAt) {
         long monitorId() {
             return selection.id();
         }
@@ -53,8 +61,19 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
 
     @Override
     public Optional<Grant> proof(long workspaceId, long connectionId, long repositoryId, long accountId) {
-        if (accountId <= 0 || connectionId <= 0) return Optional.empty();
-        var rows = monitored(workspaceId).stream()
+        return proofFor(workspaceId, connectionId, repositoryId, accountId, Feature.ALL);
+    }
+
+    @Override
+    public Optional<Grant> proof(
+            long workspaceId, long connectionId, long repositoryId, long accountId, Set<Feature> required) {
+        return proofFor(workspaceId, connectionId, repositoryId, accountId, required);
+    }
+
+    private Optional<Grant> proofFor(
+            long workspaceId, long connectionId, long repositoryId, long accountId, Set<Feature> required) {
+        if (accountId <= 0 || connectionId <= 0 || required.isEmpty()) return Optional.empty();
+        var rows = monitored(workspaceId, required).stream()
                 .filter(row -> row.id() == repositoryId && row.selection().connectionId() == connectionId)
                 .toList();
         if (rows.size() != 1) return Optional.empty();
@@ -86,7 +105,9 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
             if (!permitted.contains(row)) return Optional.empty();
             reader += "/" + linked.nativeIds().iterator().next();
         }
-        var expiry = observed.plus(Duration.between(monitor.oldest(), monitor.now()));
+        var levelsAt = row.levelsAt();
+        var since = levelsAt != null && levelsAt.isBefore(observed) ? levelsAt : observed;
+        var expiry = since.plus(Duration.between(monitor.oldest(), monitor.now()));
         String key = ScmVersion.ofContentDigest(
                         Long.toString(workspaceId),
                         Long.toString(connectionId),
@@ -94,7 +115,7 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                         Long.toString(selection.id()),
                         Long.toString(selection.generation()),
                         Long.toString(monitor.providerId()),
-                        proof.name(),
+                        levelsAt == null ? proof.name() : proof.name() + "/" + levelsAt,
                         observed.toString(),
                         reader)
                 .value();
@@ -145,6 +166,22 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
     }
 
     private List<MonitoredRepository> monitored(long workspaceId) {
+        return monitored(workspaceId, Feature.ALL);
+    }
+
+    @Override
+    public Map<Source, Set<Feature>> features(long workspaceId, long accountId) {
+        if (accountId <= 0) return Map.of();
+        var rows = confirmed(workspaceId, monitored(workspaceId, Set.of()), () -> List.of(accountId));
+        Map<Source, Set<Feature>> result = new HashMap<>();
+        for (var row : rows) {
+            var key = new Source(row.selection().connectionId(), row.id());
+            result.computeIfAbsent(key, _ -> EnumSet.noneOf(Feature.class)).addAll(row.features());
+        }
+        return result;
+    }
+
+    private List<MonitoredRepository> monitored(long workspaceId, Set<Feature> required) {
         Map<Long, AvailableMonitor> available = confirmations.availableMonitors(workspaceId).stream()
                 .collect(Collectors.toMap(AvailableMonitor::id, Function.identity()));
         Instant now = clock.instant();
@@ -161,7 +198,45 @@ class RepositoryReadAccessAdapter implements RepositoryReadAccess {
                     row.getReadersListedAt(),
                     oldest,
                     now);
-            monitored.add(new MonitoredRepository(row.getId(), monitor, facts));
+            if (!monitor.gitLab()) {
+                monitored.add(new MonitoredRepository(row.getId(), monitor, facts, Feature.ALL, null));
+                continue;
+            }
+            var readAt = row.getFeatureAccessReadAt();
+            if (readAt == null || !readAt.isAfter(oldest) || readAt.isAfter(now)) continue;
+            var enabled = EnumSet.noneOf(Feature.class);
+            var members = EnumSet.noneOf(Feature.class);
+            for (var feature : Feature.values()) {
+                var level = switch (feature) {
+                    case ISSUES -> row.getIssuesAccess();
+                    case CHANGES -> row.getMergeRequestsAccess();
+                    case FILES -> row.getRepositoryAccess();
+                };
+                if (level == FeatureAccess.ENABLED) enabled.add(feature);
+                if (level == FeatureAccess.PRIVATE) members.add(feature);
+            }
+            // A mixed read needs one proof covering all requested kinds. Lists retain the two grants separately.
+            if (!required.isEmpty()) {
+                if (enabled.containsAll(required)) members.clear();
+                else {
+                    members.addAll(enabled);
+                    enabled.clear();
+                    if (!members.containsAll(required)) continue;
+                }
+            }
+            if (!enabled.isEmpty())
+                monitored.add(new MonitoredRepository(row.getId(), monitor, facts, enabled, readAt));
+            if (!members.isEmpty()) {
+                var named = new Monitor(
+                        row.getProviderId(),
+                        false,
+                        false,
+                        row.getPrivateOnProvider(),
+                        row.getReadersListedAt(),
+                        oldest,
+                        now);
+                monitored.add(new MonitoredRepository(row.getId(), monitor, named, members, readAt));
+            }
         }
         return monitored;
     }

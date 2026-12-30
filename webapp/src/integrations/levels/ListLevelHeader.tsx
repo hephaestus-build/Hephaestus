@@ -1,4 +1,4 @@
-import { CalendarIcon, ListIcon, MapPinIcon } from "lucide-react";
+import { CalendarIcon, ListIcon, MapPinIcon, UserRoundIcon } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { WorkNoun } from "@/api/types.gen";
@@ -21,8 +21,11 @@ export interface ListLevelHeaderProps {
 	title: string;
 	/** How many rows the list holds, with the tool's noun for them. */
 	count?: { value: number; noun: WorkNoun };
-	/** The place that the list is narrowed to, with a link to its level. */
-	place?: { name: string; link?: ReactElement };
+	/**
+	 * The place that the list is narrowed to, or the person whose work it holds, with a link to its
+	 * level. The other of the two is in the path.
+	 */
+	narrowedTo?: { kind: "place" | "person"; name: string; link?: ReactElement };
 	/** The time that the list covers, in words: "This week", "23 to 29 December". */
 	period?: string;
 	/** Previous and next mark of the picture under the stack. */
@@ -42,7 +45,7 @@ export function ListLevelHeader({
 	mark,
 	title,
 	count,
-	place,
+	narrowedTo,
 	period,
 	step,
 	actions,
@@ -67,14 +70,14 @@ export function ListLevelHeader({
 										icon: ListIcon,
 										value: counted(count.value, count.noun.one, count.noun.many),
 									},
-							place === undefined
+							narrowedTo === undefined
 								? undefined
 								: {
-										label: "In",
-										icon: MapPinIcon,
+										label: narrowedTo.kind === "place" ? "In" : "By",
+										icon: narrowedTo.kind === "place" ? MapPinIcon : UserRoundIcon,
 										value: (
-											<InlineLink tone="muted" render={place.link}>
-												<bdi>{place.name}</bdi>
+											<InlineLink tone="muted" render={narrowedTo.link}>
+												<bdi>{narrowedTo.name}</bdi>
 											</InlineLink>
 										),
 									},

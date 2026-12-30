@@ -24,7 +24,7 @@ import { GitHubFiles, type GitHubFile } from "@/integrations/github/items/reposi
 import { ArrivalTarget } from "@/integrations/items/ArrivalTarget";
 import { filePart } from "@/integrations/items/file-part";
 import { ProviderLink } from "@/integrations/items/ProviderLink";
-import { commentLine, ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
+import { ReviewLines, type LineNotes } from "@/integrations/items/scm-conversation";
 import { reviewThreads, useReviewLines } from "@/integrations/items/ScmContent";
 import { displayHost } from "@/integrations/registry";
 import { address } from "@/lib/external-address";
@@ -40,6 +40,7 @@ import { State } from "./State";
 import { decisions, pulls, unseen } from "./states";
 import { Timestamp } from "./Timestamp";
 import { sidebarParts } from "./work-sidebar";
+import layout from "@/integrations/items/item-page.module.css";
 
 import p from "./WorkPage.module.css";
 import c from "@/integrations/github/foundations/Layouts.module.css";
@@ -66,22 +67,12 @@ export function commentAuthor(person: ProviderReference | undefined): GitHubActo
 	};
 }
 
-function useThreads(detail: GitHubDetail, onNavigate?: () => void, threadId?: string) {
+function useThreads(detail: GitHubDetail, onNavigate?: () => void) {
 	const now = new Date(useNow());
 	const changes = detail.work.type === "PULL_REQUEST" ? detail.changes : undefined;
 	const { findings, context } = useReviewLines(changes, undefined, () => null, onNavigate);
 	const threads = reviewThreads(
-		threadId === undefined
-			? detail
-			: {
-					...detail,
-					discussions: {
-						...detail.discussions,
-						threads: detail.discussions.threads.filter(
-							(thread) => thread.id === threadId || commentLine(changes, thread) !== undefined,
-						),
-					},
-				},
+		detail,
 		findings,
 		({ anchor, comments, outdated, resolved }, line) => {
 			const replies = comments.map(({ author, body, createdAt, url }) => ({
@@ -208,16 +199,20 @@ function StateLine({ detail, reference, now }: Shown) {
 		<span className={cn(s.line, s.muted)}>
 			{who}
 			{who !== false && (branches ? ` ${verb} ` : " opened this pull request")}
-			{hasTarget && (
-				<>
-					into <GitHubBranch name={targetBranch} />
-				</>
-			)}
-			{hasSource && (
-				<>
-					{" "}
-					from <GitHubBranch name={sourceBranch} />
-				</>
+			{branches && (
+				<span className={p.branches}>
+					{hasTarget && (
+						<>
+							into <GitHubBranch name={targetBranch} />
+						</>
+					)}
+					{hasSource && (
+						<>
+							{" "}
+							from <GitHubBranch name={sourceBranch} />
+						</>
+					)}
+				</span>
 			)}
 		</span>
 	);
@@ -285,7 +280,10 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 		return null;
 	}
 	return (
-		<div className={cn(c.sidebar, s.stack)}>
+		<aside
+			aria-label={detail.work.type === "PULL_REQUEST" ? "Pull request details" : "Issue details"}
+			className={cn(c.sidebar, s.stack)}
+		>
 			{reviewers.length > 0 && <GitHubReviewers people={reviewers} level={level} />}
 			{labels.length > 0 && (
 				<div className={s.stack}>
@@ -304,7 +302,7 @@ function Aside({ detail, level, links }: Pick<WorkPageProps, "detail" | "level" 
 				</div>
 			)}
 			{links && <div className={s.stack}>{links}</div>}
-		</div>
+		</aside>
 	);
 }
 
@@ -385,11 +383,7 @@ function FilesPanel({
 					<div className={cn(s.box, c.tree)}>
 						<GitHubFiles files={tree(changes.files)} />
 					</div>
-					<GitHubFilesChanged
-						files={changes.files}
-						notes={notes}
-						fileLink={partLink && ((path) => partLink(`file:${path}`))}
-					/>
+					<GitHubFilesChanged files={changes.files} notes={notes} partLink={partLink} />
 				</div>
 			)}
 		</>
@@ -420,8 +414,11 @@ export function WorkPage({
 	const Heading = `h${level}` as const;
 	const aside = <Aside detail={detail} level={level} links={links} />;
 	const conversation = (
-		<div className={p.columns}>
-			<div className={cn(s.stack, c.conversation)}>
+		<div className={layout.columns}>
+			<div className={layout.review}>
+				<ReviewLines value={context}>{review}</ReviewLines>
+			</div>
+			<div className={cn(layout.content, s.stack, c.conversation)}>
 				<Heading className="sr-only">Description</Heading>
 				<GitHubComment
 					comment={{
@@ -438,7 +435,7 @@ export function WorkPage({
 						),
 					}}
 				/>
-				<ReviewLines value={context}>{review}</ReviewLines>
+
 				{partial && <p className={s.muted}>Only some comments are available.</p>}
 				{unplaced}
 				{history}
@@ -516,13 +513,13 @@ export function WorkPage({
 export function WorkPart({
 	detail,
 	anchor,
-	threadId,
+	review,
 }: {
 	detail: GitHubDetail;
 	anchor: string;
-	threadId?: string;
+	review?: ItemParts["review"];
 }) {
-	const { notes, unplaced } = useThreads(detail, undefined, threadId);
+	const { notes, context } = useThreads(detail);
 	const part = filePart(anchor, detail.changes);
 	if (!part) {
 		return null;
@@ -546,7 +543,11 @@ export function WorkPart({
 						side && number !== undefined ? { side, startLine: number, endLine: number } : undefined,
 				}}
 			/>
-			{line && hasText(threadId) && unplaced}
+			{context && review && (
+				<div hidden>
+					<ReviewLines value={{ ...context, focus: line && { line, side } }}>{review}</ReviewLines>
+				</div>
+			)}
 		</div>
 	);
 }

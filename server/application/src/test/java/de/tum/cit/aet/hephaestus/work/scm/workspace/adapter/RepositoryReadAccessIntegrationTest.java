@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.Reposit
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadersProvider.ReaderListing;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOccurrenceDTO;
@@ -45,6 +46,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -499,6 +501,34 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         return userRepository.save(TestUserFactory.createUser(nativeIds.incrementAndGet(), login, provider));
     }
 
+    @Test
+    void shouldApplyEachFeatureLevelToTheReaderOfAPublicGitLabProject() {
+        connect(IdentityProviderType.GITLAB);
+        var project = repository(Repository.Visibility.PUBLIC);
+        var source = monitor(workspace, project);
+        jdbc.update(
+                "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
+                        + " public_observation_at = statement_timestamp(), " + WorkspaceTestFixtures.WITH_CURRENT_ACCESS
+                        + " WHERE workspace_id = ? AND id = ?",
+                id(workspace),
+                source.getId());
+        jdbc.update(
+                "UPDATE repository SET issues_access='DISABLED', merge_requests_access='PRIVATE' WHERE id = ?",
+                id(project));
+        var key = new RepositoryReadAccess.Source(source.getConnectionId(), id(project));
+        long account = accountId(reader);
+        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
+        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.FILES);
+        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of(id(reader), Permission.TRIAGE));
+        assertThat(access.features(id(workspace), account).get(key))
+                .containsExactlyInAnyOrder(Feature.CHANGES, Feature.FILES);
+        jdbc.update(
+                "UPDATE repository SET repository_access = NULL, merge_requests_access='ENABLED' WHERE id = ?",
+                id(project));
+        WorkspaceTestFixtures.completeListing(jdbc, id(project), Duration.ZERO, Map.of());
+        assertThat(access.features(id(workspace), account).get(key)).containsExactly(Feature.CHANGES);
+    }
+
     private Set<Long> confirmed() {
         return access.confirmedFor(id(workspace), accountId(reader));
     }
@@ -514,7 +544,10 @@ class RepositoryReadAccessIntegrationTest extends AbstractWorkspaceIntegrationTe
         repository.setVisibility(visibility);
         repository.setPrivate(visibility != Repository.Visibility.PUBLIC);
         repository.setDefaultBranch("main");
-        return repositories.save(repository);
+        var saved = repositories.saveAndFlush(repository);
+        if (provider.getType() == IdentityProviderType.GITLAB)
+            WorkspaceTestFixtures.enabledGitLabFeatures(jdbc, id(saved));
+        return saved;
     }
 
     private RepositoryToMonitor monitor(Workspace target, Repository repository) {

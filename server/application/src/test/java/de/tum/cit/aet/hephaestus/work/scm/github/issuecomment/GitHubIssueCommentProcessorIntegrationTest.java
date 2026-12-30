@@ -46,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -187,7 +188,6 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         testWorkspace.setWorkspaceSlug("test-workspace");
         testWorkspace.setDisplayName("Test Workspace");
         testWorkspace.resume();
-        testWorkspace.setPublicActivityEnabled(true);
         testWorkspace.setAccountLogin(TEST_ORG_LOGIN);
         testWorkspace.setAccountType(AccountType.ORG);
         testWorkspace = workspaceRepository.save(testWorkspace);
@@ -405,7 +405,9 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                             monitor.getId(),
                             monitor.getConnectionId(),
                             monitor.getProviderId(),
-                            testRepository.getId())));
+                            testRepository.getId(),
+                            Feature.ALL,
+                            false)));
             var range = new TimeRange(Instant.parse("2024-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:00Z"));
             var cursor = new ActivityWorkCursor(range.to(), range.to(), "");
             assertThat(activityQueries.findWork(

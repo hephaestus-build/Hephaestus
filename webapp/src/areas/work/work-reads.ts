@@ -17,6 +17,7 @@ export interface WorkQuery {
 	kind?: string;
 	state?: string;
 	stage?: "opened" | "review" | "merged";
+	lane?: "open" | "draft" | "changes" | "failed" | "review" | "merge" | "none";
 	waits?: "review" | "author" | "checks";
 	waitsFor?: string;
 	olderThan?: string;
@@ -26,10 +27,20 @@ export interface WorkQuery {
 
 export interface WorkItemsQuery extends WorkQuery {
 	cursor?: string;
+	sort?: "-lastEventAt" | "openedAt";
 	size?: number;
 }
 
-export type WorkGroupKey = "person" | "place" | "tool" | "kind" | "state" | "stage" | "day";
+export type WorkGroupKey =
+	| "person"
+	| "place"
+	| "tool"
+	| "kind"
+	| "state"
+	| "stage"
+	| "lane"
+	| "day"
+	| "week";
 export interface WorkCountsQuery extends WorkQuery {
 	by: WorkGroupKey[];
 }
@@ -46,8 +57,6 @@ export interface WorkCount {
 export interface WorkItemPage {
 	content: WorkListItem[];
 	nextCursor?: string;
-	total?: WorkCount;
-	asOf: Date;
 }
 export interface WorkCountGroup {
 	by: Partial<Record<WorkGroupKey, string>>;

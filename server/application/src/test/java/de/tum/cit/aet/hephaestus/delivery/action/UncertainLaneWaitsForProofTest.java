@@ -22,7 +22,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(2);
-    private static final ActionAdmission ADMISSION = new ActionAdmission("{\"WORK_COMMENT\":\"$\"}");
 
     @Autowired
     private AgentActions actions;
@@ -57,12 +56,12 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
         UUID newer = newerFirst ? first : second;
         UUID recheck = newerFirst ? second : first;
 
-        assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
-        var claim = store.claim(recheck, LEASE, ADMISSION).orElseThrow();
-        assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
+        assertThat(store.claim(newer, LEASE)).isEmpty();
+        var claim = store.claim(recheck, LEASE).orElseThrow();
+        assertThat(store.claim(newer, LEASE)).isEmpty();
         assertThat(store.settle(claim, new ActionResult.Done(null), ignored -> {}))
                 .isPresent();
-        assertThat(store.claim(newer, LEASE, ADMISSION)).isEmpty();
+        assertThat(store.claim(newer, LEASE)).isEmpty();
     }
 
     @ParameterizedTest
@@ -86,30 +85,32 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
                 .containsEntry("state", "UNCERTAIN")
                 .containsEntry("stop_reason", "WRITE_UNCONFIRMED")
                 .containsEntry("uncertainty_resolution", proof.name());
-        assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
+        assertThat(store.claim(newer, LEASE)).isPresent();
     }
 
     /** Nobody knows whether a removal that timed out arrived, and a new post does not need the answer. */
     @ParameterizedTest
-    @EnumSource(FeedbackSendAction.class)
+    @EnumSource(
+            value = FeedbackSendAction.class,
+            names = {"POST", "RETRACT"})
     void onlyAnUncertainRemovalLetsNewerWorkPass(FeedbackSendAction operation) {
         timeout(operation);
         UUID newer = enqueue(null);
 
-        assertThat(store.claim(newer, LEASE, ADMISSION).isPresent()).isEqualTo(operation == FeedbackSendAction.RETRACT);
+        assertThat(store.claim(newer, LEASE).isPresent()).isEqualTo(operation == FeedbackSendAction.RETRACT);
     }
 
     @Test
     void aProviderRefusalThatProvesNoWriteCanEndTheHead() {
         UUID older = enqueue(null);
         UUID newer = enqueue(null);
-        var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
+        var claim = store.claim(older, LEASE).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
         assertThat(store.settle(claim, new ActionResult.Failed(ActionStopReason.REJECTED), ignored -> {}))
                 .isPresent();
 
-        assertThat(store.claim(newer, LEASE, ADMISSION)).isPresent();
+        assertThat(store.claim(newer, LEASE)).isPresent();
     }
 
     private UUID timeout() {
@@ -118,7 +119,7 @@ class UncertainLaneWaitsForProofTest extends BaseIntegrationTest {
 
     private UUID timeout(FeedbackSendAction operation) {
         UUID older = enqueue(operation, null);
-        var claim = store.claim(older, LEASE, ADMISSION).orElseThrow();
+        var claim = store.claim(older, LEASE).orElseThrow();
         assertThat(store.beginWrite(claim, Duration.ZERO, () -> true, () -> true))
                 .isTrue();
         assertThat(store.settle(claim, new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED), ignored -> {}))

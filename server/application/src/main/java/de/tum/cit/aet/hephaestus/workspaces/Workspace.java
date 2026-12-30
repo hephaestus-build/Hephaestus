@@ -83,23 +83,22 @@ public class Workspace {
     private String displayName;
 
     /**
-     * When {@code true}, the dedicated public activity page can publish public repository activity.
-     * Defaults to {@code false} for privacy.
+     * The three stored choices of the public activity page. The page is removed, so nothing reads or changes them, and
+     * no migration drops them.
      */
     @Column(name = "public_activity_enabled", nullable = false)
+    @Setter(AccessLevel.NONE)
     @NotNull(message = "Public activity setting is required")
     @ColumnDefault("false")
     private Boolean publicActivityEnabled = false;
 
     @Column(name = "public_activity_search_engines", nullable = false)
+    @Setter(AccessLevel.NONE)
     @ColumnDefault("false")
     private boolean publicActivitySearchEngines;
 
-    /**
-     * Whether the public page lists contributors who have no account that chose to show. Off by default: the page
-     * then counts them without naming them (GDPR Art. 25(2), data protection by default).
-     */
     @Column(name = "public_activity_contributors_without_account", nullable = false)
+    @Setter(AccessLevel.NONE)
     @ColumnDefault("false")
     private boolean publicActivityContributorsWithoutAccount;
 
@@ -209,7 +208,7 @@ public class Workspace {
         return kind == WorkspaceKind.PERSONAL;
     }
 
-    /** Builds an active team workspace. Public activity stays off until an admin turns it on. */
+    /** Builds an active team workspace. */
     public static Workspace create(
             String slug, String displayName, @Nullable String accountLogin, @Nullable AccountType accountType) {
         if ((accountLogin == null) != (accountType == null) || (accountLogin != null && accountLogin.isBlank())) {
@@ -218,7 +217,6 @@ public class Workspace {
         var workspace = new Workspace();
         workspace.workspaceSlug = slug;
         workspace.displayName = displayName;
-        workspace.publicActivityEnabled = false;
         workspace.accountLogin = accountLogin;
         workspace.accountType = accountType;
         return workspace;

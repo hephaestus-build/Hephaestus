@@ -14,6 +14,7 @@ import {
 	places,
 	savedCheckIn,
 	storedRun,
+	teamReviewRequest,
 } from "../state.ts";
 
 type Workspace = Awaited<ReturnType<typeof everyRecord>>;
@@ -124,7 +125,9 @@ export async function twoPeople(
 		const { text } = await owner.request("GET", `${place}/practices/items`);
 		return text.includes(titles.second) ? true : undefined;
 	});
-	for (const { userId } of [base.mergeRequest, mergeRequest]) {
+	for (const request of [base.mergeRequest, mergeRequest]) {
+		await teamReviewRequest(asString(base.values.teamAtProvider, "team"), request);
+		const { userId } = request;
 		const automation = `${place}/activity/people/${userId}/automation`;
 		await owner.json("PATCH", `${automation}?treatAsAutomation=true`);
 	}

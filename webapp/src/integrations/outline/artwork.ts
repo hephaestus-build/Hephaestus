@@ -112,7 +112,15 @@ export const adapter = {
 				const blocks = anchor.startsWith("passage:")
 					? passageUnder(outline.text ?? "", anchor.slice("passage:".length))
 					: undefined;
-				return blocks && createElement(DocumentPassage, { blocks, level: parts.level });
+				return (
+					blocks &&
+					createElement(DocumentPassage, {
+						blocks,
+						level: parts.level,
+						documentText: outline.text ?? "",
+						review: parts.review,
+					})
+				);
 			},
 		};
 	},

@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
+import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
@@ -209,13 +210,13 @@ class ScmPlaces implements PlaceReader {
             ScmReferences.Page page,
             Map<String, Node> nodes,
             Map<Long, Map<String, Node>> byPath) {
-        var readable = access.confirmedByConnection(workspaceId, accountId);
-        if (readable.values().stream().allMatch(Set::isEmpty)) return;
+        var readable = access.features(workspaceId, accountId);
+        if (readable.isEmpty()) return;
         var states = monitors.findByWorkspaceId(workspaceId).stream()
                 .collect(Collectors.toMap(RepositoryToMonitor::getId, Function.identity()));
         repositories.findMonitoredRepositories(workspaceId).stream()
                 .filter(row ->
-                        readable.getOrDefault(row.getConnectionId(), Set.of()).contains(row.getId()))
+                        readable.containsKey(new RepositoryReadAccess.Source(row.getConnectionId(), row.getId())))
                 .sorted(Comparator.comparing(MonitoredRepositoryRow::getNameWithOwner)
                         .thenComparingLong(MonitoredRepositoryRow::getMonitorId))
                 .forEach(row -> {
@@ -364,10 +365,21 @@ class ScmPlaces implements PlaceReader {
         var hidden = members.findHiddenUserIdsByWorkspaceId(workspaceId);
         var page = references.page(workspaceId);
         var result = new LinkedHashMap<Long, Person>();
-        for (var entry : access.confirmedByConnection(workspaceId, accountId).entrySet()) {
-            if (entry.getValue().isEmpty()) continue;
+        var granted = access.features(workspaceId, accountId);
+        var sources =
+                granted.keySet().stream().collect(Collectors.groupingBy(RepositoryReadAccess.Source::connectionId));
+        for (var entry : sources.entrySet()) {
             var connection = page.onConnection(entry.getKey());
-            for (var row : places.actors(workspaceId, entry.getValue().toArray(Long[]::new))) {
+            var issues = entry.getValue().stream()
+                    .filter(key -> granted.getOrDefault(key, Set.of()).contains(Feature.ISSUES))
+                    .map(RepositoryReadAccess.Source::repositoryId)
+                    .toArray(Long[]::new);
+            var changes = entry.getValue().stream()
+                    .filter(key -> granted.getOrDefault(key, Set.of()).contains(Feature.CHANGES))
+                    .map(RepositoryReadAccess.Source::repositoryId)
+                    .toArray(Long[]::new);
+            if (issues.length == 0 && changes.length == 0) continue;
+            for (var row : places.actors(workspaceId, entry.getKey(), issues, changes)) {
                 if (!hidden.contains(row.getUserId()) && connection.sources().containsKey(row.getProviderId()))
                     result.computeIfAbsent(row.getUserId(), ignored -> person(row, connection));
             }

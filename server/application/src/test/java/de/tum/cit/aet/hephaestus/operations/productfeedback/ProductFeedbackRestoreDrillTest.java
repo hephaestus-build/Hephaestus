@@ -348,7 +348,7 @@ class ProductFeedbackRestoreDrillTest extends AbstractProductFeedbackFilingInteg
 
     /** The barrier covers the whole instance. Set aside earlier tests' live rows as RestoreReconcileTest does. */
     private Instant hold(UUID id) {
-        Instant heldSince = ActionTestSupport.raiseBarrier(context, context.getBean(FileIssueAdapter.class));
+        Instant heldSince = ActionTestSupport.raiseBarrier(context);
         jdbc.update("""
                 UPDATE agent_action SET restore_outcome = 'REPEATS', check_after = NULL
                  WHERE restore_outcome = 'PENDING' AND id <> ?

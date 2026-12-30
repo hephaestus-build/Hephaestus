@@ -1,9 +1,10 @@
 import { expect } from "storybook/test";
 import preview from "#.storybook/preview";
 import type { WorkItem } from "@/api/types.gen";
-import { pull, sam, unavailable } from "@/integrations/items/token-examples";
+import { pull, openPull, merge, sam, unavailable } from "@/integrations/items/token-examples";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { minutesBefore } from "@/stories/story-clock";
+import type { WorkListItem } from "./work-list-item";
 import { WorkRow, WorkReference, WorkCard } from "./WorkRow";
 
 const change = {
@@ -48,6 +49,7 @@ export const Default = meta.story({
 		await expect(await canvas.findByText("Review requested")).toBeVisible();
 		await expect(canvas.getByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("atlas/web#18")).toBeVisible();
+		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
 			"href",
 			"#work-change-18",
@@ -57,10 +59,15 @@ export const Default = meta.story({
 	},
 });
 export const InRepository = meta.story({
-	args: { hidePlace: true, item: { ...change, reviewDecision: "CHANGES_REQUESTED" } },
+	args: {
+		hideTime: true,
+		hidePlace: true,
+		item: { ...change, reviewDecision: "CHANGES_REQUESTED" },
+	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Changes requested")).toBeVisible();
 		await expect(canvas.getByText("#18")).toBeVisible();
+		await expect(canvas.queryByText(/^Updated/u)).toBeNull();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},
 });
@@ -132,5 +139,103 @@ export const ReferenceOnly = meta.story({
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByRole("link")).toHaveAttribute("href", "#work-short");
 		await expect(canvas.queryByText("Review requested")).toBeNull();
+	},
+});
+
+const listed = {
+	id: "work-18",
+	tool: "github",
+	kind: pull.kind,
+	reference: openPull,
+	place: "github.repository.19",
+	state: "open",
+	draft: true,
+	labels: [{ name: "routes", color: "0e8a16" }],
+	people: [
+		{
+			role: "author",
+			person: { key: "member.7", name: "Sam", account: { ...sam, origin: pull.origin } },
+		},
+		{
+			role: "reviewer",
+			person: {
+				key: "member.8",
+				name: "Jo",
+				account: { ...sam, id: "jo", title: "Jo", origin: pull.origin },
+			},
+		},
+		{
+			role: "assignee",
+			person: {
+				key: "member.9",
+				name: "Kit",
+				account: { ...sam, id: "kit", title: "Kit", origin: pull.origin },
+			},
+		},
+	],
+	openedAt: minutesBefore(420),
+	lastEventAt: minutesBefore(5),
+	sourceBranch: "save-route",
+	targetBranch: "main",
+	milestone: "April",
+	commentCount: 3,
+} satisfies WorkListItem;
+const links = {
+	placeLink: (key: string) => <a href={`#place-${key}`} />,
+	personLink: (key: string) => <a href={`#person-${key}`} />,
+};
+export const InWorkList = meta.story({
+	args: { ...links, item: listed },
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("routes")).toBeVisible();
+		await expect(canvas.getByLabelText(/Draft/u)).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
+			"href",
+			"#work-work-18",
+		);
+		for (const [name, target] of [
+			["atlas/web", "place-github.repository.19"],
+			["Sam", "person-member.7"],
+			["Jo", "person-member.8"],
+			["Kit", "person-member.9"],
+		] as const) {
+			await expect(canvas.getByRole("link", { name })).toHaveAttribute("href", `#${target}`);
+		}
+		await expect(canvas.getByText("3 comments")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const ListedMergeRequest = meta.story({
+	globals: { viewport: { value: "reflow" }, theme: "dark" },
+	args: {
+		...links,
+		item: {
+			...listed,
+			tool: "gitlab",
+			reference: merge,
+			place: "gitlab.project.27",
+			state: "opened",
+			draft: false,
+			commentCount: 0,
+			labels: [{ name: "area::map" }],
+			people: [{ role: "author", person: { key: "member.7", name: "Sam", account: sam } }],
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(await canvas.findByText("map")).toBeVisible();
+		await expect(canvas.getByRole("img", { name: "Merge request · Open" })).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "atlas/web" })).toHaveAttribute(
+			"href",
+			"#place-gitlab.project.27",
+		);
+		await expect(canvas.getByText("0 comments")).toBeVisible();
+		await expectNoPageOverflow();
+	},
+});
+export const WithheldListItem = meta.story({
+	args: { ...links, item: { ...listed, reference: { ...openPull, availability: "HIDDEN" } } },
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await expect(canvas.queryByText(/Save the last stop|Sam|routes/u)).toBeNull();
 	},
 });

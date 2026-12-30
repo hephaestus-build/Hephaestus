@@ -53,12 +53,13 @@ export const Default = meta.story({
 		await expect(rest).toEqual([]);
 		// A subsection at the one weight every layer 1 subsection uses (`Section size="sm"`).
 		await expect(requested).toHaveStyle({ fontWeight: "500" });
-		// Approved and requested on one pull request of six reviewers: four faces, then the rest.
-		const reviewers = canvas.getAllByRole("list", { name: "Reviewers" });
-		await expect(reviewers.some((list) => list.textContent.includes("+2"))).toBe(true);
+		// Each row is its tool's own: the review that is asked for stands in the tool's words.
+		const asked = await canvas.findAllByText("Review requested");
+		await expect(asked.length).toBeGreaterThan(0);
+		// A reviewer's own verdict stands on the face, also where the decision of the whole differs.
 		await expect(
-			canvas.getByRole("img", { name: /Bob Brenner.*requested changes/u }),
-		).toBeVisible();
+			canvas.getAllByRole("img", { name: "Bob Brenner: Changes requested" }).length,
+		).toBeGreaterThan(0);
 		// What waits on others is folded, with its count, until asked for.
 		const waiting = canvas.getByRole("button", { name: /Waiting on others/u });
 		await expect(waiting).toHaveAccessibleName("Waiting on others · 7");
@@ -166,9 +167,8 @@ export const GitLab = meta.story({
 			canvas.getByRole("heading", { name: "Review requested 2 merge requests" }),
 		).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Approved 1 merge request" })).toBeVisible();
-		await expect(canvas.getAllByRole("link", { name: /!\d+.*pipelines/u }).length).toBeGreaterThan(
-			0,
-		);
+		const numbered = await canvas.findAllByText(/^aet\/pipelines!\d+$/u);
+		await expect(numbered.length).toBeGreaterThan(0);
 	},
 });
 

@@ -75,10 +75,10 @@ export const adapter = {
 		return {
 			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: figma }),
 			// `section:<sectionId>` is one section. `sticky:<elementId>` is one sticky note in its section.
-			renderPart(anchor: string) {
+			renderPart(anchor: string, { review }: ItemParts) {
 				const part = boardPart(anchor, figma);
 				return part
-					? createElement(BoardPart, { section: part.section, elementId: part.sticky?.id })
+					? createElement(BoardPart, { section: part.section, elementId: part.sticky?.id, review })
 					: undefined;
 			},
 		};

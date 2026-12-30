@@ -146,7 +146,6 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
         workspace.setWorkspaceSlug("hephaestus-test-gitlab");
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
-        workspace.setPublicActivityEnabled(true);
         workspace.setAccountLogin("hephaestustest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);

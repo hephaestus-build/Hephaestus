@@ -8,7 +8,9 @@ BEGIN
                    split_part(stored.name, ':', 1)
             FROM (VALUES ('POST'), ('READBACK'), ('EDIT'), ('RETRACT')) AS message (operation)
             CROSS JOIN (VALUES ('ADMITTED'), ('EXECUTING'), ('EXECUTING:started'), ('DONE:started'),
-                               ('UNCERTAIN:started'), ('FAILED'), ('CANCELLED')) AS stored (name)),
+                               ('UNCERTAIN:started'), ('FAILED'), ('CANCELLED')) AS stored (name)
+            WHERE message.operation NOT IN ('EDIT', 'READBACK')
+               OR split_part(stored.name, ':', 1) NOT IN ('ADMITTED', 'EXECUTING')),
         actual AS (
             SELECT idempotency_key::text, kind::text, operation::text, state::text
             FROM agent_action WHERE workspace_id = 983110)

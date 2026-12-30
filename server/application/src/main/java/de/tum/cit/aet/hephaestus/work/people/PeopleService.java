@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.ProviderIdentityRefDTO;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -15,20 +14,15 @@ import de.tum.cit.aet.hephaestus.work.spi.PlaceReader;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Member;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Person;
 import de.tum.cit.aet.hephaestus.work.spi.PlaceReader.Place;
-import de.tum.cit.aet.hephaestus.workspaces.MembershipViews;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -46,11 +40,10 @@ public class PeopleService {
             Comparator.comparing(PeopleService::name).thenComparing(PersonDTO::key);
 
     private final WorkPlaces places;
-    private final MembershipViews memberships;
-    private final Removals removals;
+    private final PersonKeys keys;
 
     static String memberKey(long accountId) {
-        return "member." + accountId;
+        return PersonKeys.ofMember(accountId);
     }
 
     public CursorPageDTO<PersonDTO> page(
@@ -86,6 +79,14 @@ public class PeopleService {
                 .orElseThrow(() -> new EntityNotFoundException("Person", key));
     }
 
+    /** The accounts that the key names for this reader. Empty for a person that the reader may not see. */
+    public List<Visible> accounts(long workspaceId, long accountId, String key) {
+        return all(places.seen(workspaceId, accountId)).stream()
+                .filter(person -> person.key().equals(key))
+                .flatMap(person -> person.accounts().stream().map(PersonAccountDTO::reference))
+                .toList();
+    }
+
     /** The same answer for a place that is not there and for one that the reader may not see. */
     static Place requirePlace(List<Place> places, String key) {
         return places.stream()
@@ -106,33 +107,27 @@ public class PeopleService {
     private record Account(Person person, List<PersonPlaceDTO> places) {}
 
     private List<PersonDTO> all(WorkPlaces.Seen seen) {
-        var members = memberships.shown(seen.workspaceId());
         var rosters = seen.members();
         var active = seen.people();
-        var withheld = new HashSet<>(memberships.hidden(seen.workspaceId()));
-        withheld.addAll(removals.removedAccounts(Stream.of(
-                        members.keySet().stream(),
-                        rosters.stream().map(Member::person).map(Person::accountId),
-                        active.stream().map(Person::accountId))
-                .flatMap(ids -> ids)
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet())));
+        var standing = keys.standing(
+                seen.workspaceId(),
+                Stream.concat(rosters.stream().map(Member::person), active.stream())
+                        .toList());
         var drafts = new LinkedHashMap<String, Draft>();
-        members.forEach((id, member) -> {
-            if (!withheld.contains(id))
+        standing.members().forEach((id, member) -> {
+            if (!standing.withheld().contains(id))
                 drafts.put(memberKey(id), new Draft(memberKey(id), member, new LinkedHashMap<>()));
         });
         for (var membership : rosters) {
-            if (isShown(membership.person(), withheld))
-                account(drafts, membership.person()).places().add(place(membership));
+            var key = standing.key(membership.person());
+            if (key != null) account(drafts, key, membership.person()).places().add(place(membership));
         }
-        for (var person : active) if (isShown(person, withheld)) account(drafts, person);
+        for (var person : active) {
+            var key = standing.key(person);
+            if (key != null) account(drafts, key, person);
+        }
         for (var draft : drafts.values()) if (draft.member() != null) addLinked(draft, draft.member());
         return drafts.values().stream().map(PeopleService::person).toList();
-    }
-
-    private static boolean isShown(Person person, Set<Long> withheld) {
-        return person.accountId() == null || !withheld.contains(person.accountId());
     }
 
     private static PersonPlaceDTO place(Member membership) {
@@ -144,11 +139,8 @@ public class PeopleService {
                 membership.expiresAt());
     }
 
-    private static Account account(Map<String, Draft> drafts, Person person) {
-        var member = person.accountId() == null ? null : drafts.get(memberKey(person.accountId()));
-        var draft = member != null
-                ? member
-                : drafts.computeIfAbsent(person.key(), key -> new Draft(key, null, new LinkedHashMap<>()));
+    private static Account account(Map<String, Draft> drafts, String key, Person person) {
+        var draft = drafts.computeIfAbsent(key, ignored -> new Draft(key, null, new LinkedHashMap<>()));
         return draft.accounts().computeIfAbsent(person.key(), ignored -> new Account(person, new ArrayList<>()));
     }
 

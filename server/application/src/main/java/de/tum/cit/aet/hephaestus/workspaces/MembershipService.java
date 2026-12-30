@@ -6,13 +6,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.HumanAccountRefusedException;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.workspaces.audit.WorkspaceAuditSnapshots;
-import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
-import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
 import java.time.Clock;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -33,12 +29,10 @@ public class MembershipService {
     private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
     private final MembershipAudit audit;
-    private final WorkspaceAccessService access;
     private final ProviderMembershipService providerMemberships;
     private final Clock clock;
     private final MembershipDecisions decisions;
     private final MembershipSearch memberSearch;
-    private final PublicActivityPolicy publicActivityPolicy;
 
     /**
      * The account of a human provider user, created unclaimed if needed. A refusal throws, and does not mark the
@@ -207,31 +201,6 @@ public class MembershipService {
             }
         }
         return ids.map(id -> Objects.requireNonNull(rows.get(id)));
-    }
-
-    /**
-     * Whether each current member answered the public activity question here, by account, for a workspace admin where
-     * the workspace publishes public activity. Anyone else reads nothing, and a former member is no longer asked here.
-     */
-    @Transactional(readOnly = true)
-    public Map<Long, Boolean> publicActivityAnswered(long workspaceId, Collection<Membership> members) {
-        var current =
-                members.stream().filter(member -> member.getLeftAt() == null).toList();
-        if (current.isEmpty() || !access.isAdmin() || !publishesPublicActivity(workspaceId)) return Map.of();
-        Map<Long, Boolean> answered = new HashMap<>();
-        for (var member : current) {
-            answered.put(Objects.requireNonNull(member.getAccountId()), member.isPublicActivitySeen());
-        }
-        return answered;
-    }
-
-    private boolean publishesPublicActivity(long workspaceId) {
-        return publicActivityPolicy.allowed()
-                && workspaces
-                        .findById(workspaceId)
-                        .filter(workspace -> workspace.getStatus() == Workspace.WorkspaceStatus.ACTIVE
-                                && Boolean.TRUE.equals(workspace.getPublicActivityEnabled()))
-                        .isPresent();
     }
 
     private Workspace lockForMembershipChange(Long workspaceId) {

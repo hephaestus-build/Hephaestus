@@ -77,10 +77,7 @@ public enum FeedbackStopReason {
     DEADLINE_PASSED,
     /** A restore check held the copy past its deadline. */
     RESTORE_HELD,
-    /**
-     * The quiet edit was not sent: its lineage's oldest revision passed the retention cutoff after the edit was decided
-     * (ADR 0184 rule 5). The next review posts new feedback instead.
-     */
+    /** Hephaestus withheld the edit or a restore found a different post. */
     LINEAGE_CLOSED,
     /**
      * Another account than the workspace's current one wrote the comment, so Hephaestus did not change it. After a

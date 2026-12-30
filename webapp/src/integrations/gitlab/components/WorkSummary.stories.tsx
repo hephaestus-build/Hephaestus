@@ -51,8 +51,9 @@ export const Default = meta.story({
 
 /** A list of one project leaves the project out of each row. */
 export const InProject = meta.story({
-	args: { hidePlace: true },
+	args: { hidePlace: true, hideTime: true },
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/^updated/u)).toBeNull();
 		await expect(canvas.getByText("!18", { exact: true })).toBeVisible();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},

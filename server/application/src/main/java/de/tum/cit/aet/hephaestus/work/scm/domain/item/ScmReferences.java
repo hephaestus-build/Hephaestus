@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Noun;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Origin;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference.Visible;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
-import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.WorkReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -77,24 +76,6 @@ public class ScmReferences {
         private final Map<Long, Long> owners;
         private final WorkReferences words;
         private final @Nullable Long connectionId;
-
-        /** Keep the grant for lookup, but use its public alias on every reference, including people and places. */
-        public Page published(SystemSecrets secrets) {
-            var groups = new HashMap<Long, Map<Long, Source>>();
-            sources.forEach((provider, imports) -> {
-                var entries = new HashMap<Long, Source>();
-                imports.forEach((id, source) -> entries.put(
-                        id,
-                        new Source(
-                                id,
-                                source.kind(),
-                                source.origin().published(secrets),
-                                source.server(),
-                                source.manifest())));
-                groups.put(provider, entries);
-            });
-            return new Page(groups, owners, words, connectionId);
-        }
 
         public Page onConnection(long id) {
             return new Page(sources, owners, words, id);
