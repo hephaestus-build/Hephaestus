@@ -14,8 +14,10 @@ import type {
 	Workflow,
 } from "#src/contract/kit.ts";
 import { investigate, tools } from "#src/investigate.ts";
-import { parseAnswer, read as readSchema } from "#src/schema.ts";
+import { quote as quoteSchema, parseAnswer, read as readSchema } from "#src/schema.ts";
+import questions from "./workflows/asks-answerable-questions.ts";
 import dependencies from "./workflows/changes-dependencies-deliberately.ts";
+import issue from "./workflows/closed-issue-outcome-recorded.ts";
 import subjects from "./workflows/commit-subjects-explain-each-change.ts";
 import atomic from "./workflows/commits-are-atomic-and-cohesive.ts";
 import standard from "./workflows/default.ts";
@@ -23,6 +25,7 @@ import deferred from "./workflows/defers-review-asks-into-tracked-work.ts";
 import comments from "./workflows/engaging-with-inline-review-comments.ts";
 import links from "./workflows/links-the-change-to-its-issue.ts";
 import plans from "./workflows/plans-the-work-in-an-issue-first.ts";
+import decisions from "./workflows/published-decisions-name-the-alternatives.ts";
 
 const failure = new Error("Model unavailable");
 const pin: Pin = {
@@ -109,7 +112,7 @@ const each: Kit["each"] = async (_name, items, body) =>
 async function run(
 	workflow: Workflow,
 	sources: Sources,
-	reply?: (call: Call) => Answer | undefined,
+	reply?: (call: Call) => unknown,
 	targets = [target],
 	skippedMatch = false,
 ) {
@@ -119,9 +122,7 @@ async function run(
 	const answer = { jsonSchema: {}, parse: parseAnswer };
 	const quotes = {
 		jsonSchema: {},
-		parse(): readonly Quote[] {
-			throw new Error("Unexpected quote extraction");
-		},
+		parse: (value: unknown) => quoteSchema.array().parse(value),
 	};
 	const kit: Kit = {
 		pin,
@@ -175,7 +176,9 @@ async function run(
 			const pages = (options.evidence ?? []).flatMap((read) => read.pages);
 			const call = { name, prompt, pages, tools: options.tools, focus: options.focus ?? [] };
 			calls.push(call);
-			const result = reply?.(call) ?? verdict(pages[0] ?? record);
+			const result =
+				reply?.(call) ??
+				(Object.is(options.schema, quotes) ? pages.map(quote) : verdict(pages[0] ?? record));
 			const value = options.schema.parse(result);
 			const problem = options.check?.(value);
 			if (problem !== undefined) {
@@ -207,8 +210,21 @@ async function run(
 		reads,
 	};
 }
+const allWorkflows = [
+	decisions,
+	issue,
+	questions,
+	comments,
+	subjects,
+	standard,
+	plans,
+	links,
+	atomic,
+	deferred,
+	dependencies,
+];
 await test("a missing capture cannot pass any shipped check", async () => {
-	for (const key of [comments, subjects, standard, plans, links, atomic, deferred, dependencies]) {
+	for (const key of allWorkflows) {
 		const missing = Object.fromEntries(
 			["record", "commits", "discussion", "issues", "change", "document", "decisions"].map(
 				(scope) => [scope, "withheld"],
@@ -398,17 +414,15 @@ await test("supply the earlier retry evidence alongside later fallback and conti
 await test("a later complete receipt cannot restore a skipped match on an earlier page", async () => {
 	const body = page("item/description.md", "First");
 	const continuation = page("second", "Last");
-	for (const workflow of [
-		comments,
-		subjects,
-		standard,
-		plans,
-		links,
-		atomic,
-		deferred,
-		dependencies,
-	]) {
-		const result = await run(workflow, { record: [body, continuation] }, undefined, [target], true);
+	for (const workflow of allWorkflows) {
+		const parts = [body, continuation];
+		const result = await run(
+			workflow,
+			{ record: parts, discussion: parts, document: parts, change: parts },
+			undefined,
+			[target],
+			true,
+		);
 		assert.equal(result.outcome, "partial");
 		assert.equal(result.calls.length, 0);
 	}
@@ -506,5 +520,88 @@ await test("compare against the first authored date only if every commit is date
 		const prompt = result.calls[0]?.prompt ?? "";
 		assert.ok(prompt.includes(`"openedNoLaterThanFirstCommit":${JSON.stringify(expected)}`));
 		assert.match(prompt, /"unresolved":\[4\],"otherRepositories":\["other"\]/u);
+	}
+});
+
+await test("each question problem and example must start with the target author's own turn", async () => {
+	const own = page("question", "Where should I look?");
+	const reply = page("answer", "In settings.", "peer");
+	const discussion = [own, reply];
+	const pass = await run(questions, { discussion });
+	assert.deepEqual(pass.calls.at(-1)?.pages, discussion);
+	assert.deepEqual(pass.calls.at(-1)?.focus, discussion.map(quote));
+	const missing = await run(questions, { discussion: [reply] });
+	assert.equal(missing.outcome, "partial");
+	for (const bad of [
+		verdict(reply, true),
+		{
+			kind: "result",
+			judgment: {
+				outcome: "MET",
+				summary: "OK",
+				example: quote(reply),
+				evidence: [{ kind: "observed", statement: "OK", quotes: [quote(own)] }],
+			},
+		},
+	]) {
+		const rejected = await run(questions, { discussion }, (call) =>
+			call.name === "judge" ? bad : undefined,
+		);
+		assert.equal(rejected.branches[0]?.ok, false);
+	}
+});
+await test("check each document problem against the body and preserve cross-section reasons", async () => {
+	const body = page("item/document.md", "We picked A.");
+	const reason = {
+		...page("item/document.md", "B costs more."),
+		from: 2,
+		to: 2,
+		receipt: "second",
+		id: "next",
+	};
+	const title = page("item/title", "Decision");
+	const document = [title, body, reason];
+	const pass = await run(decisions, { document }, (call) =>
+		call.name === "judge" ? verdict(body) : undefined,
+	);
+	assert.equal(pass.outcome, "MET");
+	assert.deepEqual(pass.calls.at(-1)?.focus, document.map(quote));
+	for (const bad of [verdict(title), verdict(title, true)]) {
+		const invalid = await run(decisions, { document }, (call) =>
+			call.name === "judge" ? bad : undefined,
+		);
+		assert.equal(invalid.branches[0]?.ok, false);
+	}
+	const lost = await run(decisions, { document }, (call) => {
+		if (call.name === "excerpt" && call.pages[0] === reason) {
+			throw failure;
+		}
+	});
+	assert.equal(lost.outcome, "partial");
+	const direct = await run(decisions, { document: [body] });
+	assert.equal(direct.calls.length, 1);
+});
+await test("open and unknown issues need no discussion, closed outcomes cite the body or discussion", async () => {
+	for (const [state, expected] of [
+		["OPEN", "DOES_NOT_APPLY"],
+		["UNKNOWN", "COULD_NOT_DETERMINE"],
+	] as const) {
+		const result = await run(issue, {
+			record: [page("record", { state })],
+			discussion: "withheld",
+		});
+		assert.equal(result.outcome, expected);
+		assert.equal(result.calls.length, 0);
+	}
+	const state = page("record", { state: "CLOSED" });
+	const body = page("item/description.md", "[x] restore");
+	const later = page("comment", "Correction. The fix was reverted.");
+	const sources = { record: [state, body], discussion: [later] };
+	for (const evidence of [state, body, later]) {
+		const result = await run(issue, sources, (call) =>
+			call.name === "judge" ? verdict(evidence) : undefined,
+		);
+		assert.equal(result.branches[0]?.ok, evidence !== state);
+		assert.deepEqual(result.calls.at(-1)?.pages, [state, body, later]);
 	}
 });
