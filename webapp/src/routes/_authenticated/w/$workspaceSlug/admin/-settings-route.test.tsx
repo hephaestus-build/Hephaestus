@@ -1657,14 +1657,15 @@ describe("instance administrator workspace settings", () => {
 			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
 			expect(document.activeElement).toBe(retry);
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
+			section.getByRole("switch", { name: "Publish the page" });
+			section.getByText("These settings may be out of date");
 		} finally {
 			recovered.resolve();
 			held.resolve();
 		}
 
 		await section.findByRole("switch", { name: "Publish the page" });
-		expect(retry.isConnected).toBe(false);
+		await waitFor(() => expect(retry.isConnected).toBe(false));
 		expect(section.queryByRole("button", { name: /Retry/u })).toBeNull();
 	});
 
@@ -1708,17 +1709,17 @@ describe("instance administrator workspace settings", () => {
 			expect(section.getByRole("button", { name: "Retrying…" })).toBe(retry);
 			expect(document.activeElement).toBe(retry);
 			expect(retry.getAttribute("aria-disabled")).toBe("true");
-			section.getByRole("switch", { name: "Publish the page" });
+			expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
 		} finally {
 			held.resolve();
 		}
 
-		await section.findByText("You do not have access to the public activity page settings");
-		expect(retry.isConnected).toBe(false);
+		section.getByText("You do not have access to the public activity page settings");
+		await waitFor(() => expect(retry.isConnected).toBe(false));
 		expect(section.queryByRole("switch", { name: "Publish the page" })).toBeNull();
 	});
 
-	it("keeps a save pending while the refresh Retry holds the settings", async () => {
+	it("keeps a save pending while the settings refresh", async () => {
 		serveTarget();
 		serveRead("*/admin/settings/public-activity", { status: 200, body: { allowed: true } });
 		const body = { enabled: true, allowSearchEngines: false, contributorsWithoutAccount: false };
@@ -1758,7 +1759,7 @@ describe("instance administrator workspace settings", () => {
 			await user.click(searchEngines);
 			await waitFor(() => expect(writes).toHaveLength(1));
 			await user.click(searchEngines);
-			// The held view still shows the save in flight, so a second press sends nothing.
+			// A second press cannot repeat the save in flight.
 			expect(writes).toStrictEqual([{ allowSearchEngines: true }]);
 		} finally {
 			saved.resolve();

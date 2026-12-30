@@ -1,4 +1,4 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
 
 import {
@@ -21,11 +21,11 @@ import type {
 	PublicActivityChange,
 	WorkspacePublicActivityState,
 } from "@/areas/workspaces/admin/settings/WorkspacePublicActivitySettings";
-import { useRetryView } from "@/hooks/use-retry-view";
 import { combineReadFailures, panelState } from "@/lib/panel-state";
 import { problemIsRetryable, problemDetailOf } from "@/lib/problem-detail";
 import { invalidateWorkspaceReads } from "@/runtime/tanstack-query/invalidate-workspace-reads";
 import { MEMBER_VISIBILITY_READS } from "@/runtime/tanstack-query/member-visibility-reads";
+import { retainedRead, retainedReadFailure } from "@/runtime/tanstack-query/retained-read";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 /**
@@ -52,12 +52,12 @@ export function useWorkspacePublicActivity({
 		enabled: workspaceSlug !== undefined && live === undefined && workspaceStatus !== undefined,
 	});
 	useQueryReadRefusal(policyOptions.queryKey, policyQuery.isError, policyQuery.error);
-	const publicationPolicy = lastRead(policyQuery);
+	const publicationPolicy = retainedRead(policyQuery);
 	const path = { workspaceSlug: workspaceSlug ?? "" };
 	const settingsOptions = getWorkspacePublicActivitySettingsOptions({ path });
 	const settings = useQuery({ ...settingsOptions, enabled: workspaceSlug !== undefined });
 	useQueryReadRefusal(settingsOptions.queryKey, settings.isError, settings.error);
-	const current = lastRead(settings);
+	const current = retainedRead(settings);
 	const hiddenContributorsOptions = listHiddenContributorsOptions({ path });
 	const hiddenContributors = useQuery({
 		...hiddenContributorsOptions,
@@ -124,14 +124,14 @@ export function useWorkspacePublicActivity({
 	};
 
 	// A failed background read keeps the last restoration controls only while it can be retried.
-	const contributors = lastRead(hiddenContributors);
+	const contributors = retainedRead(hiddenContributors);
 	const hiddenPeopleState: WorkspaceHiddenPeopleState =
 		contributors.data === undefined
 			? panelState(hiddenContributors, (people) => ({ status: "ready" as const, people }))
 			: {
 					status: "ready" as const,
 					people: contributors.data,
-					refreshFailure: contributors.refreshFailure,
+					refreshFailure: retainedReadFailure(contributors.state),
 				};
 
 	const publication =
@@ -141,37 +141,27 @@ export function useWorkspacePublicActivity({
 		workspaceStatus !== undefined
 			? publicationPolicy.data.allowed && workspaceStatus === "ACTIVE" && current.data.enabled
 			: undefined);
-	// A save in flight is not a read, so a held view always shows the save as it is now.
-	const savePending =
-		update.isPending && update.variables.path.workspaceSlug === workspaceSlug
-			? update.variables.change
-			: undefined;
-	let state: WorkspacePublicActivityState;
-	let failure;
-	if (current.data !== undefined && publication !== undefined) {
-		failure =
-			current.refreshFailure ?? (live === undefined ? publicationPolicy.refreshFailure : undefined);
-		state = {
-			status: "ready",
-			enabled: current.data.enabled,
-			allowSearchEngines: current.data.allowSearchEngines,
-			contributorsWithoutAccount: current.data.contributorsWithoutAccount,
-			live: publication,
-			pending: savePending,
-		};
-	} else {
-		failure = combineReadFailures(
-			[settings, live === undefined ? policyQuery : undefined],
-			(problem) => !problemIsRetryable(problem),
-		);
-		state = failure ?? { status: "loading" };
-	}
-	const { view, failure: retry } = useRetryView(workspaceSlug, state, failure);
+	const failure = combineReadFailures(
+		[settings, live === undefined ? policyQuery : undefined],
+		(problem) => !problemIsRetryable(problem),
+	);
+	const state: WorkspacePublicActivityState =
+		current.data !== undefined && publication !== undefined
+			? {
+					status: "ready",
+					enabled: current.data.enabled,
+					allowSearchEngines: current.data.allowSearchEngines,
+					contributorsWithoutAccount: current.data.contributorsWithoutAccount,
+					live: publication,
+					pending:
+						update.isPending && update.variables.path.workspaceSlug === workspaceSlug
+							? update.variables.change
+							: undefined,
+					refreshFailure: failure,
+				}
+			: (failure ?? { status: "loading" });
 	return {
-		state:
-			view.status === "ready"
-				? { ...view, pending: savePending, refreshFailure: retry }
-				: (retry ?? view),
+		state,
 		onEnabledChange: (publicActivityEnabled: boolean) =>
 			change("enabled", { publicActivityEnabled }),
 		onSearchEnginesChange: (allowSearchEngines: boolean) =>
@@ -185,20 +175,6 @@ export function useWorkspacePublicActivity({
 				showAgain.mutate({ path: { ...path, userId }, query: { hidden: false } }),
 		},
 	};
-}
-
-/**
- * What the settings may show from a read. A retryable failed refresh keeps the last answer with the
- * failure beside it. A refusal, or a read that never succeeded, shows nothing.
- */
-function lastRead<TData, TError>(query: UseQueryResult<TData, TError>) {
-	if (query.isRefetchError && problemIsRetryable(query.error)) {
-		return {
-			data: query.data,
-			refreshFailure: combineReadFailures([query]),
-		};
-	}
-	return { data: query.isError ? undefined : query.data };
 }
 
 /** Which workspace a notification is about, since the admin may be looking at another one by then. */

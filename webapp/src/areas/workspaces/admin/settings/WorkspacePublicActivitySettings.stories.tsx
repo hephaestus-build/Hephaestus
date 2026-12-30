@@ -231,6 +231,20 @@ export const SettingsRefreshFailed = meta.story({
 	},
 });
 
+export const RefusedDuringRetry = meta.story({
+	args: { state: { status: "error", error: { status: 403 }, pending: true, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("You do not have access to the public activity page settings"),
+		).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.queryByRole("switch", { name: PAGE })).toBeNull();
+	},
+});
+
 /** Refused settings show no switch and no retry that would be refused again. */
 export const Refused = meta.story({
 	args: { state: { pending: false, status: "error", error: { status: 403 }, onRetry: fn() } },

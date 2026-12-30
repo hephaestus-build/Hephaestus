@@ -97,9 +97,10 @@ export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
-		await expect(
-			canvas.getByRole("link", { name: /^ls1intum\/hephaestus · Repository/u }),
-		).toHaveAttribute("href", "https://github.com/ls1intum/hephaestus");
+		await expect(canvas.getByRole("link", { name: /^ls1intum\/hephaestus/u })).toHaveAttribute(
+			"href",
+			"https://github.com/ls1intum/hephaestus",
+		);
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
@@ -464,6 +465,18 @@ export const ErrorState = meta.story({
 		if (args.state.status === "error") {
 			await expect(args.state.onRetry).toHaveBeenCalledOnce();
 		}
+	},
+});
+
+export const RefusedDuringRetry = meta.story({
+	args: { state: { status: "error", error: { status: 403 }, pending: true, onRetry: fn() } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("You do not have access to this report")).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Retrying…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await expect(canvas.queryByRole("button", { name: "Export SARIF" })).toBeNull();
 	},
 });
 

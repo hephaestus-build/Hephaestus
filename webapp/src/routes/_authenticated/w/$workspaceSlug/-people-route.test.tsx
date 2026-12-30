@@ -135,41 +135,39 @@ describe("a refresh of the teams page", () => {
 		screen.getByRole("heading", { level: 2, name: /Frontend/u });
 	});
 
-	it("never restores refused teams when the reset's read then fails with 503", async () => {
+	it("keeps the refusal without another request and never restores the teams on Back during an outage", async () => {
 		member();
-		let reads = 0;
+		const read = vi
+			.fn<() => Response>()
+			.mockReturnValueOnce(HttpResponse.json([team(1, "Frontend", "Jane Doe")]))
+			.mockReturnValueOnce(HttpResponse.json({ status: 403 }, { status: 403 }))
+			.mockReturnValueOnce(HttpResponse.json({ status: 503 }, { status: 503 }));
 		server.use(
-			http.get(
-				"*/workspaces/acme/teams",
-				() => {
-					reads += 1;
-					return HttpResponse.json([team(1, "Frontend", "Jane Doe")]);
-				},
-				{ once: true },
-			),
-			http.get(
-				"*/workspaces/acme/teams",
-				() => {
-					reads += 1;
-					return HttpResponse.json({ type: "about:blank", status: 403 }, { status: 403 });
-				},
-				{ once: true },
-			),
-			http.get("*/workspaces/acme/teams", () => {
-				reads += 1;
-				return HttpResponse.json({ type: "about:blank", status: 503 }, { status: 503 });
-			}),
+			http.get("*/workspaces/acme/teams", read),
+			http.get("*/workspaces/globex/teams", () => HttpResponse.json([])),
 		);
-		const { queryClient } = renderRouteAtWithRouter("/w/acme/people");
+		const { queryClient, router } = renderRouteAtWithRouter(
+			"/w/acme/people",
+			testQueryClient({ staleTime: QUERY_STALE_TIME_MS }),
+		);
 		await screen.findByRole("heading", { level: 2, name: /Frontend/u }, ROUTE_RENDER_WAIT);
-		await act(async () =>
-			queryClient.invalidateQueries({
-				queryKey: getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } }),
-				exact: true,
-			}),
-		);
+		const queryKey = getAllTeamsQueryKey({ path: { workspaceSlug: "acme" } });
+		await act(async () => queryClient.invalidateQueries({ queryKey, exact: true }));
+		await screen.findByText("You do not have access to teams");
+		await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
+		expect(queryClient.getQueryState(queryKey)).toMatchObject({
+			status: "error",
+			error: { status: 403 },
+			fetchStatus: "idle",
+		});
+		expect(read).toHaveBeenCalledTimes(2);
+
+		await act(async () => router.history.push("/w/globex/people"));
+		await screen.findByText(NONE);
+		await act(async () => router.history.back());
 		await screen.findByText(FAILED);
-		expect(reads).toBe(3);
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(queryClient.getQueryData(queryKey)).toBeUndefined();
 		expect(screen.queryByRole("heading", { level: 2, name: /Frontend/u })).toBeNull();
 		expect(screen.queryByText("Jane Doe")).toBeNull();
 		expect(screen.queryByText(REFRESH_FAILED)).toBeNull();
