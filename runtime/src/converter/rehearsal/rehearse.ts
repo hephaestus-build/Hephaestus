@@ -224,6 +224,7 @@ function workflows() {
 }
 const told = readFileSync(new URL("told.seed.sql", import.meta.url), "utf8");
 const results = readFileSync(new URL("results.seed.sql", import.meta.url), "utf8");
+const planned = readFileSync(new URL("plan.seed.sql", import.meta.url), "utf8");
 // Every table that the last change set drops. PostgreSQL checks no function body at a drop, so the rehearsal does.
 const dropped = [
 	"conversation",
@@ -557,6 +558,139 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				assert.deepEqual(await run.query(heads), converted);
 				assert.deepEqual(await run.query(originals), before);
 				assert.deepEqual(await run.problems(), []);
+			} finally {
+				await run.close();
+			}
+		}),
+		t.test("no session tells a person again what they were told before", async () => {
+			const run = await scenario("plan");
+			try {
+				await run.query(results);
+				await run.query(planned);
+				await run.migrate();
+				const entry = {
+					held: null,
+					receipt: null,
+					owes: false,
+					unsure: false,
+					elsewhere: false,
+					reason: null,
+				};
+				const there = {
+					...entry,
+					place: "PRIVATE",
+					state: "CLOSED",
+					elsewhere: true,
+					reason: "told on the work",
+				};
+				const send = "before:9872:00000000-0000-4000-8000-0000000097f5";
+				assert.deepEqual(
+					await run.query(`SELECT right(problem_id::text, 2) AS problem, place, state, held, receipt, owes, unsure, elsewhere, reason
+						FROM feedback_plan WHERE person = '9812' ORDER BY problem_id, place DESC`),
+					[
+						{ problem: "b1", ...entry, place: "WORK", state: "SAID", receipt: "native-f2" },
+						{ problem: "b1", ...there },
+						{
+							problem: "b2",
+							...entry,
+							place: "WORK",
+							state: "CLOSED",
+							elsewhere: true,
+							reason: "told in private",
+						},
+						{
+							problem: "b2",
+							...entry,
+							place: "PRIVATE",
+							state: "SAID",
+							receipt: "00000000-0000-4000-8000-0000000097f3",
+						},
+						{ problem: "b7", ...entry, place: "WORK", state: "PLANNED" },
+						{ problem: "b7", ...entry, place: "PRIVATE", state: "PLANNED" },
+						{ problem: "b8", ...entry, place: "WORK", state: "SAYING", held: send, unsure: true },
+						{ problem: "b8", ...there },
+						{
+							problem: "b9",
+							...entry,
+							place: "WORK",
+							state: "SAID",
+							receipt: "native-f7",
+							owes: true,
+						},
+						{ problem: "b9", ...there },
+					],
+				);
+				assert.deepEqual(
+					await run.query(`SELECT right(problem_id::text, 2) AS problem, state, revision, serious, personal, places
+						FROM feedback_plan_problem ORDER BY problem_id`),
+					[
+						{
+							problem: "b1",
+							state: "REPAIRED",
+							revision: "r3",
+							serious: true,
+							personal: false,
+							places: [],
+						},
+						{
+							problem: "b2",
+							state: "REPAIRED",
+							revision: "r3",
+							serious: false,
+							personal: false,
+							places: [],
+						},
+						{
+							problem: "b7",
+							state: "OPEN",
+							revision: "r1",
+							serious: true,
+							personal: false,
+							places: ["4::src/a.ts"],
+						},
+						{
+							problem: "b8",
+							state: "OPEN",
+							revision: "r1",
+							serious: false,
+							personal: false,
+							places: ["8:9:src/a.ts"],
+						},
+						{
+							problem: "b9",
+							state: "WITHDRAWN",
+							revision: "r2",
+							serious: false,
+							personal: false,
+							places: ["9::src/a.ts"],
+						},
+					],
+				);
+				// A person who looks at the work can settle the send that nobody could prove.
+				assert.deepEqual(
+					await run.query("SELECT intent_key, by_session, state, covers FROM send_intent"),
+					[
+						{
+							intent_key: send,
+							by_session: "work:9872",
+							state: "UNCERTAIN",
+							covers: ["00000000-0000-4000-8000-0000000097b8|9812|work"],
+						},
+					],
+				);
+				assert.deepEqual(
+					await run.query(
+						"SELECT item_id::text AS item, n::text, revision FROM item_news_head ORDER BY item_id",
+					),
+					[
+						{ item: "9871", n: "0", revision: "" },
+						{ item: "9872", n: "0", revision: "r2" },
+					],
+				);
+				const plan = "SELECT * FROM feedback_plan ORDER BY item_id, problem_id, person, place";
+				const first = await run.query(plan);
+				await run.migrate();
+				assert.deepEqual(await run.query(plan), first);
 			} finally {
 				await run.close();
 			}
