@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.platform.persistence.MaintenanceBarrier;
 import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.reviews.adapter.StoppedReviewEvidence;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceDependencies;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
@@ -33,11 +34,42 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("database")
 class StoppedEvidenceImportTest {
+    /** The import runs after the schema update. The other tests build their tables, so only this one finds a renamed column. */
+    @Test
+    void shouldReadTheOldRowsUnderTheNamesOfTheMigratedSchema() throws SQLException {
+        var db = PostgreSQLTestContainer.createMigratedDatabase("hephaestus_evidence_schema");
+        try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
+            long workspace = 987_654;
+            var reviews = new StoppedReviewEvidence(connection, Duration.ofDays(3));
+            var copy = new LegacyReviewEvidence.Copy(
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    UUID.randomUUID(),
+                    Instant.now(),
+                    "READY",
+                    42,
+                    "sha",
+                    11,
+                    false,
+                    JsonMapper.builder().build().readTree("{\"copiedJobs\":[]}"));
+
+            assertThat(reviews.copies(workspace)).isEmpty();
+            assertThat(reviews.owners(workspace, copy).accounts()).isEmpty();
+            assertThat(reviews.files(workspace, copy, 1)).isEmpty();
+            assertThat(reviews.orphans(workspace)).isEqualTo(new LegacyReviewEvidence.Orphans(0, 0, 0));
+            assertThat(new StoppedConnections(connection).sources(workspace)).isEmpty();
+            assertThatThrownBy(() -> reviews.trace(workspace, copy, 1))
+                    .isInstanceOf(EmptyResultDataAccessException.class);
+        }
+    }
+
     @Test
     void shouldRequireTheBarrierAndRecoverTheExactVersionAfterALostReply() throws SQLException {
         var db = PostgreSQLTestContainer.createDatabase("hephaestus_evidence_transfer");
