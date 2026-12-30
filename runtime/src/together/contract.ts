@@ -60,22 +60,26 @@ export interface PersonPicture {
 	history: { text: string; sources: Ref[] }[];
 	/** Problems that are for this person only. The work session learns that they exist, not what they say. */
 	personal: number;
-	/** The item's number at the time of this picture. A send to this person names it. */
-	n: number;
 }
 /** Everything that is new for a session since it last read, in one answer. */
 export interface Inbox {
 	messages: Message[];
+	/** Questions and requests that it read and has neither answered nor declined. */
+	owed: Message[];
 	/** Ends of the session's own messages that it has not seen. */
 	ends: Delivery[];
 	/** Tasks that it owns, that were offered to it, or that returned to it. */
 	tasks: Task[];
 	/** News on the items it follows, after the number it last read. */
-	news: { item: Id; n: number; news: News[] }[];
+	news: { item: Id; n: number; revision: string; news: News[] }[];
 	/** Briefings for it whose version changed. */
 	briefings: Briefing[];
 }
-export type Draft = Omit<Message, "id" | "to" | "at" | "from"> & { to: (Address | Role)[] };
+/** A message as its sender writes it. An answer names the message it answers; the database adds the question. */
+export type Draft = Omit<Message, "id" | "to" | "at" | "from" | "answers"> & {
+	to: (Address | Role)[];
+	answers?: Id;
+};
 
 export interface Together {
 	inbox: Pair<{ session: Address }, Inbox>;
@@ -87,7 +91,7 @@ export interface Together {
 	 */
 	send: Pair<
 		{ key: string; from: Address; conversation: Source; message: Draft },
-		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"circle" | "invalid">
+		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"loop" | "invalid">
 	>;
 	/** Decline a message with a reason. "Answered" is a sent message that names it in `answers`. */
 	end: Pair<
@@ -97,10 +101,14 @@ export interface Together {
 	/**
 	 * Replace the briefing from one session to another. Points that have a private conversation
 	 * as a source need the person's allowance; without it the answer is a proposal for the person.
+	 * A point that rests on a problem that is for one person only is refused. A receiver gets a
+	 * point only while each of its readers may open the point's sources; `withheld` names the rest.
 	 */
 	brief: Pair<
 		{ from: Address; to: Address | Role; conversation: Source; points: Omit<Point, "id">[] },
-		Done<{ briefing: Briefing }> | { ok: false; reason: "notReleased"; proposal: Proposal }
+		| Done<{ briefing: Briefing; withheld: { point: Id; from: Address }[] }>
+		| { ok: false; reason: "notReleased"; proposal: Proposal }
+		| { ok: false; reason: "personal" }
 	>;
 	/** The person answers a proposal, or ends a briefing about them. */
 	release: Pair<
@@ -142,7 +150,7 @@ export interface Together {
 	>;
 	open: Pair<
 		{ by: Address; members: JointConversation["members"]; question: string; matters: Ref[] },
-		Done<{ conversation: JointConversation }> | Refused<"circle">
+		Done<{ conversation: JointConversation }> | Refused<"readers">
 	>;
 	close: Pair<{ by: Address | { person: Id }; conversation: Id; text: string }, { ok: true }>;
 
@@ -174,7 +182,6 @@ export interface Together {
 		{ item: Id; mentor: Address; token: string; outcome: "said" | "free" },
 		{ n: number }
 	>;
-	held: Pair<{ item: Id; session: Address }, { entries: { key: string; token?: string }[] }>;
 	leave: Pair<
 		{ item: Id; by: Address; entry: string; reason: string },
 		{ ok: true; n: number } | Refusal

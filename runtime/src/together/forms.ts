@@ -7,7 +7,7 @@ export interface Ref {
 	kind: string;
 	id: Id;
 }
-/** A session's address. It never changes: `mentor:<person>`, `work:<item>`, `place:<place>`, `workspace:<workspace>`. */
+/** A session's address. It never changes: `mentor:<workspace>/<person>`, `work:<item>`, `place:<place>`, `workspace:<workspace>`. */
 export type Address = `${"mentor" | "work" | "place" | "workspace"}:${string}`;
 /** Sessions by what they are to a subject, resolved when a message or briefing is delivered. */
 export interface Role {
