@@ -25,19 +25,9 @@ A `not-run` check is never a pass: a missing reading is not a good reading.
 `scripts/qual-bench.ts` measures one or more windows.
 With `--rounds` above 1, each check ID gets the suffix `-r<round>`.
 
-### B3
-
-Provider time to first token, from the first histogram that moved in the window: `gen_ai_client_operation_duration_seconds`, `llm_proxy_first_token_seconds` or `llm_pool_first_token_seconds`.
-Recorded only.
-
 ### B4
 
 The check records review duration. It fails if the runtime reaches its memory request or the kernel kills it because memory ran out.
-
-### B5
-
-The p95 of `llm_pool_permit_wait_seconds` over all bands.
-Recorded only.
 
 ### B7
 

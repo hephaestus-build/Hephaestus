@@ -226,7 +226,7 @@ export function parsePrometheus(text: string, keep?: RegExp): Sample[] {
 
 /** The counters and gauges the drills and the bench compare, by the metric names the server registers. */
 export const AGENT_METRICS =
-	/^(?:runtime_|action_|llm_pool_|llm_proxy_|llm_usage_|gen_ai_|jvm_memory_used_bytes|jvm_gc_pause_seconds|jvm_gc_memory|process_cpu_usage|system_cpu_usage|hikaricp_connections|http_server_requests_seconds_count|executor_)/u;
+	/^(?:action_|llm_usage_|jvm_memory_used_bytes|jvm_gc_pause_seconds|jvm_gc_memory|process_cpu_usage|system_cpu_usage|hikaricp_connections|http_server_requests_seconds_count|executor_)/u;
 
 /** Each server Pod's samples, by Pod name. A Pod whose scrape fails maps to its error. */
 export async function scrapeAll(
@@ -282,11 +282,7 @@ export function delta(
 }
 
 /** The runtime and delivery counters that the drills read before and after an injection. */
-export const RUNTIME_COUNTERS = [
-	["action_ended_total", ["kind", "state"]],
-	["llm_pool_permits_expired_total", []],
-	["llm_pool_permit_abandoned_total", []],
-] as const;
+export const RUNTIME_COUNTERS = [["action_ended_total", ["kind", "state"]]] as const;
 
 export function counters(
 	scrape: Record<string, Sample[] | { error: string }>,
