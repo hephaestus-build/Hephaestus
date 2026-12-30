@@ -39,14 +39,12 @@ function Summary({ item, itemLink, size, ...props }: WorkRowProps & Pick<NativeW
 		</InlineLink>
 	);
 	const shared = { ...props, reference, link, size };
-	const summary =
-		work && View ? (
-			<View {...shared} item={work} />
-		) : Source ? (
-			<Source {...shared} activity={activity} />
-		) : (
-			fallback
-		);
+	let summary = fallback;
+	if (work && View) {
+		summary = <View {...shared} item={work} />;
+	} else if (Source) {
+		summary = <Source {...shared} activity={activity} />;
+	}
 	return <Suspense fallback={fallback}>{summary}</Suspense>;
 }
 
