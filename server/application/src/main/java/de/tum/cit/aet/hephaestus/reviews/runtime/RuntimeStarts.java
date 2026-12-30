@@ -72,7 +72,8 @@ class RuntimeStarts {
 
     void start(long workspace, UUID run) {
         // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
-        if (transactions.writeOfWorkspace(workspace, () -> runs.rotate(workspace, run, clock.instant())) == 0) return;
+        if (!transactions.writeOfWorkspace(workspace, () -> transactions.maintenanceBarrierLifted()
+                && runs.rotate(workspace, run, clock.instant()) == 1)) return;
         Optional<Request> proposed;
         try {
             proposed = authority.held(workspace, run, held -> {
@@ -135,6 +136,7 @@ class RuntimeStarts {
         Optional<JsonNode> body;
         try {
             body = authority.held(workspace, run, held -> {
+                if (!transactions.maintenanceBarrierLifted()) return Optional.empty();
                 held.active();
                 var review = held.review();
                 require(

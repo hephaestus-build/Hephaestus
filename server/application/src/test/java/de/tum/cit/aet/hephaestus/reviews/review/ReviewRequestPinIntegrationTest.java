@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.practices.contract.ReadNeed;
 import de.tum.cit.aet.hephaestus.practices.contract.ReviewedByKind;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
@@ -46,6 +47,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -176,6 +178,29 @@ class ReviewRequestPinIntegrationTest extends AbstractResultAdmissionIntegration
                         "review",
                         ModelKind.CHAT,
                         new FrozenModel("instance:1", "OPENAI_COMPLETIONS", "test-model", null, Map.of()))));
+    }
+
+    @Test
+    void shouldLeaveTheRequestAvailableForRetryWhenAMigrationStartsDuringPinning() throws Exception {
+        var key = UUID.randomUUID();
+        var pin = blockFirstPin(repository, pinned);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var first = executor.submit(() -> service.request(scan(key)));
+            assertThat(pin.pinning().await(30, TimeUnit.SECONDS)).isTrue();
+            try (var _ = RunningMigration.start(Objects.requireNonNull(jdbc.getDataSource()))) {
+                pin.release().countDown();
+                assertThatThrownBy(() -> first.get(30, TimeUnit.SECONDS))
+                        .hasCauseInstanceOf(MaintenanceInProgressException.class);
+                assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
+                        .isEmpty();
+            } finally {
+                pin.release().countDown();
+            }
+        }
+        var accepted = service.request(scan(key));
+        assertThat(reviews.findByWorkspaceIdAndItemIdOrderByOrderedAtDescIdDesc(workspaceId, repository.itemId()))
+                .extracting(Review::getId)
+                .containsExactly(accepted);
     }
 
     @Test

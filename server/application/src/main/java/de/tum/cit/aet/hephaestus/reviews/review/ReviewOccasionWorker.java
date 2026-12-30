@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultCurrentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -154,6 +155,9 @@ public class ReviewOccasionWorker {
                     .build());
             // A recorded or replayed review has decided its own window. An older occasion that it did not
             // coalesce stays open, and the ledger offers it again.
+            return;
+        } catch (MaintenanceInProgressException paused) {
+            // The migration began after the claim. Leave the occasion open for the next pass.
             return;
         } catch (EntityNotFoundException missing) {
             boolean withdrawn = transactions.write(() -> {

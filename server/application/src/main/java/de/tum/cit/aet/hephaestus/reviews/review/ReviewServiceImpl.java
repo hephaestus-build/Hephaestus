@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
@@ -82,6 +83,7 @@ public class ReviewServiceImpl implements ReviewService {
                 requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.writeOfWorkspace(request.workspaceId(), () -> {
+                            if (!transactions.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
                             shareContext(request.workspaceId());
                             if (request.eventId() != null)

@@ -22,6 +22,13 @@ public class ReviewRequestTransactions {
 
     private final OwnerScope owners;
 
+    private final ReviewOccasionRepository occasions;
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean maintenanceBarrierLifted() {
+        return occasions.maintenanceBarrierLifted();
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockItem(long workspaceId, long itemId) {
         items.lock(workspaceId, itemId);

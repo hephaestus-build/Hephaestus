@@ -29,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Tag("unit")
 class RuntimeStartsTest {
     @Test
-    void shouldPreserveTheConversionRefusalWithoutCapturingEvidenceOrStartingARun() {
+    void shouldPreserveTheConversionRefusalAfterMaintenanceWithoutCapturingEvidenceOrStartingARun() {
         var runs = mock(ReviewRunRepository.class);
         var authority = mock(RunAuthority.class);
         var tx = mock(ReviewRequestTransactions.class);
@@ -58,6 +58,10 @@ class RuntimeStartsTest {
         when(runs.rotate(eq(7L), eq(run.getRunId()), any())).thenReturn(1);
         when(authority.held(eq(7L), eq(run.getRunId()), any()))
                 .thenAnswer(i -> i.<Function<RunAuthority.Locked, ?>>getArgument(2).apply(held));
+
+        when(tx.maintenanceBarrierLifted()).thenReturn(false, true);
+        starts.start(7, run.getRunId());
+        verifyNoInteractions(runs, authority, outcomes, evidence, client);
 
         starts.start(7, run.getRunId());
 
