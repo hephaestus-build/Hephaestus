@@ -8,9 +8,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
@@ -48,29 +46,29 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.resource.VisibilityClass;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * End-to-end tests for {@link OutlineCollectionAdminController}. The guarded controller and its services run against a real Postgres via
+ * End-to-end tests for {@link ConnectionCollectionController}. The guarded controller and its services run against a real Postgres via
  * {@link WebTestClient}; {@link OutlineApiClient} is mocked so live verification, candidates, and the
  * registration sync kick are observable without an Outline server.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
-class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    @Autowired
-    AuthProperties authProperties;
-
+class ConnectionCollectionControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String SERVER_URL = "https://outline.example.test";
     private static final String COLLECTION_ID = "col-1";
 
@@ -114,7 +112,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 "outline-admin-org",
                 AccountType.ORG,
                 owner);
-        connectionId = seedActiveOutlineConnection(workspace);
+        connectionId = seedOutlineConnection("team-1", ConnectionState.ACTIVE);
 
         // The registration kick runs the real sync service against the mocked client off the request
         // thread; benign empty stubs keep that background pass a harmless no-op. The candidates path
@@ -200,7 +198,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         ensureMembership(workspace, mentor, WorkspaceRole.MEMBER);
 
         listRequest().expectStatus().isForbidden().expectBody(Void.class);
-        registerRequest(COLLECTION_ID).expectStatus().isForbidden().expectBody(Void.class);
+        includeRequest(COLLECTION_ID).expectStatus().isForbidden().expectBody(Void.class);
     }
 
     @Test
@@ -211,7 +209,7 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         connectionRepository.deleteById(connectionId);
 
         listRequest().expectStatus().isNotFound().expectBody(Void.class);
-        registerRequest(COLLECTION_ID).expectStatus().isNotFound().expectBody(Void.class);
+        includeRequest(COLLECTION_ID).expectStatus().isNotFound().expectBody(Void.class);
         // The unified sync-observability endpoints 404 the same way once the connection row is gone.
         webTestClient
                 .get()
@@ -235,224 +233,291 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
 
     @Test
     @WithAdminUser
-    @DisplayName("register verifies the id live, lands ENABLED+PENDING, round-trips through list, repeat is 200")
-    void registerAndListRoundTrip() {
+    void shouldRefuseEachChangeOnceTheConnectionHasEnded() {
         ensureAdminMembership(workspace);
+        var connection = connectionRepository.findById(connectionId).orElseThrow();
+        ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+        connectionRepository.saveAndFlush(connection);
 
-        OutlineCollectionDTO created = registerRequest(COLLECTION_ID)
-                .expectStatus()
-                .isCreated()
-                // 201 points at the freshly minted item resource.
-                .expectHeader()
-                .location(authProperties.apiBaseUrl() + "/workspaces/" + workspace.getWorkspaceSlug()
-                        + "/outline/collections/" + COLLECTION_ID)
-                .expectBody(OutlineCollectionDTO.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(created).isNotNull();
-        assertThat(created.collectionId()).isEqualTo(COLLECTION_ID);
-        assertThat(((ProviderReference.Visible) created.reference()).title()).isEqualTo("Design");
-        assertThat(created.state()).isEqualTo(MirrorState.ENABLED);
-        assertThat(created.syncStatus()).isEqualTo(SyncStatus.PENDING);
-
-        List<OutlineCollectionDTO> listed = listRequest()
+        listRequest()
                 .expectStatus()
                 .isOk()
-                .expectBodyList(OutlineCollectionDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(listed).hasSize(1);
-        assertThat(listed.get(0).collectionId()).isEqualTo(COLLECTION_ID);
+                .expectBody()
+                .jsonPath("$.collections")
+                .isEmpty();
+        availableRequest().expectStatus().isEqualTo(409).expectBody(Void.class);
+        includeRequest(COLLECTION_ID).expectStatus().isEqualTo(409).expectBody(Void.class);
+        pauseRequest(COLLECTION_ID, true).expectStatus().isEqualTo(409).expectBody(Void.class);
+        endRequest(COLLECTION_ID, "1").expectStatus().isEqualTo(409).expectBody(Void.class);
+    }
 
-        // Idempotent repeat: same natural key answers 200, not a duplicate row.
-        registerRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
-        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspace.getId()))
+    @Test
+    @WithAdminUser
+    void shouldNotFindTheConnectionOfAnotherWorkspaceOrAnotherTool() {
+        ensureAdminMembership(workspace);
+        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        var other = createWorkspace(
+                "outline-other-" + System.nanoTime(),
+                "Other",
+                "outline-other-org",
+                AccountType.ORG,
+                persistUser("outline-other-owner-" + System.nanoTime()));
+        ensureAdminMembership(other);
+        collections(HttpMethod.GET, other, connectionId, "")
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        collections(HttpMethod.DELETE, other, connectionId, "/" + COLLECTION_ID + "?version=" + version())
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+
+        connectActivitySource(workspace, ensureGitHubProvider());
+        var github = connectionRepository
+                .findActive(workspace.getId(), IntegrationKind.GITHUB)
+                .orElseThrow();
+        collections(HttpMethod.GET, workspace, github.getId(), "")
+                .exchange()
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(registeredCollection().getState()).isEqualTo(MirrorState.ENABLED);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldIncludeACollectionOnceAndRefuseOnlyTheUnknownOne() {
+        ensureAdminMembership(workspace);
+
+        includeRequest(COLLECTION_ID, "no-such-collection")
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].nativeId")
+                .isEqualTo(COLLECTION_ID)
+                .jsonPath("$.results[0].collection.name")
+                .isEqualTo("Design")
+                .jsonPath("$.results[0].refusal")
+                .doesNotExist()
+                .jsonPath("$.results[1].collection")
+                .doesNotExist()
+                .jsonPath("$.results[1].refusal")
+                .isNotEmpty();
+        var included = registeredCollection();
+
+        includeRequest(COLLECTION_ID)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results[0].collection.version")
+                .isEqualTo(included.getId().toString());
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
                 .hasSize(1);
     }
 
     @Test
     @WithAdminUser
-    @DisplayName("list returns each mirrored collection with its live document count")
-    void listCountsLiveDocuments() {
-        ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
-        seedDocument("doc-1");
-
-        List<OutlineCollectionDTO> listed = listRequest()
-                .expectStatus()
-                .isOk()
-                .expectBodyList(OutlineCollectionDTO.class)
-                .returnResult()
-                .getResponseBody();
-
-        assertThat(listed).singleElement().satisfies(fetched -> {
-            assertThat(fetched.collectionId()).isEqualTo(COLLECTION_ID);
-            assertThat(fetched.documentCount()).isEqualTo(1L);
-        });
-    }
-
-    @Test
-    @WithAdminUser
-    @DisplayName("register with an id the live list does not contain → 422 with a stable problem type")
-    void registerUnknownCollection_unprocessable() {
+    void shouldRefuseARequestThatNamesNoCollectionOrTooMany() {
         ensureAdminMembership(workspace);
 
-        registerRequest("no-such-collection")
+        includeRequest().expectStatus().isBadRequest().expectBody(Void.class);
+        includeRequest(" ").expectStatus().isBadRequest().expectBody(Void.class);
+        includeRequest(IntStream.range(0, 21).mapToObj(Integer::toString).toArray(String[]::new))
                 .expectStatus()
-                .isEqualTo(422)
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.UNKNOWN_OUTLINE_COLLECTION.uri().toString());
-        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspace.getId()))
-                .isEmpty();
-    }
-
-    @Test
-    @WithAdminUser
-    @DisplayName("PATCH pauses and resumes; resume resets the sync status to PENDING")
-    void patchState_pauseAndResume() {
-        ensureAdminMembership(workspace);
-        seedOpenCollection();
-
-        OutlineCollectionDTO paused = patchState(COLLECTION_ID, MirrorState.PAUSED)
-                .expectStatus()
-                .isOk()
-                .expectBody(OutlineCollectionDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(paused).isNotNull();
-        assertThat(paused.state()).isEqualTo(MirrorState.PAUSED);
-        assertThat(paused.syncStatus()).isEqualTo(SyncStatus.COMPLETE);
-        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-
-        OutlineCollectionDTO resumed = patchState(COLLECTION_ID, MirrorState.ENABLED)
-                .expectStatus()
-                .isOk()
-                .expectBody(OutlineCollectionDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(resumed).isNotNull();
-        assertThat(resumed.state()).isEqualTo(MirrorState.ENABLED);
-        // The response reflects the synchronous transition: resume marks the drifted mirror PENDING so
-        // the reconcile has something to converge. The sync is asked for only after this is committed, so it cannot
-        // have run yet when the DTO is built.
-        assertThat(resumed.syncStatus()).isEqualTo(SyncStatus.PENDING);
-
-        OutlineCollection stored = registeredCollection();
-        assertThat(stored.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
-        assertThat(stored.getState()).isEqualTo(MirrorState.ENABLED);
-        // After commit the kicked sync runs (empty catalog in this test) and reconverges the collection
-        // to COMPLETE — proving the after-commit kick actually observes the ENABLED+PENDING row it is
-        // meant to sync, rather than racing the not-yet-committed transaction.
-        assertThat(stored.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
-
-        patchState("no-such-collection", MirrorState.PAUSED)
-                .expectStatus()
-                .isNotFound()
+                .isBadRequest()
                 .expectBody(Void.class);
     }
 
     @Test
     @WithAdminUser
-    @DisplayName("PATCH cannot bring back a collection that Outline deleted, and cannot mark one as deleted")
-    void patchState_deletedCollection() {
+    void shouldShowTheStateWithoutNumbersAndWithoutTheStoredError() {
+        ensureAdminMembership(workspace);
+        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedDocument("doc-1");
+        listRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections[0].state")
+                .isEqualTo("reading")
+                .jsonPath("$.collections[0].can")
+                .isEqualTo(List.of("pause", "end"))
+                .jsonPath("$..count")
+                .isEmpty()
+                .jsonPath("$..documentCount")
+                .isEmpty();
+
+        var stored = registeredCollection();
+        stored.setLastSyncError("Could not read the document Salary plan");
+        collectionRepository.saveAndFlush(stored);
+        var failed = listRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(failed).contains("\"failed\"").doesNotContain("Salary plan");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldPauseAndResumeAndReadTheCollectionAgain() {
+        ensureAdminMembership(workspace);
+        seedOpenCollection();
+
+        pauseRequest(COLLECTION_ID, true)
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.state")
+                .isEqualTo("paused")
+                .jsonPath("$.can")
+                .isEqualTo(List.of("resume", "end"));
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        pauseRequest(COLLECTION_ID, true).expectStatus().isOk().expectBody(Void.class);
+
+        pauseRequest(COLLECTION_ID, false).expectStatus().isOk().expectBody(Void.class);
+        var stored = registeredCollection();
+        assertThat(stored.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        assertThat(stored.getState()).isEqualTo(MirrorState.ENABLED);
+        // The sync that the resume asked for has run, so it saw the committed row.
+        assertThat(stored.getSyncStatus()).isEqualTo(SyncStatus.COMPLETE);
+
+        pauseRequest("no-such-collection", true).expectStatus().isNotFound().expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldNotResumeACollectionThatOutlineDeleted() {
         ensureAdminMembership(workspace);
         seedCollection(MirrorState.DELETED, SyncStatus.COMPLETE);
 
-        patchState(COLLECTION_ID, MirrorState.DELETED).expectStatus().isBadRequest();
-        patchState(COLLECTION_ID, MirrorState.ENABLED)
+        listRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections[0].state")
+                .isEqualTo("not_found")
+                .jsonPath("$.collections[0].can")
+                .isEqualTo(List.of("end"));
+        pauseRequest(COLLECTION_ID, false)
                 .expectStatus()
                 .isEqualTo(422)
                 .expectBody()
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.UNKNOWN_OUTLINE_COLLECTION.uri().toString());
-
-        assertThat(collectionRepository
-                        .findByWorkspaceIdAndConnectionIdAndCollectionId(workspace.getId(), connectionId, COLLECTION_ID)
-                        .orElseThrow()
-                        .getState())
-                .isEqualTo(MirrorState.DELETED);
+        assertThat(registeredCollection().getState()).isEqualTo(MirrorState.DELETED);
     }
 
     @Test
     @WithAdminUser
-    @DisplayName("DELETE removes the registry row and hard-deletes the collection's mirrored documents")
-    void deleteErasesMirroredDocuments() {
+    void shouldEraseTheDocumentsAtTheEndAndRefuseAnOldVersion() {
         ensureAdminMembership(workspace);
         seedOpenCollection();
-        var original = registeredCollection().selection();
+        var first = version();
         seedDocument("doc-1");
         seedDocument("doc-2");
 
-        webTestClient
-                .delete()
-                .uri("/workspaces/{slug}/outline/collections/{id}", workspace.getWorkspaceSlug(), COLLECTION_ID)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        webTestClient
-                .delete()
-                .uri("/workspaces/{slug}/outline/collections/{id}", workspace.getWorkspaceSlug(), COLLECTION_ID)
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isNoContent()
-                .expectBody(Void.class);
-
-        assertThat(collectionRepository.findByWorkspaceIdAndConnectionIdAndCollectionId(
-                        workspace.getId(), connectionId, COLLECTION_ID))
+        endRequest(COLLECTION_ID, first).expectStatus().isNoContent().expectBody(Void.class);
+        endRequest(COLLECTION_ID, first).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
                 .isEmpty();
-        // Erase is the point: the mirrored bodies left the database, no tombstones remain.
+        // The bodies left the database, and no tombstones remain.
         assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
                 .isEmpty();
 
-        registerRequest(COLLECTION_ID).expectStatus().isCreated().expectBody(Void.class);
-        var selectedAgain = registeredCollection();
-        assertThat(selectedAgain.getId()).isNotEqualTo(original.registrationId());
-        assertThat(selectedAgain.getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        includeRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
+        assertThat(version()).isNotEqualTo(first);
+        assertThat(registeredCollection().getReaders().getVisibilityClass()).isEqualTo(VisibilityClass.UNPROVEN);
+        endRequest(COLLECTION_ID, first).expectStatus().isEqualTo(409).expectBody(Void.class);
+        assertThat(registeredCollection().getState()).isEqualTo(MirrorState.ENABLED);
+    }
+
+    /** Until its data is erased, an ended connection still holds the collection that a new one includes too. */
+    @Test
+    @WithAdminUser
+    void shouldChangeOnlyTheCollectionOfTheNamedConnection() {
+        ensureAdminMembership(workspace);
+        long ended = seedOutlineConnection("team-before", ConnectionState.DISCONNECTED);
+        seedCollection(ended, MirrorState.ENABLED, SyncStatus.COMPLETE);
+        seedDocument(ended, "doc-1");
+
+        availableRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections[0].nativeId")
+                .isEqualTo(COLLECTION_ID);
+        includeRequest(COLLECTION_ID).expectStatus().isOk().expectBody(Void.class);
+        seedDocument("doc-1");
+        pauseRequest(COLLECTION_ID, true).expectStatus().isOk().expectBody(Void.class);
+        collections(HttpMethod.GET, workspace, ended, "")
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections.length()")
+                .isEqualTo(1)
+                .jsonPath("$.collections[0].state")
+                .isEqualTo("reading")
+                .jsonPath("$.collections[0].can")
+                .isEmpty();
+
+        endRequest(COLLECTION_ID, version()).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
+                .isEmpty();
+        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), connectionId))
+                .isEmpty();
+        assertThat(collectionRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), ended))
+                .hasSize(1);
+        assertThat(documentRepository.findSnapshotsByWorkspaceIdAndConnectionId(workspace.getId(), ended))
+                .hasSize(1);
     }
 
     @Test
     @WithAdminUser
-    @DisplayName("candidates flag mirrored collections; an Outline API failure surfaces as 502 ProblemDetail")
-    void candidates_flagAndUpstreamFailure() {
+    void shouldOfferOnlyWhatIsNotIncludedAndKeepTheListWhenOutlineFails() {
         ensureAdminMembership(workspace);
-        seedCollection(MirrorState.ENABLED, SyncStatus.COMPLETE);
-
-        List<OutlineCollectionCandidateDTO> candidates = webTestClient
-                .get()
-                .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+        availableRequest()
+                .expectStatus()
+                .isOk()
+                // The answer is about now, so neither the browser nor an intermediary may keep it.
+                .expectHeader()
+                .cacheControl(CacheControl.noStore())
+                .expectBody()
+                .jsonPath("$.collections[0].nativeId")
+                .isEqualTo(COLLECTION_ID);
+        collections(HttpMethod.GET, workspace, connectionId, "/available?q=nothing")
                 .exchange()
                 .expectStatus()
                 .isOk()
-                // The live upstream view must never be cached by the browser or an intermediary.
-                .expectHeader()
-                .cacheControl(CacheControl.noStore())
-                .expectBodyList(OutlineCollectionCandidateDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(candidates).hasSize(1);
-        assertThat(candidates.get(0).alreadyMirrored()).isTrue();
+                .expectBody()
+                .jsonPath("$.collections")
+                .isEmpty();
+        seedCollection(MirrorState.PAUSED, SyncStatus.COMPLETE);
+        availableRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections")
+                .isEmpty();
 
         when(outlineApiClient.catalog(any(), eq(OutlineContent.Person.PICKER)))
                 .thenReturn(new Failed("Could not reach the Outline server", true));
-        webTestClient
-                .get()
-                .uri("/workspaces/{slug}/outline/collections/candidates", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
+        availableRequest()
                 .expectStatus()
                 .isEqualTo(502)
                 .expectBody()
-                .jsonPath("$.title")
-                .isEqualTo("Hephaestus could not reach the Outline server")
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.OUTLINE_UNREACHABLE.uri().toString());
+        listRequest()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.collections.length()")
+                .isEqualTo(1);
     }
 
     @Test
@@ -557,40 +622,55 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .exchange();
     }
 
+    private WebTestClient.RequestBodySpec collections(HttpMethod method, Workspace in, long connection, String rest) {
+        return webTestClient
+                .method(method)
+                .uri("/workspaces/" + in.getWorkspaceSlug() + "/connections/" + connection + "/collections" + rest)
+                .headers(TestAuthUtils.withCurrentUser());
+    }
+
     private WebTestClient.ResponseSpec listRequest() {
-        return webTestClient
-                .get()
-                .uri("/workspaces/{slug}/outline/collections", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+        return collections(HttpMethod.GET, workspace, connectionId, "").exchange();
+    }
+
+    private WebTestClient.ResponseSpec availableRequest() {
+        return collections(HttpMethod.GET, workspace, connectionId, "/available")
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec registerRequest(String collectionId) {
-        return webTestClient
-                .post()
-                .uri("/workspaces/{slug}/outline/collections", workspace.getWorkspaceSlug())
-                .headers(TestAuthUtils.withCurrentUser())
+    private WebTestClient.ResponseSpec includeRequest(String... nativeIds) {
+        return collections(HttpMethod.POST, workspace, connectionId, "")
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(new RegisterOutlineCollectionRequestDTO(collectionId))
+                .bodyValue(Map.of(
+                        "collections",
+                        Arrays.stream(nativeIds)
+                                .map(id -> Map.of("nativeId", id))
+                                .toList()))
                 .exchange();
     }
 
-    private WebTestClient.ResponseSpec patchState(String collectionId, MirrorState state) {
-        return webTestClient
-                .patch()
-                .uri("/workspaces/{slug}/outline/collections/{id}", workspace.getWorkspaceSlug(), collectionId)
-                .headers(TestAuthUtils.withCurrentUser())
+    private WebTestClient.ResponseSpec pauseRequest(String nativeId, boolean paused) {
+        return collections(HttpMethod.PATCH, workspace, connectionId, "/" + nativeId)
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("state", state))
+                .bodyValue(Map.of("paused", paused))
                 .exchange();
     }
 
-    private long seedActiveOutlineConnection(Workspace ws) {
+    private WebTestClient.ResponseSpec endRequest(String nativeId, String version) {
+        return collections(HttpMethod.DELETE, workspace, connectionId, "/" + nativeId + "?version=" + version)
+                .exchange();
+    }
+
+    private String version() {
+        return registeredCollection().getId().toString();
+    }
+
+    private long seedOutlineConnection(String team, ConnectionState state) {
         Connection connection =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
+                new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        ConnectionFixtures.reachState(connection, state);
         return connectionRepository.save(connection).getId();
     }
 
@@ -609,9 +689,13 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private void seedCollection(MirrorState state, SyncStatus syncStatus) {
+        seedCollection(connectionId, state, syncStatus);
+    }
+
+    private void seedCollection(long connection, MirrorState state, SyncStatus syncStatus) {
         OutlineCollection collection = new OutlineCollection();
         collection.setWorkspaceId(workspace.getId());
-        collection.setConnectionId(connectionId);
+        collection.setConnectionId(connection);
         collection.setCollectionId(COLLECTION_ID);
         collection.setName("Design");
         collection.setState(state);
@@ -620,9 +704,13 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private OutlineDocument seedDocument(String documentId) {
+        return seedDocument(connectionId, documentId);
+    }
+
+    private OutlineDocument seedDocument(long connection, String documentId) {
         OutlineDocument document = new OutlineDocument();
         document.setWorkspaceId(workspace.getId());
-        document.setConnectionId(connectionId);
+        document.setConnectionId(connection);
         document.setCollectionId(COLLECTION_ID);
         document.setDocumentId(documentId);
         document.setTitle(documentId);
