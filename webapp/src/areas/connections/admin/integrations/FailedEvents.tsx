@@ -121,7 +121,11 @@ export function FailedEvents({ state, replaying, onReplay }: FailedEventsProps) 
 							<TableSkeleton columns={SKELETON_COLUMNS} rows={LOADING_MORE_ROWS} continues />
 						)}
 					</Table>
-					<LoadMore {...more} items="more failed events" />
+					<LoadMore
+						{...more}
+						items="more failed events"
+						failedTitle="Couldn’t load more failed events"
+					/>
 				</>
 			)}
 		</div>

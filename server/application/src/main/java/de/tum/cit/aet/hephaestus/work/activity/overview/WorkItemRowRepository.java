@@ -227,6 +227,11 @@ class WorkItemRowRepository {
             "SELECT i.id,i.kind,i.source_id,i.parent_id,i.connection_id,i.source_tool," + STATUS + """
             ,w.created_at,""" + LAST + """
             ,w.author_id\s""";
+    // Where ROW has these columns. The first six are the reference of the item.
+    private static final int ROW_STATUS = 6;
+    private static final int ROW_OPENED = 7;
+    private static final int ROW_CHANGED = 8;
+    private static final int ROW_AUTHOR = 9;
 
     private Admitted admit(long workspaceId, long accountId) {
         return new Admitted(workspaceId, accountId, access.features(workspaceId, accountId));
@@ -320,7 +325,8 @@ class WorkItemRowRepository {
         TimeIdCursor next = null;
         if (more) {
             var last = rows.getLast();
-            next = new TimeIdCursor(Objects.requireNonNull(instant(last[oldestFirst ? 12 : 15])), number(last[0]));
+            next = new TimeIdCursor(
+                    Objects.requireNonNull(instant(last[oldestFirst ? ROW_OPENED : ROW_CHANGED])), number(last[0]));
         }
         return new Listed(content, next);
     }
@@ -565,7 +571,7 @@ class WorkItemRowRepository {
             refs.add(ref(workspaceId, row));
             connections.put(number(row[0]), number(row[4]));
             var named = users.computeIfAbsent(number(row[4]), ignored -> new HashSet<>());
-            if (row[9] != null) named.add(number(row[9]));
+            if (row[ROW_AUTHOR] != null) named.add(number(row[ROW_AUTHOR]));
         }
         var items = ids.toArray(Long[]::new);
         // ADR 0202 rule 3: how long a review is asked for is told to the person who is asked, and to nobody about them.
@@ -601,7 +607,7 @@ class WorkItemRowRepository {
                 throw new IllegalStateException("A listed work item has no reference");
             var people = peopleByConnection.getOrDefault(number(row[4]), Map.of());
             var named = new ArrayList<WorkPersonDTO>();
-            if (row[9] != null) person(number(row[9]), "author", people, personKeys, named);
+            if (row[ROW_AUTHOR] != null) person(number(row[ROW_AUTHOR]), "author", people, personKeys, named);
             Instant asked = null;
             for (var entry : standing.getOrDefault(id, List.of())) {
                 person(entry.user(), entry.role(), people, personKeys, named);
@@ -613,10 +619,10 @@ class WorkItemRowRepository {
                     Long.toString(id),
                     types.key((String) row[5], (String) row[1]),
                     reference.withItemId(Long.toString(id)),
-                    (String) row[6],
+                    (String) row[ROW_STATUS],
                     named,
-                    Objects.requireNonNull(instant(row[7])),
-                    instant(row[8]),
+                    Objects.requireNonNull(instant(row[ROW_OPENED])),
+                    instant(row[ROW_CHANGED]),
                     null,
                     asked));
         }

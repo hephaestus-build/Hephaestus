@@ -116,11 +116,16 @@ function ConnectionRow({ entry, status: reading, statusState, link }: WorkspaceC
 			? undefined
 			: (repairLinkLabel(entry.problem, entry.kind, entry.displayName) ??
 				(entry.nextAction === "RECONNECT" ? "Reconnect" : undefined));
+	const name = connectionName(entry.reference);
 	return (
 		<li>
 			<Item render={link} size="sm">
 				<ItemContent>
-					<ItemTitle>{connectionName(entry.reference)}</ItemTitle>
+					<ItemTitle>
+						{name}
+						{/* A list of links leaves out the heading of the tool, and two tools can have an account of one name. */}
+						{name !== entry.displayName && <span className="sr-only">, {entry.displayName}</span>}
+					</ItemTitle>
 					<ItemDescription>
 						<ConnectionState entry={entry} status={status} statusState={statusState} />
 					</ItemDescription>
