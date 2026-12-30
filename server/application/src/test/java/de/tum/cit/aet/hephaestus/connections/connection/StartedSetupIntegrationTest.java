@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -22,16 +21,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.slack.client-id=test-slack-client-id-not-real"
-        })
-class StartedSetupIntegrationTest extends AbstractWorkspaceIntegrationTest {
+class StartedSetupIntegrationTest extends OfferedToolsIntegrationTest {
     @Autowired
     private WebTestClient client;
 

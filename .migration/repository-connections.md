@@ -226,12 +226,7 @@ An exclusion with no clear owner still applies to each possible owner.
 Only a confirmed organization can supply workspace members.
 If the migration cannot confirm the source of the member list, it closes the join link that the previous release blocked.
 A workspace admin can create a new link.
-The migration also deletes each invitation link that an active connection with a member list had blocked, because links now work beside such a connection.
-The log of the migration Job shows how many links it deleted.
 
-After the upgrade, a disconnect of the connection that supplies the members ends the memberships that only this connection gave.
-In the previous release, these people stayed members.
-Owners stay, and so does everyone who joins with an invitation link after the upgrade.
 The migration keeps delivery receipts to prevent a webhook from running twice.
 
 The migration applies each Slack message preference to the same user ID on each recorded Slack team of the workspace.

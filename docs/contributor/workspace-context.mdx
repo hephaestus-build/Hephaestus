@@ -349,7 +349,9 @@ Workspace administration, an invitation link or the member list of a connection 
 
 A membership stores what holds it.
 `membership.listed_by_connection_ids` names the connections that list the person.
-`membership.joined_directly` is set for a founder, for a person who used an invitation link, and for a person whom an admin added while no connection set roles.
+`membership.joined_directly` is set for a founder and for a person who used an invitation link.
+It is also set for a person whom an admin added while no connection set roles.
+
 `ProviderMembershipService.drop` removes one connection from that list.
 The membership ends when nothing else holds it. An owner stays.
 

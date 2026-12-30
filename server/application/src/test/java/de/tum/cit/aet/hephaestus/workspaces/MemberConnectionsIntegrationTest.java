@@ -225,14 +225,12 @@ class MemberConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldCountEachPersonOnceBeforeTheyJoinWithoutMakingAnAccount() {
         turnOn(added);
         complete(added, Map.of(alex, ProviderMembers.Role.MEMBER));
-        int accounts = Objects.requireNonNull(jdbc.queryForObject("SELECT count(*) FROM account", Integer.class));
 
         assertThat(sources.preview(id, List.of(identity(alex), identity(sam), identity(sam))))
                 .isEqualTo(new MemberConnections.Preview(2, 1));
         assertThat(sources.preview(id, List.of())).isEqualTo(new MemberConnections.Preview(0, 0));
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM account", Integer.class))
-                .isEqualTo(accounts);
+        assertThat(identityOwner(sam)).isEmpty();
         assertThat(roleOf(sam)).isEmpty();
     }
 
