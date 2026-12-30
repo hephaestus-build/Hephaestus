@@ -74,6 +74,8 @@ export interface Inbox {
 	news: { item: Id; n: number; revision: string; news: News[] }[];
 	/** Briefings for it whose version changed. */
 	briefings: Briefing[];
+	/** How the person answered the briefings that this session proposed. */
+	proposals: Proposal[];
 }
 /** A message as its sender writes it. An answer names the message it answers; the database adds the question. */
 export type Draft = Omit<Message, "id" | "to" | "at" | "from" | "answers"> & {

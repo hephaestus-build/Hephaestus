@@ -156,7 +156,7 @@ await test("private words: not delivered as a message, and a briefing waits for 
 		{ person: "maya", text: "New to this repository. Give the reason with the rule." },
 	];
 	const briefed = await mentor.brief.run({ to: "work:pr-7", points }, withMaya);
-	assert.match(briefed, /^Not written yet\. maya must release these words first/u);
+	assert.match(briefed, /^Not written yet\. maya decides: they see the exact words/u);
 	assert.doesNotMatch(
 		personText(db.call("person", { session: work7, item: "pr-7", person: "maya" })),
 		/New to this/u,
@@ -341,4 +341,40 @@ await test("internal ids in a text for people are found", () => {
 	]);
 	assert.deepEqual(internalIds("As in P1: the retry has no test.", known), ["P1"]);
 	assert.deepEqual(internalIds("The retry at line 14 has no test. PR1 is fine.", known), []);
+});
+
+await test("a Mentor learns how its person answered, and has one open question at a time", async () => {
+	const db = database();
+	const mentor = together(seat(db, mayas));
+	const points = [{ text: "Ask one question first." }];
+	await mentor.brief.run({ to: "work:pr-7", points }, withMaya);
+	await mentor.brief.run({ to: "work:pr-7", points }, { ...withMaya, turn: "m2" });
+	assert.equal(db.proposals.size, 1);
+	// Other words before she answered: she is asked about the newest words only.
+	const newer = [{ subject: "item:pr-7", text: "Only the question, nothing else." }];
+	await mentor.brief.run({ to: "work:pr-7", points: newer }, withMaya);
+	assert.deepEqual(
+		[...db.proposals.values()].map((one) => one.state),
+		["replaced", "asked"],
+	);
+	assert.doesNotMatch(wake(db, mayas).text, /How the person answered/u);
+	db.call("release", { person: "maya", proposal: "proposal-2", answer: "work" });
+	const told = wake(db, mayas);
+	assert.match(told.text, /Released for this work: "Only the question, nothing else\."/u);
+	told.done();
+	assert.doesNotMatch(wake(db, mayas).text, /How the person answered/u);
+
+	// A Mentor's point is about its person, also when the model files it under the item.
+	const [point] = db.call("person", { session: work7, item: "pr-7", person: "maya" }).points;
+	assert.deepEqual(point?.about, { person: "maya" });
+	assert.match(
+		await mentor.brief.run(
+			{ to: "work:pr-7", points: [{ person: "jonas", text: "He is slow." }] },
+			withMaya,
+		),
+		/^Refused.*only about its own person/u,
+	);
+	await mentor.brief.run({ to: "work:pr-7", points: [{ text: "No jokes." }] }, withMaya);
+	db.call("release", { person: "maya", proposal: "proposal-3", answer: "no" });
+	assert.match(wake(db, mayas).text, /Not released\. Do not propose the same again: "No jokes\."/u);
 });

@@ -2,19 +2,8 @@
 // goes into one input, so the model reads it together and decides once.
 
 import type { Inbox, PersonPicture, Picture, Together } from "./contract.ts";
-import type { Address, Briefing, Delivery, Message, Ref, Task, Urgency } from "./forms.ts";
+import type { Address, Briefing, Delivery, Message, Ref, Task } from "./forms.ts";
 import type { News } from "./protocol.ts";
-
-/**
- * How a wake reaches a session that runs. `steer` puts the input after the current round
- * of tools. `followUp` starts the next turn with it. `held` waits for the next turn that
- * something else starts.
- */
-export const onWake = {
-	now: "steer",
-	next: "followUp",
-	whenThere: "held",
-} as const satisfies Record<Urgency, string>;
 
 /** How to use the tools of `tools.ts`. One section of the prompt, the same for each kind of session. */
 export const guide = `You work with other sessions of Hephaestus. Each has one subject: a Mentor has one person, a work session has one item.
@@ -141,6 +130,13 @@ export function inboxText(inbox: Inbox, session: Address) {
 				`News on item:${item.item}, now at number ${String(item.n)}\n${item.news.map(newsText).join("\n")}`,
 		),
 		...section("Briefings", inbox.briefings.map(briefingText)),
+		...section(
+			"How the person answered the briefings you proposed",
+			inbox.proposals.map(
+				(one) =>
+					`- ${one.scope === undefined ? "Not released. Do not propose the same again" : { once: "Released for this time", work: "Released for this work", always: "Released, also for later versions" }[one.scope]}: ${one.briefing.points.map((point) => quote(point.text)).join(" ")}`,
+			),
+		),
 	].join("\n\n");
 }
 /** The `read` request for exactly what `inboxText` showed. Call it after the turn, not before. */
@@ -151,6 +147,7 @@ export const readOf = (session: Address, inbox: Inbox): Together["read"]["reques
 		...inbox.ends.map((end) => end.message),
 		...inbox.tasks.map((task) => task.id),
 		...inbox.briefings.map((briefing) => briefing.id),
+		...inbox.proposals.map((proposal) => proposal.id),
 	],
 	items: inbox.news.map(({ item, n }) => ({ item, n })),
 });

@@ -73,7 +73,10 @@ export interface Proposal {
 	person: Id;
 	briefing: Omit<Briefing, "version" | "allowance">;
 	readers: Readers;
-	state: "asked" | "released" | "declined";
+	/** `replaced`: the author proposed other words to the same receiver before the person answered. */
+	state: "asked" | "released" | "declined" | "replaced";
+	/** How far the person released it. */
+	scope?: Allowance["scope"];
 }
 
 export type Urgency = "now" | "next" | "whenThere";

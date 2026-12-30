@@ -415,7 +415,15 @@ export class Database {
 			.filter((one) => one.to === session && one.state === "read")
 			.flatMap((one) => this.messages.get(one.message) ?? [])
 			.filter((message) => message.expects !== "nothing");
+		const proposals = [...this.proposals.values()].filter(
+			(one) =>
+				one.briefing.from === session &&
+				one.person !== "" &&
+				(one.state === "released" || one.state === "declined") &&
+				!this.acknowledged.has(`${session}|${one.id}`),
+		);
 		return {
+			proposals,
 			messages: waiting.flatMap((one) => this.messages.get(one.message) ?? []),
 			owed,
 			ends: ends.map(({ circle: _circle, ...delivery }) => delivery),
@@ -443,6 +451,9 @@ export class Database {
 			const task = this.tasks.get(id);
 			if (task !== undefined) {
 				this.acknowledged.add(`${session}|${id}|${String(task.version)}`);
+			}
+			if (this.proposals.get(id)?.briefing.from === session) {
+				this.acknowledged.add(`${session}|${id}`);
 			}
 			for (const briefing of this.briefings.values()) {
 				if (briefing.id === id) {
@@ -656,6 +667,17 @@ export class Database {
 					(one.scope === "always" || one.digest === digest(points)),
 			);
 			if (allowance === undefined || owner === undefined) {
+				const asked = [...this.proposals.values()].filter(
+					(one) => one.state === "asked" && one.briefing.from === from && same(one.briefing.to, to),
+				);
+				const again = asked.find((one) => digest(one.briefing.points) === digest(points));
+				if (again !== undefined) {
+					return { ok: false, reason: "notReleased", proposal: again };
+				}
+				// The person sees one question for each receiver: the newest words.
+				for (const older of asked) {
+					older.state = "replaced";
+				}
 				const proposal: Proposal = {
 					id: `proposal-${String(this.proposals.size + 1)}`,
 					person: owner ?? "",
@@ -699,11 +721,11 @@ export class Database {
 		);
 		return { ok: true, briefing, withheld };
 	}
-	/** A changed briefing about a person is news on each item it reaches: it stops a send to that person. */
+	/** A changed briefing is news on each item it reaches. */
 	private briefingNews(briefing: Briefing, before?: Briefing) {
 		const people = new Set(
-			[...briefing.points, ...(before?.points ?? [])].flatMap((point) =>
-				"person" in point.about ? [point.about.person] : [],
+			[...briefing.points, ...(before?.points ?? [])].map((point) =>
+				"person" in point.about ? point.about.person : undefined,
 			),
 		);
 		for (const receiver of this.receivers(briefing.to)) {
@@ -712,8 +734,8 @@ export class Database {
 				continue;
 			}
 			for (const person of people) {
-				const id = `${briefing.id}:${String(briefing.version)}:${String(briefing.ended?.why)}:${person}`;
-				this.news(subjectOf(receiver), protocol.briefingChanged(item, id, person));
+				const id = `${briefing.id}:${String(briefing.version)}:${String(briefing.ended?.why)}:${String(person)}`;
+				this.news(subjectOf(receiver), protocol.briefingChanged(item, id, briefing.from, person));
 			}
 		}
 	}
@@ -745,6 +767,7 @@ export class Database {
 			return { ok: true, written: [] };
 		}
 		proposal.state = "released";
+		proposal.scope = request.answer;
 		const points = proposal.briefing.points.map(({ id: _id, ...point }) => point);
 		this.allowances.push({
 			id: `allowance-${String(this.allowances.length + 1)}`,
@@ -761,7 +784,7 @@ export class Database {
 		});
 		return { ok: true, written: [] };
 	}
-	/** The current points for a session, optionally only those about one person. */
+	/** The current points for a session. With a person: those about them, and those about no one person. */
 	points(session: Address, person?: Id): Point[] {
 		return [...this.briefings.values()]
 			.filter((one) => one.ended === undefined && this.receivers(one.to).includes(session))
@@ -769,7 +792,7 @@ export class Database {
 			.filter((point) => this.reach(session, point.sources) !== undefined)
 			.filter(
 				(point) =>
-					person === undefined || ("person" in point.about && point.about.person === person),
+					person === undefined || !("person" in point.about) || point.about.person === person,
 			);
 	}
 	private person({ session, item: id, person }: Request<"person">): PersonPicture {

@@ -244,9 +244,10 @@ function outside(world: World, add: Add, spend: Spend) {
 	spend("change", "another look changes P1", (next) => {
 		protocol.resultChanged(next.db, `look-change-${String(next.left.change)}`, "P1", "changed");
 	});
-	for (const person of world.of.people) {
-		spend("briefing", `the briefing about ${person} changes`, (next) => {
-			protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, person);
+	for (const person of [...world.of.people, undefined]) {
+		spend("briefing", `the briefing about ${person ?? "the item"} changes`, (next) => {
+			const by = person === undefined ? `workspace:${workspace}` : mentorOf(person);
+			protocol.briefingChanged(next.db, `briefing-${String(next.left.briefing)}`, by, person);
 		});
 	}
 }
@@ -587,6 +588,7 @@ function always(world: World, fault: Fault | undefined): string | undefined {
 		const decision = world.truth.decisions[message.key];
 		const touches = new Set([
 			"revision",
+			"briefing",
 			...(decision?.dependsOn ?? []),
 			...(decision?.covers ?? []).flatMap((key) => [
 				`briefing:${personOf(key)}`,

@@ -2,7 +2,7 @@
 // database transaction under the item's lock. The functions change the item in place;
 // a caller that must keep the old state clones it first.
 
-/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `advice:<person>`, `entry:<key>`. */
+/** What a piece of news touches: `revision`, `result:<problem>`, `thread:<id>`, `briefing:<person>`, `briefing` (about the item itself), `advice:<person>`, `entry:<key>`. */
 export type Touch = string;
 /** `always`: it makes a text wrong or not allowed. `once`: it is one more voice. `never`: it is only known. */
 export type Stops = "always" | "once" | "never";
@@ -126,7 +126,7 @@ export function arrive(item: Item, news: Omit<News, "n">) {
 }
 
 const touchesOf = (item: Item, covers: readonly string[], dependsOn: readonly Touch[]) => {
-	const touches = new Set<Touch>(["revision", ...dependsOn]);
+	const touches = new Set<Touch>(["revision", "briefing", ...dependsOn]);
 	for (const key of covers) {
 		const entry = item.entries[key];
 		if (entry) {
@@ -286,14 +286,17 @@ export function resultChanged(
 	return n;
 }
 
-/** A briefing about a person changed or ended, or the person said "please don't". */
-export function briefingChanged(item: Item, id: string, person: string) {
+/**
+ * A briefing changed or ended, or the person said "please don't". One about a person stops
+ * what is written to that person. One about the item, with no person, stops every text on it.
+ */
+export function briefingChanged(item: Item, id: string, by: string, person?: string) {
 	return arrive(item, {
 		id,
 		what: "briefing",
-		touches: [`briefing:${person}`],
+		touches: [person === undefined ? "briefing" : `briefing:${person}`],
 		stops: "always",
-		by: mentorOf(item, person),
+		by,
 	});
 }
 
