@@ -37,8 +37,8 @@ export function WorkspaceScmDisconnect({
 			<CardHeader>
 				<CardTitle render={<h2>Disconnect {name}</h2>} />
 				<CardDescription>
-					Stop syncing this workspace with {name} and erase the work that Hephaestus synced from it.
-					The workspace and its members stay. {alternative}
+					Stop syncing this {name} connection and erase the work that Hephaestus synced through it.
+					The workspace, its members and other connections stay. {alternative}
 				</CardDescription>
 			</CardHeader>
 			<CardFooter className="justify-end">

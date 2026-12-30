@@ -25,8 +25,8 @@ type Words<TCategory extends string> = Readonly<
 const ERASED: Words<ErasedCategory> = {
 	WORK: ({ scm }) => `Issues, ${scm?.change.many ?? "code changes"}, comments and commits`,
 	REPOSITORIES: ({ scm }) => `Followed ${scm?.scope.many ?? "resources"} and who can read them`,
-	TEAMS: ({ name, scm }) => `${scm?.teams ?? "Teams"} and memberships from ${name}`,
-	ACTIVITY: () => "The workspace’s activity history",
+	TEAMS: ({ scm }) => `${scm?.teams ?? "Teams"} and memberships from this connection`,
+	ACTIVITY: () => "Activity from this connection",
 	MESSAGES: () => "Stored channel messages and threads",
 	CHANNELS: () => "The list of monitored channels",
 	DIRECT_MESSAGES: ({ name }) => `Questions asked in ${name} and their answers`,
@@ -53,7 +53,7 @@ const KEPT: Words<KeptCategory> = {
 		`results and feedback about other work, also if they quote ${quote}`,
 	REVIEW_RECORDS: () => "the record that a review ran",
 	CONNECTION_HISTORY: () => "the history of this connection",
-	SHARED_WORK: () => "work that another workspace also uses",
+	SHARED_WORK: () => "work that another connection or workspace also uses",
 };
 
 const AT_PROVIDER: Words<ProviderStep> = {

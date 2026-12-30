@@ -15,9 +15,14 @@ afterEach(cleanup);
 
 type OnDisconnect = (target: DisconnectTarget) => void;
 
-const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) => ReactNode }[] = [
+const pages: {
+	name: string;
+	sharesWork: boolean;
+	page: (target: DisconnectTarget, on: OnDisconnect) => ReactNode;
+}[] = [
 	{
 		name: "GitLab",
+		sharesWork: true,
 		page: (target, onDisconnect) => (
 			<WorkspaceScmDisconnect
 				tool="GITLAB"
@@ -30,6 +35,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 	},
 	{
 		name: "GitHub",
+		sharesWork: true,
 		page: (target, onDisconnect) => (
 			<WorkspaceScmDisconnect
 				tool="GITHUB_APP"
@@ -42,6 +48,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 	},
 	{
 		name: "Slack",
+		sharesWork: false,
 		page: (target, onDisconnect) => (
 			<WorkspaceSlackConnectionSettings
 				state="connected"
@@ -58,6 +65,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 	},
 	{
 		name: "Outline",
+		sharesWork: false,
 		page: (target, onDisconnect) => (
 			<OutlineConnectCard
 				connection={{ reference: target.reference, state: "ACTIVE", displayName: "Outline" }}
@@ -73,7 +81,7 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 
 it.each(pages)(
 	"confirms the $name connection that the dialog opened with, also after a refresh",
-	async ({ name, page }) => {
+	async ({ name, page, sharesWork }) => {
 		const user = userEvent.setup();
 		const onDisconnect = vi.fn<OnDisconnect>();
 		const reference = exampleReference({
@@ -105,6 +113,10 @@ it.each(pages)(
 				onDisconnect,
 			),
 		);
+		expect(dialog.textContent?.includes("Activity from this connection")).toBe(sharesWork);
+		expect(
+			dialog.textContent?.includes("work that another connection or workspace also uses"),
+		).toBe(sharesWork);
 		expect(dialog.textContent).toContain("old.example.org");
 		expect(dialog.textContent).not.toContain("new.example.org");
 		await user.click(within(dialog).getByRole("button", { name: `Disconnect ${name}` }));

@@ -32,7 +32,10 @@ export const GitLab = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Disconnect GitLab…" }));
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText("The workspace’s activity history")).toBeVisible();
+		await expect(within(dialog).getByText("Activity from this connection")).toBeVisible();
+		await expect(
+			within(dialog).getByText(/work that another connection or workspace also uses/u),
+		).toBeVisible();
 		await expect(args.onDisconnect).not.toHaveBeenCalled();
 		await userEvent.click(within(dialog).getByRole("button", { name: "Disconnect GitLab" }));
 		await expect(args.onDisconnect).toHaveBeenCalledOnce();
