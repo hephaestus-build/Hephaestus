@@ -67,8 +67,8 @@ export const ReferenceOnly = meta.story({
 	},
 });
 
-export const Card = meta.story({
-	args: { size: "card" },
+/** A row in a narrow column, in the dark theme. */
+export const Narrow = meta.story({
 	globals: { theme: "dark", viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("link", { name: /Should the route keep a stop/u })).toBeVisible();
