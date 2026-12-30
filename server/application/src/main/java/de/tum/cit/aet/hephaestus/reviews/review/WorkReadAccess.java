@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.work.contract.WorkItems;
 import de.tum.cit.aet.hephaestus.work.evidence.CopiedItems;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess.Feature;
@@ -149,8 +150,10 @@ public class WorkReadAccess {
         var connection = owner.connectionId();
         var repository = owner.sourceId();
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (connection == null || descriptor == null) return Decision.REFUSED;
-        var required = descriptor.repositoryFeatures();
+        if (connection == null || !(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) {
+            return Decision.REFUSED;
+        }
+        var required = repositoryWork.repositoryFeatures();
         var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
         if (required.isEmpty() || !granted.containsAll(required)) return Decision.REFUSED;
         return !includesEvidence
@@ -177,7 +180,8 @@ public class WorkReadAccess {
                 .collect(Collectors.toSet());
         if (copies.isEmpty()) return Set.of();
         var kinds = descriptors.all().stream()
-                .filter(descriptor -> descriptor.repositoryFeatures().contains(Feature.ISSUES))
+                .filter(descriptor -> descriptor instanceof ItemDescriptor.RepositoryWork work
+                        && work.repositoryFeatures().contains(Feature.ISSUES))
                 .map(descriptor -> descriptor.kind().value())
                 .collect(Collectors.toSet());
         var proven = copied.without(workspaceId, copies, rows.idsOfKinds(workspaceId, kinds));

@@ -212,6 +212,7 @@ ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness r
 ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewRepository#firstResultTimes ALL_ROWS AGGREGATE_NO_TEXT when each review on the page recorded its first result; an instant only
+ReviewRepository#readCopies ALL_ROWS NEVER_SERVED the access check asks whether each earlier review stored a result; the answer holds only the ids of copies
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
