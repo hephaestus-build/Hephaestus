@@ -1,0 +1,98 @@
+package de.tum.cit.aet.hephaestus.mentor.runtime;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.aimodels.runtime.SessionCallbacks.Binding;
+import de.tum.cit.aet.hephaestus.mentor.together.TogetherCalls;
+import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import java.time.Clock;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+@Tag("unit")
+class SessionCallsTest {
+    private static final Binding WORK = new Binding(11, "session:work:5", 0, 1, "OPERATIONAL");
+
+    private final JsonMapper json = new JsonMapper();
+    private final TogetherCalls together = mock(TogetherCalls.class);
+    private final SessionRetention retention = mock(SessionRetention.class);
+    private final Members members = mock(Members.class);
+    private final SessionModel models = mock(SessionModel.class);
+    private final WorkCallbacks work = new WorkCallbacks(
+            members,
+            Clock.systemUTC(),
+            models,
+            new SessionCalls(
+                    new TransactionTemplate(mock(PlatformTransactionManager.class)), models, retention, together));
+
+    private ObjectNode call(String op) {
+        return (ObjectNode) json.readTree("""
+                {"op":"%s","key":"one","request":{"session":"work:5"}}
+                """.formatted(op));
+    }
+
+    @Test
+    void shouldActAsTheSessionThatTheDoorChecked() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Go(Set.of(DataHandlingTier.IN_HOUSE)));
+        var answer = json.createObjectNode().put("ok", true);
+        when(together.call(eq(11L), eq("work:5"), eq("inbox"), eq("one"), any()))
+                .thenReturn(answer);
+        assertThat(work.invoke(WORK, "together", call("inbox"))).isEqualTo(answer);
+        when(together.opens(eq(11L), eq("work:5"), any(), any())).thenReturn(List.of(true, false));
+        assertThat(work.invoke(WORK, "opens", json.readTree("""
+                        {"circle":{"item":"5"},"of":[{"item":"5"},{"people":["7"]}]}
+                        """))
+                        .required("open")
+                        .toString())
+                .isEqualTo("[true,false]");
+        assertThatThrownBy(() -> work.invoke(WORK, "profile", json.createObjectNode()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("unsupported");
+    }
+
+    @Test
+    void shouldGiveNothingToASessionThatMayNotGoOn() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        assertThatThrownBy(() -> work.invoke(WORK, "together", call("inbox"))).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.invoke(WORK, "model", json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> work.pay(WORK, "reserve", route -> json.createObjectNode()))
+                .isInstanceOf(SecurityException.class);
+        verify(together, never()).call(anyLong(), any(), any(), any(), any());
+        verify(models, never()).route(anyLong(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"read", "spoken", "removed"})
+    void shouldTakeAnEndThatIsOwedAlsoWhenTheSessionMayNotGoOn(String end) {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        when(together.call(eq(11L), eq("work:5"), eq(end), eq("one"), any())).thenReturn(json.createObjectNode());
+        assertThat(work.invoke(WORK, "together", call(end)).isObject()).isTrue();
+    }
+
+    @Test
+    void shouldEraseByAgeAlsoWhenTheSessionMayNotGoOn() {
+        when(members.mayServeHeld(any())).thenReturn(new ServingAnswer.Ended(ServingAnswer.EndReason.SWITCHED_OFF));
+        var due = json.createObjectNode().put("messages", "2026-01-01T00:00:00Z");
+        when(retention.answer(11)).thenReturn(due);
+        assertThat(work.invoke(WORK, "retention", json.createObjectNode())).isEqualTo(due);
+    }
+}

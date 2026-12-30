@@ -28,8 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 @ConditionalOnServerRole
 class EvidenceService implements PinnedEvidence {
-    private static final JsonMapper JSON =
-            StrictJson.configure(JsonMapper.builder()).build();
+    static final JsonMapper JSON = StrictJson.configure(JsonMapper.builder()).build();
     private final @Nullable SourceOperations sources;
     private final ArtifactIndex index;
     private final @Nullable EvidenceObjects objects;
@@ -51,30 +50,12 @@ class EvidenceService implements PinnedEvidence {
 
     private record Manifest(UUID nonce, SourceOperations.Snapshot snapshot) {}
 
-    private static String authority(PinnedSources.Access access, UUID review) {
-        return new CanonicalDigest()
-                .add(Long.toString(access.workspaceId()))
-                .add(review.toString())
-                .add(access.audience())
-                .add(Long.toString(access.accountId()))
-                .add(Long.toString(access.generation()))
-                .hex();
-    }
-
-    private static String request(UUID review, long itemId) {
-        return new CanonicalDigest()
-                .add("review")
-                .add(review.toString())
-                .add(Long.toString(itemId))
-                .hex();
-    }
-
     @Override
     public JsonNode resolve(PinnedSources.Access access, String key, JsonNode body) {
         if (!Set.copyOf(body.propertyNames()).equals(Set.of("owner", "audience", "work", "revision"))
                 || key.isBlank()
                 || key.length() > 1024) throw EvidenceQuery.invalid();
-        String authority = session(access, body);
+        String authority = EvidenceKeys.session(access, body);
         String work = EvidenceQuery.text(body, "work");
         long item = Long.parseLong(work);
         if (item <= 0 || !Long.toString(item).equals(work)) throw EvidenceQuery.invalid();
@@ -95,28 +76,11 @@ class EvidenceService implements PinnedEvidence {
     public JsonNode read(PinnedSources.Access access, JsonNode body) {
         if (!Set.copyOf(body.propertyNames()).equals(Set.of("owner", "audience", "pin", "query")))
             throw EvidenceQuery.invalid();
-        String authority = session(access, body);
+        String authority = EvidenceKeys.session(access, body);
         var pin = body.path("pin");
         UUID id = UUID.fromString(EvidenceQuery.text(pin.path("manifest"), "id"));
         var request = index.requestFor(access.workspaceId(), id).orElseThrow(SecurityException::new);
         return use(access, authority, request, pin, work -> work.read(body.path("query")));
-    }
-
-    private static String session(PinnedSources.Access access, JsonNode body) {
-        var owner = switch (access.ownerKind()) {
-            case "mentor" -> Map.of("kind", "mentor", "person", access.ownerId());
-            case "calibration" -> Map.of("kind", "calibration", "id", access.ownerId());
-            default -> throw new SecurityException();
-        };
-        if (access.accountId() <= 0
-                || !access.audience().equals(EvidenceQuery.text(body, "audience"))
-                || !body.path("owner").equals(JSON.valueToTree(owner))
-                || (access.ownerKind().equals("mentor") && !access.ownerId().equals(Long.toString(access.accountId()))))
-            throw new SecurityException();
-        return new CanonicalDigest()
-                .add("session")
-                .add(JSON.writeValueAsString(access))
-                .hex();
     }
 
     @Override
@@ -137,8 +101,8 @@ class EvidenceService implements PinnedEvidence {
                 || !access.audience().equals("OPERATIONAL")) throw new SecurityException();
         return use(
                 access,
-                authority(access, id),
-                request(id, Long.parseLong(EvidenceQuery.text(pin, "work"))),
+                EvidenceKeys.authority(access, id),
+                EvidenceKeys.request(id, Long.parseLong(EvidenceQuery.text(pin, "work"))),
                 pin,
                 work -> work.read(query));
     }
@@ -152,7 +116,12 @@ class EvidenceService implements PinnedEvidence {
                 || itemId <= 0
                 || revision.isBlank()
                 || revision.length() > 1024) throw new SecurityException();
-        return capture(access, request(id, itemId), Long.toString(itemId), authority(access, id), revision);
+        return capture(
+                access,
+                EvidenceKeys.request(id, itemId),
+                Long.toString(itemId),
+                EvidenceKeys.authority(access, id),
+                revision);
     }
 
     @Override
@@ -163,7 +132,12 @@ class EvidenceService implements PinnedEvidence {
                 || itemId <= 0
                 || revision.isBlank()
                 || revision.length() > 1024) throw new SecurityException();
-        return capture(access, request(reviewId, itemId), Long.toString(itemId), authority(access, reviewId), revision);
+        return capture(
+                access,
+                EvidenceKeys.request(reviewId, itemId),
+                Long.toString(itemId),
+                EvidenceKeys.authority(access, reviewId),
+                revision);
     }
 
     private JsonNode capture(
@@ -288,11 +262,12 @@ class EvidenceService implements PinnedEvidence {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || sources == null) return Optional.empty();
         try {
             fence.holdForCapture();
-            String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
+            String key = EvidenceKeys.request(
+                    access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))
                     || !index.hold(access.workspaceId(), row.id())) return Optional.empty();
-            var metadata = permitted(access, authority(access, access.evidenceOwner(reviewId)), row);
+            var metadata = permitted(access, EvidenceKeys.authority(access, access.evidenceOwner(reviewId)), row);
             return metadata.pin().equals(pin) ? Optional.of(metadata) : Optional.empty();
         } catch (SecurityException | IllegalArgumentException denied) {
             return Optional.empty();
@@ -314,7 +289,8 @@ class EvidenceService implements PinnedEvidence {
     public String availability(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, long reader) {
         if (reader <= 0) return "unavailable";
         try {
-            var key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
+            var key = EvidenceKeys.request(
+                    access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
             var row = index.find(access.workspaceId(), key).orElseThrow(SecurityException::new);
             if (!row.id().toString().equals(pin.at("/manifest/id").asString(""))) return "unavailable";
             if ("deleted".equals(row.state())) return "deleted";
@@ -337,23 +313,17 @@ class EvidenceService implements PinnedEvidence {
         }
     }
 
-    private static String detailKey(UUID runId, String id, int part) {
-        return new CanonicalDigest()
-                .add("detail")
-                .add(runId.toString())
-                .add(id)
-                .addInt(part)
-                .hex();
-    }
-
     /** The metadata of the pin that this run may use now. */
     private ArtifactIndex.Stored pinned(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))
             throw new SecurityException();
         var owner = access.evidenceOwner(reviewId);
-        var row = index.find(access.workspaceId(), request(owner, Long.parseLong(EvidenceQuery.text(pin, "work"))))
+        var row = index.find(
+                        access.workspaceId(),
+                        EvidenceKeys.request(owner, Long.parseLong(EvidenceQuery.text(pin, "work"))))
                 .orElseThrow(SecurityException::new);
-        if (!permitted(access, authority(access, owner), row).pin().equals(pin)) throw new SecurityException();
+        if (!permitted(access, EvidenceKeys.authority(access, owner), row).pin().equals(pin))
+            throw new SecurityException();
         return row;
     }
 
@@ -376,7 +346,7 @@ class EvidenceService implements PinnedEvidence {
             var source = pinned(access, reviewId, runId, pin);
             var origin = Objects.requireNonNull(source.metadata());
             var store = storage();
-            String key = detailKey(runId, part.id(), part.part());
+            String key = EvidenceKeys.detailKey(runId, part.id(), part.part());
             var existing = index.find(workspace, key);
             UUID id = existing.map(ArtifactIndex.Stored::id).orElseGet(UUID::randomUUID);
             if (existing.isPresent()) {
@@ -422,7 +392,7 @@ class EvidenceService implements PinnedEvidence {
     /** The first part of each text. All parts of a text carry the same people, sources and expiry. */
     private List<ArtifactIndex.Stored> continued(long workspace, List<KeptDetail> texts) {
         return texts.stream()
-                .map(text -> index.find(workspace, detailKey(text.runId(), text.id(), 1))
+                .map(text -> index.find(workspace, EvidenceKeys.detailKey(text.runId(), text.id(), 1))
                         .filter(row -> row.metadata() != null && row.state().equals("ready"))
                         .filter(row -> clock.instant().isBefore(row.expiresAt()))
                         .orElseThrow(() -> new IllegalArgumentException("gone")))
@@ -438,7 +408,8 @@ class EvidenceService implements PinnedEvidence {
             var text = new StringBuilder();
             int parts = 1;
             for (int part = 1; part <= parts; part++) {
-                var row = index.find(workspace, detailKey(runId, id, part)).orElse(null);
+                var row = index.find(workspace, EvidenceKeys.detailKey(runId, id, part))
+                        .orElse(null);
                 if (row == null) return new Detail("unavailable", null);
                 if (row.state().equals("deleted")) return new Detail("deleted", null);
                 if (row.state().equals("expired") || !clock.instant().isBefore(row.expiresAt()))
@@ -472,11 +443,11 @@ class EvidenceService implements PinnedEvidence {
         var requests = new ArrayList<String>();
         for (String id : ids) {
             // All parts of a step end together, so a first part that is gone leaves no other.
-            index.find(workspaceId, detailKey(runId, id, 1))
+            index.find(workspaceId, EvidenceKeys.detailKey(runId, id, 1))
                     .map(ArtifactIndex.Stored::metadata)
                     .ifPresent(first -> {
                         int parts = first.pin().path("parts").asInt();
-                        for (int part = 1; part <= parts; part++) requests.add(detailKey(runId, id, part));
+                        for (int part = 1; part <= parts; part++) requests.add(EvidenceKeys.detailKey(runId, id, part));
                     });
         }
         if (!requests.isEmpty()) index.retireRequests(workspaceId, requests);
@@ -486,8 +457,9 @@ class EvidenceService implements PinnedEvidence {
             PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, Function<PinnedRead, T> read) {
         if (!access.ownerKind().equals("run") || !access.ownerId().equals(runId.toString()))
             throw new SecurityException();
-        String key = request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
-        return use(access, authority(access, access.evidenceOwner(reviewId)), key, pin, read);
+        String key =
+                EvidenceKeys.request(access.evidenceOwner(reviewId), Long.parseLong(EvidenceQuery.text(pin, "work")));
+        return use(access, EvidenceKeys.authority(access, access.evidenceOwner(reviewId)), key, pin, read);
     }
 
     private <T> T use(

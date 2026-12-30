@@ -24,7 +24,7 @@ export function rosterFor(
 		const rows = data.people.filter((person) =>
 			person.accounts.some((account) => account.places.includes(key)),
 		);
-		return <PeopleTable selected={selected} rows={rows} places={data.places} />;
+		return <PeopleTable selected={selected} rows={rows} />;
 	};
 }
 export const pageSize = 40;

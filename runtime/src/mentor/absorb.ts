@@ -1,6 +1,6 @@
-import type { Activity, Conversation } from "#src/contract/mentor.ts";
-import type { Journal, Job, Rule } from "./journal.ts";
-import type { Posted, State } from "./timeline.ts";
+import type { Conversation, Entry, Note } from "#src/contract/session.ts";
+import { self, type Journal } from "#src/session/journal.ts";
+import type { Posted, State } from "#src/session/timeline.ts";
 
 export interface Incoming {
 	source: string;
@@ -11,15 +11,16 @@ export interface Incoming {
 	aliases?: [string, string][];
 }
 
+// The answer to an input that was accepted once. A second delivery gets the same answer.
 export type Receipt = { position: number; person?: string } & (
-	| { digest: string }
+	| { digest: string; value?: { position: number; ended?: object } }
 	| { importedTurn: string }
 );
 
 const positionKey = (prefix: string, n: number) => prefix + String(n).padStart(16, "0");
 
-// Never move Pi state, payment grants, pending turns, or delivery authority. Copy the
-// journal, including the edges that let a later deletion retract dependent answers.
+// Never move a transcript, a payment grant, a pending turn or a call that is owed. Copy the
+// store, including the edges that let a later deletion retract dependent answers.
 function row(kv: SyncKvStorage, key: string) {
 	if (key.startsWith("message:")) {
 		return { kind: "message", value: kv.get<Posted>(key) } as const;
@@ -30,8 +31,8 @@ function row(kv: SyncKvStorage, key: string) {
 	if (key.startsWith("status:")) {
 		return { kind: "status", value: kv.get<State>(key) } as const;
 	}
-	if (key.startsWith("activity:")) {
-		return { kind: "activity", value: kv.get<Activity & { position: number }>(key) } as const;
+	if (key.startsWith("entry:")) {
+		return { kind: "entry", value: kv.get<Entry>(key) } as const;
 	}
 	if (key.startsWith("cause:")) {
 		return { kind: "cause", value: kv.get<Receipt>(key) } as const;
@@ -39,23 +40,14 @@ function row(kv: SyncKvStorage, key: string) {
 	if (key.startsWith("read:")) {
 		return { kind: "read", value: kv.get<string>(key) } as const;
 	}
-	if (key.startsWith("task:")) {
-		return { kind: "task", value: kv.get<Job>(key) } as const;
-	}
-	if (key.startsWith("rule:")) {
-		return { kind: "rule", value: kv.get<Rule>(key) } as const;
-	}
 	if (key.startsWith("note:")) {
-		return {
-			kind: "note",
-			value: kv.get<{ id: string; revision: string; text: string }>(key),
-		} as const;
+		return { kind: "note", value: kv.get<Note>(key) } as const;
 	}
-	if (/^(?:room|parent|conversation|erased|slack):/u.test(key)) {
-		return {
-			kind: "room",
-			value: kv.get<string | boolean | (Conversation & { archived: boolean })>(key),
-		} as const;
+	if (key.startsWith("room:")) {
+		return { kind: "room", value: kv.get<Conversation>(key) } as const;
+	}
+	if (/^(?:parent|conversation|erased|original|slack):/u.test(key)) {
+		return { kind: "link", value: kv.get<string | boolean>(key) } as const;
 	}
 }
 export function transferPage(kv: SyncKvStorage, cursor?: string) {
@@ -73,8 +65,7 @@ export function append(
 	batch: ReturnType<typeof transferPage>,
 ) {
 	const { offset, source } = transfer;
-	// The same client id can name a different job in each object. Give its activity
-	// and its current state one new id, even when they arrive in different pages.
+	// The same id can name a different note in each store. Give the incoming one a new id.
 	const aliases = new Map(transfer.aliases);
 	const localId = (kind: string, id: string) => {
 		const key = `${kind}:${id}`;
@@ -85,6 +76,9 @@ export function append(
 		aliases.set(key, alias);
 		return alias;
 	};
+	const person = (id: string) => (id === source ? target : id);
+	const circle = <T extends Conversation["readers"]>(readers: T) =>
+		"people" in readers ? { people: readers.people.map(person) } : readers;
 	const reply = (id: string) => (/^reply:\d+$/u.test(id) ? `reply:${source}:${id.slice(6)}` : id);
 	const moveMessage = (message: Posted) => {
 		const position = offset + message.position;
@@ -92,27 +86,21 @@ export function append(
 			...message,
 			position,
 			change: message.change === undefined ? undefined : offset + message.change,
-			sender: message.sender === source ? target : message.sender,
-			nativeId: message.sender === "mentor" ? reply(message.nativeId) : message.nativeId,
+			sender: person(message.sender),
+			nativeId: message.sender === self ? reply(message.nativeId) : message.nativeId,
 		});
 	};
-	const moveActivity = (activity: Activity & { position: number }) => {
-		const position = offset + activity.position;
-		kv.put(positionKey("activity:", position), {
-			...activity,
-			position,
-			...("decision" in activity && /^\d+$/u.test(activity.decision)
-				? { decision: String(offset + Number(activity.decision)) }
-				: {}),
-			...(activity.kind === "task"
-				? { task: { ...activity.task, task: localId("task", activity.task.task) } }
-				: {}),
-			...(activity.kind === "automation"
-				? {
-						automation: { ...activity.automation, id: localId("rule", activity.automation.id) },
-					}
-				: {}),
-			...(activity.kind === "delivery" ? { copy: reply(activity.copy) } : {}),
+	const moveEntry = ({ n, cause, body, at }: Entry) => {
+		kv.put(positionKey("entry:", offset + n), {
+			n: offset + n,
+			at,
+			cause: cause.source === "person" ? { ...cause, id: person(cause.id) } : cause,
+			body: {
+				...body,
+				...("sender" in body ? { sender: person(body.sender) } : {}),
+				...("by" in body ? { by: person(body.by) } : {}),
+				...("act" in body && body.act === "said" ? { message: reply(body.message) } : {}),
+			},
 		});
 	};
 	const read = (key: string, value: string) => {
@@ -141,8 +129,8 @@ export function append(
 				kv.put(key, { ...data.value, change: offset + data.value.change });
 				break;
 			}
-			case "activity": {
-				moveActivity(data.value);
+			case "entry": {
+				moveEntry(data.value);
 				break;
 			}
 			case "cause": {
@@ -159,17 +147,28 @@ export function append(
 				read(key, data.value);
 				break;
 			}
-			case "task":
-			case "rule":
 			case "note": {
-				const id = localId(data.kind, key.slice(data.kind.length + 1));
-				kv.put(`${data.kind}:${id}`, {
-					...data.value,
-					[data.kind === "task" ? "task" : "id"]: id,
-				});
+				const note = data.value;
+				kv.put(`note:${localId("note", note.id)}`, {
+					...note,
+					id: localId("note", note.id),
+					about: note.about.map(person),
+					by: person(note.by),
+					readers: circle(note.readers),
+				} satisfies Note);
 				break;
 			}
 			case "room": {
+				if (kv.get(key) === undefined) {
+					kv.put(key, {
+						...data.value,
+						readers: circle(data.value.readers),
+						members: data.value.members.map(person),
+					} satisfies Conversation);
+				}
+				break;
+			}
+			case "link": {
 				if (kv.get(key) === undefined) {
 					kv.put(key, data.value);
 				}
@@ -190,7 +189,7 @@ export function append(
 
 export function interrupt(journal: Journal) {
 	for (const turn of journal.pending()) {
-		journal.finish(turn, { state: "refused", reason: "Superseded" });
+		journal.finish(turn, { state: "superseded", reason: "Superseded" });
 	}
 	journal.reset();
 }

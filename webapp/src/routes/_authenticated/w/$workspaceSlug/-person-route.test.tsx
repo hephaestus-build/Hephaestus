@@ -93,6 +93,36 @@ it("opens a person by key and reads the selected organization’s roster separat
 	expect(reads[0]?.searchParams.get("place")).toBe(place.key);
 	expect(reads[0]?.searchParams.get("automated")).toBe("false");
 });
+it("shows a Slack connection without reading or inventing a roster", async () => {
+	const read = vi.fn(() => HttpResponse.json({ content: [] }));
+	server.use(
+		http.get("*/workspaces/acme/places", () =>
+			HttpResponse.json([
+				{
+					key: "chat.1",
+					tool: "SLACK",
+					connections: [],
+					membersVisible: false,
+					reference: exampleReference({
+						provider: "SLACK",
+						kind: "WORKSPACE",
+						title: "Design chat",
+						id: "1",
+					}),
+				},
+			]),
+		),
+		http.get("*/workspaces/acme/people", read),
+	);
+	renderRouteAtWithRouter("/w/acme/people?place=chat.1");
+	const heading = await screen.findByRole("heading", { name: "Design chat" }, ROUTE_RENDER_WAIT);
+	screen.getByText("Members not visible");
+	expect(screen.queryByText("No people")).toBeNull();
+	await userEvent.click(within(heading).getByRole("link"));
+	const panel = within(await screen.findByRole("dialog", { name: "Design chat" }));
+	await panel.findByText("Members not visible");
+	expect(read).not.toHaveBeenCalled();
+});
 it("resolves a shared person address outside the loaded rows without adding it to the list", async () => {
 	server.use(http.get("*/workspaces/acme/people", () => HttpResponse.json({ content: [] })));
 	renderRouteAtWithRouter("/w/acme/people?q=Bob&detail=person:member.7");
@@ -133,6 +163,37 @@ it("keeps the person address through a workspace outage and waits for access bef
 });
 
 const member = { id: "87", displayName: "Ada", identities: [], status: "ACTIVE" as const };
+it("keeps a GitHub owner’s workspace role separate and refreshes it after a change", async () => {
+	const user = userEvent.setup();
+	let membership = ownMembership("MEMBER", { account: member });
+	server.use(
+		http.get("*/workspaces/acme", () =>
+			HttpResponse.json({ ...workspaceListItem("acme"), hasRoster: false }),
+		),
+		http.get("*/workspaces/acme/members/me", () => HttpResponse.json(ownMembership("ADMIN"))),
+		http.get("*/workspaces/acme/members/87", () => HttpResponse.json(membership)),
+		http.post("*/workspaces/acme/members/assign", () => {
+			membership = ownMembership("ADMIN", { account: member });
+			return HttpResponse.json(membership);
+		}),
+		http.get("*/workspaces/acme/people", () =>
+			HttpResponse.json({ content: [{ ...person, member, workspaceRole: membership.role }] }),
+		),
+	);
+	renderRouteAtWithRouter("/w/acme/people");
+	await screen.findByRole("link", { name: "Ada" }, ROUTE_RENDER_WAIT);
+	const table = within(screen.getByRole("table", { name: "People" }));
+	table.getByRole("columnheader", { name: "Workspace role" });
+	table.getByRole("cell", { name: "Member" });
+	expect(table.queryByText("Owner")).toBeNull();
+	await user.click(table.getByRole("link", { name: "Ada" }));
+	const panel = within(await screen.findByRole("dialog", { name: "Ada" }));
+	panel.getByText("Owner");
+	await user.click(await panel.findByRole("combobox", { name: "Role of Ada" }));
+	await user.click(await screen.findByRole("option", { name: "Admin" }));
+	await user.click(panel.getByRole("button", { name: "Close" }));
+	await table.findByRole("cell", { name: "Admin" });
+});
 function memberDrawer(reader: "MEMBER" | "ADMIN", target: "OWNER" | "MEMBER") {
 	const read = vi.fn();
 	server.use(
