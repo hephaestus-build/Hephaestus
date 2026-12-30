@@ -110,14 +110,14 @@ const absorb = (source = "8", target = "7", principal = "system") =>
 		principal,
 	);
 const finished = { ok: true, value: { state: "finished" } };
-const running = { ok: true, value: { state: "running" } };
-async function complete(source = "8", target = "7") {
+const running = (progress: number) => ({ ok: true, value: { state: "running", progress } });
+async function complete(source = "8", target = "7", start = 0) {
 	for (let step = 0; step < 20; step += 1) {
 		const response = await absorb(source, target);
 		if (JSON.stringify(response) === JSON.stringify(finished)) {
 			return;
 		}
-		assert.deepEqual(response, running);
+		assert.deepEqual(response, running(start + step));
 	}
 	assert.fail("Transfer did not finish");
 }
@@ -319,7 +319,7 @@ try {
 } finally {
 	release.resolve(undefined);
 }
-assert.deepEqual(await starting, running);
+assert.deepEqual(await starting, running(0));
 async function fenced() {
 	for (const person of ["7", "8"]) {
 		const refused = { ok: false, reason: "conflict" };
@@ -347,10 +347,10 @@ await fenced();
 await work(503);
 await restart();
 await fenced();
-assert.deepEqual(await absorb(), running);
+assert.deepEqual(await absorb(), running(1));
 await restart();
 await fenced();
-await complete();
+await complete("8", "7", 2);
 for (let i = 0; i < 100 && resumes.length === 0; i += 1) {
 	await delay(50);
 }
@@ -414,8 +414,8 @@ accepted(await mark("9", question.nativeId, "erase"));
 const erased = await page("9");
 assert.equal(erased[2]?.text, "");
 await seed("10", at, "HELPFUL");
-assert.deepEqual(await absorb("10", "9"), running);
-assert.deepEqual(await absorb("10", "9"), running);
+assert.deepEqual(await absorb("10", "9"), running(0));
+assert.deepEqual(await absorb("10", "9"), running(1));
 await erase("9");
 await restart();
 await complete("10", "9");

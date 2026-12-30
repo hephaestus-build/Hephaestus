@@ -5,6 +5,7 @@ import type { Posted, State } from "./timeline.ts";
 export interface Incoming {
 	source: string;
 	offset: number;
+	progress: number;
 	cursor?: string;
 	ready?: boolean;
 	aliases?: [string, string][];
@@ -177,12 +178,15 @@ export function append(
 			}
 		}
 	}
+	const progress = transfer.progress + 1;
 	kv.put("incoming", {
 		...transfer,
+		progress,
 		aliases: [...aliases],
 		cursor: batch.cursor,
 		ready: batch.cursor === undefined,
 	});
+	return progress;
 }
 
 export function interrupt(journal: Journal) {

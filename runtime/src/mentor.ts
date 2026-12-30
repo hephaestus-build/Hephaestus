@@ -371,7 +371,7 @@ export class Mentor extends DurableObject<Env> {
 	async absorb(workspace: string, source: string, target: string) {
 		const { storage } = this.ctx;
 		const { kv } = storage;
-		const running = success({ state: "running" });
+		const running = (progress: number) => success({ state: "running", progress });
 		const finished = success({ state: "finished" });
 		const incoming = kv.get<Incoming>("incoming");
 		if (
@@ -398,10 +398,14 @@ export class Mentor extends DurableObject<Env> {
 			if (!incoming) {
 				storage.transactionSync(() => {
 					interrupt(this.journal);
-					kv.put("incoming", { source, offset: this.journal.position });
+					kv.put("incoming", {
+						source,
+						offset: this.journal.position,
+						progress: 0,
+					} satisfies Incoming);
 					kv.put("identity", { workspace, person: target });
 				});
-				return running;
+				return running(0);
 			}
 			await this.reset();
 			if (!incoming.ready) {
@@ -410,16 +414,17 @@ export class Mentor extends DurableObject<Env> {
 				}
 				const batch = await from.transferPage(target, incoming.cursor);
 				if (kv.get("revoked") === true) {
-					return running;
+					await from.retire(target);
+					return finished;
 				}
-				storage.transactionSync(() => {
-					append(kv, incoming, target, batch);
+				return storage.transactionSync(() => {
+					const progress = append(kv, incoming, target, batch);
 					kv.put("sequence", incoming.offset + high.position + 1);
 					if (batch.cursor === undefined) {
 						kv.put("epoch", Math.max(this.journal.timeline.epoch, high.epoch) + 1);
 					}
+					return running(progress);
 				});
-				return running;
 			}
 			// Bind the new work subscriptions before the old object drops them.
 			await this.routes();

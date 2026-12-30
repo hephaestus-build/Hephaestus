@@ -32,39 +32,38 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
     public List<Section> sections(long accountId, ObjectMapper mapper) {
         var client = clients.getIfAvailable();
         var result = mapper.createArrayNode();
-        if (client != null) {
-            for (long workspace : memberships.workspaceIds(accountId)) {
-                if (!people.isCurrentMember(workspace, accountId)) continue;
-                absorption.check(workspace, accountId);
-                String cursor = null;
-                do {
-                    var body = MentorOperations.owner(accountId, "owner")
-                            .put("op", "export")
-                            .put("generation", 1);
-                    if (cursor != null) body.put("cursor", cursor);
-                    var reply = client.post(
-                            "control",
-                            workspace,
-                            "mentor:" + accountId,
-                            "account:" + accountId,
-                            1,
-                            "PERSONAL",
-                            "export",
-                            body);
-                    var page = reply.required("value");
-                    if (!reply.required("ok").asBoolean()
-                            || !"finished".equals(page.required("state").asString())
-                            || !page.required("rows").isArray())
-                        throw new IllegalStateException("Incomplete conversation export");
-                    if (!page.required("rows").isEmpty())
-                        result.addObject().put("workspace", workspace).set("rows", page.required("rows"));
-                    String next = page.path("cursor").asString(null);
-                    if (next != null && next.equals(cursor))
-                        throw new IllegalStateException("Nonadvancing conversation export");
-                    cursor = next;
-                } while (cursor != null);
-                absorption.check(workspace, accountId);
-            }
+        for (long workspace : memberships.workspaceIds(accountId)) {
+            if (!people.isCurrentMember(workspace, accountId)) continue;
+            absorption.check(workspace, accountId);
+            if (client == null) continue;
+            String cursor = null;
+            do {
+                var body = MentorOperations.owner(accountId, "owner")
+                        .put("op", "export")
+                        .put("generation", 1);
+                if (cursor != null) body.put("cursor", cursor);
+                var reply = client.post(
+                        "control",
+                        workspace,
+                        "mentor:" + accountId,
+                        "account:" + accountId,
+                        1,
+                        "PERSONAL",
+                        "export",
+                        body);
+                var page = reply.required("value");
+                if (!reply.required("ok").asBoolean()
+                        || !"finished".equals(page.required("state").asString())
+                        || !page.required("rows").isArray())
+                    throw new IllegalStateException("Incomplete conversation export");
+                if (!page.required("rows").isEmpty())
+                    result.addObject().put("workspace", workspace).set("rows", page.required("rows"));
+                String next = page.path("cursor").asString(null);
+                if (next != null && next.equals(cursor))
+                    throw new IllegalStateException("Nonadvancing conversation export");
+                cursor = next;
+            } while (cursor != null);
+            absorption.check(workspace, accountId);
         }
         return List.of(new Section(PortableField.MENTOR_HISTORY, result.isEmpty() ? mapper.nullNode() : result));
     }
@@ -74,9 +73,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
     // Include people who left. An inactive membership prevents a read but does not remove the person's rows.
     @Override
     public void eraseAccount(long accountId) {
-        if (clients.getIfAvailable() != null)
-            for (long workspace : memberships.workspaceIds(accountId))
-                events.publishEvent(new EraseHistory(workspace, accountId));
+        for (long workspace : memberships.workspaceIds(accountId)) scheduleErasure(workspace, accountId);
     }
 
     @Override
@@ -86,9 +83,12 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        if (clients.getIfAvailable() != null)
-            for (long account : people.accountIdsEverJoined(workspaceId))
-                events.publishEvent(new EraseHistory(workspaceId, account));
+        for (long account : people.accountIdsEverJoined(workspaceId)) scheduleErasure(workspaceId, account);
+    }
+
+    private void scheduleErasure(long workspace, long account) {
+        if (clients.getIfAvailable() != null || absorption.pending(workspace, account))
+            events.publishEvent(new EraseHistory(workspace, account));
     }
 
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)

@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.adapter;
 import static de.tum.cit.aet.hephaestus.accounts.auth.oauth.VerifiedAccountClaimFixture.verifiedClaim;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -15,29 +13,24 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.aimodels.runtime.RuntimeClient;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAbsorption;
-import de.tum.cit.aet.hephaestus.platform.events.EventPublicationStore;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.DefaultListableBeanFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
@@ -111,15 +104,6 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Autowired
-    private ApplicationEventPublisher publisher;
-
-    @Autowired
-    private WorkspaceMemberships memberships;
-
-    @Autowired
-    private EventPublicationStore publications;
-
-    @Autowired
     private MentorAbsorption absorption;
 
     @Test
@@ -136,15 +120,9 @@ class ConversationAccountAbsorptionIntegrationTest extends BaseIntegrationTest {
                 "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
                 former.getId(),
                 unclaimed);
-        var beans = new DefaultListableBeanFactory();
-        var client = mock(RuntimeClient.class);
-        beans.registerSingleton("runtime", client);
-        var contributor =
-                new MentorAbsorption(beans.getBeanProvider(RuntimeClient.class), memberships, publisher, publications);
 
-        contributor.absorb(claimed, unclaimed);
+        people.absorbUnclaimed(verifiedClaim(claimed, unclaimed, identityOf(unclaimed)));
 
-        verifyNoInteractions(client);
         for (long workspace : List.of(shared.getId(), former.getId())) {
             for (long account : List.of(claimed, unclaimed)) {
                 assertThatThrownBy(() -> absorption.check(workspace, account))
