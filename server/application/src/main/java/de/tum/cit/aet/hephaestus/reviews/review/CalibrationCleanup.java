@@ -66,7 +66,7 @@ public class CalibrationCleanup {
                 WHERE workspace_id=? AND account_id=? AND case_id=?
                 ORDER BY id
                 """, UUID.class, ws, account, capture);
-        for (var id : ids) events.publishEvent(new Removed(ws, account, id));
+        for (var id : ids) events.publishEvent(new Removed(ws, account, Objects.requireNonNull(id)));
     }
 
     public void workspace(long ws, boolean includeUnbound) {
