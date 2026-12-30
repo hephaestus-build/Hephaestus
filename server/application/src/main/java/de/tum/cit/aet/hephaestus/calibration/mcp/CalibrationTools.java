@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.calibration.review.TestCaseOperations;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.CalibrationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnAgentRuntime;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -25,7 +26,6 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -33,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-@ConditionalOnProperty("hephaestus.runtime.url")
+@ConditionalOnAgentRuntime
 @RequiredArgsConstructor
 class CalibrationTools {
     private final CalibrationOperations operations;
@@ -132,7 +132,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "open", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Open implements McpTool {
@@ -155,7 +155,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "session",
@@ -185,7 +185,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "steer", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Steer implements McpTool {
@@ -209,7 +209,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "stop", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Stop implements McpTool {
@@ -233,7 +233,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "resume", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Resume implements McpTool {
@@ -257,7 +257,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "tryVersion", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Run implements McpTool {
@@ -281,7 +281,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -319,7 +319,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "edit", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class Edit implements McpTool {
@@ -343,7 +343,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -371,7 +371,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -407,7 +407,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -435,7 +435,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "setting", scope = McpScope.PRACTICES_PUBLISH)
     @RequiredArgsConstructor
     static class Setting implements McpTool {
@@ -459,7 +459,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "adopt", scope = McpScope.PRACTICES_PUBLISH)
     @RequiredArgsConstructor
     static class Adopt implements McpTool {
@@ -483,7 +483,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "workflow",
@@ -535,7 +535,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "listTestCases", scope = McpScope.PRACTICES_READ)
     @RequiredArgsConstructor
     static class TestCases implements McpTool {
@@ -563,7 +563,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "saveTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SaveTestCase implements McpTool {
@@ -591,7 +591,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "deleteTestCase", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class DeleteTestCase implements McpTool {
@@ -619,7 +619,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "setExpectation", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class SetExpectation implements McpTool {
@@ -650,7 +650,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(controller = CalibrationController.class, method = "runTests", scope = McpScope.PRACTICES_WRITE)
     @RequiredArgsConstructor
     static class RunTests implements McpTool {
@@ -678,7 +678,7 @@ class CalibrationTools {
     @Component
     @ConditionalOnServerRole
     @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
-    @ConditionalOnProperty("hephaestus.runtime.url")
+    @ConditionalOnAgentRuntime
     @McpToolFor(
             controller = CalibrationController.class,
             method = "testReport",
