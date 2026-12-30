@@ -19,10 +19,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
@@ -1742,7 +1742,7 @@ class SlackAnswerErasureIntegrationTest extends AbstractWorkspaceIntegrationTest
                 new ActionAttempt(
                         asked.question(),
                         workspace.getId(),
-                        ActionKind.SLACK_NOTICE,
+                        SlackMessageAdapter.NOTICE,
                         sendKey(asked),
                         sendKey(asked),
                         payload(asked),
