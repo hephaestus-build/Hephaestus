@@ -192,9 +192,9 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
 	assert.ok(person, "the developer is in the workspace directory");
 	const [linked] = asArray(person.accounts, "accounts");
-	const [visibleGroup] = asArray(
-		await owner.json("GET", `${place}/work/gitlab/groups`),
-		"visible groups",
+	const visibleGroup = asRecord(
+		asArray(await owner.json("GET", `${place}/work/gitlab/groups`), "visible groups")[0],
+		"visible group",
 	);
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
