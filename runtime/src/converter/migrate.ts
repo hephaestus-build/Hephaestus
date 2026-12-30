@@ -73,16 +73,9 @@ export function migrate(input: unknown) {
 		rows,
 		pins.filter((pin) => !pin.script),
 	);
-	const replacements = packages();
-	if (
-		!replacements.some((row) => row.workflow === "default") &&
-		heads.some((head) => head.active === "DEFAULT" || head.draft === "DEFAULT")
-	) {
-		throw new Error("The release has no default workflow.");
-	}
 	return {
 		workspace,
-		packages: replacements,
+		packages: packages(),
 		versions: rows.map((row) => {
 			const { id, key, version, digest } = row.original;
 			const original = { id, key, version, digest };

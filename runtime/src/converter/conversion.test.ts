@@ -17,6 +17,14 @@ function original(key: string) {
 
 await test("recognize each complete package by digest even if its key changes", () => {
 	assert.equal(keys.length, 15);
+	assert.deepEqual(
+		[...shipped.keys()].toSorted(),
+		[
+			"default",
+			"engaging-with-inline-review-comments",
+			"commit-subjects-explain-each-change",
+		].toSorted(),
+	);
 	assert.deepEqual([...catalog.keys()].toSorted(), keys.toSorted());
 	for (const key of keys) {
 		const source = { ...original(key), key: "my-copy" };

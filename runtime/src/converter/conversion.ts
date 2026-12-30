@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { URL } from "node:url";
 
 const encoder = new TextEncoder();
@@ -77,15 +77,18 @@ export const catalog: ReadonlyMap<string, string> = new Map([
 	],
 ]);
 
-// Keep the bytes used for selection and publication in one snapshot.
+// These files belong to the one-time conversion. Later revisions go through adoption.
+// A release missing a reviewed replacement must fail before it can change any selection.
+const replacements = [
+	"default",
+	"commit-subjects-explain-each-change",
+	"engaging-with-inline-review-comments",
+];
 export const shipped = new Map(
-	[...catalog.keys()].flatMap((workflow) => {
+	replacements.map((workflow) => {
 		const file = new URL(`workflows/${workflow}.ts`, import.meta.url);
-		if (!existsSync(file)) {
-			return [];
-		}
-		const files = { "workflow.ts": readFileSync(file, "utf8") };
-		return [[workflow, { workflow, files, digest: packageDigest(files) }] as const];
+		const files = Object.freeze({ "workflow.ts": readFileSync(file, "utf8") });
+		return [workflow, { workflow, files, digest: packageDigest(files) }] as const;
 	}),
 );
 
