@@ -866,15 +866,13 @@ public class GitHubPullRequestSyncService {
                 threadsWhole &= read.whole();
                 if (!read.whole()) discussionReads.stop(entity.getId(), read.read());
             }
-            pullRequestRepository.recordDiscussionRead(
+            discussionReads.start(
+                    pullRequestRepository,
                     entity.getId(),
-                    threadsWhole
-                            && !embeddedComments.needsPagination()
-                            && !embeddedReviews.needsPagination()
-                            && !embeddedThreads.needsPagination());
-            if (embeddedComments.needsPagination()) discussionReads.expect(entity.getId());
-            if (embeddedReviews.needsPagination()) discussionReads.expect(entity.getId());
-            if (embeddedThreads.needsPagination()) discussionReads.expect(entity.getId());
+                    threadsWhole,
+                    embeddedComments.needsPagination(),
+                    embeddedReviews.needsPagination(),
+                    embeddedThreads.needsPagination());
 
             if (embeddedThreads.needsPagination()) {
                 prsNeedingThreadPagination.add(new PullRequestWithThreadCursor(

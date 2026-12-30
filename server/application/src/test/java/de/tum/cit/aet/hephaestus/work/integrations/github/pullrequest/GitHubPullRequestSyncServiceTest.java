@@ -531,12 +531,13 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             stubSinglePrPage(createGHPullRequest(comments));
             when(issueCommentSyncService.syncRemainingComments(SCOPE_ID, entity, "cursor-page-1"))
                     .thenReturn(SyncResult.completed(24));
+            when(pullRequestRepository.startDiscussionPages(PR_ID)).thenReturn(Optional.of("before"));
 
             SyncResult result =
                     service.syncForRepository(SCOPE_ID, REPO_ID, null, null).result();
 
             assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-            verify(pullRequestRepository).recordDiscussionRead(PR_ID, true);
+            verify(pullRequestRepository).completeDiscussionRead(PR_ID, "before");
 
             // The tail is drained from the embedded page's cursor, reusing the issue-comment sync service
             // rather than a parallel PR-only implementation.
@@ -559,8 +560,8 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                     service.syncForRepository(SCOPE_ID, REPO_ID, null, null).result();
 
             assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_RATE_LIMIT);
-            verify(pullRequestRepository).recordDiscussionRead(PR_ID, false);
-            verify(pullRequestRepository, never()).recordDiscussionRead(PR_ID, true);
+            verify(pullRequestRepository).startDiscussionPages(PR_ID);
+            verify(pullRequestRepository, never()).completeDiscussionRead(eq(PR_ID), anyString());
         }
 
         @Test
@@ -579,7 +580,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                     service.syncForRepository(SCOPE_ID, REPO_ID, null, null).result();
 
             assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
-            verify(pullRequestRepository, never()).recordDiscussionRead(PR_ID, true);
+            verify(pullRequestRepository, never()).completeDiscussionRead(eq(PR_ID), anyString());
         }
 
         @Test
