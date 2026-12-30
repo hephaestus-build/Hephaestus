@@ -149,8 +149,8 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         connection = connections.saveAndFlush(connection);
         jdbc.update(
                 "INSERT INTO"
-                    + " repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)"
-                    + " VALUES (?,?,?,?,?,'[]')",
+                        + " repository_to_monitor(workspace_id,connection_id,provider_id,name_with_owner,native_id,generated_paths)"
+                        + " VALUES (?,?,?,?,?,'[]')",
                 testWorkspace.getId(),
                 connection.getId(),
                 testRepository.getProviderId(),
