@@ -29,7 +29,7 @@ export interface Kit {
 		run: () => Promise<T>,
 	) => Promise<T>;
 	read: (name: string, query: Query) => Promise<Read>;
-	// Each investigation can read, save cited notes and release old pages within its own limit.
+	// Keep the reads and citation corrections in the same agent session.
 	agent: <T>(
 		name: string,
 		prompt: string,
@@ -65,10 +65,5 @@ export interface Kit {
 		name: string,
 		event: { thread: string; author: string; withinMs: number },
 	) => Promise<{ kind: "reply" | "revision"; pin: Pin } | { kind: "timeout" }>;
-}
-export interface Investigation {
-	read: (query: Query) => Promise<Read>;
-	note: (statement: string, quotes: readonly [Quote, ...Quote[]]) => Promise<string>;
-	drop: (receipts: readonly string[]) => Promise<void>;
 }
 export type Workflow = (kit: Kit) => Promise<readonly Branch<Answer>[]>;
