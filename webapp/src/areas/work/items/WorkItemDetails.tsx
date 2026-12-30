@@ -11,9 +11,9 @@ import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { Section } from "@/components/patterns/page/Section";
 import { QueryErrorAlert } from "@/components/patterns/status/QueryErrorAlert";
 import { definitionFor } from "@/components/patterns/status/status-def";
+import { StatusBadge } from "@/components/patterns/status/StatusBadge";
 import { OUTCOME_DEFS, type Outcome } from "@/components/practice-vocabulary/outcome-defs";
 import { OutcomeLegend } from "@/components/practice-vocabulary/OutcomeStrip";
-import { ReviewPracticeRow } from "@/components/practice-vocabulary/ReviewPracticeRow";
 import { Badge } from "@/components/ui/badge";
 import { DrawerBody } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
@@ -249,15 +249,17 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 								}))}
 							/>
 							{review.results && review.results.length > 0 && (
-								<ul className="divide-y">
+								<ul aria-label="Practice results" className="divide-y text-sm">
 									{review.results.map(({ resultId, practiceName, outcome, explanation }) => (
-										<ReviewPracticeRow key={resultId} name={practiceName} state={{ outcome }}>
+										<li key={resultId} className="grid gap-1 py-3 last:pb-0">
+											<div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+												<span className="font-medium wrap-anywhere">{practiceName}</span>
+												<StatusBadge def={definitionFor(OUTCOME_DEFS, outcome)} />
+											</div>
 											{hasText(explanation) && (
-												<p className="pb-3 text-sm wrap-anywhere whitespace-pre-wrap">
-													{explanation}
-												</p>
+												<p className="wrap-anywhere whitespace-pre-wrap">{explanation}</p>
 											)}
-										</ReviewPracticeRow>
+										</li>
 									))}
 								</ul>
 							)}

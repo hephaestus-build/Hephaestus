@@ -91,8 +91,9 @@ export const Default = meta.story({
 		await expect(history).toAppearBefore(
 			canvas.getByRole("heading", { name: "Your latest review" }),
 		);
-		await expect(canvas.getByText("Test the reported problem")).toBeVisible();
-		await expect(canvas.getByText(/Reload the page and check/u)).toBeVisible();
+		const findings = within(canvas.getByRole("list", { name: "Practice results" }));
+		const problem = findings.getByText("Test the reported problem").closest("li");
+		await expect(problem).toHaveTextContent(/Not met.*Reload the page and check/u);
 		const linked = canvas.getByRole("heading", { name: "Linked work" });
 		await expect(linked).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: "Your latest review" })).toAppearBefore(
@@ -129,6 +130,14 @@ export const Empty = meta.story({
 			"href",
 			pull.url,
 		);
+	},
+});
+
+export const EarlierActivity = meta.story({
+	args: { state: { ...ready, omitted: 8, review: undefined, links: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("8 earlier events omitted")).toBeVisible();
+		await expect(canvas.queryByRole("list", { name: "Practice results" })).toBeNull();
 	},
 });
 
