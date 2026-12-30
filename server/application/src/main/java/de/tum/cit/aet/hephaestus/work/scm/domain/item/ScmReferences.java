@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -48,7 +49,12 @@ public class ScmReferences {
                     .ifPresent(manifest -> matched.computeIfAbsent(providerId, ignored -> new HashMap<>())
                             .put(
                                     connection,
-                                    new Source(kind, Origin.connection(connection, kind, server), server, manifest)));
+                                    new Source(
+                                            connection,
+                                            kind,
+                                            Origin.connection(connection, kind, server),
+                                            server,
+                                            manifest)));
         });
         var owners = new HashMap<Long, Long>();
         if (matched.values().stream().anyMatch(sources -> sources.size() > 1)) {
@@ -59,7 +65,11 @@ public class ScmReferences {
         return new Page(matched, owners, words, null);
     }
 
-    private record Source(IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {}
+    public record Source(long connectionId, IntegrationKind kind, Origin origin, String server, ScmManifest manifest) {
+        public @Nullable String pageUrl(String path) {
+            return Page.exactPage(this, path, server + "/" + path);
+        }
+    }
 
     @RequiredArgsConstructor
     public static final class Page {
@@ -76,6 +86,7 @@ public class ScmReferences {
                 imports.forEach((id, source) -> entries.put(
                         id,
                         new Source(
+                                id,
                                 source.kind(),
                                 source.origin().published(secrets),
                                 source.server(),
@@ -87,6 +98,21 @@ public class ScmReferences {
 
         public Page onConnection(long id) {
             return new Page(sources, owners, words, id);
+        }
+
+        public Map<Long, Source> sources() {
+            var selected = new HashMap<Long, Source>();
+            for (var providerId : sources.keySet()) {
+                var member = source(providerId);
+                if (member != null) selected.put(providerId, member);
+            }
+            return Map.copyOf(selected);
+        }
+
+        public Set<Long> connectionIds() {
+            return sources.values().stream()
+                    .flatMap(group -> group.keySet().stream())
+                    .collect(Collectors.toSet());
         }
 
         private @Nullable Source source(long providerId) {
@@ -169,7 +195,10 @@ public class ScmReferences {
                     && url != null
                     && !url.contains("?")
                     && (!url.contains("#")
-                            || (review && source.manifest().isReviewAnchor(url.substring(url.indexOf('#') + 1))))
+                            || (review
+                                    && source.manifest()
+                                            .addresses()
+                                            .isReviewAnchor(url.substring(url.indexOf('#') + 1))))
                     && ReviewedWorkUrls.page(url)
                             .filter(page -> page.origin().equals(source.server()))
                             .flatMap(source.manifest()::workAddress)

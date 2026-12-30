@@ -4,6 +4,7 @@ import { expect, test } from "./fixtures";
 
 const WORKSPACE = "/w/e2e-public?range=all";
 const PERSON = "E2E River";
+const PERSON_LINK = "E2E River e2e-public-river";
 const API_REPOSITORY = "e2e-public/api";
 const PUBLIC_WORK = "Document the public API (opens in a new tab)";
 const PRIVATE_WORK = "Private repository work must stay private (opens in a new tab)";
@@ -22,7 +23,7 @@ async function openPublicWorkspace(page: Page) {
 	expect(response.status()).toBe(200);
 	await expect(page.getByRole("heading", { name: "E2E Public Workspace activity" })).toBeVisible();
 	await expect(page.getByRole("table", { name: "People", exact: true })).toBeVisible();
-	await expect(page.getByRole("link", { name: PERSON, exact: true })).toBeVisible();
+	await expect(page.getByRole("link", { name: PERSON_LINK, exact: true })).toBeVisible();
 	return response;
 }
 
@@ -34,11 +35,11 @@ test("a visitor filters People, follows public work, and returns to the same sco
 	expect(published).not.toContain("e2e-public-hidden");
 	expect(published).not.toContain("e2e-public/private");
 	expect(published).not.toContain('"email"');
-	await expect(page.getByRole("link", { name: "E2E Hidden", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("link", { name: /^E2E Hidden\b/u })).toHaveCount(0);
 	await expect(
 		page
 			.getByRole("row")
-			.filter({ has: page.getByRole("link", { name: PERSON, exact: true }) })
+			.filter({ has: page.getByRole("link", { name: PERSON_LINK, exact: true }) })
 			.getByRole("cell", { name: "2", exact: true }),
 	).toBeVisible();
 
@@ -55,7 +56,7 @@ test("a visitor filters People, follows public work, and returns to the same sco
 
 	await page
 		.getByRole("table", { name: "People", exact: true })
-		.getByRole("link", { name: PERSON, exact: true })
+		.getByRole("link", { name: PERSON_LINK, exact: true })
 		.click();
 	const person = page.getByRole("dialog", { name: PERSON, exact: true });
 	await expect(person).toBeVisible();
@@ -96,7 +97,7 @@ test("a visitor filters People, follows public work, and returns to the same sco
 	await expect(
 		page
 			.getByRole("table", { name: "People", exact: true })
-			.getByRole("link", { name: PERSON, exact: true }),
+			.getByRole("link", { name: PERSON_LINK, exact: true }),
 	).toBeVisible();
 
 	// The server must refuse direct links too; absence from the visible table is insufficient.
@@ -135,7 +136,7 @@ test.describe("narrow touch", () => {
 		);
 		await page
 			.getByRole("table", { name: "People", exact: true })
-			.getByRole("link", { name: PERSON, exact: true })
+			.getByRole("link", { name: PERSON_LINK, exact: true })
 			.tap();
 		const person = page.getByRole("dialog", { name: PERSON, exact: true });
 		await expect(person).toBeVisible();
@@ -156,7 +157,7 @@ test.describe("narrow touch", () => {
 		await expect(
 			page
 				.getByRole("table", { name: "People", exact: true })
-				.getByRole("link", { name: PERSON, exact: true }),
+				.getByRole("link", { name: PERSON_LINK, exact: true }),
 		).toBeVisible();
 	});
 });

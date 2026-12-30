@@ -3093,6 +3093,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo(mapper.writeValueAsString(expected));
             }
         });
+        assertThat(export.path("stores").path("team_inherited_member"))
+                .extracting(row -> row.path("native_role").asString())
+                .containsExactly("DEVELOPER", "DEVELOPER");
+        for (String store : List.of("organization_membership", "team_membership")) {
+            assertThat(export.path("stores").path(store)).anySatisfy(row -> {
+                assertThat(row.path("native_role").asString()).isEqualTo("REPORTER");
+                assertThat(row.path("membership_origin").asString()).isEqualTo("INVITED");
+            });
+        }
         assertThat(counts.get("oauth_state_nonce")).isEqualTo(1L);
         assertThat(counts.get("client_session")).isEqualTo(1L);
         assertThat(counts.get("client_sign_in_handoff")).isEqualTo(1L);
@@ -3352,10 +3361,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
         // of its review item or feedback already removed it. The mentor request step's cascade already removed the
         // reply coverage. The decision about an event names no person: the stores of Work erase the links from the
-        // event
-        // to its actor and requester.
+        // event to its actor and requester. The fixture asks the same person to review, so deleting the reviewer
+        // row also removes the requester before the requester step runs.
         for (String store : List.of(
                 "review_occasion",
+                "requested_reviewer_requester",
                 "review_item_copied_identity",
                 "feedback_copied_identity",
                 "identity_restriction",

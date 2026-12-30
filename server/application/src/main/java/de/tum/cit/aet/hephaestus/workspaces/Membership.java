@@ -75,6 +75,10 @@ public class Membership {
     @Column(name = "get_started_hidden_at")
     private @Nullable Instant getStartedHiddenAt;
 
+    /** When the member last looked at Work in this workspace; without a value they never did. */
+    @Column(name = "work_visited_at")
+    private @Nullable Instant workVisitedAt;
+
     @ColumnDefault("false")
     @Column(name = "public_activity_seen", nullable = false)
     private boolean publicActivitySeen;

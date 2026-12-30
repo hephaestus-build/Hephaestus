@@ -3,6 +3,7 @@ import { asRecord } from "../lib/json.ts";
 import { reviewedWorkspace } from "./reviewed-workspace.ts";
 import { eventually } from "./server.ts";
 import { hold, received } from "./stand-in.ts";
+import { listedReaders } from "./state.ts";
 
 /** A workspace that is connected and has one comment to send. */
 export const readyToSend = async () => {
@@ -12,6 +13,7 @@ export const readyToSend = async () => {
 	await owner.json("PUT", `${place}/connections/${workspace.connectionId}/token`, {
 		token: keys.token,
 	});
+	await listedReaders(workspace);
 	return {
 		developer,
 		owner,

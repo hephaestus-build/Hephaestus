@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.work.scm.domain.item;
+package de.tum.cit.aet.hephaestus.work.activity.overview;
 
-import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadPipelineDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.ReviewDecision;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -54,7 +54,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
     }
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetailRepository$Work(
+        SELECT new de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetailRepository$Work(
           r.id,r.providerId,r.nameWithOwner,r.htmlUrl,w.state,w.body,w.createdAt,w.updatedAt,
           p.isDraft,p.reviewDecision,p.headRefName,p.baseRefName,p.headRefOid,p.baseRefOid,p.headCheckSha,p.headCheckState,
           p.headCheckRuns,p.headPipelineDetails,p.headCheckObservedAt,
@@ -77,27 +77,60 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         FROM Item i JOIN PullRequest p ON p.id=i.sourceId JOIN PullRequestReview review ON review.pullRequest=p JOIN review.author a
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
         AND review.providerId=p.providerId AND a.providerId=p.providerId AND NOT review.authoredTextErased
-        AND (p.author IS NULL OR a<>p.author) AND a.type=de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
+        AND (p.author IS NULL OR a<>p.author) AND a.type=:userType
         AND FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE
         AND
         """ + PullRequestReview.STANDING)
     List<WorkItemQueryRepository.StandingReview> reviews(
-            long workspaceId, List<Long> itemIds, List<Long> connectionIds);
+            long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
 
     @Query("""
-        SELECT p.id AS pullRequestId, a AS reviewer, request.reviewState AS reviewState
+        SELECT p.id AS pullRequestId, a AS reviewer, request.reviewState AS reviewState, request.requestedAt AS requestedAt, asker AS requestedBy
         FROM Item i JOIN PullRequest p ON p.id=i.sourceId JOIN RequestedReviewer request ON request.pullRequest=p JOIN request.user a
+        LEFT JOIN request.requestedBy asker ON asker.providerId=p.providerId
+            AND FUNCTION('person_identity_erased', asker.providerId, CAST(asker.nativeId AS String), '') = FALSE
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
-        AND a.providerId=p.providerId AND (p.author IS NULL OR a<>p.author) AND a.type=de.tum.cit.aet.hephaestus.work.scm.domain.user.User$Type.USER
+        AND a.providerId=p.providerId AND (p.author IS NULL OR a<>p.author) AND a.type=:userType
         AND FUNCTION('person_identity_erased', a.providerId, CAST(a.nativeId AS String), '') = FALSE
         """)
     List<WorkItemQueryRepository.ReviewRequest> requests(
-            long workspaceId, List<Long> itemIds, List<Long> connectionIds);
+            long workspaceId, List<Long> itemIds, List<Long> connectionIds, User.Type userType);
+
+    record TeamRequest(
+            long id,
+            String name,
+            @Nullable String slug,
+            @Nullable Instant at,
+            @Nullable Long askerId,
+            @Nullable String login,
+            @Nullable String askerName,
+            @Nullable String avatar,
+            @Nullable String profile) {}
+
+    @NativeQuery("""
+        WITH RECURSIVE hidden AS (
+            SELECT team_id FROM workspace_team_settings WHERE workspace_id=:workspaceId AND hidden
+            UNION
+            SELECT t.id FROM team t JOIN hidden h ON t.parent_id=h.team_id
+        )
+        SELECT t.id,t.name,t.slug,r.requested_at,a.id,a.login,a.name,a.avatar_url,a.html_url
+        FROM item i
+        JOIN pull_request_requested_team r ON r.pull_request_id=i.source_id
+        JOIN team t ON t.id=r.team_id AND t.provider_id=:providerId
+        JOIN workspace_organization link ON link.workspace_id=i.workspace_id AND link.connection_id=i.connection_id
+            AND link.organization_id=t.organization_id
+        LEFT JOIN "user" a ON a.id=r.requested_by_id AND a.provider_id=t.provider_id
+            AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+        WHERE i.workspace_id=:workspaceId AND i.id=:itemId AND i.connection_id=:connectionId
+            AND i.removed_at IS NULL AND t.id NOT IN (SELECT team_id FROM hidden)
+        ORDER BY t.name,t.id
+        """)
+    List<TeamRequest> requestedTeams(long workspaceId, long itemId, long connectionId, long providerId);
 
     record Tag(long itemId, long id, String name, String color) {}
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmWorkDetailRepository$Tag(i.id,l.id,l.name,l.color)
+        SELECT new de.tum.cit.aet.hephaestus.work.activity.overview.ScmWorkDetailRepository$Tag(i.id,l.id,l.name,l.color)
         FROM Item i JOIN Issue w ON w.id=i.sourceId JOIN w.labels l
         WHERE i.workspaceId=:workspaceId AND i.id IN :itemIds AND i.connectionId IN :connectionIds AND i.removedAt IS NULL
           AND l.repository.id=w.repository.id AND l.providerId=w.providerId AND l.name IS NOT NULL AND l.color IS NOT NULL
@@ -121,7 +154,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
             @Nullable String url,
             long total) {}
 
-    // A close and a merge credit the author in the ledger. Only a dated merge identifies its operator.
+    // A close and a merge credit the author in the ledger. Only a dated merge or close identifies its operator.
     @NativeQuery("""
         WITH targets AS (
           SELECT w.id, CASE w.issue_type WHEN 'ISSUE' THEN 'issue' ELSE 'pull_request' END AS target,
@@ -146,7 +179,8 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         JOIN "user" credited ON credited.id=e.actor_id AND credited.provider_id=:providerId
           AND NOT public.person_identity_erased(credited.provider_id,CAST(credited.native_id AS text),'')
         LEFT JOIN "user" actor ON actor.provider_id=:providerId AND actor.id=CASE
-          WHEN e.event_type IN ('PULL_REQUEST_CLOSED','ISSUE_CLOSED') THEN NULL
+          WHEN e.event_type IN ('PULL_REQUEST_CLOSED','ISSUE_CLOSED') THEN
+            CASE WHEN date_trunc('second',w.closed_at)=date_trunc('second',e.occurred_at) THEN w.closed_by_id END
           WHEN e.event_type='PULL_REQUEST_MERGED' THEN CASE WHEN w.merged_at=e.occurred_at THEN w.merged_by_id END
           ELSE t.author_id END
           AND NOT public.person_identity_erased(actor.provider_id,CAST(actor.native_id AS text),'')
@@ -156,4 +190,50 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         """)
     List<Event> history(
             long workspaceId, long connectionId, long sourceId, long providerId, Set<String> kinds, int maximum);
+
+    record Reply(
+            long threadId,
+            @Nullable Boolean resolved,
+            @Nullable Boolean outdated,
+            long id,
+            Instant at,
+            String body,
+            @Nullable String url,
+            long authorId,
+            String login,
+            @Nullable String name,
+            @Nullable String avatar,
+            @Nullable String profile,
+            boolean root,
+            @Nullable String path,
+            @Nullable String side,
+            @Nullable String startSide,
+            @Nullable String sha,
+            int line,
+            @Nullable Integer startLine,
+            @Nullable String originalSha,
+            int originalLine,
+            @Nullable Integer originalStartLine) {}
+
+    // Limit conversations separately from the activity feed. Each comment needs its own event on this import.
+    @NativeQuery("""
+        SELECT t.id, CASE t.state WHEN 'RESOLVED' THEN true WHEN 'UNRESOLVED' THEN false END, t.outdated,
+               c.id, COALESCE(c.created_at,e.occurred_at), c.body, c.html_url,
+               a.id,a.login,a.name,a.avatar_url,a.html_url,
+               CASE WHEN t.root_comment_id IS NULL THEN c.in_reply_to_id IS NULL ELSE t.root_comment_id=c.id END,
+               c.path,c.side,c.start_side,c.commit_id,c.line,c.start_line,c.original_commit_id,c.original_line,c.original_start_line
+        FROM activity_event e
+        JOIN issue w ON w.id=:sourceId AND w.provider_id=:providerId AND w.repository_id=e.repository_id
+        JOIN pull_request_review_comment c ON c.pull_request_id=w.id AND c.provider_id=w.provider_id
+            AND c.id=e.target_id AND c.author_id=e.actor_id AND NOT c.authored_text_erased
+        JOIN pull_request_review_thread t ON t.id=c.thread_id AND t.pull_request_id=w.id AND t.provider_id=w.provider_id
+        JOIN "user" a ON a.id=c.author_id AND a.provider_id=w.provider_id
+        WHERE e.workspace_id=:workspaceId AND e.connection_id=:connectionId
+          AND e.target_type='review_comment' AND e.event_type='REVIEW_COMMENT_CREATED'
+          AND c.body IS NOT NULL AND a.login IS NOT NULL
+          AND NOT public.person_identity_erased(a.provider_id,CAST(a.native_id AS text),'')
+          AND NOT EXISTS (SELECT 1 FROM pull_request_review r WHERE r.id=c.review_id AND r.state='PENDING')
+        ORDER BY COALESCE(c.created_at,e.occurred_at) DESC,c.id DESC LIMIT :maximum
+        """)
+    List<Reply> replies(long workspaceId, long connectionId, long sourceId, long providerId, int maximum);
 }

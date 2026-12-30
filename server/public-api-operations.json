@@ -801,6 +801,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/members/{accountId}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans",
 		"access": "internal"
 	},
@@ -838,6 +842,18 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/passkey-policy",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/people",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/people/{personKey}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/places",
 		"access": "internal"
 	},
 	{

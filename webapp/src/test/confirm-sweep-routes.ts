@@ -266,11 +266,24 @@ export const PRACTICE_ADMIN_ROUTES = {
 	"/_authenticated/w/$workspaceSlug/admin/practices/reviews_/$reviewId/report": {
 		url: `/w/acme/admin/practices/reviews/${COMPLETE_REVIEW.id}/report`,
 		// The page's heading is the repository of the review that the fixtures serve for this id.
-		heading: refText(COMPLETE_REVIEW.item.reference, "placed"),
+		heading: /ls1intum\/hephaestus\s*·\s*GitHub/u,
 	},
 } satisfies Partial<Record<RouteId, SweptRoute>>;
 
 export const MEMBER_ROUTES = {
+	"/_authenticated/w/$workspaceSlug/people_/$personId": {
+		url: "/w/acme/people/1",
+		heading: "Activity",
+	},
+	"/_authenticated/w/$workspaceSlug/practices_/$practiceSlug": {
+		url: "/w/acme/practices/explain-the-change",
+		heading: "Explain the change",
+		level: 2,
+	},
+	"/_authenticated/w/$workspaceSlug/reviews/$reviewId": {
+		url: `/w/acme/reviews/${openProfileReviewDetail.review.id}`,
+		heading: "Review",
+	},
 	"/_authenticated/w/$workspaceSlug/mentoring-plans": {
 		url: "/w/acme/mentoring-plans",
 		heading: "Goal and plans",

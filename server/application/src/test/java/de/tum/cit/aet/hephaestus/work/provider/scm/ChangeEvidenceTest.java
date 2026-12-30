@@ -21,8 +21,11 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmCaptureConsent;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLabelFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRuns;
@@ -61,8 +64,17 @@ class ChangeEvidenceTest {
     private final PullRequestContentSource comments = mock();
     private final ScmCaptureConsent consent = mock();
     private final JsonMapper json = new JsonMapper();
-    private final ChangeEvidence evidence =
-            new ChangeEvidence(store, access, authors, references, providers, diffs, comments, consent, json);
+    private final ChangeEvidence evidence = new ChangeEvidence(
+            store,
+            access,
+            authors,
+            references,
+            providers,
+            diffs,
+            comments,
+            consent,
+            json,
+            new ScmLinks(ScmLabelFixtures.manifests()));
     private final ItemRef item = new ItemRef(1, 2, ScmItemEvents.PULL_REQUEST, 3L, 4L, null, 7L, "GITHUB");
     private final EvidenceReader.Request header =
             new EvidenceReader.Request(item, 8, "earlier", null, Map.of(), null, false);
@@ -122,7 +134,7 @@ class ChangeEvidenceTest {
                 true,
                 notes,
                 Instant.EPOCH);
-        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), any(), any(), any(), anyBoolean()))
+        when(store.work(eq(1L), eq(2L), eq(7L), eq(tool), eq(ScmItemAccess.KINDS), anyBoolean()))
                 .thenReturn(Optional.of(row));
     }
 

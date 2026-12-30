@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.settings;
 
-import de.tum.cit.aet.hephaestus.accounts.access.CurrentScmIdentityHolder;
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.work.contract.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
@@ -70,11 +70,7 @@ public class WorkspaceTeamSettingsService {
                 .map(Enum::name)
                 .toList();
         return teamSettingsRepository.findExcludedTeamIds(
-                workspaceId,
-                organizationId,
-                excludeSecret,
-                secretTeamProviders,
-                CurrentScmIdentityHolder.getUserId().orElse(null));
+                workspaceId, organizationId, excludeSecret, secretTeamProviders, CurrentAccount.idOrNull());
     }
 
     /** Returns empty when the team does not exist in the workspace. */

@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabMembershipEvidence;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
@@ -540,6 +541,8 @@ public class GitLabTeamSyncService {
             return new MemberSync(0, Listing.INCOMPLETE);
         }
         Map<Long, ListedMember> listedByNativeId = listing.get();
+        var evidence = GitLabMembershipEvidence.read(
+                client, graphQlClientProvider, responseHandler, scopeId, groupFullPath, teamNativeId);
 
         // Phase C.3: Apply the membership diff in a short transaction, only while this scope still
         // owns the group on the instance it was read from.
@@ -556,7 +559,7 @@ public class GitLabTeamSyncService {
 
             // Everyone is resolved before a membership changes: one person GitLab names and this sync cannot store
             // leaves every membership as it was.
-            Map<User, TeamMembership.Role> listedUsers = new LinkedHashMap<>();
+            Map<User, ListedMember> listedUsers = new LinkedHashMap<>();
             for (ListedMember listed : listedByNativeId.values()) {
                 // An erased person is resolved and excluded: no membership, the listing stays complete, and stale
                 // removal deletes a membership that a sync stored again (#6185).
@@ -568,14 +571,21 @@ public class GitLabTeamSyncService {
                     log.warn("Skipped team membership changes: reason=userNotResolved, teamSlug={}", team.getSlug());
                     return new MemberSync(0, Listing.INCOMPLETE);
                 }
-                listedUsers.put(user, Objects.requireNonNull(listed.role()));
+                listedUsers.put(user, listed);
             }
             Map<Long, TeamMembership> existingMemberships = team.getMemberships().stream()
                     .collect(Collectors.toMap(tm -> tm.getUser().getId(), tm -> tm));
             Set<Long> syncedMemberIds = new HashSet<>();
-            listedUsers.forEach((user, role) -> {
+            listedUsers.forEach((user, listed) -> {
                 syncedMemberIds.add(user.getId());
-                applyMembership(team, user, role, existingMemberships);
+                applyMembership(
+                        team,
+                        user,
+                        Objects.requireNonNull(listed.role()),
+                        listed.nativeRole(),
+                        evidence.map(e -> e.source(listed.nativeId(), listed.nativeRole(), false))
+                                .orElse(null),
+                        existingMemberships);
             });
             // A project collaborator the subgroup does not list directly, such as a student, is a
             // member too. Read in this transaction, so a failed read changes nothing rather than
@@ -585,12 +595,33 @@ public class GitLabTeamSyncService {
             for (User collaborator : collaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(
                     groupFullPath, teamNativeId, providerId, TEAM_COLLABORATOR_PERMISSIONS)) {
                 if (syncedMemberIds.add(collaborator.getId())) {
-                    applyMembership(team, collaborator, TeamMembership.Role.MEMBER, existingMemberships);
+                    applyMembership(
+                            team,
+                            collaborator,
+                            TeamMembership.Role.MEMBER,
+                            null,
+                            new GitLabMembershipEvidence.Source("PROJECT", null, null),
+                            existingMemberships);
                 }
             }
             removeStaleTeamMemberships(team, syncedMemberIds);
+            evidence.ifPresent(read -> replaceInherited(team, providerId, read));
             return new MemberSync(syncedMemberIds.size(), Listing.COMPLETE);
         });
+    }
+
+    private void replaceInherited(Team team, long providerId, GitLabMembershipEvidence evidence) {
+        var grants = new HashMap<Long, GitLabMembershipEvidence.Grant>();
+        for (var entry : evidence.inherited().entrySet()) {
+            var grant = entry.getValue();
+            if (mapAccessLevel(grant.role()) == null || gitLabUserService.isErased(grant.user(), providerId)) continue;
+            var user = gitLabUserService.findOrCreateUser(grant.user(), providerId);
+            if (user == null) return;
+            grants.put(user.getId(), grant);
+        }
+        teamRepository.clearInherited(team.getId());
+        grants.forEach((userId, grant) ->
+                teamRepository.insertInherited(team.getId(), userId, grant.role(), grant.groupId(), grant.expiresAt()));
     }
 
     /**
@@ -741,16 +772,20 @@ public class GitLabTeamSyncService {
     }
 
     private void applyMembership(
-            Team team, User user, TeamMembership.Role role, Map<Long, TeamMembership> existingMemberships) {
+            Team team,
+            User user,
+            TeamMembership.Role role,
+            @Nullable String nativeRole,
+            GitLabMembershipEvidence.@Nullable Source source,
+            Map<Long, TeamMembership> existingMemberships) {
         TeamMembership existing = existingMemberships.get(user.getId());
-        if (existing != null) {
-            if (existing.getRole() != role) {
-                existing.setRole(role);
-                teamMembershipRepository.save(existing);
-            }
-        } else {
-            teamMembershipRepository.save(new TeamMembership(team, user, role));
-        }
+        TeamMembership membership = existing == null ? new TeamMembership(team, user, role) : existing;
+        membership.setRole(role);
+        membership.setNativeRole(nativeRole);
+        membership.setMembershipOrigin(source == null ? null : source.origin());
+        membership.setGrantedByGroupId(source == null ? null : source.groupId());
+        membership.setExpiresAt(source == null ? null : source.expiresAt());
+        if (existing == null) teamMembershipRepository.save(membership);
     }
 
     /**
@@ -760,7 +795,12 @@ public class GitLabTeamSyncService {
      * @param user     the listed user
      * @param role     the team role the access level grants; null for no or minimal access, which is no membership
      */
-    private record ListedMember(long nativeId, GitLabMemberUser user, TeamMembership.@Nullable Role role) {
+    private record ListedMember(
+            long nativeId,
+            GitLabMemberUser user,
+            String nativeRole,
+            @Nullable Integer level,
+            TeamMembership.@Nullable Role role) {
 
         /** The entry, or null when it does not say who the member is or what access they hold. */
         static @Nullable ListedMember of(@Nullable GitLabGroupMemberResponse member) {
@@ -771,7 +811,12 @@ public class GitLabTeamSyncService {
                 return null;
             }
             try {
-                return new ListedMember(extractNumericId(user.id()), user, mapAccessLevel(level));
+                return new ListedMember(
+                        extractNumericId(user.id()),
+                        user,
+                        level,
+                        Objects.requireNonNull(accessLevel).integerValue(),
+                        mapAccessLevel(level));
             } catch (IllegalArgumentException e) {
                 return null;
             }
@@ -779,6 +824,7 @@ public class GitLabTeamSyncService {
 
         /** A user listed twice holds the higher role. */
         ListedMember higher(ListedMember other) {
+            if (level != null && other.level != null && role == other.role) return other.level > level ? other : this;
             return other.role == TeamMembership.Role.MAINTAINER ? other : this;
         }
 

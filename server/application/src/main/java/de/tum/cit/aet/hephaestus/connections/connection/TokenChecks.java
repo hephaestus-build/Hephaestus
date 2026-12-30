@@ -53,7 +53,7 @@ class TokenChecks {
         return new CheckedConnect.ReconnectSource(
                 new BearerToken(question.token(), null),
                 id,
-                Objects.requireNonNull(confirmed.account()).name(),
+                Objects.requireNonNull(confirmed.account()),
                 confirmed.config());
     }
 

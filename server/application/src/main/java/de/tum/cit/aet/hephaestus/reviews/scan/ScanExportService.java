@@ -75,10 +75,10 @@ public class ScanExportService {
                 .filter(practice -> !itemLevel.contains(Long.parseLong(practice.practiceId())))
                 .toList();
         long itemLevelProblems = 0;
+        query.requireRepositoryAccess(review, accountId);
         var repositoryUrl = query.repositoryUrl(review);
         if (repositoryUrl == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The repository source is unavailable for export.");
-        query.requireRepositoryAccess(review, accountId);
         var versionIds = filePractices.stream()
                 .map(p -> Long.parseLong(p.practiceVersionId()))
                 .collect(Collectors.toSet());

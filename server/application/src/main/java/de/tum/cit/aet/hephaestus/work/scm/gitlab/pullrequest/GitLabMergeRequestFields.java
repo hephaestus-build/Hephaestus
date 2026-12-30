@@ -61,6 +61,20 @@ final class GitLabMergeRequestFields {
                             && sha.equals(shown.get("sha"))
                     ? jobs(shown, sha)
                     : null;
+            // The same commit can have several pipelines. Match the selected run on all three reads.
+            if (details != null
+                    && sha.equals(mergeRequest.get("diffHeadSha"))
+                    && sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")
+                    && !failed(response, mergeRequestPath + ".diffHeadSha")
+                    && details.path().equals(fields.get("path"))
+                    && mergeRequest.get("testPipeline") instanceof Map<?, ?> tests
+                    && !failed(response, mergeRequestPath + ".testPipeline")
+                    && details.path().equals(tests.get("path"))
+                    && status.equals(tests.get("status"))
+                    && sha.equals(tests.get("sha"))) {
+                details = new HeadPipelineDetails(
+                        sha, details.path(), details.jobs(), details.complete(), GitLabTestReport.summary(tests));
+            }
             return new GitLabHeadPipeline(GitLabHeadPipeline.Kind.REPORTED, status, sha, details);
         }
         return GitLabHeadPipeline.NOT_CAPTURED;
@@ -103,7 +117,7 @@ final class GitLabMergeRequestFields {
                     time(job.get("finishedAt")),
                     jobPath));
         }
-        return new HeadPipelineDetails(sha, path, values, complete);
+        return new HeadPipelineDetails(sha, path, values, complete, null);
     }
 
     private static @Nullable Instant time(@Nullable Object value) {

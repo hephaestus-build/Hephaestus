@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto;
 
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimeline;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.EmbeddedCommentsDTO;
 import org.jspecify.annotations.Nullable;
@@ -23,7 +24,8 @@ public record PullRequestWithReviewThreads(
         GitHubPullRequestDTO pullRequest,
         EmbeddedCommentsDTO embeddedComments,
         EmbeddedReviewsDTO embeddedReviews,
-        EmbeddedReviewThreadsDTO embeddedReviewThreads) {
+        EmbeddedReviewThreadsDTO embeddedReviewThreads,
+        GitHubTimeline timeline) {
     /**
      * Creates a PullRequestWithReviewThreads from a GraphQL GHPullRequest model.
      *
@@ -47,6 +49,6 @@ public record PullRequestWithReviewThreads(
         EmbeddedReviewThreadsDTO threads =
                 EmbeddedReviewThreadsDTO.fromConnection(ghPullRequest.getReviewThreads(), context);
 
-        return new PullRequestWithReviewThreads(dto, comments, reviews, threads);
+        return new PullRequestWithReviewThreads(dto, comments, reviews, threads, GitHubTimeline.of(ghPullRequest));
     }
 }

@@ -347,6 +347,52 @@ BEGIN
         WHERE (m.workspace_id,m.id)=(d.workspace_id,d.id);
 END $$;
 
+-- A disconnected source can never find an import that has no owner. Keep its decision as
+-- cleared history, the same shape that personal erasure leaves on a migrated result.
+CREATE TABLE public.retired_results AS
+SELECT r.workspace_id,r.id,r.review_id,r.item_id
+FROM public.result r JOIN public.retired_imports d ON (d.workspace_id,d.id)=(r.workspace_id,r.item_id);
+ALTER TABLE public.retired_results ADD PRIMARY KEY (workspace_id,id);
+DO $$
+BEGIN
+    RAISE NOTICE 'Practice results to keep without their text: %', (SELECT count(*) FROM public.retired_results);
+END $$;
+
+ALTER TABLE public.result DISABLE TRIGGER result_facts;
+UPDATE public.result r SET evidence_version=0,summary=CASE WHEN r.summary IS NOT NULL THEN 'Erased text' END,
+    explanation=NULL,example=NULL,facts=NULL,evidence_copy_id=NULL,
+    evidence=CASE WHEN r.source_kinds IS NULL THEN '{"citations":[{}]}'::jsonb END
+FROM public.retired_results d WHERE (r.workspace_id,r.id)=(d.workspace_id,d.id);
+SET CONSTRAINTS public.result_children IMMEDIATE;
+ALTER TABLE public.result ENABLE TRIGGER result_facts;
+SET CONSTRAINTS public.result_children DEFERRED;
+
+UPDATE public.problem p SET summary='Erased text',explanation='',basis=NULL,next_step=NULL,
+    identity=CASE WHEN p.identity LIKE 'key:%' THEN p.identity END,
+    citations=coalesce((SELECT jsonb_agg(jsonb_build_object('sourceKind',c->'sourceKind') ORDER BY n)
+        FROM jsonb_array_elements(p.citations) WITH ORDINALITY e(c,n)),'[]'::jsonb)
+FROM public.retired_results d WHERE (p.workspace_id,p.result_id)=(d.workspace_id,d.id);
+
+-- Keep a shared job intact if it also covered work that stays. An unsettled job still
+-- needs its inputs, steps and outcome, but its output can quote the retired work.
+CREATE TABLE public.retired_jobs AS
+SELECT j.workspace_id,j.id,j.processing_status IN ('DONE','FAILED') AS settled FROM public.review_job j
+WHERE EXISTS (SELECT FROM public.retired_results d JOIN public.review_item m
+    ON (m.workspace_id,m.review_id,m.item_id)=(d.workspace_id,d.review_id,d.item_id)
+    WHERE (m.workspace_id,m.job_id)=(j.workspace_id,j.id))
+AND NOT EXISTS (SELECT FROM public.review_item m
+    WHERE (m.workspace_id,m.job_id)=(j.workspace_id,j.id)
+      AND NOT EXISTS (SELECT FROM public.retired_imports d WHERE (d.workspace_id,d.id)=(m.workspace_id,m.item_id)));
+DELETE FROM public.review_attempt_input a USING public.retired_jobs j
+WHERE j.settled AND (a.workspace_id,a.job_id)=(j.workspace_id,j.id);
+UPDATE public.person_evidence_copy c SET state='ERASED',
+    payload=jsonb_strip_nulls(jsonb_build_object('sandboxId',c.payload->'sandboxId'))
+FROM public.retired_jobs j WHERE j.settled AND (c.workspace_id,c.job_id)=(j.workspace_id,j.id);
+SELECT public.clear_review_steps(workspace_id,array_agg(id),NULL) FROM public.retired_jobs WHERE settled GROUP BY workspace_id;
+UPDATE public.review_job j SET output=NULL,capture=j.capture-'unreadIssues'
+FROM public.retired_jobs d WHERE (j.workspace_id,j.id)=(d.workspace_id,d.id);
+DROP TABLE public.retired_jobs,public.retired_results;
+
 ALTER TABLE public.repository_to_monitor ADD COLUMN connection_id bigint, ADD COLUMN provider_id bigint;
 UPDATE public.repository_to_monitor m SET connection_id=a.connection_id,provider_id=a.provider_id
 FROM public.monitor_owners a WHERE (m.workspace_id,m.id)=(a.workspace_id,a.id);
@@ -1069,5 +1115,360 @@ ALTER TABLE public.item ENABLE TRIGGER item_identity_update;
         <rollback>
             <dropColumn tableName="issue" columnName="head_pipeline_details"/>
         </rollback>
+    </changeSet>
+    <changeSet id="1798560698824-6" author="hephaestus">
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+-- Suspension locks the connection before its monitors. A second write to the same monitor can
+-- check its foreign key again and wait for the connection while a reader removal holds the monitor.
+CREATE OR REPLACE FUNCTION public.record_repository_proof_generation_time() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_generation_at := GREATEST(NEW.proof_generation_at, clock_timestamp());
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE TRIGGER repository_proof_generation_changed
+    BEFORE UPDATE OF proof_generation ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation)
+    EXECUTE FUNCTION public.record_repository_proof_generation_time();
+
+CREATE FUNCTION public.record_repository_proof_change_time() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    NEW.proof_changed_at := clock_timestamp();
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER repository_proof_change_time
+    BEFORE UPDATE OF visibility_class, proof_state ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.visibility_class IS DISTINCT FROM NEW.visibility_class
+                       OR OLD.proof_state IS DISTINCT FROM NEW.proof_state)
+    EXECUTE FUNCTION public.record_repository_proof_change_time();
+
+-- Reader deletion stays in the AFTER trigger under the monitor's workspace.
+CREATE OR REPLACE FUNCTION public.record_repository_proof_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+BEGIN
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
+        DELETE FROM public.resource_reader
+        WHERE repository_to_monitor_id = NEW.id AND workspace_id = NEW.workspace_id;
+    END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN NULL;
+END
+$$;
+]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+
+DROP TRIGGER repository_proof_change_time ON public.repository_to_monitor;
+DROP FUNCTION public.record_repository_proof_change_time();
+
+CREATE OR REPLACE FUNCTION public.record_repository_proof_change() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    previous_workspace text := pg_catalog.current_setting('hephaestus.owner_workspace', true);
+BEGIN
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', NEW.workspace_id::text, true);
+    UPDATE public.repository_to_monitor SET proof_changed_at = clock_timestamp()
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    IF NOT (NEW.visibility_class = 'RESTRICTED' AND NEW.proof_state = 'PROVEN') THEN
+        DELETE FROM public.resource_reader
+        WHERE repository_to_monitor_id = NEW.id AND workspace_id = NEW.workspace_id;
+    END IF;
+    PERFORM pg_catalog.set_config('hephaestus.owner_workspace', COALESCE(previous_workspace, ''), true);
+    RETURN NULL;
+END
+$$;
+
+CREATE OR REPLACE FUNCTION public.record_repository_proof_generation_time() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    UPDATE public.repository_to_monitor
+    SET proof_generation_at = GREATEST(proof_generation_at, clock_timestamp())
+    WHERE id = NEW.id AND workspace_id = NEW.workspace_id;
+    RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER repository_proof_generation_changed
+    AFTER UPDATE OF proof_generation ON public.repository_to_monitor
+    FOR EACH ROW WHEN (OLD.proof_generation IS DISTINCT FROM NEW.proof_generation)
+    EXECUTE FUNCTION public.record_repository_proof_generation_time();
+]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798560698824-7" author="hephaestus">
+        <sql>ALTER TABLE public.issue ADD CONSTRAINT ck_issue_head_pipeline_details CHECK (jsonb_typeof(head_pipeline_details) = 'object')</sql>
+        <createIndex tableName="item" indexName="idx_item_connection">
+            <column name="connection_id"/>
+            <column name="workspace_id"/>
+            <column name="source_tool"/>
+        </createIndex>
+        <rollback>
+            <dropIndex tableName="item" indexName="idx_item_connection"/>
+            <sql>ALTER TABLE public.issue DROP CONSTRAINT ck_issue_head_pipeline_details</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798560698824-8" author="hephaestus">
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.issue_authored_text_erasure(target public.issue) RETURNS public.issue
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.title := 'Erased work';
+    target.body := NULL;
+    target.html_url := NULL;
+    target.head_pipeline_details := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, head_pipeline_details, authored_text_erased ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_keeps_authored_text_erased();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_erased;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.issue_authored_text_erasure(target public.issue) RETURNS public.issue
+    LANGUAGE plpgsql IMMUTABLE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    target.author_id := NULL;
+    target.title := 'Erased work';
+    target.body := NULL;
+    target.html_url := NULL;
+    target.authored_text_erased := true;
+    RETURN target;
+END
+$$;
+CREATE OR REPLACE TRIGGER trg_issue_keeps_authored_text_erased
+    BEFORE INSERT OR UPDATE OF author_id, title, body, html_url, authored_text_erased ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_keeps_authored_text_erased();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_erased;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798636966132-1" author="hephaestus">
+        <createTable tableName="team_inherited_member">
+            <column name="team_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_team_inherited_member"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false" primaryKey="true" primaryKeyName="pk_team_inherited_member"/>
+            </column>
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+            <column name="granted_by_group_id" type="BIGINT"/>
+            <column name="native_role" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+    </changeSet>
+    <changeSet id="1798636966132-2" author="hephaestus">
+        <addColumn tableName="issue">
+            <column name="closed_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-3" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-4" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="expires_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-5" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="feature_access_read_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-6" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="granted_by_group_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-7" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="granted_by_group_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-8" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="issues_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-9" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="membership_origin" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-10" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="membership_origin" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-11" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="merge_requests_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-12" author="hephaestus">
+        <addColumn tableName="organization_membership">
+            <column name="native_role" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-13" author="hephaestus">
+        <addColumn tableName="team_membership">
+            <column name="native_role" type="VARCHAR(255)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-14" author="hephaestus">
+        <addColumn tableName="pull_request_requested_reviewers">
+            <column name="requested_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-15" author="hephaestus">
+        <addColumn tableName="pull_request_requested_team">
+            <column name="requested_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-16" author="hephaestus">
+        <addColumn tableName="pull_request_requested_reviewers">
+            <column name="requested_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-17" author="hephaestus">
+        <addColumn tableName="pull_request_requested_team">
+            <column name="requested_by_id" type="BIGINT"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-18" author="hephaestus">
+        <addColumn tableName="membership">
+            <column name="work_visited_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-19" author="hephaestus">
+        <createIndex indexName="idx_issue_closed_by_id" tableName="issue">
+            <column name="closed_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-20" author="hephaestus">
+        <createIndex indexName="idx_requested_reviewer_requested_by" tableName="pull_request_requested_reviewers">
+            <column name="requested_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-21" author="hephaestus">
+        <createIndex indexName="idx_requested_team_requested_by" tableName="pull_request_requested_team">
+            <column name="requested_by_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-22" author="hephaestus">
+        <createIndex indexName="idx_team_inherited_member_user" tableName="team_inherited_member">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+    <changeSet id="1798636966132-23" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="closed_by_id" baseTableName="issue" constraintName="fk_issue_closed_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-24" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="requested_by_id" baseTableName="pull_request_requested_reviewers" constraintName="fk_requested_reviewer_requested_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-25" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="requested_by_id" baseTableName="pull_request_requested_team" constraintName="fk_requested_team_requested_by" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-26" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="team_id" baseTableName="team_inherited_member" constraintName="fk_team_inherited_member_team" onDelete="CASCADE" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="team" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-27" author="hephaestus">
+        <addForeignKeyConstraint baseColumnNames="user_id" baseTableName="team_inherited_member" constraintName="fk_team_inherited_member_user" onDelete="CASCADE" deferrable="false" initiallyDeferred="false" referencedColumnNames="id" referencedTableName="user" validate="true"/>
+    </changeSet>
+    <changeSet id="1798636966132-28" author="hephaestus">
+        <addColumn tableName="repository">
+            <column name="repository_access" type="VARCHAR(16)"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798636966132-29" author="hephaestus">
+        <comment>A membership of an erased person is not stored again.</comment>
+        <sql>
+            CREATE TRIGGER trg_team_inherited_member_skips_erased_user
+                BEFORE INSERT OR UPDATE ON public.team_inherited_member
+                FOR EACH ROW EXECUTE FUNCTION public.roster_skips_erased_user();
+            ALTER TABLE public.team_inherited_member ENABLE ALWAYS TRIGGER trg_team_inherited_member_skips_erased_user;
+        </sql>
+        <rollback>
+            <sql>DROP TRIGGER trg_team_inherited_member_skips_erased_user ON public.team_inherited_member;</sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798636966132-30" author="hephaestus">
+        <comment>An erased person is not named again as the closer of work or as the requester of a review.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION public.issue_closer_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.closed_by_id IS NOT NULL AND public.scm_user_erased(NEW.closed_by_id) THEN
+        NEW.closed_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE FUNCTION public.review_requester_skips_erased_user() RETURNS trigger
+    LANGUAGE plpgsql
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+    IF NEW.requested_by_id IS NOT NULL AND public.scm_user_erased(NEW.requested_by_id) THEN
+        NEW.requested_by_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER trg_issue_closer_skips_erased_user BEFORE INSERT OR UPDATE OF closed_by_id ON public.issue
+    FOR EACH ROW EXECUTE FUNCTION public.issue_closer_skips_erased_user();
+ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_closer_skips_erased_user;
+CREATE TRIGGER trg_requested_reviewer_requester_skips_erased_user
+    BEFORE INSERT OR UPDATE OF requested_by_id ON public.pull_request_requested_reviewers
+    FOR EACH ROW EXECUTE FUNCTION public.review_requester_skips_erased_user();
+ALTER TABLE public.pull_request_requested_reviewers
+    ENABLE ALWAYS TRIGGER trg_requested_reviewer_requester_skips_erased_user;
+CREATE TRIGGER trg_requested_team_requester_skips_erased_user
+    BEFORE INSERT OR UPDATE OF requested_by_id ON public.pull_request_requested_team
+    FOR EACH ROW EXECUTE FUNCTION public.review_requester_skips_erased_user();
+ALTER TABLE public.pull_request_requested_team ENABLE ALWAYS TRIGGER trg_requested_team_requester_skips_erased_user;
+        ]]></sql>
+        <rollback><sql>
+DROP TRIGGER trg_requested_team_requester_skips_erased_user ON public.pull_request_requested_team;
+DROP TRIGGER trg_requested_reviewer_requester_skips_erased_user ON public.pull_request_requested_reviewers;
+DROP TRIGGER trg_issue_closer_skips_erased_user ON public.issue;
+DROP FUNCTION public.review_requester_skips_erased_user();
+DROP FUNCTION public.issue_closer_skips_erased_user();
+        </sql></rollback>
+    </changeSet>
+    <changeSet id="1798560698824-31" author="hephaestus">
+        <sql>
+ALTER TABLE public.repository
+    ADD CONSTRAINT ck_repository_issues_access CHECK (issues_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    ADD CONSTRAINT ck_repository_merge_requests_access CHECK (merge_requests_access IN ('DISABLED', 'ENABLED', 'PRIVATE')),
+    ADD CONSTRAINT ck_repository_repository_access CHECK (repository_access IN ('DISABLED', 'ENABLED', 'PRIVATE'));
+        </sql>
+        <rollback><sql>
+ALTER TABLE public.repository
+    DROP CONSTRAINT ck_repository_issues_access,
+    DROP CONSTRAINT ck_repository_merge_requests_access,
+    DROP CONSTRAINT ck_repository_repository_access;
+        </sql></rollback>
     </changeSet>
 </databaseChangeLog>

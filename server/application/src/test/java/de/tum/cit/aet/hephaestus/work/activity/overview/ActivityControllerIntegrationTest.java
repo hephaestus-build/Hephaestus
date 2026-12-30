@@ -71,9 +71,9 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPerson
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.api.SourceActivityDTO;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -2590,11 +2590,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, gitlab, project.getNameWithOwner(), project.getNativeId()));
             var author = on(provider, caller);
             var reviewer = on(provider, zoe);
+            var operator = on(provider, admin);
             var merge = mergedChange(
                     project,
                     author,
                     reviewer,
-                    on(provider, admin),
+                    operator,
                     "Skip duplicate samples during import",
                     "Use the sample ID to skip duplicates when a file is imported twice.",
                     now.minus(Duration.ofDays(6)),
@@ -2698,6 +2699,27 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 assertThat(row.itemId()).isEqualTo(scm.itemId());
                 assertThat(row.outcome()).isEqualTo(scm.outcome());
                 assertThat(row.hasLinkedWork()).isEqualTo(scm.hasLinkedWork());
+                if (row.itemId().equals(Long.toString(pullItem.itemId()))
+                        || row.itemId().equals(Long.toString(mergeItem.itemId()))) {
+                    boolean fromProject = row.itemId().equals(Long.toString(mergeItem.itemId()));
+                    var mergedBy = fromProject ? operator : admin;
+                    var credited = fromProject ? author : caller;
+                    assertThat(scm.occurrences())
+                            .filteredOn(event -> event.kind() == ActivityKind.PULL_REQUEST_MERGED)
+                            .singleElement()
+                            .satisfies(event -> {
+                                assertThat(event.actorId()).isEqualTo(credited.getId());
+                                assertThat(Objects.requireNonNull(event.actedBy())
+                                                .id())
+                                        .isEqualTo(mergedBy.getId());
+                            });
+                    assertThat(row.occurrences())
+                            .filteredOn(event -> event.kind().equals("PULL_REQUEST_MERGED"))
+                            .singleElement()
+                            .satisfies(event -> assertThat(Objects.requireNonNull(event.actor())
+                                            .id())
+                                    .isEqualTo(mergedBy.getId().toString()));
+                }
             });
             webTestClient
                     .get()

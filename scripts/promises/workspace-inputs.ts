@@ -27,6 +27,8 @@ const KIND: Readonly<Record<string, string>> = {
 	milestone: "milestone",
 	nameWithOwner: "project",
 	parentEntryId: "entry",
+	personKey: "personKey",
+	place: "placeKey",
 	planId: "plan",
 	practiceIds: "practiceId",
 	practiceSlug: "practice",
@@ -55,6 +57,7 @@ const KIND: Readonly<Record<string, string>> = {
 const AT: readonly [route: RegExp, kinds: Readonly<Record<string, string>>][] = [
 	[/^\/(?:public|user)\//u, { slug: "workspace" }],
 	[/^\/teams\//u, { id: "teamAtProvider", teamId: "teamAtProvider" }],
+	[/^\/connections$/u, { connectionId: "reconnect" }],
 	[/^\/connections\//u, { id: "connection" }],
 	[/^\/llm\/connections\//u, { id: "modelConnection", connectionId: "modelConnection" }],
 	[/^\/llm\/models\//u, { id: "model" }],

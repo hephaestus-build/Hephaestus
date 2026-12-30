@@ -72,7 +72,8 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .extracting(ScmMemberRepository.Member::getUserId, ScmMemberRepository.Member::getHidden)
                 .containsExactlyInAnyOrder(
                         tuple(owner.getId(), false), tuple(visible.getId(), false), tuple(hidden.getId(), true));
-        assertThat(members.findHiddenUserIdsByWorkspaceId(id)).containsExactly(hidden.getId());
+        assertThat(members.findHiddenUserIdsByWorkspaceId(id))
+                .containsExactlyInAnyOrder(hidden.getId(), former.getId());
         var byLogin = reads.measure(() -> members.findMemberByLogin(id, "CURRENT-MEMBER", visible.getProviderId()));
         assertThat(byLogin.value()).map(User::getId).contains(visible.getId());
         assertThat(byLogin.cost().statements()).isEqualTo(2);

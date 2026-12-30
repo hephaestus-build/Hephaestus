@@ -151,7 +151,9 @@ public class OpenWorkService {
                                                         request.getProviderId(),
                                                         request.getTeamId(),
                                                         request.getTeamName(),
-                                                        null)),
+                                                        null),
+                                                request.getRequestedAt(),
+                                                UserInfoDTO.fromUser(request.getRequestedBy(), page)),
                                         Collectors.toList()),
                                 teams -> teams.stream()
                                         .sorted(Comparator.comparing(
@@ -210,15 +212,19 @@ public class OpenWorkService {
         reviews.stream()
                 .sorted(STANDING)
                 .forEach(review -> byUser.put(
-                        review.getReviewer().getId(), reviewer(page, review.getReviewer(), state(review.getState()))));
+                        review.getReviewer().getId(),
+                        reviewer(page, review.getReviewer(), state(review.getState()), null)));
         for (ReviewRequest request : requests) {
             User user = request.getReviewer();
             ReviewState stated = request.getReviewState();
+            var prior = byUser.get(user.getId());
+            ReviewerState current = ReviewerState.REQUESTED;
             if (stated != null) {
-                byUser.put(user.getId(), reviewer(page, user, state(stated)));
-            } else if (!keepsReviewersListed || !byUser.containsKey(user.getId())) {
-                byUser.put(user.getId(), reviewer(page, user, ReviewerState.REQUESTED));
+                current = state(stated);
+            } else if (keepsReviewersListed && prior != null) {
+                current = prior.state();
             }
+            byUser.put(user.getId(), reviewer(page, user, current, request));
         }
         if (author != null) {
             byUser.remove(author.getId());
@@ -226,8 +232,13 @@ public class OpenWorkService {
         return byUser.values().stream().sorted(LISTED).toList();
     }
 
-    private static ReviewerDTO reviewer(ScmReferences.Page page, User user, ReviewerState state) {
-        return new ReviewerDTO(Objects.requireNonNull(UserInfoDTO.fromUser(user, page)), state);
+    private static ReviewerDTO reviewer(
+            ScmReferences.Page page, User user, ReviewerState state, @Nullable ReviewRequest request) {
+        return new ReviewerDTO(
+                Objects.requireNonNull(UserInfoDTO.fromUser(user, page)),
+                state,
+                request == null ? null : request.getRequestedAt(),
+                request == null ? null : UserInfoDTO.fromUser(request.getRequestedBy(), page));
     }
 
     /** Where GitLab says a reviewer stands: not begun, begun but not submitted, or withdrawn is still requested. */

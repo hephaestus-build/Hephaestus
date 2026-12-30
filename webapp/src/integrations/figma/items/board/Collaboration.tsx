@@ -168,7 +168,7 @@ export function FigmaActivity({ activity, register = "native" }: Surface & { act
 				<strong>
 					<bdi>{activity.actor.name}</bdi>
 				</strong>{" "}
-				{action.words} <span className={s.subtitle}>· {activity.time}</span>
+				{action.words} <span className={cn(s.subtitle, c.when)}>{activity.time}</span>
 				<div>
 					<bdi>{activity.target}</bdi>
 				</div>

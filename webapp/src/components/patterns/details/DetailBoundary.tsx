@@ -8,7 +8,14 @@ import {
 	useRouter,
 } from "@tanstack/react-router";
 import { ArrowLeft, Expand, X } from "lucide-react";
-import { createContext, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
+import {
+	Suspense,
+	createContext,
+	type ReactNode,
+	useContext,
+	useLayoutEffect,
+	useRef,
+} from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,6 +26,8 @@ import {
 	DrawerHeader,
 	DrawerTitle,
 } from "@/components/ui/drawer";
+import { LoadingRegion } from "@/components/ui/loading-region";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { stackInSearch } from "./drawer/detail-stack";
 import { useArrived } from "./drawer/use-arrived";
@@ -173,7 +182,15 @@ function DetailPanel({
 					</DrawerClose>
 				</DrawerHeader>
 				<DetailBody key={entry} id={`detail-${entry}`}>
-					{view.content}
+					<Suspense
+						fallback={
+							<LoadingRegion label="Loading details…">
+								<Skeleton className="h-16 w-full" />
+							</LoadingRegion>
+						}
+					>
+						{view.content}
+					</Suspense>
 				</DetailBody>
 			</DrawerContent>
 		</Drawer>

@@ -13,6 +13,7 @@ import { found, reviewedWorkspace } from "./reviewed-workspace.ts";
 import { readEverything, type Read } from "./routes.ts";
 import { eventually, type Person } from "./server.ts";
 import { comments, received, STAND_IN } from "./stand-in.ts";
+import { listedReaders } from "./state.ts";
 
 void test(
 	"what a person writes and hears in private reaches nobody else, admins read only the feedback on a practice page, and a saved key reaches nobody",
@@ -30,6 +31,7 @@ void test(
 			assert.equal(wrong.status, 400);
 			const saved = await owner.request("PUT", `${connection}/token`, { token: keys.token });
 			assert.ok(saved.status < 300, saved.text);
+			await listedReaders(workspace);
 			const answers = [wrong.text, saved.text, ...base.modelAnswers];
 			await provisionLlmConnection(
 				async (method, path, body) => {

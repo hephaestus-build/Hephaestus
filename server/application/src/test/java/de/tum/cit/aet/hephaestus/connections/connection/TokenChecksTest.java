@@ -69,7 +69,7 @@ class TokenChecksTest extends BaseUnitTest {
                 .isEqualTo(new ReconnectSource(
                         new BearerToken("glpat-new", null),
                         8L,
-                        "renamed-group",
+                        new TokenCheck.Account("renamed-group", AccountType.ORG),
                         confirmed(43L).config()));
     }
 

@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
@@ -98,6 +99,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 repositories,
                 reads,
                 issues,
+                mock(GitHubTimelineRecorder.class),
                 comments,
                 tail,
                 writes,
@@ -136,6 +138,7 @@ class GitHubIssueSyncServiceTest extends BaseUnitTest {
                 repositories,
                 reads,
                 mock(GitHubIssueProcessor.class),
+                mock(GitHubTimelineRecorder.class),
                 mock(GitHubIssueCommentProcessor.class),
                 mock(GitHubIssueCommentSyncService.class),
                 SourceWritesFixture.over(transactions),

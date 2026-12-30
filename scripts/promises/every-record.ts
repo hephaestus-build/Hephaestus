@@ -16,6 +16,7 @@ import { eventually, type Person } from "./server.ts";
 import { STAND_IN } from "./stand-in.ts";
 import {
 	accountOf,
+	disconnectedGitHub,
 	finishedWorkReview,
 	storedCall,
 	teamAtProvider,
@@ -184,6 +185,13 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 	const board = await reviewedBoard(place, editor, boardPractice, texts);
 	const workReview = await finishedWorkReview(ids.reviewId, SOURCE);
 	const atProvider = await teamAtProvider(workspace, developer);
+	const directory = asRecord(await owner.json("GET", `${place}/people`), "people");
+	const person = asArray(directory.content, "people")
+		.map((row) => asRecord(row, "person"))
+		.find((row) => row.member != null && asRecord(row.member, "member").id === ids.accountId);
+	assert.ok(person, "the developer is in the workspace directory");
+	const places = asRecord(await owner.json("GET", `${place}/places`), "places");
+	const [visiblePlace] = asArray(places.places, "visible places");
 
 	await owner.json("PUT", `${place}/practices/${ids.practiceSlug}/group`, {
 		groupSlug: idOf(group, "slug"),
@@ -251,6 +259,8 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		modelConnection: idOf(modelConnection),
 		onboardingRevision: idOf(asRecord(onboarding, "onboarding settings"), "revision"),
 		owner: await accountOf(owner),
+		personKey: asString(person.key, "person key"),
+		placeKey: asString(asRecord(visiblePlace, "place").key, "place key"),
 		plan,
 		practice: ids.practiceSlug,
 		practiceId: idOf(practice),
@@ -267,6 +277,7 @@ export async function everyRecord({ gitlab = STAND_IN } = {}) {
 		feedbackSettingsEtag: idOf(asRecord(feedbackSettings, "feedback settings"), "etag"),
 		practiceSettingsEtag: idOf(asRecord(practiceSettings, "practice settings"), "etag"),
 		schedule: idOf(schedule),
+		source: workspace.connectionId,
 		teamAtProvider: atProvider.id,
 		teamNameAtProvider: atProvider.name,
 		trial: idOf(trial),
@@ -288,6 +299,7 @@ export async function everyRecordWithClient() {
 	const [grant] = asArray(await owner.json("GET", `${base.place}/mcp-grants`), "grants");
 	const values: Values = {
 		...base.values,
+		reconnect: await disconnectedGitHub(base.workspace),
 		grant: idOf(asRecord(grant, "grant")),
 		call: await storedCall(asString(base.values.workReview, "work review")),
 		privateCall: await storedCall(asString(base.values.review, "developer's review"), {

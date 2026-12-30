@@ -317,6 +317,10 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),
+            Map.entry(W + "/members/{accountId}", "One account’s workspace membership and role."),
+            Map.entry(W + "/people", "Workspace members and linked accounts."),
+            Map.entry(W + "/people/{personKey}", "One person’s accounts and visible memberships."),
+            Map.entry(W + "/places", "Places visible to the reader in each tool."),
             Map.entry(W + "/members/me", "WorkspaceMembershipDTO: the caller's membership."),
             Map.entry(W + "/mentoring-plans", "OwnMentoringPlanDTO: published plans and the reader's own dates."),
             Map.entry(W + "/onboarding/me", "WorkspaceOnboardingDTO: flags, model names and links."),
@@ -927,6 +931,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     "versionId",
                     "comparisonId")) sample.put(name, uuid);
             sample.put("itemId", "1");
+            sample.put("accountId", "1");
+            sample.put("personKey", "member.1");
             sample.put("from", uuid);
             sample.put("to", UUID.randomUUID().toString());
             sample.put("connectionId", "1");
@@ -1090,6 +1096,8 @@ class BoardContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         Map<String, String> shared = new LinkedHashMap<>();
         shared.put("pairingId", pairing.toString());
         shared.put("workspaceSlug", course.getWorkspaceSlug());
+        shared.put("accountId", Long.toString(member));
+        shared.put("personKey", "member." + member);
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", review.reviewId().toString());
         shared.put("resultId", review.resultId().toString());

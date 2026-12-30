@@ -171,6 +171,9 @@ class GitHubTokenReconnectIntegrationTest extends AbstractWorkspaceIntegrationTe
         assertThat(workspaces.findById(workspace.getId()).orElseThrow().getAccountLogin())
                 .isEqualTo("acme");
         assertThat(connection().getDisplayName()).isEqualTo("acme-labs");
+        var root = Objects.requireNonNull(connection().getRoot());
+        assertThat(root.nativeId()).isEqualTo(ACCOUNT_ID);
+        assertThat(root.path()).isEqualTo("acme-labs");
         assertThat(connection().getConfig()).isEqualTo(new GitHubPatConfig(null, ACCOUNT_ID));
     }
 

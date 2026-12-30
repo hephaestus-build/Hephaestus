@@ -164,6 +164,10 @@ export type ActivityLastWork = {
 
 export type ActivityOccurrence = {
 	/**
+	 * Who merged or closed it; null when the provider did not say, or for another kind
+	 */
+	actedBy?: UserInfo;
+	/**
 	 * The person credited in this activity, who can differ from the operator
 	 */
 	actorId: number;
@@ -258,6 +262,26 @@ export type ActivityWeek = {
 	breakdown: ActivityBreakdown;
 	counts: ActivityCounts;
 	start: string;
+};
+
+export type ActivityWord = {
+	code: string;
+	/**
+	 * What a count is called for the person that it is credited to
+	 */
+	counted: Words;
+	/**
+	 * What the person who acted did
+	 */
+	did: string;
+	/**
+	 * Kinds of work that it happens on
+	 */
+	itemKinds: Array<string>;
+	/**
+	 * Activities with the same measure are counted together, and each item once
+	 */
+	measure: string;
 };
 
 /**
@@ -1999,6 +2023,22 @@ export type CopyWords = {
 	summary?: string;
 };
 
+export type Coverage = {
+	/**
+	 * Whether everything the tool has here was read once
+	 */
+	complete: boolean;
+	/**
+	 * Work up to this time can be missing
+	 */
+	gapFrom?: string;
+	lastReadAt?: string;
+	/**
+	 * Start of what was read; absent if it is not known
+	 */
+	since?: string;
+};
+
 export type CreateConnectionRequest =
 	| ({
 			kind: "GITHUB";
@@ -2479,6 +2519,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoMyReview = {
 	content: Array<MyReview>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoPerson = {
+	content: Array<Person>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3609,6 +3660,7 @@ export type GitHubDetail = {
 	checkRuns?: WorkCheckRuns;
 	commitUrl?: string;
 	deletions?: number;
+	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
 	sourceBranch?: string;
@@ -3680,12 +3732,14 @@ export type GitLabDetail = {
 	checkRuns?: WorkCheckRuns;
 	commitUrl?: string;
 	deletions?: number;
+	discussions: WorkDiscussions;
 	headSha?: string;
 	labels: Array<LabelInfo>;
 	pipelineStatus?: string;
 	pipelineUrl?: string;
 	sourceBranch?: string;
 	targetBranch?: string;
+	testReport?: WorkTestReport;
 	work: WorkItem;
 };
 
@@ -6130,6 +6184,31 @@ export type PasskeyStatus = {
 	workspaceAdminRequired: boolean;
 };
 
+/**
+ * A workspace member with the accounts they linked, or an account in a tool that no member linked
+ */
+export type Person = {
+	accounts: Array<PersonAccount>;
+	/**
+	 * Stable for one person. Actors in work and activity carry the same key
+	 */
+	key: string;
+	/**
+	 * Absent if no current member linked this account
+	 */
+	member?: AccountRef;
+};
+
+export type PersonAccount = {
+	automated: boolean;
+	key: string;
+	/**
+	 * Memberships that you can see. An empty list does not say that there are none
+	 */
+	places: Array<PersonPlace>;
+	reference: VisibleReference;
+};
+
 export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
 
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
@@ -6189,6 +6268,20 @@ export type PersonDataStore = {
 };
 
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "OPEN_WRITES";
+
+export type PersonPlace = {
+	expiresAt?: string;
+	/**
+	 * Key of the place that gives the membership; absent if it is not known
+	 */
+	grantedBy?: string;
+	origin?: PlaceReaderMembershipOrigin;
+	placeKey: string;
+	/**
+	 * A role code of the place's kind; absent if it is not known
+	 */
+	role?: string;
+};
 
 /**
  * A model of the instance, as personal conversations can use it
@@ -6281,6 +6374,40 @@ export type Place = {
 	path?: string;
 	quote?: string;
 	source?: string;
+};
+
+export type PlaceKind = {
+	code: string;
+	name: Words;
+	/**
+	 * The tool's roles in such a place, highest first
+	 */
+	roles: Array<PlaceRole>;
+	/**
+	 * The kinds that can directly contain this one; empty at the top
+	 */
+	within: Array<string>;
+};
+
+export type PlaceReaderMembershipOrigin = "DIRECT" | "INHERITED" | "INVITED";
+
+export type PlaceRole = {
+	code: string;
+	name: string;
+};
+
+export type PlaceTool = {
+	activities: Array<ActivityWord>;
+	placeKinds: Array<PlaceKind>;
+	provider: IntegrationKind;
+};
+
+/**
+ * What each tool of the workspace calls its places and activities, and the places that you can see
+ */
+export type Places = {
+	places: Array<WorkPlace>;
+	tools: Array<PlaceTool>;
 };
 
 export type PlanAudience = "WORKSPACE" | "NAMED_PEOPLE";
@@ -9801,6 +9928,8 @@ export type ReviewedPractice = {
  * Someone reviewing a pull request, and where their review stands
  */
 export type Reviewer = {
+	requestedAt?: string;
+	requestedBy?: UserInfo;
 	/**
 	 * REQUESTED while a review is asked of them, otherwise the verdict of their latest review that was not dismissed
 	 */
@@ -10642,6 +10771,7 @@ export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
  * Detailed information about a team including members, repositories, and labels
  */
 export type TeamInfo = {
+	connectionId: number;
 	/**
 	 * Description of the team
 	 */
@@ -10650,14 +10780,17 @@ export type TeamInfo = {
 	 * Whether the team is hidden from workspace activity
 	 */
 	hidden: boolean;
+	host: string;
 	/**
 	 * Unique identifier of the team
 	 */
 	id: number;
+	kind: string;
 	/**
 	 * Labels configured as filters for this team
 	 */
 	labels: Array<LabelInfo>;
+	lastSyncAt?: string;
 	/**
 	 * Members of the team (excluding bots)
 	 */
@@ -10666,6 +10799,8 @@ export type TeamInfo = {
 	 * Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction
 	 */
 	membershipCount: number;
+	membershipUrl?: string;
+	nativeId: number;
 	/**
 	 * Organization the team belongs to
 	 */
@@ -10674,10 +10809,12 @@ export type TeamInfo = {
 	 * ID of the parent team, if this is a sub-team
 	 */
 	parentId?: number;
+	path: string;
 	/**
 	 * Privacy level of the team (SECRET or VISIBLE)
 	 */
 	privacy?: TeamPrivacy;
+	providerId: number;
 	reference: ProviderReference;
 	/**
 	 * Count of repository permissions
@@ -10687,10 +10824,12 @@ export type TeamInfo = {
 	 * Repositories the team has access to
 	 */
 	repositories: Array<RepositoryInfo>;
+	roster: Array<TeamRosterMember>;
 	/**
 	 * Stable team key for URL filters
 	 */
 	slug: string;
+	webUrl?: string;
 };
 
 export type TeamPrivacy = "SECRET" | "VISIBLE";
@@ -10704,6 +10843,15 @@ export type TeamRef = {
 	 */
 	id: number;
 	reference: ProviderReference;
+	requestedAt?: string;
+	requestedBy?: UserInfo;
+};
+
+export type TeamRosterMember = {
+	nativeId: number;
+	nativeRole?: string;
+	origin?: string;
+	user: UserInfo;
 };
 
 /**
@@ -11626,6 +11774,11 @@ export type WithheldScanReportItem = {
 	status: "WITHHELD";
 };
 
+export type Words = {
+	many: string;
+	one: string;
+};
+
 /**
  * The workspaces of the caller that know a piece of work, by workspace name
  */
@@ -11636,6 +11789,17 @@ export type WorkAcrossWorkspaces = {
 	unavailable: Array<WorkspaceRef>;
 	workspaces: Array<WorkInWorkspace>;
 };
+
+export type WorkAnchor = {
+	line: number;
+	original: boolean;
+	path: string;
+	sha: string;
+	side: WorkAnchorSide;
+	startLine?: number;
+};
+
+export type WorkAnchorSide = "LEFT" | "RIGHT";
 
 export type WorkAttachment = {
 	bytes: number;
@@ -11674,6 +11838,14 @@ export type WorkDiscussion = {
 	messages: Array<WorkMessage>;
 	partial: boolean;
 	threadTs: string;
+};
+
+/**
+ * A position belongs to the revision that the provider reported. It need not be the current head.
+ */
+export type WorkDiscussions = {
+	partial: boolean;
+	threads: Array<WorkReviewThread>;
 };
 
 export type WorkEvent = {
@@ -11738,7 +11910,7 @@ export type WorkItem = {
 	 */
 	repository?: RepositoryInfo;
 	/**
-	 * The member's teams the pull request asks for a review; only team review requests list them
+	 * Teams asked to review. The personal review queue lists the member's teams.
 	 */
 	requestedTeams?: Array<TeamRef>;
 	/**
@@ -11821,6 +11993,31 @@ export type WorkOptions = {
 	kinds: Array<WorkOption>;
 };
 
+export type WorkPlace = {
+	connections: Array<ProviderOrigin>;
+	/**
+	 * How far work was read; absent if this kind of place holds none
+	 */
+	coverage?: Coverage;
+	/**
+	 * Stable for one place, however many connections reach it
+	 */
+	key: string;
+	/**
+	 * A code of the tool's place kinds; absent if the connection is the place
+	 */
+	kind?: string;
+	/**
+	 * The place that contains this one, if you can see it
+	 */
+	parentKey?: string;
+	/**
+	 * Whether you can see who is in this place
+	 */
+	peopleVisible: boolean;
+	reference: VisibleReference;
+};
+
 export type WorkRelation = {
 	item: AdmittedWorkItem;
 	kind: WorkRelationKind;
@@ -11828,11 +12025,27 @@ export type WorkRelation = {
 
 export type WorkRelationKind = "PARENT" | "CHILD" | "CLOSES" | "CLOSED_BY";
 
+export type WorkReply = {
+	author?: ProviderReference;
+	body: string;
+	createdAt: string;
+	id: string;
+	url?: string;
+};
+
 export type WorkResult = {
 	explanation?: string;
 	outcome: ResultOutcome;
 	practiceName: string;
 	resultId: string;
+};
+
+export type WorkReviewThread = {
+	anchor?: WorkAnchor;
+	comments: Array<WorkReply>;
+	id: string;
+	outdated?: boolean;
+	resolved?: boolean;
 };
 
 export type WorkSource = {
@@ -11843,6 +12056,26 @@ export type WorkSource = {
 	reference: ProviderReference;
 	selected: boolean;
 	usable: boolean;
+};
+
+export type WorkTestReport = {
+	errors: number;
+	failed: number;
+	partial: boolean;
+	passed: number;
+	sha: string;
+	skipped: number;
+	suites: Array<WorkTestSuite>;
+	total: number;
+};
+
+export type WorkTestSuite = {
+	errors: number;
+	failed: number;
+	name: string;
+	passed: number;
+	skipped: number;
+	total: number;
 };
 
 export type Workflow = {
@@ -24560,6 +24793,43 @@ export type RemoveMemberResponses = {
 
 export type RemoveMemberResponse = RemoveMemberResponses[keyof RemoveMemberResponses];
 
+export type GetWorkspaceMembershipData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		accountId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/members/{accountId}";
+};
+
+export type GetWorkspaceMembershipErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkspaceMembershipError =
+	GetWorkspaceMembershipErrors[keyof GetWorkspaceMembershipErrors];
+
+export type GetWorkspaceMembershipResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceMembership;
+};
+
+export type GetWorkspaceMembershipResponse =
+	GetWorkspaceMembershipResponses[keyof GetWorkspaceMembershipResponses];
+
 export type SetMemberHiddenData = {
 	body: SetMemberHiddenRequest;
 	path: {
@@ -25652,6 +25922,114 @@ export type UpdateWorkspacePasskeyPolicyResponses = {
 
 export type UpdateWorkspacePasskeyPolicyResponse =
 	UpdateWorkspacePasskeyPolicyResponses[keyof UpdateWorkspacePasskeyPolicyResponses];
+
+export type ListPeopleData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		place?: string;
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/people";
+};
+
+export type ListPeopleErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListPeopleError = ListPeopleErrors[keyof ListPeopleErrors];
+
+export type ListPeopleResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoPerson;
+};
+
+export type ListPeopleResponse = ListPeopleResponses[keyof ListPeopleResponses];
+
+export type GetPersonData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		personKey: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/people/{personKey}";
+};
+
+export type GetPersonErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetPersonError = GetPersonErrors[keyof GetPersonErrors];
+
+export type GetPersonResponses = {
+	/**
+	 * OK
+	 */
+	200: Person;
+};
+
+export type GetPersonResponse = GetPersonResponses[keyof GetPersonResponses];
+
+export type GetWorkPlacesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/places";
+};
+
+export type GetWorkPlacesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetWorkPlacesError = GetWorkPlacesErrors[keyof GetWorkPlacesErrors];
+
+export type GetWorkPlacesResponses = {
+	/**
+	 * OK
+	 */
+	200: Places;
+};
+
+export type GetWorkPlacesResponse = GetWorkPlacesResponses[keyof GetWorkPlacesResponses];
 
 export type ListAdoptablePracticesData = {
 	body?: never;

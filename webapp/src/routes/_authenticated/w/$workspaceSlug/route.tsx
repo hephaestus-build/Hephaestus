@@ -10,9 +10,7 @@ import { WorkOptionsContext } from "@/lib/work-options";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { OutlineComparisonProvider } from "./-OutlineComparison";
-import { practiceDetail } from "./-PracticeDetail";
-import { reviewDetail } from "./-review-detail";
-import { WorkItem } from "./-WorkItem";
+import { personActivityDetail, practiceDetail, reviewDetail, WorkItem } from "./-workspace-details";
 
 import { cn } from "cn";
 import {
@@ -227,6 +225,7 @@ function WorkspaceLayout() {
 										};
 									}
 									return (
+										personActivityDetail(workspace, address) ??
 										practiceDetail(address, workspaceSlug, workspace.practicesEnabled) ??
 										reviewDetail(address, workspaceSlug, hasMinimumWorkspaceRole(role, "ADMIN"))
 									);

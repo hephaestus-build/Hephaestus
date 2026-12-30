@@ -185,7 +185,8 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
                 return;
             }
             OrganizationMemberRole role = GitLabGroupMemberSyncService.mapAccessLevel(highest.accessLevel());
-            if (membershipRepository.upsertMembership(org.getId(), user.getId(), role) == 0) {
+            if (membershipRepository.upsertMembership(org.getId(), user.getId(), role, accessName(highest), null)
+                    == 0) {
                 // The database refused the row: an erasure committed after the check above.
                 removeMember(grant, org, user);
                 return;
@@ -232,6 +233,8 @@ public class GitLabMemberEventHandler extends GitLabEventHandling<GitLabMemberEv
                 .findById(new TeamMembership.Id(team.getId(), user.getId()))
                 .orElseGet(() -> new TeamMembership(team, user, role));
         teamMembership.setRole(role);
+        teamMembership.setNativeRole(accessName(Objects.requireNonNull(highest)));
+        teamMembership.setMembershipOrigin(null);
         teamMembershipRepository.save(teamMembership);
         log.info("Added/updated team member: teamId={}, role={}", team.getId(), role);
         connectedGroup.ifPresent(org -> {
