@@ -216,8 +216,7 @@ public class SlackConversationService {
             return;
         }
         if (mentor != null) {
-            mentor.submit(
-                    workspaceId, accountId, new MentorSlack.Message(teamId, channelId, messageTs), replyTs, text);
+            mentor.submit(workspaceId, accountId, new MentorSlack.Message(teamId, channelId, messageTs), replyTs, text);
             writes.write(source, () -> attempt.claim(SUBMISSION_RECEIPT));
             return;
         }
@@ -376,7 +375,7 @@ public class SlackConversationService {
         if (channelId.isBlank() || deletedTs.isBlank()) return;
         writes.storedWorkspace(teamId).ifPresent(workspaceId -> {
             writes.endWaiting(workspaceId, channelId, deletedTs, attempt);
-            if (mentor != null) 
+            if (mentor != null)
                 mentor.revise(
                         workspaceId, new MentorSlack.Message(teamId, channelId, deletedTs), slackUserId, null, null);
         });

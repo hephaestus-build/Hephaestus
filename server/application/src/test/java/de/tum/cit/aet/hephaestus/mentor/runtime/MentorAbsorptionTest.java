@@ -57,8 +57,7 @@ class MentorAbsorptionTest {
         var beans = new DefaultListableBeanFactory();
         beans.registerSingleton("runtime", runtime);
         var listener = new MentorAbsorption(
-                new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)),
-                mock(EventPublicationStore.class));
+                new MentorRuntime(beans.getBeanProvider(RuntimeClient.class)), mock(EventPublicationStore.class));
         var json = new JsonMapper();
         var body = json.readTree("""
                 {"op":"absorb","generation":1,"owner":{"kind":"session","address":"mentor:11/7"},"source":"9"}

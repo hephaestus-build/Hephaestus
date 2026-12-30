@@ -88,15 +88,16 @@ public class MentorSlack implements SessionReplies {
     }
 
     /** The person edited or deleted a message in the direct message. {@code text} is null for a deletion. */
-    public void revise(
-            long workspace, Message said, String user, @Nullable String edit, @Nullable String text) {
+    public void revise(long workspace, Message said, String user, @Nullable String edit, @Nullable String text) {
         var original = SlackTs.toInstant(said.ts());
         if (original == null || !said.channel().startsWith("D")) return;
         var at = edit == null ? original : SlackTs.toInstant(edit);
         if (at == null) return;
         var linked = user.isBlank()
                 ? null
-                : identities.resolveActiveAccountId(workspace, said.team(), user).orElse(null);
+                : identities
+                        .resolveActiveAccountId(workspace, said.team(), user)
+                        .orElse(null);
         if (linked == null && text != null) return;
         var account = delivery.withdrawMentor(workspace, said.team(), said.channel(), said.ts(), linked);
         if (account == null) return;
