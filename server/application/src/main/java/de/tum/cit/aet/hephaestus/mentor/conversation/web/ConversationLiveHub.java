@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.web;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerEvents;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerNotifications;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationReadDTO;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationScopeFence.Scope;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationWorkLinks;
 import de.tum.cit.aet.hephaestus.mentor.spi.Audience;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Capture;
@@ -34,6 +36,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -109,6 +112,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private final ConversationLedgerNotifications notifications;
     private final ConversationTimeline timeline;
+    private final ConversationWorkLinks work;
     private final ConversationScopeFence scopeFence;
     private final MentorAuthorization authorization;
     private final OwnerScope owners;
@@ -145,6 +149,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     public ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            ConversationWorkLinks work,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -154,6 +159,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this(
                 notifications,
                 timeline,
+                work,
                 scopeFence,
                 authorization,
                 owners,
@@ -167,6 +173,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     ConversationLiveHub(
             ConversationLedgerNotifications notifications,
             ConversationTimeline timeline,
+            ConversationWorkLinks work,
             ConversationScopeFence scopeFence,
             MentorAuthorization authorization,
             OwnerScope owners,
@@ -177,6 +184,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             int queueCapacity) {
         this.notifications = notifications;
         this.timeline = timeline;
+        this.work = work;
         this.scopeFence = scopeFence;
         this.authorization = authorization;
         this.owners = owners;
@@ -308,18 +316,62 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
             change.entryIds()
-                    .forEach(entryId -> read(
-                            workspaceId,
-                            () -> readFor(
-                                    new Developer(workspaceId, accountId),
-                                    null,
-                                    () -> owned(accountId, () -> {
-                                        long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
-                                        return timeline.liveEntry(workspaceId, accountId, entryId)
-                                                .map(entry -> event(ENTRY, entry, scopeEpoch));
-                                    }))));
+                    .forEach(entryId ->
+                            read(workspaceId, () -> entry(new Developer(workspaceId, accountId), entryId, null)));
         }
     }
+
+    /**
+     * Sends one message, which names only the work in {@code open}. The tools answer outside the reader's one thread,
+     * so a slow tool delays no other stream. The message is then read again, so a change that came meanwhile is not
+     * undone.
+     *
+     * @param open null while no tool was asked
+     */
+    private void entry(Developer developer, UUID entryId, @Nullable Set<Long> open) {
+        long workspaceId = developer.workspaceId();
+        long accountId = developer.accountId();
+        readFor(
+                developer,
+                null,
+                () -> owned(accountId, () -> {
+                            long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
+                            return timeline.liveEntry(workspaceId, accountId, entryId)
+                                    .map(entry -> new LiveEntry(entry, scopeEpoch));
+                        })
+                        .flatMap(live -> {
+                            var items = ConversationWorkLinks.items(List.of(live.entry()));
+                            if (open == null && !items.isEmpty()) {
+                                askTools(developer, entryId, items);
+                                return Optional.empty();
+                            }
+                            var shown = ConversationWorkLinks.withOpen(live.entry(), open == null ? Set.of() : open);
+                            return Optional.of(event(ENTRY, shown, live.scopeEpoch()));
+                        }));
+    }
+
+    private void askTools(Developer developer, UUID entryId, Set<Long> items) {
+        long workspaceId = developer.workspaceId();
+        try {
+            writers.execute(LoggingUtils.inWorkspace(workspaceId, () -> {
+                Set<Long> open;
+                try {
+                    open = work.open(workspaceId, developer.accountId(), items);
+                } catch (RuntimeException failure) {
+                    log.warn(
+                            "Could not check the work of a live Hephaestus message ({})",
+                            failure.getClass().getSimpleName());
+                    open = Set.of();
+                }
+                var known = open;
+                read(workspaceId, () -> entry(developer, entryId, known));
+            }));
+        } catch (RejectedExecutionException shuttingDown) {
+            // The replica stops; its streams close with it.
+        }
+    }
+
+    private record LiveEntry(ConversationEntryDTO entry, long scopeEpoch) {}
 
     /** Another device of the developer moved the read marker. */
     @Override

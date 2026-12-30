@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.QuoteAccess;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -607,10 +608,10 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(erased.sourceKinds())
                 .as("the erasure claims no complete list of sources")
                 .isNull();
-        assertThat(presentation.evidence(erased, true))
+        assertThat(presentation.evidence(erased, true, QuoteAccess.CLOSED))
                 .as("the result serves no evidence, so the sheet says it was withheld")
                 .isNull();
-        assertThat(presentation.example(erased, true)).isNull();
+        assertThat(presentation.example(erased, true, QuoteAccess.CLOSED)).isNull();
     }
 
     @Test

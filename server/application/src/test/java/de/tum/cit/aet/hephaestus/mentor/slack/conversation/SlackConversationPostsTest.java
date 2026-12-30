@@ -202,14 +202,16 @@ class SlackConversationPostsTest extends BaseUnitTest {
                 true,
                 "Your description says what changed.\nSay why, too.",
                 null,
-                421L);
+                421L,
+                false);
         ConversationLinkDTO result = new ConversationLinkDTO(
                 ConversationLinkDTO.Kind.RESULT,
                 UUID.randomUUID(),
                 true,
                 "The tests cover the cache.",
                 "explain-decisions",
-                421L);
+                421L,
+                false);
 
         SlackConversationPosts.Reply reply = SlackConversationPosts.reply(
                 List.of(hephaestus("Here is what I saw.", feedback, result), hephaestus("What do you make of it?")),
@@ -231,9 +233,15 @@ class SlackConversationPostsTest extends BaseUnitTest {
     void shouldQuoteNothingOfAnUnavailableLinkWhenAReplyIsRendered() {
         UUID gone = UUID.randomUUID();
         ConversationLinkDTO unavailable =
-                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null);
+                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, gone, false, null, null, null, false);
         ConversationLinkDTO result = new ConversationLinkDTO(
-                ConversationLinkDTO.Kind.RESULT, UUID.randomUUID(), true, "The tests cover the cache.", null, 421L);
+                ConversationLinkDTO.Kind.RESULT,
+                UUID.randomUUID(),
+                true,
+                "The tests cover the cache.",
+                null,
+                421L,
+                false);
 
         SlackConversationPosts.Reply reply =
                 SlackConversationPosts.reply(List.of(hephaestus("Here is what I saw.", unavailable, result)), Set.of());
@@ -248,8 +256,8 @@ class SlackConversationPostsTest extends BaseUnitTest {
     /** An answer whose only content was a source the reader lost leaves an empty reply that says it withheld it. */
     @Test
     void shouldLeaveAnEmptyReplyThatWithheldItsSourceWhenTheOnlyLinkIsUnavailable() {
-        ConversationLinkDTO unavailable =
-                new ConversationLinkDTO(ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null);
+        ConversationLinkDTO unavailable = new ConversationLinkDTO(
+                ConversationLinkDTO.Kind.FEEDBACK, UUID.randomUUID(), false, null, null, null, false);
 
         SlackConversationPosts.Reply reply =
                 SlackConversationPosts.reply(List.of(hephaestus("", unavailable)), Set.of());

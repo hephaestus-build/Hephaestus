@@ -87,6 +87,30 @@ public record ConversationEntryDTO(
                 requiredMode = RequiredMode.REQUIRED)
         long position) {
 
+    ConversationEntryDTO withLinks(List<ConversationLinkDTO> links) {
+        return new ConversationEntryDTO(
+                id,
+                conversationId,
+                parentEntryId,
+                seq,
+                kind,
+                surface,
+                text,
+                requestId,
+                turnId,
+                turnStatus,
+                turnError,
+                createdAt,
+                editedAt,
+                slackDelivery,
+                deleted,
+                vote,
+                links,
+                thread,
+                used,
+                position);
+    }
+
     /** Who wrote a message the app shows. */
     public enum Kind {
         USER,

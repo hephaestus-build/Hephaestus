@@ -102,10 +102,11 @@ public class ConversationEntryController {
     }
 
     private ConversationEntryDTO vote(long workspaceId, UUID entryId, ConversationEntry.@Nullable Vote vote) {
-        return scope.write(account -> {
+        var entry = scope.write(account -> {
             timeline.requireOwnedEntry(workspaceId, account, entryId);
             entries.vote(workspaceId, entryId, vote);
             return timeline.entry(workspaceId, account, entryId);
         });
+        return scope.withOpenWork(workspaceId, entry);
     }
 }
