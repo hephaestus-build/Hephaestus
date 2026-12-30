@@ -52,11 +52,7 @@ class GrantedOutlineComments implements OutlineComments {
 
     @Override
     public void edit(Access access, UUID comment, List<String> paragraphs, Runnable admit) {
-        write(
-                access,
-                "/api/comments.update",
-                Map.of("id", comment.toString(), "data", document(paragraphs)),
-                admit);
+        write(access, "/api/comments.update", Map.of("id", comment.toString(), "data", document(paragraphs)), admit);
     }
 
     @Override
@@ -98,8 +94,8 @@ class GrantedOutlineComments implements OutlineComments {
                 "doc",
                 "content",
                 paragraphs.stream()
-                        .map(text -> Map.of(
-                                "type", "paragraph", "content", List.of(Map.of("type", "text", "text", text))))
+                        .map(text ->
+                                Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", text))))
                         .toList());
     }
 

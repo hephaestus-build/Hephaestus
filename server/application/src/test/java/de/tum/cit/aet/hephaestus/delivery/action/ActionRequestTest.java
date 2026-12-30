@@ -1,14 +1,12 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
 import org.jspecify.annotations.Nullable;

@@ -106,7 +106,10 @@ public class ActionSettings {
      * @param enabled null when nothing was chosen and this release does not declare the action
      */
     record ChoiceSnapshot(
-            String tool, String action, boolean chosen, @Nullable Boolean enabled) implements ConfigAuditSnapshot {}
+            String tool,
+            String action,
+            boolean chosen,
+            @Nullable Boolean enabled) implements ConfigAuditSnapshot {}
 
     /**
      * Switches an action on or off for the workspace.

@@ -152,8 +152,12 @@ class GitHubReviewThreadCalls {
         var access = readBack(work);
         var thread = thread(access, work, call.input("to"));
         if (thread == null) return new Found.Absent();
-        String reply = firstOf(access, COMMENTS, Map.of("id", thread.id()), "node.comments", (comment, _) ->
-                Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
+        String reply = firstOf(
+                access,
+                COMMENTS,
+                Map.of("id", thread.id()),
+                "node.comments",
+                (comment, _) -> Boolean.TRUE.equals(comment.get("viewerDidAuthor"))
                                 && comment.get("body") instanceof String body
                                 && RepositoryActions.wrote(body, call.key())
                         ? String.valueOf(comment.get("fullDatabaseId"))
@@ -344,8 +348,7 @@ class GitHubReviewThreadCalls {
 
     /** The thread that starts with the comment; null when a complete read of the pull request finds none. */
     private static @Nullable ReviewThread thread(GitHubCalls.Access access, PullRequest work, String firstComment) {
-        Map<String, Object> pullRequest =
-                Map.of("owner", work.owner(), "name", work.name(), "number", work.number());
+        Map<String, Object> pullRequest = Map.of("owner", work.owner(), "name", work.name(), "number", work.number());
         return firstOf(access, THREADS, pullRequest, "repository.pullRequest.reviewThreads", (thread, response) -> {
             if (!(thread.get("id") instanceof String id)
                     || !(thread.get("isResolved") instanceof Boolean resolved)
@@ -366,7 +369,8 @@ class GitHubReviewThreadCalls {
 
     @FunctionalInterface
     private interface Match<T> {
-        @Nullable T of(Map<?, ?> node, ClientGraphQlResponse response);
+        @Nullable
+        T of(Map<?, ?> node, ClientGraphQlResponse response);
     }
 
     /**
@@ -380,8 +384,7 @@ class GitHubReviewThreadCalls {
         var client = access.graphQl(TIMEOUT);
         var given = new HashMap<String, @Nullable Object>(variables);
         for (int page = 0; page < MOST_PAGES; page++) {
-            var response =
-                    client.document(document).variables(given).execute().block();
+            var response = client.document(document).variables(given).execute().block();
             if (response == null
                     || !response.getErrors().isEmpty()
                     || !(response.field(list).getValue() instanceof Map<?, ?> found)

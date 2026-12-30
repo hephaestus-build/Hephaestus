@@ -222,7 +222,10 @@ public record ActionDeclaration(
      * @param remove the action that takes it away; null when the tool offers none
      * @param undo the action that restores the state before it; null when there is none
      */
-    public record Change(@Nullable ActionName edit, @Nullable ActionName remove, @Nullable ActionName undo) {
+    public record Change(
+            @Nullable ActionName edit,
+            @Nullable ActionName remove,
+            @Nullable ActionName undo) {
         public static final Change NONE = new Change(null, null, null);
 
         public static Change undoneBy(String action) {

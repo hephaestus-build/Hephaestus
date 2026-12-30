@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

@@ -51,19 +51,22 @@ public class ActionSettingsController {
             String action,
 
             @Schema(description = "Name of the tool for people. Absent when this release does not declare the action")
-            @Nullable String toolName,
+            @Nullable
+            String toolName,
 
             @Schema(description = "How the tool names the action. Absent when this release does not declare it")
-            @Nullable String nativeName,
+            @Nullable
+            String nativeName,
 
-            @Schema(description = "What the action does. Absent when this release does not declare it")
-            @Nullable String description,
+            @Schema(description = "What the action does. Absent when this release does not declare it") @Nullable
+            String description,
 
-            @Schema(description = "What the workspace chose. Absent when the default holds")
-            @Nullable Boolean chosen,
+            @Schema(description = "What the workspace chose. Absent when the default holds") @Nullable
+            Boolean chosen,
 
             @Schema(description = "What holds without a choice. Absent when this release does not declare the action")
-            @Nullable Boolean byDefault,
+            @Nullable
+            Boolean byDefault,
 
             @Schema(
                     requiredMode = Schema.RequiredMode.REQUIRED,

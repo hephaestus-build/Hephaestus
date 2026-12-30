@@ -1,12 +1,11 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;

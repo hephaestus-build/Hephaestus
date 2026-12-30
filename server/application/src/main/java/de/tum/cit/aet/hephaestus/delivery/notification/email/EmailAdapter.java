@@ -65,7 +65,8 @@ public class EmailAdapter implements ActionAdapter {
      * One email through the SMTP relay. Email has no readback, so it is sent at most once. It may belong to no
      * workspace.
      */
-    public static final ActionKind KIND = ActionKind.atMostOnce("EMAIL", "email").forInstance();
+    public static final ActionKind KIND =
+            ActionKind.atMostOnce("EMAIL", "email").forInstance();
 
     private static final Logger log = LoggerFactory.getLogger(EmailAdapter.class);
 

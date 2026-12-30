@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
-import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -20,8 +20,8 @@ import tools.jackson.databind.ObjectMapper;
 @RequiredArgsConstructor
 public class SlackChannelJoinActions {
     /** Joins a registered public Slack channel. The membership proves the join, and its absence that none happened. */
-    public static final ActionKind KIND =
-            ActionKind.readBack("SLACK_JOIN", "channel", RestoreScopeRule.NOT_NEEDED).absenceProvesNoWrite();
+    public static final ActionKind KIND = ActionKind.readBack("SLACK_JOIN", "channel", RestoreScopeRule.NOT_NEEDED)
+            .absenceProvesNoWrite();
 
     private final AgentActions actions;
     private final SlackChannelConsentEventRepository events;

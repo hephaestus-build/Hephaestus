@@ -129,26 +129,24 @@ class FailoverDrillIntegrationTest extends BaseIntegrationTest {
         UUID id = enqueue(lane);
         var cut = new boolean[1];
         var fenced = new boolean[1];
-        var executor =
-                ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
-                    try {
-                        outage(true);
-                        cut[0] = !canLogIn();
-                    } catch (SQLException failed) {
-                        throw new IllegalStateException(failed);
-                    }
-                    fenced[0] = true;
-                    boolean admitted;
-                    try {
-                        admitted = attempt.fence().beginWrite();
-                    } catch (RuntimeException refused) {
-                        admitted = false;
-                    }
-                    if (!admitted) return new ActionResult.Abandoned();
-                    provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger())
-                            .incrementAndGet();
-                    return new ActionResult.Done(null);
-                }));
+        var executor = ActionTestSupport.withAdapter(context, ActionTestSupport.adapter(IssueActions.KIND, attempt -> {
+            try {
+                outage(true);
+                cut[0] = !canLogIn();
+            } catch (SQLException failed) {
+                throw new IllegalStateException(failed);
+            }
+            fenced[0] = true;
+            boolean admitted;
+            try {
+                admitted = attempt.fence().beginWrite();
+            } catch (RuntimeException refused) {
+                admitted = false;
+            }
+            if (!admitted) return new ActionResult.Abandoned();
+            provider.computeIfAbsent(attempt.id(), key -> new AtomicInteger()).incrementAndGet();
+            return new ActionResult.Done(null);
+        }));
 
         ActionTestSupport.runLane(executor, jdbc, lane);
         recover();

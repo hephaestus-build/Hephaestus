@@ -43,7 +43,8 @@ class DeclaredActionConfiguration {
             OutboundEgressGuard egress,
             ObjectMapper mapper) {
         List<ActionAdapter> adapters = catalog.kinds().values().stream()
-                .<ActionAdapter>map(kind -> new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, mapper))
+                .<ActionAdapter>map(
+                        kind -> new DeclaredActionAdapter(kind, catalog, settings, store, connections, egress, mapper))
                 .toList();
         return () -> adapters;
     }

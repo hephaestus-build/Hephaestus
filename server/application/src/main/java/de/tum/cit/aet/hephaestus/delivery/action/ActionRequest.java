@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import java.time.Instant;

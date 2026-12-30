@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-
 import static de.tum.cit.aet.hephaestus.testconfig.SlackPostTestSupport.admittedPost;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -21,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;

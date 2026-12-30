@@ -76,12 +76,12 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         lenient().when(connections.findActive(anyLong(), anyLong())).thenReturn(Optional.empty());
         lenient()
                 .when(connections.findActive(1L, 7L))
-                .thenReturn(Optional.of(
-                        ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 7L, "https://github.com")));
+                .thenReturn(
+                        Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITHUB, 7L, "https://github.com")));
         lenient()
                 .when(connections.findActive(1L, 9L))
-                .thenReturn(Optional.of(
-                        ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
+                .thenReturn(
+                        Optional.of(ActiveConnectionFixtures.token(IntegrationKind.GITLAB, 9L, "https://gitlab.com")));
         lenient().when(repositories.monitoredPath(1L, 7L, 77L)).thenReturn(Optional.of("owner/repo"));
         actions = new GitHubActions(new GitHubReviewThreadCalls(
                 GitHubCallsFixture.over((request, _) -> gitHub.answer(request), "token"),
@@ -312,8 +312,12 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         boolean loseNextAnswer;
         /** GitHub answers as if the repository were not there. */
         boolean hidden;
+
         boolean refuseNextMutation;
-        @Nullable HttpStatus refuseNextWrite;
+
+        @Nullable
+        HttpStatus refuseNextWrite;
+
         private long nextId = 1000;
 
         void comment(long id, String body, @Nullable Long inReplyTo, String author) {
@@ -341,10 +345,12 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         }
 
         String body(String id) {
-            return String.valueOf(Objects.requireNonNull(comments.get(Long.valueOf(id))).get("body"));
+            return String.valueOf(
+                    Objects.requireNonNull(comments.get(Long.valueOf(id))).get("body"));
         }
 
-        @Nullable Object inReplyTo(String id) {
+        @Nullable
+        Object inReplyTo(String id) {
             return Objects.requireNonNull(comments.get(Long.valueOf(id))).get("in_reply_to_id");
         }
 
@@ -363,20 +369,24 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
         }
 
         boolean resolved(String thread) {
-            return Boolean.TRUE.equals(Objects.requireNonNull(threads.get(thread)).get("isResolved"));
+            return Boolean.TRUE.equals(
+                    Objects.requireNonNull(threads.get(thread)).get("isResolved"));
         }
 
         Mono<ClientResponse> answer(ClientRequest request) {
             String path = request.url().getPath();
             HttpMethod method = request.method();
-            if (path.equals("/graphql")) return body(request).map(body -> json(HttpStatus.OK, graphQl(json.readTree(body))));
-            if (hidden) return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+            if (path.equals("/graphql"))
+                return body(request).map(body -> json(HttpStatus.OK, graphQl(json.readTree(body))));
+            if (hidden)
+                return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
             if (method == HttpMethod.GET && path.equals("/repos/owner/repo/pulls/42"))
                 return Mono.just(json(HttpStatus.OK, Map.of("id", 42)));
             if (method != HttpMethod.GET) {
                 HttpStatus refusal = refuseNextWrite;
                 refuseNextWrite = null;
-                if (refusal != null) return Mono.just(ClientResponse.create(refusal).build());
+                if (refusal != null)
+                    return Mono.just(ClientResponse.create(refusal).build());
             }
             var replies = REPLIES.matcher(path);
             var one = ONE.matcher(path);
@@ -387,14 +397,17 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                     comment(id, json.readTree(body).path("body").asString(), Long.valueOf(replies.group(1)), "Bot");
                     return lost(json(HttpStatus.CREATED, comments.get(id)));
                 });
-            if (!one.matches()) return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+            if (!one.matches())
+                return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
             var comment = comments.get(Long.valueOf(one.group(1)));
-            if (comment == null) return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
+            if (comment == null)
+                return Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build());
             if (method == HttpMethod.GET) return Mono.just(json(HttpStatus.OK, comment));
             if (method == HttpMethod.DELETE) {
                 writes.add("DELETE " + path);
                 comments.remove(Long.valueOf(one.group(1)));
-                return Mono.just(lost(ClientResponse.create(HttpStatus.NO_CONTENT).build()));
+                return Mono.just(
+                        lost(ClientResponse.create(HttpStatus.NO_CONTENT).build()));
             }
             return body(request).map(body -> {
                 writes.add("PATCH " + path);
@@ -432,11 +445,11 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                         .map(comment -> Map.<String, Object>of(
                                 "fullDatabaseId", String.valueOf(comment.get("id")),
                                 "body", String.valueOf(comment.get("body")),
-                                "viewerDidAuthor", String.valueOf(comment.get("user")).contains("Bot")))
+                                "viewerDidAuthor",
+                                        String.valueOf(comment.get("user")).contains("Bot")))
                         .toList();
                 return data(Map.of(
-                        "node",
-                        Map.of("comments", Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", found))));
+                        "node", Map.of("comments", Map.of("pageInfo", Map.of("hasNextPage", false), "nodes", found))));
             }
             if (document.contains("query ActionReactions")) {
                 List<Map<String, Object>> groups = reactions.stream()
@@ -446,11 +459,11 @@ class GitHubReviewThreadCallsTest extends BaseUnitTest {
                         .toList();
                 return data(Map.of("node", Map.of("reactionGroups", groups)));
             }
-            String mutation = List.of("addReaction", "removeReaction", "unresolveReviewThread", "resolveReviewThread")
-                    .stream()
-                    .filter(name -> document.contains("{" + name + "("))
-                    .findFirst()
-                    .orElseThrow();
+            String mutation =
+                    List.of("addReaction", "removeReaction", "unresolveReviewThread", "resolveReviewThread").stream()
+                            .filter(name -> document.contains("{" + name + "("))
+                            .findFirst()
+                            .orElseThrow();
             if (refuseNextMutation) {
                 refuseNextMutation = false;
                 Map<String, @Nullable Object> data = new LinkedHashMap<>();

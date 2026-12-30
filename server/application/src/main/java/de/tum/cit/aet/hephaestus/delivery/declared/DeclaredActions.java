@@ -8,13 +8,13 @@ import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScopeRule;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Account;
-import de.tum.cit.aet.hephaestus.delivery.text.FeedbackTextPolicy;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Asked;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Change;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Input;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Allowed;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.delivery.declared.ToolActionRows.Stored;
+import de.tum.cit.aet.hephaestus.delivery.text.FeedbackTextPolicy;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -112,8 +112,8 @@ public class DeclaredActions {
      * where the integration does, so it runs in no transaction.
      */
     public List<Offer> offered(Target target, IntegrationKind tool, Account as) {
-        List<Stored> earlier =
-                rows.onItem(target.workspaceId(), target.connectionId(), target.kind().value(), target.item());
+        List<Stored> earlier = rows.onItem(
+                target.workspaceId(), target.connectionId(), target.kind().value(), target.item());
         List<Offer> offers = new ArrayList<>();
         for (var declared : catalog.of(tool)) {
             ActionDeclaration declaration = declared.declaration();
@@ -159,7 +159,8 @@ public class DeclaredActions {
         String name = proposal.name().value();
         var existing = rows.lock(target.workspaceId(), proposal.key()).orElse(null);
         if (existing != null) {
-            return existing.sameAs(tool, name, target.connectionId(), target.kind().value(), target.item())
+            return existing.sameAs(
+                            tool, name, target.connectionId(), target.kind().value(), target.item())
                     ? new Proposed.Accepted(proposal.key(), existing.outcome)
                     : new Proposed.Refused("The key names another action.");
         }
@@ -189,19 +190,22 @@ public class DeclaredActions {
                 case PART -> inputs.put(input.name(), value);
                 case CHOICE -> {
                     if (!input.values().contains(value))
-                        return new Proposed.Refused("The input " + input.name() + " takes one of " + input.values() + ".");
+                        return new Proposed.Refused(
+                                "The input " + input.name() + " takes one of " + input.values() + ".");
                     inputs.put(input.name(), value);
                 }
                 case OWN -> {
                     var earlier = rows.find(target.workspaceId(), value)
-                            .filter(stored -> addressable(proposal.tool(), declaration, List.of(stored)).size() == 1)
+                            .filter(stored -> addressable(proposal.tool(), declaration, List.of(stored))
+                                            .size()
+                                    == 1)
                             .filter(stored -> stored.connectionId() == target.connectionId()
                                     && stored.itemKind().equals(target.kind().value())
                                     && stored.item().equals(target.item()))
                             .orElse(null);
                     if (earlier == null || earlier.nativeId() == null)
-                        return new Proposed.Refused(
-                                "The input " + input.name() + " names no action of Hephaestus that this one can change.");
+                        return new Proposed.Refused("The input " + input.name()
+                                + " names no action of Hephaestus that this one can change.");
                     inputs.put(input.name(), earlier.nativeId());
                     targetKey = value;
                 }
@@ -257,7 +261,11 @@ public class DeclaredActions {
     @Transactional(readOnly = true)
     public List<ProposedAction> on(Target target) {
         return rows
-                .onItem(target.workspaceId(), target.connectionId(), target.kind().value(), target.item())
+                .onItem(
+                        target.workspaceId(),
+                        target.connectionId(),
+                        target.kind().value(),
+                        target.item())
                 .stream()
                 .map(DeclaredActions::view)
                 .toList();
@@ -293,7 +301,8 @@ public class DeclaredActions {
         if (stored == null || stored.outcome() != ActionOutcome.CONFIRMED || stored.nativeId() == null)
             return new Proposed.Refused("The action wrote nothing that is still there.");
         var declared = catalog.find(stored.tool(), stored.name()).orElse(null);
-        ActionName remove = declared == null ? null : declared.declaration().change().remove();
+        ActionName remove =
+                declared == null ? null : declared.declaration().change().remove();
         if (declared == null || remove == null)
             return new Proposed.Refused("This release declares no removal for the action.");
         var removal = catalog.find(declared.tool(), remove).orElse(null);
@@ -308,7 +317,8 @@ public class DeclaredActions {
                 .filter(input -> input.type() == Input.Type.OWN)
                 .findFirst()
                 .orElse(null);
-        if (own == null || removal.declaration().inputs().stream().anyMatch(input -> !input.equals(own) && input.required()))
+        if (own == null
+                || removal.declaration().inputs().stream().anyMatch(input -> !input.equals(own) && input.required()))
             return new Proposed.Refused("The removal needs more than the action to remove.");
         if (!connections.shareActive(workspaceId, stored.connectionId())) return new Proposed.Refused(NOT_CONNECTED);
         Instant now = Instant.now();

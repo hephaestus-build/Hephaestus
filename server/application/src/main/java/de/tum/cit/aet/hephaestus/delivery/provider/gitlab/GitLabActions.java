@@ -99,7 +99,9 @@ public class GitLabActions implements ToolActions {
                         new Asked.BySession(Default.ON, threads.performer(threads::reply, threads::findReply)),
                         List.of(
                                 Input.part("to", "The id of the thread."),
-                                Input.text("text", "The answer. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
+                                Input.text(
+                                        "text",
+                                        "The answer. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
                         Set.of(COMMENT),
                         Change.of("EDIT_OWN", "REMOVE_OWN"),
                         new Proof.Marker(),
@@ -113,7 +115,11 @@ public class GitLabActions implements ToolActions {
                         new On(Set.of(MERGE_REQUEST), "note", Whose.OWN),
                         Set.of(Account.APP),
                         new Asked.BySession(Default.ON, threads.performer(threads::edit, threads::findEdit)),
-                        List.of(REPLY, Input.text("text", "The new text. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
+                        List.of(
+                                REPLY,
+                                Input.text(
+                                        "text",
+                                        "The new text. Code spans and emphasis stay. Links and lists become plain text. A mention is refused.")),
                         Set.of(COMMENT),
                         Change.NONE,
                         new Proof.Marker(),

@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.architecture;
 
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -13,6 +11,7 @@ import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.contract.Messages;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentBatch;
 import de.tum.cit.aet.hephaestus.delivery.spi.CommentTarget;
@@ -274,9 +273,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
         assertThat(actionReaders(FIXTURES, LEARNER_ACTIONS))
                 .isEqualTo(Map.of(
                         "SLACK_NOTICE",
-                        Set.of(
-                                QueuesASlackNotice.class.getName(),
-                                NamesANoticeByItsStoredName.class.getName())));
+                        Set.of(QueuesASlackNotice.class.getName(), NamesANoticeByItsStoredName.class.getName())));
     }
 
     @Test
@@ -413,8 +410,7 @@ class WorkPlaceDeliveryBoundaryArchTest extends HephaestusArchitectureTest {
     private static Set<String> kindsNamed(JavaClass type) {
         var kinds = new TreeSet<String>();
         for (var access : type.getFieldAccessesFromSelf()) {
-            String kind =
-                    KIND_CONSTANTS.get(access.getTargetOwner().getName() + "." + access.getName());
+            String kind = KIND_CONSTANTS.get(access.getTargetOwner().getName() + "." + access.getName());
             if (kind != null) kinds.add(kind);
         }
         // ArchUnit does not show the text constants of a class, so the class file tells them.

@@ -1,11 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
-
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,7 +12,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;

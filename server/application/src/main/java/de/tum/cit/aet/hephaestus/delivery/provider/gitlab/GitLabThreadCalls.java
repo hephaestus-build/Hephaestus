@@ -100,7 +100,10 @@ class GitLabThreadCalls {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Award(@Nullable Long id, @Nullable String name, @Nullable User user) {}
+    record Award(
+            @Nullable Long id,
+            @Nullable String name,
+            @Nullable User user) {}
 
     ActionPerformer performer(RepositoryActions.Write<MergeRequest> write, RepositoryActions.Read<MergeRequest> read) {
         return actions.performer(IntegrationKind.GITLAB, MergeRequest::at, write, read);
@@ -255,14 +258,7 @@ class GitLabThreadCalls {
         String own = ownReaction(access, work, note, name);
         if (own != null) return new Performed.Done(own);
         var added = send(
-                access,
-                work,
-                "gitlab.action-react",
-                HttpMethod.POST,
-                Map.of("name", name),
-                Award.class,
-                AWARDS,
-                note);
+                access, work, "gitlab.action-react", HttpMethod.POST, Map.of("name", name), Award.class, AWARDS, note);
         return added == null || added.id() == null
                 ? new Performed.Unknown()
                 : new Performed.Done(note + ":" + added.id());

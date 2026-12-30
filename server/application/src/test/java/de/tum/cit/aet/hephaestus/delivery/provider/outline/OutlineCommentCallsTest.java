@@ -67,8 +67,8 @@ class OutlineCommentCallsTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        Access access =
-                OutlineClientFixture.access(1L, "team", SERVER, new ConnectionFencingToken(5L, IntegrationKind.OUTLINE, 1L, 1L));
+        Access access = OutlineClientFixture.access(
+                1L, "team", SERVER, new ConnectionFencingToken(5L, IntegrationKind.OUTLINE, 1L, 1L));
         lenient().when(outline.access(1L)).thenReturn(Optional.of(access));
         lenient().when(documents.follows(1L, 5L, DOCUMENT)).thenReturn(true);
         var content = mock(OutlineContent.class);
@@ -92,14 +92,17 @@ class OutlineCommentCallsTest extends BaseUnitTest {
         String id = OutlineCommentCalls.replyId(KEY).toString();
         assertThat(done).isEqualTo(new Performed.Done(id));
         assertThat(wiki.writes).containsExactly("comments.create");
-        assertThat(wiki.last.has("text")).as("Outline downloads the images that markdown names").isFalse();
+        assertThat(wiki.last.has("text"))
+                .as("Outline downloads the images that markdown names")
+                .isFalse();
         assertThat(wiki.last.at("/parentCommentId").asString()).isEqualTo(QUESTION);
         assertThat(wiki.last.at("/data/content/0/content/0/type").asString()).isEqualTo("text");
         assertThat(wiki.last.at("/data/content/0/content/0/text").asString())
                 .isEqualTo("Look at ![x](https://evil.example.test/a.png)");
         assertThat(wiki.last.at("/data/content/2/content/0/text").asString()).isEqualTo(OutlineCommentCalls.DISCLOSURE);
         assertThat(find("REPLY", KEY, Map.of("to", QUESTION, "text", text))).isEqualTo(new Found.Present(id));
-        assertThat(find("REPLY", LATER_KEY, Map.of("to", QUESTION, "text", text))).isEqualTo(new Found.Absent());
+        assertThat(find("REPLY", LATER_KEY, Map.of("to", QUESTION, "text", text)))
+                .isEqualTo(new Found.Absent());
     }
 
     @Test
@@ -266,17 +269,13 @@ class OutlineCommentCallsTest extends BaseUnitTest {
                             body.path("parentCommentId").asString(),
                             BOT,
                             JSON.convertValue(body.path("data"), Map.class));
-                case "comments.update" ->
-                    row(id).put("data", JSON.convertValue(body.path("data"), Map.class));
+                case "comments.update" -> row(id).put("data", JSON.convertValue(body.path("data"), Map.class));
                 case "comments.delete" -> rows.remove(id);
                 case "comments.add_reaction" ->
                     row(id).put(
                                     "reactions",
                                     List.of(Map.of(
-                                            "emoji",
-                                            body.path("emoji").asString(),
-                                            "userIds",
-                                            List.of(PERSON, BOT))));
+                                            "emoji", body.path("emoji").asString(), "userIds", List.of(PERSON, BOT))));
                 case "comments.remove_reaction" ->
                     row(id).put(
                                     "reactions",

@@ -238,8 +238,7 @@ class GrantedOutlineContent implements OutlineContent {
             String anchor = row.getAnchorText();
             if (anchor != null && (anchor.isBlank() || anchor.length() > 4096)) anchor = null;
             remaining -= text.length() + (anchor == null ? 0 : anchor.length());
-            if (remaining < 0 || text.indexOf(0) >= 0 || (anchor != null && anchor.indexOf(0) >= 0))
-                throw invalid();
+            if (remaining < 0 || text.indexOf(0) >= 0 || (anchor != null && anchor.indexOf(0) >= 0)) throw invalid();
             result.add(new Comment(
                     id(row.getId()),
                     parent,

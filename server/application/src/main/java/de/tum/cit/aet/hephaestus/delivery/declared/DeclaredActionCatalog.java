@@ -68,9 +68,8 @@ public final class DeclaredActionCatalog {
         }
         kinds = Map.copyOf(performed);
         if (!violations.isEmpty())
-            throw new IllegalStateException(
-                    "The declared actions contradict each other or the outbox:\n  - "
-                            + String.join("\n  - ", violations));
+            throw new IllegalStateException("The declared actions contradict each other or the outbox:\n  - "
+                    + String.join("\n  - ", violations));
         declared = Map.copyOf(all);
     }
 

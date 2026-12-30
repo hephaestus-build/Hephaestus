@@ -1,9 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureOperation;
 import static de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport.fixtureScope;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,11 +15,13 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
@@ -188,7 +186,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
                 new Scripted(SlackMessageAdapter.NOTICE));
         return Stream.concat(
                         context.getBeansOfType(ActionAdapter.class).values().stream()
-                                .filter(adapter -> scripted.stream().noneMatch(s -> s.kind().equals(adapter.kind()))),
+                                .filter(adapter -> scripted.stream()
+                                        .noneMatch(s -> s.kind().equals(adapter.kind()))),
                         scripted.stream())
                 .toList();
     }

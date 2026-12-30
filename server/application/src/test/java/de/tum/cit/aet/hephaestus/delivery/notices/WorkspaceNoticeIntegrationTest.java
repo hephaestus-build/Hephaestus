@@ -1,7 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.notices;
 
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.CREDENTIAL_REFUSED;
 import static de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType.PROVIDER_SUSPENDED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -31,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreScope;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;

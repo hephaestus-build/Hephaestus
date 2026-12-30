@@ -57,10 +57,8 @@ class DeclaredActionCatalogTest {
         assertThat(kind(catalog, "WITH_MARKER").restoreTreatment()).isEqualTo(RestoreTreatment.CHECK);
         assertThat(kind(catalog, "WITH_MARKER").atMostOnce()).isFalse();
         assertThat(kind(catalog, "WITHOUT_LOOKUP").atMostOnce()).isTrue();
-        assertThat(kind(catalog, "WITHOUT_LOOKUP").restoreTreatment())
-                .isEqualTo(RestoreTreatment.SUPPRESS);
-        assertThat(kind(catalog, "WITH_STATE")
-                        .sameAbsence(kind(catalog, "WITH_MARKER")))
+        assertThat(kind(catalog, "WITHOUT_LOOKUP").restoreTreatment()).isEqualTo(RestoreTreatment.SUPPRESS);
+        assertThat(kind(catalog, "WITH_STATE").sameAbsence(kind(catalog, "WITH_MARKER")))
                 .as("only a state that a complete read does not find proves that nothing was written")
                 .isFalse();
     }

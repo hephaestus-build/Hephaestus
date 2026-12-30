@@ -69,10 +69,12 @@ public class RestoreBarrierReport {
     /** One send that the barrier marked. A personal workspace shows no slug: its slug can name its person. */
     public record RestoreSendDTO(
             @NonNull UUID id,
+
             @Schema(
                     description =
                             "The name of the kind of send, as its integration declares it. A release can add a name: show an unknown one as it is.")
-            @NonNull String kind,
+            @NonNull
+            String kind,
 
             @Schema(description = "What a send of the kind WORK_COMMENT does. The other kinds have none.") @Nullable
             FeedbackSendAction operation,

@@ -275,7 +275,9 @@ public class OutlineApiClient implements OutlineApiKeyClient, OutlineWebhookClie
                     "/api/comments.info",
                     Map.of("id", id.toString()),
                     COMMENT_INFO);
-            if (answer == null || answer.data() == null || !id.toString().equals(answer.data().getId()))
+            if (answer == null
+                    || answer.data() == null
+                    || !id.toString().equals(answer.data().getId()))
                 throw new OutlineApiException("Outline returned no comment");
             return Optional.of(answer.data());
         } catch (OutlineApiException e) {

@@ -1,11 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.restore;
 
-import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
-
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.groups.Tuple.tuple;
 
@@ -15,9 +9,12 @@ import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreBar
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreOutcomeCountDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.RestoreSendDTO;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreBarrierReport.State;
+import de.tum.cit.aet.hephaestus.delivery.action.SlackMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.RestoreChecksStoppedDTO;
 import de.tum.cit.aet.hephaestus.delivery.restore.RestoreBarrierAdminController.StopRestoreChecksRequestDTO;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
@@ -203,7 +200,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                         RestoreSendDTO::kind,
                         RestoreSendDTO::outcome,
                         RestoreSendDTO::workspaceSlug)
-                .containsExactly(tuple(pending, SlackChannelJoinActions.KIND, Outcome.PENDING, team.getWorkspaceSlug()));
+                .containsExactly(
+                        tuple(pending, SlackChannelJoinActions.KIND, Outcome.PENDING, team.getWorkspaceSlug()));
         assertThat(first.sends().nextCursor()).isNotNull();
 
         RestoreBarrierDTO second = get(first.sends().nextCursor(), 1);

@@ -1,18 +1,17 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import java.util.HashMap;
-import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.Workspaces;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -50,7 +49,10 @@ public final class ActionTestSupport {
 
     /** The kind of a stored name. */
     static ActionKind kind(String name) {
-        return KINDS.stream().filter(kind -> kind.name().equals(name)).findFirst().orElseThrow();
+        return KINDS.stream()
+                .filter(kind -> kind.name().equals(name))
+                .findFirst()
+                .orElseThrow();
     }
 
     static RestoreScope fixtureScope(ActionKind kind) {
@@ -351,9 +353,7 @@ public final class ActionTestSupport {
 
     /** One adapter for every kind, as the server has. */
     public static List<ActionAdapter> adapters(Function<ActionAttempt, ActionResult> execute) {
-        return KINDS.stream()
-                .map(kind -> adapter(kind, execute))
-                .toList();
+        return KINDS.stream().map(kind -> adapter(kind, execute)).toList();
     }
 
     /** Ends one action that can no longer run, as the executor's reaper would; its kind's adapters learn of the end. */

@@ -129,7 +129,10 @@ final class DeclaredActionAdapter implements ActionAdapter {
             performed = performer.perform(call);
         } catch (RuntimeException e) {
             // The call may have reached the tool, so the attempt does not say that nothing was written.
-            log.warn("A declared action broke off: kind={}, exception={}", kind, e.getClass().getName());
+            log.warn(
+                    "A declared action broke off: kind={}, exception={}",
+                    kind,
+                    e.getClass().getName());
             performed = new Performed.Unknown();
         }
         return switch (performed) {
@@ -156,14 +159,18 @@ final class DeclaredActionAdapter implements ActionAdapter {
         try {
             return performer.find(call);
         } catch (RuntimeException e) {
-            log.warn("The lookup of a declared action broke off: exception={}", e.getClass().getName());
+            log.warn(
+                    "The lookup of a declared action broke off: exception={}",
+                    e.getClass().getName());
             return new Found.Unknown();
         }
     }
 
     private static Call call(long workspaceId, Payload payload, String deliveryKey) {
         Map<String, String> inputs = new LinkedHashMap<>();
-        payload.inputs().properties().forEach(input -> inputs.put(input.getKey(), input.getValue().asString()));
+        payload.inputs()
+                .properties()
+                .forEach(input -> inputs.put(input.getKey(), input.getValue().asString()));
         return new Call(
                 new Target(workspaceId, payload.connectionId(), new ItemKind(payload.itemKind()), payload.item()),
                 deliveryKey,
@@ -216,14 +223,13 @@ final class DeclaredActionAdapter implements ActionAdapter {
 
     @Override
     public void ended(ActionEnded ended) {
-        ActionOutcome outcome =
-                switch (ended.state()) {
-                    case DONE -> ActionOutcome.CONFIRMED;
-                    case FAILED -> ActionOutcome.FAILED;
-                    case UNCERTAIN -> ActionOutcome.UNCERTAIN;
-                    case CANCELLED -> ActionOutcome.NOT_ATTEMPTED;
-                    case ADMITTED, EXECUTING -> throw new IllegalStateException("The action has not ended");
-                };
+        ActionOutcome outcome = switch (ended.state()) {
+            case DONE -> ActionOutcome.CONFIRMED;
+            case FAILED -> ActionOutcome.FAILED;
+            case UNCERTAIN -> ActionOutcome.UNCERTAIN;
+            case CANCELLED -> ActionOutcome.NOT_ATTEMPTED;
+            case ADMITTED, EXECUTING -> throw new IllegalStateException("The action has not ended");
+        };
         store.end(
                 Objects.requireNonNull(ended.workspaceId()),
                 key(ended.idempotencyKey()),

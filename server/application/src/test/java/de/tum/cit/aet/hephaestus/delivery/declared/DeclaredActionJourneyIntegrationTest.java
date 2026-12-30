@@ -3,13 +3,12 @@ package de.tum.cit.aet.hephaestus.delivery.declared;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import java.util.Objects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
-import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnection;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKinds;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -33,6 +32,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -165,7 +165,14 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldFollowTheSettingOfTheWorkspaceAndTheDefaultOfTheDeclaration() {
         assertThat(setting("STAMP_WIDGET"))
                 .isEqualTo(new Setting(
-                        "QUILLROOM", "STAMP_WIDGET", QuillroomConnection.KIND.displayName(), null, true, true, "Stamp", "Puts a stamp with a text on the widget."));
+                        "QUILLROOM",
+                        "STAMP_WIDGET",
+                        QuillroomConnection.KIND.displayName(),
+                        null,
+                        true,
+                        true,
+                        "Stamp",
+                        "Puts a stamp with a text on the widget."));
         assertThat(setting("UNSTAMP_WIDGET").enabled()).isFalse();
 
         settings.choose(workspaceId, "QUILLROOM", "STAMP_WIDGET", false);
@@ -377,7 +384,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
         run();
 
-        assertThat(receipts.ended).as("a write that may still land has no receipt yet").isEmpty();
+        assertThat(receipts.ended)
+                .as("a write that may still land has no receipt yet")
+                .isEmpty();
 
         while (run().isPresent()) {}
 
@@ -402,27 +411,24 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Test
     void shouldKeepAnActionReadableAndErasableWhenNoReleaseDeclaresItAnyMore() {
-        jdbc.update(
-                """
+        jdbc.update("""
                 INSERT INTO tool_action (workspace_id, action_key, tool, name, connection_id, item_kind, item, outcome,
                     native_id, created_at, ended_at)
                 VALUES (?, 'old', 'QUILLROOM', 'RETIRED_ACTION', ?, 'fixture.widget', 'widget-1', 'CONFIRMED', 'n-1', now(),
                     now())
-                """,
-                workspaceId,
-                connectionId);
+                """, workspaceId, connectionId);
         transaction.executeWithoutResult(_ -> {
             owners.ofWorkspaceJob(workspaceId);
-            jdbc.update(
-                    """
+            jdbc.update("""
                     INSERT INTO workspace_action_setting (workspace_id, tool, action, enabled, changed_at)
                     VALUES (?, 'QUILLROOM', 'RETIRED_ACTION', true, now())
-                    """,
-                    workspaceId);
+                    """, workspaceId);
         });
 
         assertThat(actions.find(workspaceId, "old").orElseThrow().name()).isEqualTo("RETIRED_ACTION");
-        assertThat(actions.on(widget)).extracting(DeclaredActions.ProposedAction::key).containsExactly("old");
+        assertThat(actions.on(widget))
+                .extracting(DeclaredActions.ProposedAction::key)
+                .containsExactly("old");
         assertThat(setting("RETIRED_ACTION"))
                 .isEqualTo(new Setting("QUILLROOM", "RETIRED_ACTION", null, true, null, false, null, null));
         assertThat(offered()).extracting(Offer::name).containsExactly(StampIntegration.STAMP);
@@ -453,14 +459,10 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isOk();
 
         assertThat(setting("STAMP_WIDGET").chosen()).isNull();
-        assertThat(jdbc.queryForList(
-                        """
+        assertThat(jdbc.queryForList("""
                         SELECT new_value ->> 'enabled' FROM config_audit_event
                          WHERE workspace_id = ? AND new_value ->> 'action' = 'STAMP_WIDGET' ORDER BY id
-                        """,
-                        String.class,
-                        workspaceId))
-                .containsExactly("false", "true");
+                        """, String.class, workspaceId)).containsExactly("false", "true");
     }
 
     @Test
@@ -625,8 +627,8 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     private Proposed propose(ActionName name, Map<String, String> inputs, String key, Target target) {
-        return actions.propose(
-                new Proposal(target, StampIntegration.TOOL, name, Account.APP, null, inputs, List.of(), key, Instant.now()));
+        return actions.propose(new Proposal(
+                target, StampIntegration.TOOL, name, Account.APP, null, inputs, List.of(), key, Instant.now()));
     }
 
     private Setting setting(String action) {

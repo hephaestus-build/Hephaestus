@@ -77,8 +77,7 @@ class DeclaredActionAdapterTest {
     void shouldNotWriteWhenTheFenceRefuses() {
         fenceAccepts = false;
 
-        assertThat(stamp.execute(attempt(stampPayload(false), false, false)))
-                .isEqualTo(new ActionResult.Abandoned());
+        assertThat(stamp.execute(attempt(stampPayload(false), false, false))).isEqualTo(new ActionResult.Abandoned());
 
         assertThat(tool.writes).hasValue(0);
     }
@@ -187,8 +186,7 @@ class DeclaredActionAdapterTest {
         stamp.ended(ended(ActionState.FAILED, ActionStopReason.REJECTED, null));
 
         verify(store).end(eq(WORKSPACE), eq("k"), eq(ActionOutcome.CONFIRMED), eq("stamp-1"), anyString());
-        verify(store)
-                .end(WORKSPACE, "k", ActionOutcome.NOT_ATTEMPTED, null, "The action was no longer timely.");
+        verify(store).end(WORKSPACE, "k", ActionOutcome.NOT_ATTEMPTED, null, "The action was no longer timely.");
         verify(store)
                 .end(
                         WORKSPACE,
@@ -206,14 +204,28 @@ class DeclaredActionAdapterTest {
 
     private JsonNode stampPayload(boolean serverAsked) {
         return mapper.valueToTree(new DeclaredActionAdapter.Payload(
-                "k", "QUILLROOM", 7L, "fixture.widget", "widget-1", Account.APP, null,
-                mapper.valueToTree(Map.of("text", "Seen")), serverAsked));
+                "k",
+                "QUILLROOM",
+                7L,
+                "fixture.widget",
+                "widget-1",
+                Account.APP,
+                null,
+                mapper.valueToTree(Map.of("text", "Seen")),
+                serverAsked));
     }
 
     private JsonNode unstampPayload(String stampId) {
         return mapper.valueToTree(new DeclaredActionAdapter.Payload(
-                "k", "QUILLROOM", 7L, "fixture.widget", "widget-1", Account.APP, null,
-                mapper.valueToTree(Map.of("stamp", stampId)), false));
+                "k",
+                "QUILLROOM",
+                7L,
+                "fixture.widget",
+                "widget-1",
+                Account.APP,
+                null,
+                mapper.valueToTree(Map.of("stamp", stampId)),
+                false));
     }
 
     private ActionAttempt attempt(JsonNode payload, boolean writeStarted, boolean lookFirst) {
@@ -252,7 +264,15 @@ class DeclaredActionAdapterTest {
 
     private ActionEnded ended(ActionState state, ActionStopReason reason, @Nullable String readbackRef) {
         return new ActionEnded(
-                UUID.randomUUID(), WORKSPACE, stamp.kind(), "act:k", Wanted.PRESENT, state, reason, readbackRef,
-                null, false);
+                UUID.randomUUID(),
+                WORKSPACE,
+                stamp.kind(),
+                "act:k",
+                Wanted.PRESENT,
+                state,
+                reason,
+                readbackRef,
+                null,
+                false);
     }
 }

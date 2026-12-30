@@ -9,8 +9,7 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 /** One delivery path for answers, notices and channel announcements. Each stored kind keeps its own payload. */
-public record SlackMessageAdapter(ActionKind kind, Owner owner)
-        implements ActionAdapter, RestoreFollowUp {
+public record SlackMessageAdapter(ActionKind kind, Owner owner) implements ActionAdapter, RestoreFollowUp {
     /**
      * One Slack message of Hephaestus: the reply to a Slack turn. Each carries its key in its metadata, so an attempt
      * whose post may have reached Slack reads the history first. A person can delete the reply, so a history without it
@@ -24,8 +23,8 @@ public record SlackMessageAdapter(ActionKind kind, Owner owner)
             .removalRepeats();
 
     /** A durable Slack DM notice. An empty history cannot authorize another post after an unknown write. */
-    public static final ActionKind NOTICE =
-            ActionKind.readBack("SLACK_NOTICE", "notify", RestoreScopeRule.SOURCE_TIME).wantedAgain();
+    public static final ActionKind NOTICE = ActionKind.readBack("SLACK_NOTICE", "notify", RestoreScopeRule.SOURCE_TIME)
+            .wantedAgain();
 
     /** The consent announcement of one Slack channel setup, confirmed before ingestion starts. */
     public static final ActionKind CONSENT =

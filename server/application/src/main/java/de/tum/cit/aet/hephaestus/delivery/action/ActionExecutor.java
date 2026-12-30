@@ -112,11 +112,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     @Autowired
     public ActionExecutor(
-            ActionStore store,
-            ObjectMapper mapper,
-            Workspaces workspaces,
-            ActionKinds kinds,
-            MeterRegistry meters) {
+            ActionStore store, ObjectMapper mapper, Workspaces workspaces, ActionKinds kinds, MeterRegistry meters) {
         this(store, mapper, workspaces, List.copyOf(kinds.adapters()), meters, LEASE);
     }
 

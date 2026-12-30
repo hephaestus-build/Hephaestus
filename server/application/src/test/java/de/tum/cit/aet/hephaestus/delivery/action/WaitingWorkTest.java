@@ -1,24 +1,19 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
-import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
-
-import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
-
-import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.contract.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.MessageRule.Step;
+import de.tum.cit.aet.hephaestus.delivery.action.thread.ThreadMessageAdapter;
+import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyAdapter;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ReviewCommandReplyFixture;
+import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailAdapter;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendAdapter;
+import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelJoinActions;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Duration;
 import java.time.Instant;

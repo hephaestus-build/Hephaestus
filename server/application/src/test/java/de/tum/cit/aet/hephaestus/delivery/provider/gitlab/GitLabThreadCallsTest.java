@@ -50,8 +50,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** The actions of a session on a thread of GitLab, through the client of the application over a scripted GitLab. */
 class GitLabThreadCallsTest extends BaseUnitTest {
     private static final String SERVER = "https://gitlab.example.test";
-    private static final Target MERGE_REQUEST =
-            new Target(1L, 5L, new ItemKind("scm.pull_request"), "77#7");
+    private static final Target MERGE_REQUEST = new Target(1L, 5L, new ItemKind("scm.pull_request"), "77#7");
     private static final String OURS = "a".repeat(40);
     private static final String THEIRS = "c".repeat(40);
     private static final String KEY = "act:v1:" + "a".repeat(40);
@@ -114,7 +113,8 @@ class GitLabThreadCallsTest extends BaseUnitTest {
     void shouldNotRunAQuickActionThatTheTextOfTheModelNames() {
         String id = ((Performed.Done) performer("REPLY").perform(reply("/merge\n/approve\n/close"))).nativeId();
 
-        assertThat(gitLab.body(id).lines()).noneMatch(line -> line.stripLeading().startsWith("/"));
+        assertThat(gitLab.body(id).lines())
+                .noneMatch(line -> line.stripLeading().startsWith("/"));
     }
 
     @Test
@@ -240,7 +240,8 @@ class GitLabThreadCallsTest extends BaseUnitTest {
         }
 
         String body(String id) {
-            return String.valueOf(Objects.requireNonNull(notes.get(Long.valueOf(id))).get("body"));
+            return String.valueOf(
+                    Objects.requireNonNull(notes.get(Long.valueOf(id))).get("body"));
         }
 
         private List<Map<String, @Nullable Object>> in(String discussion) {
@@ -317,7 +318,8 @@ class GitLabThreadCallsTest extends BaseUnitTest {
                 return ClientResponse.create(HttpStatus.NO_CONTENT).build();
             }
             var note = NOTE.matcher(below);
-            if (!note.matches()) return ClientResponse.create(HttpStatus.NOT_FOUND).build();
+            if (!note.matches())
+                return ClientResponse.create(HttpStatus.NOT_FOUND).build();
             long id = Long.parseLong(note.group(1));
             if (method == HttpMethod.DELETE) {
                 notes.remove(id);

@@ -36,8 +36,8 @@ class OutlineCommentCalls {
     static final String DISCLOSURE = "This comment is AI-generated and can be inaccurate.";
 
     /** The names that a session uses, as on GitLab. Outline takes the emoji itself. */
-    static final Map<String, String> REACTIONS = Map.of(
-            "thumbsup", "👍", "thumbsdown", "👎", "tada", "🎉", "heart", "❤️", "rocket", "🚀", "eyes", "👀");
+    static final Map<String, String> REACTIONS =
+            Map.of("thumbsup", "👍", "thumbsdown", "👎", "tada", "🎉", "heart", "❤️", "rocket", "🚀", "eyes", "👀");
 
     private final Outline outline;
     private final ObjectProvider<OutlineComments> comments;
@@ -101,8 +101,7 @@ class OutlineCommentCalls {
     }
 
     private Optional<Access> access(ActionPerformer.Target target) {
-        return outline.access(target.workspaceId())
-                .filter(access -> access.connectionId() == target.connectionId());
+        return outline.access(target.workspaceId()).filter(access -> access.connectionId() == target.connectionId());
     }
 
     /** @return null when the connection or the user of its key is not confirmed. Then no comment is known as our own */
@@ -153,8 +152,7 @@ class OutlineCommentCalls {
         var current = work.comment(reply).orElse(null);
         if (reply == null || current == null || !own(work, current))
             return new ActionPerformer.Performed.Refused("The reply is no longer in Outline.");
-        work.comments()
-                .edit(work.access(), reply, paragraphs(call.input("text")), admit("outline.action-edit"));
+        work.comments().edit(work.access(), reply, paragraphs(call.input("text")), admit("outline.action-edit"));
         return new ActionPerformer.Performed.Done(reply.toString());
     }
 
@@ -174,8 +172,7 @@ class OutlineCommentCalls {
         // Somebody can have removed it before, and that is what the action wants.
         if (reply == null || current == null) return new ActionPerformer.Performed.Done(call.input("reply"));
         // An admin's key could delete the comment of anybody.
-        if (!own(work, current))
-            return new ActionPerformer.Performed.Refused("Hephaestus did not write the comment.");
+        if (!own(work, current)) return new ActionPerformer.Performed.Refused("Hephaestus did not write the comment.");
         work.comments().delete(work.access(), reply, admit("outline.action-remove"));
         return new ActionPerformer.Performed.Done(reply.toString());
     }
@@ -228,8 +225,9 @@ class OutlineCommentCalls {
         String emoji = REACTIONS.get(parts[1]);
         return emoji != null
                 && work.comment(id(parts[0]))
-                        .filter(comment ->
-                                comment.reactions().getOrDefault(emoji, Set.of()).contains(work.user()))
+                        .filter(comment -> comment.reactions()
+                                .getOrDefault(emoji, Set.of())
+                                .contains(work.user()))
                         .isPresent();
     }
 

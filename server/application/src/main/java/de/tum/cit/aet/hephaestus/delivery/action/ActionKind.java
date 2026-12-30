@@ -139,7 +139,15 @@ public final class ActionKind {
      */
     public ActionKind wantedAgain() {
         return new ActionKind(
-                name, keyPrefix, atMostOnce, restoreScopeRule, instanceLevel, absence, true, removalRepeats, hasOperation);
+                name,
+                keyPrefix,
+                atMostOnce,
+                restoreScopeRule,
+                instanceLevel,
+                absence,
+                true,
+                removalRepeats,
+                hasOperation);
     }
 
     /**
@@ -223,8 +231,7 @@ public final class ActionKind {
      * because they set a comment to a state that the restored rows name.
      */
     RestoreScopeRule restoreScopeRule(Wanted wanted, @Nullable FeedbackSendAction operation) {
-        boolean repeats = operation == FeedbackSendAction.RETRACT
-                || (removalRepeats && wanted == Wanted.GONE);
+        boolean repeats = operation == FeedbackSendAction.RETRACT || (removalRepeats && wanted == Wanted.GONE);
         return repeats ? RestoreScopeRule.NOT_NEEDED : restoreScopeRule;
     }
 
