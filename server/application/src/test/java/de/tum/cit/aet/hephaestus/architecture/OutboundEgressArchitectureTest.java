@@ -61,12 +61,6 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     private static final String PRODUCT_FEEDBACK_API =
             "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
 
-    /** The calls of the declared actions in each tool. Package-private too. */
-    private static final Set<String> DECLARED_ACTION_CALLS = Set.of(
-            "de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubReviewThreadCalls",
-            "de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabThreadCalls",
-            "de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineCommentCalls");
-
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
             call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
@@ -154,10 +148,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 // The App transport that files product feedback; it defers a write that the guard refuses.
                 .orShould()
                 .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
+                // The calls of the declared actions in each tool. Package-private, so named by their full names.
                 .orShould()
-                .be(DescribedPredicate.describe(
-                        "a call of a declared action",
-                        candidate -> DECLARED_ACTION_CALLS.contains(candidate.getName())))
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubReviewThreadCalls")
+                .orShould()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabThreadCalls")
+                .orShould()
+                .haveFullyQualifiedName("de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineCommentCalls")
                 .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
