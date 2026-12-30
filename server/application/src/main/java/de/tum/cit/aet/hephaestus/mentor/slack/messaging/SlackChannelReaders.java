@@ -91,8 +91,7 @@ class SlackChannelReaders implements ChannelReaders {
         var budget = new Budget();
         rows.forEach((id, row) -> {
             var candidate = row.reader();
-            if (refusals.getIfPresent(candidate) != null || (!checks.containsKey(candidate) && checks.size() >= 10))
-                return;
+            if (refusals.getIfPresent(candidate) != null) return;
             if (checks.computeIfAbsent(candidate, key -> allowed(workspaceId, key, budget)))
                 authorized.put(id, candidate);
         });

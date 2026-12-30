@@ -679,11 +679,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             workspace = createWorkspace(
                     "gitlab-observer", "Observer", "observer-group", AccountType.ORG, persistUser("observer-owner"));
             ensureMembership(workspace, ada, WorkspaceRole.MEMBER);
-            long otherId = repositoryToMonitorRepository
-                    .saveAndFlush(
-                            WorkspaceTestFixtures.repositoryMonitor(workspace, monitored.getNameWithOwner(), nativeId))
-                    .getId();
-            connectPublicSource(source);
+            long otherId = connectPublicSource(source);
             publish();
             record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -2, DAY);
             assertThat(page().people()).extracting(p -> p.login()).containsExactly(ada.getLogin());
@@ -900,18 +896,18 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     gitProviderRepository.save(new IdentityProvider(type, "https://public-" + type + ".example"));
             monitored.setProviderId(Objects.requireNonNull(provider.getId()));
             repositoryRepository.save(monitored);
-            ada.setProviderId(Objects.requireNonNull(provider.getId()));
-            userRepository.save(ada);
+            actorOnProvider(ada, provider);
             var work = issue(monitored, Issue.State.OPEN, ada);
+            work.setAuthor(ada);
             work.setProviderId(Objects.requireNonNull(provider.getId()));
             work.setHtmlUrl(provider.getServerUrl() + "/" + monitored.getNameWithOwner()
                     + (type == IdentityProviderType.GITLAB ? "/-/issues/" : "/issues/") + work.getNumber());
             issueRepository.save(work);
-            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, work.getId(), DAY);
             boolean scm = type == IdentityProviderType.GITHUB || type == IdentityProviderType.GITLAB;
             if (scm) {
                 connectPublicSource(provider);
             }
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, work.getId(), DAY);
             var result = page();
             assertThat(result.people()).hasSize(scm ? 1 : 0);
             assertThat(result.repositories()).hasSize(scm ? 1 : 0);
@@ -2268,7 +2264,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .getResponseBody());
         }
 
-        private void connectPublicSource(IdentityProvider provider) {
+        private long connectPublicSource(IdentityProvider provider) {
             boolean gitlab = provider.getType() == IdentityProviderType.GITLAB;
             IntegrationKind kind = gitlab ? IntegrationKind.GITLAB : IntegrationKind.GITHUB;
             ConnectionConfig config = gitlab
@@ -2277,11 +2273,16 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             retireScmSources();
             var connection = connections.saveAndFlush(new Connection(workspace.getId(), kind, config));
             ConnectionFixtures.connect(connectionLifecycle, connection);
+            var monitor = repositoryToMonitorRepository.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
+                    workspace, connection.getId(), monitored.getNameWithOwner(), monitored.getNativeId()));
+            assertThat(monitor.getProviderId()).isEqualTo(provider.getId());
             jdbc.update(
                     "UPDATE repository_to_monitor SET repository_visibility_confirmed_at = statement_timestamp(),"
                             + " public_observation_at = statement_timestamp(), "
-                            + WITH_CURRENT_ACCESS + " WHERE workspace_id = ?",
-                    workspace.getId());
+                            + WITH_CURRENT_ACCESS + " WHERE workspace_id = ? AND id = ?",
+                    workspace.getId(),
+                    monitor.getId());
+            return monitor.getId();
         }
 
         /**
@@ -5641,13 +5642,20 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @Test
         void shouldKeepAMergeRequestThatTheReaderReviewedAndShowWhereGitLabSaysTheyStand() {
-            PullRequest approved = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            var provider = ensureGitLabProvider();
+            retireScmSources();
+            connectActivitySource(workspace, provider);
+            var project = repository("activity-group/widgets", true, provider);
+            actorOnProvider(zoe, provider);
+            actorOnProvider(ada, provider);
+            everyMemberOn(provider);
+            PullRequest approved = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
             review(approved, ada, PullRequestReview.State.APPROVED);
-            PullRequest commented = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            PullRequest commented = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
             review(commented, ada, PullRequestReview.State.COMMENTED);
-            PullRequest waiting = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            PullRequest waiting = pullRequest(zoe, project, onGitLab().andThen(requesting(ada)));
             PullRequest askedAgain =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
+                    pullRequest(zoe, project, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
             review(askedAgain, ada, PullRequestReview.State.APPROVED);
 
             List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
@@ -5745,28 +5753,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .reviewers());
         }
 
-        private Function<PullRequest, PullRequest> onGitLab() {
+        private static Function<PullRequest, PullRequest> onGitLab() {
             return work -> {
-                var provider = ensureGitLabProvider();
-                Repository repository = Objects.requireNonNull(work.getRepository());
-                repository.setProviderId(Objects.requireNonNull(provider.getId()));
-                repository.setHtmlUrl(provider.getServerUrl() + "/" + repository.getNameWithOwner());
-                repositoryRepository.save(repository);
-                work.setProviderId(Objects.requireNonNull(provider.getId()));
-                actorOnProvider(Objects.requireNonNull(work.getAuthor()), provider);
-                everyMemberOn(provider);
+                var repository = Objects.requireNonNull(work.getRepository());
                 work.setHtmlUrl(repository.getHtmlUrl() + "/-/merge_requests/" + work.getNumber());
-
-                if (connections
-                        .findByProviderAccount(workspace.getId(), IntegrationKind.GITLAB, "42")
-                        .isEmpty()) {
-                    retireScmSources();
-                    Connection connection = connections.saveAndFlush(new Connection(
-                            workspace.getId(),
-                            IntegrationKind.GITLAB,
-                            new GitLabConfig(provider.getServerUrl(), 42L, null)));
-                    ConnectionFixtures.connect(connectionLifecycle, connection);
-                }
                 return work;
             };
         }
@@ -6179,7 +6169,12 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                         || IntegrationKind.GITLAB.equals(source.getKind()))
                 .filter(source -> source.getState() == ConnectionState.ACTIVE)
                 .toList();
-        sources.forEach(source -> ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED));
+        for (var source : sources) {
+            // The request fixture must not simulate a fresh listing for a retired connection.
+            repositoryToMonitorRepository.deleteAll(
+                    repositoryToMonitorRepository.findByWorkspaceIdAndConnectionId(workspace.getId(), source.getId()));
+            ConnectionFixtures.reachState(source, ConnectionState.DISCONNECTED);
+        }
         connections.saveAllAndFlush(sources);
     }
 

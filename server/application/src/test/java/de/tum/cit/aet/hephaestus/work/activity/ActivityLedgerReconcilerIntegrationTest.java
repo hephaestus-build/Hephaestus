@@ -131,7 +131,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 """
                 WITH connected AS (
                     INSERT INTO connection(workspace_id,kind,credentials_associated_data,state,server_url,origin,github_installation_id,gitlab_group_id,config)
-                    SELECT ?,type,?::text,'ACTIVE',server_url,server_url,CASE WHEN type='GITHUB' THEN 1 END,
+                    SELECT ?,type,?::text,'ACTIVE',server_url,server_url,CASE WHEN type='GITHUB' THEN 9000000000000 + id END,
                            CASE WHEN type='GITLAB' THEN 1 END,
                            CASE WHEN type='GITHUB' THEN '{"mode":"GITHUB_APP"}'::jsonb ELSE '{"mode":"GITLAB"}'::jsonb END
                     FROM identity_provider_view WHERE id=? RETURNING workspace_id,id

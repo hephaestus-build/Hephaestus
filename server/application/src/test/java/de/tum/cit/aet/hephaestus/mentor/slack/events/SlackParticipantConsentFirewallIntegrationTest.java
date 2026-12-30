@@ -470,12 +470,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 CHANNEL,
                 new SlackIngestService.ChannelMessage("100.1", null, ALLOWED_USER, "words"),
                 EventSteps.untracked());
-        long event = StoredEventHandling.leased(eventStore, jdbcTemplate, workspaceId, "slack.T1.C1.message");
-        jdbcTemplate.update(
-                "UPDATE provider_event SET payload = convert_to(?, 'UTF8') WHERE id = ?",
-                "{\"event\":{\"type\":\"message\",\"subtype\":\"message_changed\",\"message\":{\"user\":\""
-                        + ALLOWED_USER + "\"}}}",
-                event);
+        long event = leasedEdit(TEAM);
+        long otherTeam = leasedEdit("T2");
         var consent = consentService();
         var tx = new TransactionTemplate(transactionManager);
         var edit = HeldTransaction.holdIn(
@@ -496,6 +492,21 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT state || '/' || length(payload) FROM provider_event WHERE id = ?", String.class, event))
                 .isEqualTo("DONE/0");
+        assertThat(jdbcTemplate.queryForObject(
+                        "SELECT state='LEASED' AND length(payload)>0 FROM provider_event WHERE id = ?",
+                        Boolean.class,
+                        otherTeam))
+                .isTrue();
+    }
+
+    private long leasedEdit(String team) {
+        long event = StoredEventHandling.leased(
+                eventStore, jdbcTemplate, workspaceId, "slack." + team + "." + CHANNEL + ".message");
+        String payload = """
+                {"team_id":"%s","event":{"type":"message","channel":"%s","subtype":"message_changed","message":{"user":"%s"}}}
+                """.formatted(team, CHANNEL, ALLOWED_USER);
+        jdbcTemplate.update("UPDATE provider_event SET payload = convert_to(?, 'UTF8') WHERE id = ?", payload, event);
+        return event;
     }
 
     @Test

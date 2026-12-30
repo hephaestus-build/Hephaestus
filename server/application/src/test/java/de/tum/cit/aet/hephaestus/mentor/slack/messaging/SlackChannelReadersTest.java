@@ -2,7 +2,9 @@ package de.tum.cit.aet.hephaestus.mentor.slack.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -29,6 +31,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Chan
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.MemberPage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -85,17 +88,44 @@ class SlackChannelReadersTest extends BaseUnitTest {
         lenient().when(consent.ingestionAllowed(7L, "T1", "U1")).thenReturn(true);
     }
 
-    @Test
-    void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
+    private static SettledCandidateRow candidate(long thread, String channel) {
         var row = mock(SettledCandidateRow.class);
         when(row.getConsentId()).thenReturn(EPOCH);
         when(row.getIngestAfter()).thenReturn(Instant.EPOCH);
         when(row.getWorkspaceId()).thenReturn(7L);
-        when(row.getSlackChannelId()).thenReturn("C1");
-        when(row.getThreadId()).thenReturn(10L);
+        when(row.getSlackChannelId()).thenReturn(channel);
+        when(row.getThreadId()).thenReturn(thread);
         when(row.getSlackTeamId()).thenReturn("T1");
         when(row.getParticipantAccountIds()).thenReturn(new long[] {9});
         when(row.getConnectionId()).thenReturn(42L);
+        return row;
+    }
+
+    @Test
+    void shouldReadEveryPublicChannelAndLimitPrivateMembershipPagesAcrossTheBatch() {
+        var rows = new ArrayList<SettledCandidateRow>();
+        var ids = new ArrayList<Long>();
+        var publicThreads = new ArrayList<Long>();
+        for (long id = 1; id <= 23; id++) {
+            String channel = "C" + id;
+            ids.add(id);
+            rows.add(candidate(id, channel));
+            boolean isPublic = id > 11;
+            if (isPublic) publicThreads.add(id);
+            when(slack.channelAccess(GRANT, channel, "U1"))
+                    .thenReturn(isPublic ? ChannelAccess.PUBLIC : ChannelAccess.PRIVATE);
+        }
+        when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(rows);
+        when(slack.memberPageOnce(eq(GRANT), anyString(), isNull(), eq(200)))
+                .thenReturn(new MemberPage(List.of("U1"), null));
+        var page = readers.checkBatch(7, 9, ids).orElseThrow();
+        assertThat(page.recheck().keySet()).containsAll(publicThreads).hasSize(22);
+        verify(slack, times(10)).memberPageOnce(eq(GRANT), anyString(), isNull(), eq(200));
+    }
+
+    @Test
+    void shouldCheckMembershipOncePerChannelButRecheckParticipationPerThread() {
+        var row = candidate(10L, "C1");
         when(threads.findConsentedCandidates(eq(7L), anyCollection())).thenReturn(List.of(first, row));
         when(slack.channelAccess(GRANT, "C1", "U1")).thenReturn(ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(GRANT, "C1", null, 200)).thenReturn(new MemberPage(List.of("U1"), null));
