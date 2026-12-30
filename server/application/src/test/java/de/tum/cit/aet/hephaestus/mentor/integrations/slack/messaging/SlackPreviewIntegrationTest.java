@@ -132,7 +132,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(proof.recheck()).hasSize(100);
         channels.revokeConsent(ws, "C1");
         assertThat(proof.recheck()).isEmpty();
-        verify(slack, times(4)).channelAccess(grant, "C1", "U1");
+        verify(slack, times(4)).channelAccess(grant, "C1");
         verify(slack, times(4)).memberPageOnce(grant, "C1", null, 200);
     }
 
@@ -292,7 +292,7 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
         assertThat(activity.activity(query)).isEmpty();
         assertThat(references.preview(ws, account, List.of(item))).isEmpty();
         assertThat(activity.detail(item, account, reference, null)).isEmpty();
-        verify(slack, never()).channelAccess(fixture.grant(), "C1", "U1");
+        verify(slack, never()).channelAccess(fixture.grant(), "C1");
     }
 
     @Test
@@ -393,7 +393,8 @@ class SlackPreviewIntegrationTest extends BaseIntegrationTest {
                         new ItemRegistration(ws, ThreadEvents.THREAD, thread.getId(), null, null), source));
             }
         });
-        when(slack.channelAccess(grant, "C1", "U1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
+        when(slack.standing(grant, "U1")).thenReturn(SlackMessageService.Standing.MEMBER);
+        when(slack.channelAccess(grant, "C1")).thenReturn(SlackMessageService.ChannelAccess.PRIVATE);
         when(slack.memberPageOnce(grant, "C1", null, 200))
                 .thenReturn(new SlackMessageService.MemberPage(List.of("U1"), null));
         return new Fixture(ws, account, grant, page);
