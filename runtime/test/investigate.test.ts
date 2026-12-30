@@ -427,6 +427,10 @@ void test("a rejected decision identifies the field without changing the model a
 		[{ summary: "Missing outcome", observations: [observation] }, "outcome"],
 		[{ ...valid, extra: true }, "root"],
 		[
+			{ ...valid, observations: [{ ...observation, severity: "TRIVIAL" }] },
+			"observations.0.severity",
+		],
+		[
 			{
 				...valid,
 				outcome: "NOT_MET",
@@ -451,4 +455,49 @@ void test("a rejected decision identifies the field without changing the model a
 		assert.equal(session.rejections[0]?.field, field);
 		assert.equal(session.rejections[0].answer, JSON.stringify(raw));
 	}
+});
+
+void test("a complete change and record distinguish an empty list of issues from an omitted source", async () => {
+	const issues: Read = {
+		receipt: {
+			...original.receipt,
+			id: "issues",
+			scope: "issues",
+			query: { op: "source", scope: "issues" },
+			matches: 0,
+			scanned: 0,
+			total: 0,
+		},
+		pages: [],
+	};
+	const about = {
+		...changeTarget,
+		practice: { ...changeTarget.practice, required: ["record", "change", "issues"] },
+	} satisfies Target;
+	const description = {
+		...original,
+		pages: [{ ...page, path: "item/description.md", text: "Adjust the parser." }],
+	};
+	const result = await investigate(
+		{ ...options, tools: false },
+		[description, change, issues],
+		async () => assert.fail("unexpected read"),
+		async (messages, _index, _retry, model) => {
+			assert.ok(model?.tools[0]?.function.parameters.properties?.observations !== undefined);
+			assert.match(messages[0]?.content ?? "", /issues: complete, 0 entries/u);
+			return JSON.stringify({
+				outcome: "DOES_NOT_APPLY",
+				summary: "The change closes no issue.",
+				observations: [
+					{
+						path: "item/description.md",
+						quote: "Adjust the parser.",
+						statement: "The description covers a parser adjustment.",
+					},
+				],
+			});
+		},
+		about,
+	);
+	assert.equal(answer.parse(result.value).kind, "result");
 });

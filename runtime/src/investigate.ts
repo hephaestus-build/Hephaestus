@@ -286,9 +286,16 @@ function shortDecision(options: Options, initial: Read[], target?: Target) {
 		options.format === "answer" &&
 		options.tools === false &&
 		initial.some((r) => r.pages.length > 0) &&
-		initial.every((r) => r.receipt.scope === "change" && r.receipt.status === "complete") &&
-		target.practice.required.length === 1 &&
-		target.practice.required[0] === "change" &&
+		initial.every(
+			({ receipt }) =>
+				receipt.query.op === "source" &&
+				receipt.status === "complete" &&
+				["record", "change", "issues"].includes(receipt.scope),
+		) &&
+		target.practice.required.includes("change") &&
+		target.practice.required.every((scope) =>
+			initial.some(({ receipt }) => receipt.scope === scope),
+		) &&
 		(options.focus?.length ?? 0) === 0
 	) {
 		return decision(target, initial, options.prompt);

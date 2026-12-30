@@ -39,11 +39,16 @@ export default (async (kit) =>
 				seen.add(cursor);
 			}
 		}
-		const changeOnly = scopes.size === 1 && scopes.has("change");
+		const supplied =
+			scopes.has("change") &&
+			evidence.every(
+				({ receipt }) =>
+					receipt.status === "complete" && ["record", "change", "issues"].includes(receipt.scope),
+			);
 		return kit.agent(
 			"judge",
-			changeOnly
-				? "Review this pull request against one practice. Decide from the supplied change. Distinguish an attempted retry from a verified repair of the same item."
+			supplied
+				? "Review this pull request against one practice. Decide from the supplied sources. Distinguish an attempted retry from a verified repair of the same item."
 				: "Check only the practice requested for this target. Decide when it applies and what the change promises. " +
 						"Read and search the original sources for evidence for and against your conclusion. " +
 						"Follow the changed behavior to callers and tests. Cite the lines that support your result. " +
@@ -58,7 +63,7 @@ export default (async (kit) =>
 				schema: kit.answer,
 				target,
 				evidence,
-				tools: changeOnly ? false : { maxCalls: 24, maxInputTokens: 1_500_000 },
+				tools: supplied ? false : { maxCalls: 24, maxInputTokens: 1_500_000 },
 			},
 		);
 	})) satisfies Workflow;

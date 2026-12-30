@@ -255,6 +255,27 @@ await test("read requests and responses once across targets", async () => {
 		assert.deepEqual(call.pages, [record, ...turns]);
 	}
 });
+await test("the default judges a complete change with its record and an empty linked issue list", async () => {
+	const selected: Target = {
+		...target,
+		practice: { ...target.practice, required: ["issues", "record", "change"] },
+	};
+	const diff = page("file.ts", "+ return 1;");
+	const result = await run(standard, { record: [record], issues: [], change: [diff] }, undefined, [
+		selected,
+	]);
+	assert.deepEqual(result.reads, ["issues", "record", "change"]);
+	assert.deepEqual(result.calls[0]?.pages, [record, diff]);
+	assert.equal(result.calls[0].tools, false);
+	const lost = await run(
+		standard,
+		{ record: [record], issues: "withheld", change: [diff] },
+		undefined,
+		[selected],
+	);
+	assert.equal(lost.calls.length, 0);
+	assert.equal(lost.outcome, "partial");
+});
 await test("one investigation per target receives every required page", async () => {
 	const parts = [record, page("extra", "details")];
 	const result = await run(standard, { record: parts }, undefined, [
