@@ -37,7 +37,7 @@ class ResultEvidenceDTOTest {
              {"sourceKind":"scm.pull-request.diff","piece":{"kind":"QUOTE","quote":"unchecked"}}
              """, EvidenceCitationDTO.class);
         assertThat(retained.piece()).isNull();
-        assertThat(json.valueToTree(retained).has("piece")).isFalse();
+        assertThat(json.valueToTree(retained).path("piece").isNull()).isTrue();
     }
 
     @Test

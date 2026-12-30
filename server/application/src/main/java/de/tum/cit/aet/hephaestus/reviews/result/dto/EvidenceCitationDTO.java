@@ -37,7 +37,10 @@ public record EvidenceCitationDTO(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
         CitationProofDTO verification,
 
-        @JsonInclude(JsonInclude.Include.NON_NULL) @JsonProperty(access = JsonProperty.Access.READ_ONLY) @Nullable @With
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+        @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+        @Nullable
+        @With
         EvidencePiece piece) {
     /** The stored quote stays exact, because it is compared with the work. Outside the server, it shows no key. */
     public EvidenceCitationDTO {
