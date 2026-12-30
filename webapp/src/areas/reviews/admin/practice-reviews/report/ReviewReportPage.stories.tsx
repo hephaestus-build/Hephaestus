@@ -97,10 +97,9 @@ export const Complete = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		await expect(canvas.getByRole("heading", { name: /ls1intum\/hephaestus/u })).toBeVisible();
 		await expect(canvas.getByText("Started by Ada Lovelace")).toBeVisible();
-		await expect(canvas.getByRole("link", { name: /ls1intum\/hephaestus/u })).toHaveAttribute(
-			"href",
-			"https://github.com/ls1intum/hephaestus",
-		);
+		await expect(
+			canvas.getByRole("link", { name: /^ls1intum\/hephaestus · Repository/u }),
+		).toHaveAttribute("href", "https://github.com/ls1intum/hephaestus");
 		await expect(canvas.getByText("Budget $10")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Back to the review" })).toHaveAttribute(
 			"href",
@@ -175,7 +174,11 @@ export const Partial = meta.story({
 			),
 		).toBeVisible();
 		await expect(canvas.getByText("Not comparable")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Export SARIF" })).toBeEnabled();
+		const download = canvas.getByRole("button", { name: "Export SARIF" });
+		await expect(download).toBeEnabled();
+		await expect(download).toHaveAccessibleDescription(
+			"The file list is incomplete. The export can omit problems in files the review did not reach.",
+		);
 	},
 });
 
