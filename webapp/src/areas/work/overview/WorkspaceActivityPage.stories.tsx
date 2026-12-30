@@ -1,5 +1,6 @@
 import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
+import { loadActivityLists } from "@/areas/work/activity/activity-lists";
 
 import { DetailStackLink } from "@/components/patterns/details/drawer/DetailStackLink";
 import { PageSectionContext } from "@/components/patterns/page/page-section";
@@ -87,6 +88,8 @@ const chatSource = activitySources([
 ]);
 
 const meta = preview.meta({
+	// The plays read a list at once. The stories of `LazyActivityLists` show the wait for its code.
+	loaders: [loadActivityLists],
 	component: WorkspaceActivityPage,
 	parameters: { layout: "fullscreen", chromatic: { viewports: [390, 1440] } },
 	decorators: [
