@@ -1,6 +1,7 @@
 import { FileDiffIcon } from "@primer/octicons-react";
 import { cn } from "cn";
 import type { GitHubDetail } from "@/api/types.gen";
+import { CopyButton } from "@/components/ui/copy-button";
 import { adapter } from "@/integrations/github/artwork";
 import {
 	GitHubReviewers,
@@ -25,9 +26,11 @@ import r from "@/integrations/github/items/pull-request/Checks.module.css";
 
 function CheckRuns({
 	snapshot,
+	headSha,
 	commitUrl,
 }: {
 	snapshot: NonNullable<GitHubDetail["checkRuns"]>;
+	headSha?: string;
 	commitUrl?: string;
 }) {
 	const { runs, sha, observedAt, complete } = snapshot;
@@ -37,8 +40,15 @@ function CheckRuns({
 			<div className={cn(s.group, s.muted)}>
 				Checks for{" "}
 				<ProviderLink href={commitUrl}>
-					<GitHubReference place={{ kind: "commit", sha }} />
+					<GitHubReference
+						place={{
+							kind: "commit",
+							sha:
+								headSha !== sha && headSha?.slice(0, 7) === sha.slice(0, 7) ? sha : sha.slice(0, 7),
+						}}
+					/>
 				</ProviderLink>
+				<CopyButton value={sha} aria-label="Copy checked commit hash" />
 				{observed && <time dateTime={observed.toISOString()}>{formatDateTime(observed)}</time>}
 				{!complete && <span>Some checks may be missing.</span>}
 			</div>
@@ -173,13 +183,15 @@ export function WorkContent({ detail, level }: WorkContentProps) {
 						<div className={cn(s.base, s.group)}>
 							<b>Latest commit</b>
 							<ProviderLink href={commitUrl}>
-								<GitHubReference place={{ kind: "commit", sha: headSha }} />
+								<GitHubReference place={{ kind: "commit", sha: headSha.slice(0, 7) }} />
 							</ProviderLink>
+							<CopyButton value={headSha} aria-label="Copy commit hash" />
 						</div>
 					)}
 					{snapshot && (
 						<CheckRuns
 							snapshot={snapshot}
+							headSha={headSha}
 							commitUrl={headSha === snapshot.sha ? commitUrl : undefined}
 						/>
 					)}

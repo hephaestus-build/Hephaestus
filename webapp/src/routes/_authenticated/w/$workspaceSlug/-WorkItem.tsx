@@ -138,7 +138,7 @@ export function WorkItem({
 							: [],
 					)
 				: undefined,
-			revision: revision ?? undefined,
+			revision: matches && native?.shownCommit === revision ? undefined : (revision ?? undefined),
 			discussion,
 			review: outcome
 				? {

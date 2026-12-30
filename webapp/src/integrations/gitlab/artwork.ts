@@ -122,7 +122,11 @@ export const adapter = {
 		if (!gitlab) {
 			return;
 		}
-		return { work: gitlab.work, content: createElement(WorkContent, { detail: gitlab, level }) };
+		return {
+			shownCommit: gitlab.headSha,
+			work: gitlab.work,
+			content: createElement(WorkContent, { detail: gitlab, level }),
+		};
 	},
 	...integration,
 	...nativeViews(async () => import("@/integrations/gitlab/components/Preview")),

@@ -150,7 +150,11 @@ export const adapter = {
 		if (!github) {
 			return;
 		}
-		return { work: github.work, content: createElement(WorkContent, { detail: github, level }) };
+		return {
+			shownCommit: github.headSha,
+			work: github.work,
+			content: createElement(WorkContent, { detail: github, level }),
+		};
 	},
 	...integration,
 	...nativeViews(async () => import("@/integrations/github/components/Preview")),
