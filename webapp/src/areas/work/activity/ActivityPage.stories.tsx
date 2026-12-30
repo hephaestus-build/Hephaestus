@@ -229,7 +229,8 @@ export const Dark = meta.story({ globals: { theme: "dark" } });
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
 	globals: { viewport: { value: "reflow" } },
-	play: async () => {
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Custom range" })).toBeVisible();
 		await expectNoPageOverflow();
 	},
 });

@@ -54,7 +54,7 @@ export function ActivityPeriodPicker({
 								periodLabel(custom)
 							) : (
 								<span>
-									Custom<span className="@max-md/activity:sr-only"> range</span>
+									Custom <span className="@max-md/activity:sr-only">range</span>
 								</span>
 							)}
 						</Button>
