@@ -117,6 +117,7 @@ export async function model(
 	path: string[],
 	role: string,
 	messages: readonly Message[],
+	countRetry: () => void,
 	version?: string,
 ) {
 	const inputDigest = await sha(JSON.stringify([version, role, messages]));
@@ -171,6 +172,7 @@ export async function model(
 				recorded,
 			);
 			if (number === 1 && result.state === "failed" && result.reason === "PROVIDER_FAILED") {
+				countRetry();
 				number += 1;
 				continue;
 			}

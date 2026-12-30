@@ -90,7 +90,7 @@ export async function investigate(
 	options: Options,
 	initial: Read[],
 	read: (query: Query, index: number) => Promise<Read>,
-	ask: (messages: readonly Message[], index: number) => Promise<string>,
+	ask: (messages: readonly Message[], index: number, countRetry: () => void) => Promise<string>,
 	target?: Target,
 	session = conversation(),
 ) {
@@ -114,7 +114,13 @@ export async function investigate(
 		if (session.spent > limits.maxInputTokens || bound > (limits.maxContextTokens ?? 512_000)) {
 			throw new WorkflowError("RESOURCE_LIMIT");
 		}
-		const raw = await ask([...messages], index);
+		const raw = await ask([...messages], index, () => {
+			if (session.calls >= limits.maxCalls || session.spent + bound > limits.maxInputTokens) {
+				throw new WorkflowError("RESOURCE_LIMIT");
+			}
+			session.calls += 1;
+			session.spent += bound;
+		});
 		messages.push({ role: "assistant", content: raw });
 		for (const p of reads.flatMap((r) => r.pages)) {
 			const range = span(p);
@@ -128,7 +134,7 @@ export async function investigate(
 		}
 		const tool = action.safeParse(value);
 		if (tool.success) {
-			if (!left || options.tools === false) {
+			if (session.calls >= limits.maxCalls || options.tools === false) {
 				throw new WorkflowError("RESOURCE_LIMIT");
 			}
 			if (limits.allow && !limits.allow.includes(tool.data.query.op)) {
@@ -143,7 +149,7 @@ export async function investigate(
 		if (!issue) {
 			return { value, observations };
 		}
-		if (corrected || !left) {
+		if (corrected || session.calls >= limits.maxCalls) {
 			throw new WorkflowError(issue);
 		}
 		corrected = true;

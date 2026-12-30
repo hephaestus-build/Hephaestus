@@ -24,6 +24,7 @@ const judgment = {
 };
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
+const failFirstCall = fault === "known" || fault === "limit";
 const waiting = fault === "wait" || fault === "timeout";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,read})=>{
@@ -62,7 +63,14 @@ function workflow() {
 		: `export default async ({targets,each,read,agent,answer})=>each("targets",targets,async target=>{
  if(target.id==="b")throw new Error("branch")
  const page=await read("read",{op:"source",scope:"record"})
- return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page]})
+ ${
+		fault === undefined
+			? `await read("repeat",{scope:"record",op:"source"})
+ await read("next",{op:"source",scope:"record",cursor:"other"})`
+			: ""
+ }
+ return agent("judge","Check.",{schema:answer,role:"judge",label:"Judge",target,evidence:[page],
+ ${fault === "limit" ? "tools:{maxCalls:1,maxInputTokens:64000}" : ""}})
 })`;
 }
 const source = workflow();
@@ -120,6 +128,7 @@ async function interrupt(point: string) {
 const received: string[] = [];
 const calls: string[] = [];
 const records: string[] = [];
+const queries: unknown[] = [];
 
 function packageFor(body: object) {
 	assert.ok("id" in body);
@@ -136,7 +145,7 @@ function packageFor(body: object) {
 		id: "v",
 		source,
 		digest: version.digest,
-		nodes: ["targets", "read", "judge", "reply", "log", "child"],
+		nodes: ["targets", "read", "repeat", "next", "judge", "reply", "log", "child"],
 		roles: ["judge"],
 	};
 }
@@ -160,9 +169,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 				choices: [
 					{
 						finish_reason:
-							fault === "known" && calls.filter((c) => c === "model").length === 1
-								? "error"
-								: "stop",
+							failFirstCall && calls.filter((c) => c === "model").length === 1 ? "error" : "stop",
 						message: { content: JSON.stringify({ kind: "result", judgment }) },
 					},
 				],
@@ -201,6 +208,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 		}
 		case "read": {
 			assert.ok("query" in body);
+			queries.push(body.query);
 			return ok({
 				receipt: {
 					id: "receipt",
@@ -602,6 +610,15 @@ try {
 			"b=WORKFLOW_FAILED",
 			fault === "child-unbound" ? "a=MODEL_UNBOUND" : "a=UNAVAILABLE",
 		]);
+	} else if (fault === "limit") {
+		assert.deepEqual(calls, [
+			"b=WORKFLOW_FAILED",
+			"reserve",
+			"dispatch",
+			"model",
+			"failed",
+			"a=RESOURCE_LIMIT",
+		]);
 	} else if (waiting) {
 		assert.ok(records.some((r) => r.includes(digest("sample detail"))));
 		assert.ok(!records.some((r) => r.includes("sample detail")));
@@ -620,6 +637,12 @@ try {
 			assert.ok(interrupted);
 		}
 		const uncertain = fault === "provider" || fault === "after-dispatch";
+		if (fault === undefined) {
+			assert.deepEqual(queries, [
+				{ op: "source", scope: "record" },
+				{ op: "source", scope: "record", cursor: "other" },
+			]);
+		}
 		assert.deepEqual(calls, [
 			"b=WORKFLOW_FAILED",
 			...(fault === "known" ? ["reserve", "dispatch", "model", "failed"] : []),

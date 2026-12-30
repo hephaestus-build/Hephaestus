@@ -158,16 +158,29 @@ export async function runReview(host: Host, a: Start) {
 		serial = send;
 		return send;
 	}
-	async function collect(where: string[], q: Query, scope?: string, investigation?: Read[]) {
+	// This invocation has a single owner, audience and pin. The validated query includes its cursor.
+	// Share the pending read, but record coverage separately for each caller.
+	const pages = new Map<string, Promise<Read>>();
+	async function readPage(key: string, q: Query) {
 		const r = await host.java(
 			"read",
-			JSON.stringify(where),
+			key,
 			{ owner: host.owner, pin, audience: host.binding.audience, query: q },
 			read,
 		);
 		if (!equal(r.receipt.pin, pin) || !equal(r.receipt.query, q)) {
 			throw new WorkflowError("UNAVAILABLE");
 		}
+		return r;
+	}
+	async function collect(where: string[], q: Query, scope?: string, investigation?: Read[]) {
+		const key = JSON.stringify(q);
+		let pending = pages.get(key);
+		if (!pending) {
+			pending = readPage(key, q);
+			pages.set(key, pending);
+		}
+		const r = await pending;
 		if (investigation) {
 			investigation.push(r);
 			return r;
@@ -224,7 +237,8 @@ export async function runReview(host: Host, a: Start) {
 				c,
 				evidence,
 				async (q, i) => collect([...group, "read", String(i)], q, owner, collected),
-				async (messages, i) => model(host, [...group, "model", String(i)], c.role, messages, child),
+				async (messages, i, countRetry) =>
+					model(host, [...group, "model", String(i)], c.role, messages, countRetry, child),
 				target,
 				session,
 			);
