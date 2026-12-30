@@ -1,7 +1,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Maximize2Icon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useState } from "react";
 
 import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
 import type { UserInfo } from "@/api/types.gen";
@@ -16,19 +16,14 @@ import { ActivityCategoryLevel } from "@/areas/work/activity/ActivityCategoryLev
 import type { ActivityAbsence } from "@/areas/work/activity/ActivityEmpty";
 import { ActivityTiles } from "@/areas/work/activity/ActivityTiles";
 import type { ActivityWorkLogState } from "@/areas/work/activity/ActivityWorkLog";
-import {
-	activityPersonIdentity,
-	PersonActivityBody,
-} from "@/areas/work/activity/PersonActivityLevel";
+import { PersonActivityLevel } from "@/areas/work/activity/PersonActivityLevel";
 import { memberRepositoryState } from "@/areas/work/activity/PersonActivitySections";
-import { WorkLinkTarget } from "@/components/patterns/details/WorkLink";
 import { DrawerBody } from "@/components/ui/drawer";
 import { partLabel } from "@/integrations/items/item-part";
 import { refText } from "@/integrations/items/ladder";
 import { itemLevel, partLevel, type WorkLevel } from "@/integrations/levels/level-kinds";
 import { LevelActions } from "@/integrations/levels/LevelActions";
 import { LevelBar } from "@/integrations/levels/LevelBar";
-import { PersonLevelHeader } from "@/integrations/levels/PersonLevelHeader";
 import { useWorkTrail } from "@/integrations/levels/work-trail";
 import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
 import { type WorkLevelAt, WorkLevelStack } from "@/integrations/levels/WorkLevelStack";
@@ -67,8 +62,7 @@ const ITEM_NAME = "Work";
 
 /**
  * The levels over a tab of Work, from the route's `detail`: a person, one category of their work, an
- * item and a part of it. Inside them a link to work opens its level here, so the way back is the
- * trail.
+ * item and a part of it. A link that replaces a level leaves the way back on the trail.
  */
 export function WorkLevels({
 	workspaceSlug,
@@ -82,7 +76,7 @@ export function WorkLevels({
 }: WorkLevelsProps) {
 	const grammar = useActivityGrammar();
 	const { trail, backTo } = useWorkTrail(kinds);
-	const itemIds = [...stack, ...trail].flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
+	const itemIds = stack.flatMap(({ kind, id }) => (kind === "item" ? [id] : []));
 	// Reads nothing itself: it names an item from the answer that the item's own level fetched.
 	const items = useQueries({
 		queries: itemIds.map((itemId) => ({
@@ -92,6 +86,15 @@ export function WorkLevels({
 		})),
 	});
 	const itemOf = (itemId: string) => items[itemIds.indexOf(itemId)]?.data;
+	// The trail names an item after its level closed, when its answer has left the cache.
+	const [itemNames, setItemNames] = useState<Record<string, string>>({});
+	const named = itemIds.flatMap((itemId) => {
+		const reference = itemOf(itemId)?.item.reference;
+		return isVisibleReference(reference) ? [[itemId, refText(reference, "named")] as const] : [];
+	});
+	if (named.some(([itemId, name]) => itemNames[itemId] !== name)) {
+		setItemNames({ ...itemNames, ...Object.fromEntries(named) });
+	}
 	const labelOf = (level: WorkLevel<WorkStackKind>, index?: number): string => {
 		switch (level.kind) {
 			case "person": {
@@ -102,8 +105,7 @@ export function WorkLevels({
 				return category === undefined ? level.id : activityCategory(category, grammar).label;
 			}
 			case "item": {
-				const reference = itemOf(level.id)?.item.reference;
-				return isVisibleReference(reference) ? refText(reference, "named") : ITEM_NAME;
+				return itemNames[level.id] ?? ITEM_NAME;
 			}
 			case "part": {
 				const item = index === undefined ? undefined : stack[index - 1];
@@ -125,75 +127,65 @@ export function WorkLevels({
 	);
 
 	return (
-		<WorkLinkTarget
-			value={({ itemId, hash, ...props }) => (
-				<WorkLevelLink {...props} level={itemLevel(itemId)} hash={hash} />
-			)}
-		>
-			<WorkLevelStack
-				stack={stack}
-				onClose={onClose}
-				removedFocusId={removedFocusId}
-				pageLabel={pageLabel}
-				labelOf={labelOf}
-				trail={trail.map((level) => ({ label: labelOf(level), personal: true }))}
-				onBackTo={backTo}
-				levels={{
-					person: (entry, at) => (
-						<>
-							<PersonLevelHeader
+		<WorkLevelStack
+			stack={stack}
+			onClose={onClose}
+			removedFocusId={removedFocusId}
+			pageLabel={pageLabel}
+			labelOf={labelOf}
+			trail={trail.map((level) => ({ label: labelOf(level), personal: true }))}
+			onBackTo={backTo}
+			levels={{
+				person: (entry, at) => (
+					<PersonActivityLevel
+						nested={at.nested}
+						path={at.path}
+						identityLoading={
+							owner.user === undefined &&
+							(owner.absent === undefined || owner.absent === false) &&
+							owner.overview.status === "loading"
+						}
+						user={owner.user?.login === entry.id ? owner.user : undefined}
+						userId={owner.user?.id}
+						absent={owner.absent}
+						period={period}
+						summary={<ActivityTiles state={owner.overview} />}
+						repositories={memberRepositoryState(owner.overview)}
+						workLog={owner.workLog}
+						automationAction={owner.automationAction}
+						hideAction={owner.hideAction}
+					/>
+				),
+				activity: (entry, at) => {
+					const category = openCategory([entry]);
+					return (
+						category !== undefined && (
+							<ActivityCategoryLevel
 								nested={at.nested}
 								path={at.path}
-								loading={
-									owner.user === undefined &&
-									(owner.absent === undefined || owner.absent === false) &&
-									owner.overview.status === "loading"
-								}
-								{...activityPersonIdentity(owner.user?.login === entry.id ? owner.user : undefined)}
-							/>
-							<PersonActivityBody
-								userId={owner.user?.id}
-								absent={owner.absent}
+								category={category}
 								period={period}
-								summary={<ActivityTiles state={owner.overview} />}
-								repositories={memberRepositoryState(owner.overview)}
-								workLog={owner.workLog}
-								automationAction={owner.automationAction}
-								hideAction={owner.hideAction}
+								person={at.context.person === undefined ? undefined : owner.user}
+								chart={categoryChartStateOf(owner.overview, category)}
+								workLog={owner.categoryWorkLog}
+								subject={{
+									people: "one",
+									userId:
+										owner.user?.id ??
+										(owner.overview.status === "ready"
+											? owner.overview.overview.userId
+											: undefined),
+								}}
+								absent={owner.absent}
 							/>
-						</>
-					),
-					activity: (entry, at) => {
-						const category = openCategory([entry]);
-						return (
-							category !== undefined && (
-								<ActivityCategoryLevel
-									nested={at.nested}
-									path={at.path}
-									category={category}
-									period={period}
-									person={at.context.person === undefined ? undefined : owner.user}
-									chart={categoryChartStateOf(owner.overview, category)}
-									workLog={owner.categoryWorkLog}
-									subject={{
-										people: "one",
-										userId:
-											owner.user?.id ??
-											(owner.overview.status === "ready"
-												? owner.overview.overview.userId
-												: undefined),
-									}}
-									absent={owner.absent}
-								/>
-							)
-						);
-					},
-					item: (entry, at): ReactNode => itemAt(entry.id, at),
-					part: (entry, at): ReactNode =>
-						at.context.item === undefined ? null : itemAt(at.context.item, at, entry.id),
-				}}
-			/>
-		</WorkLinkTarget>
+						)
+					);
+				},
+				item: (entry, at): ReactNode => itemAt(entry.id, at),
+				part: (entry, at): ReactNode =>
+					at.context.item === undefined ? null : itemAt(at.context.item, at, entry.id),
+			}}
+		/>
 	);
 }
 

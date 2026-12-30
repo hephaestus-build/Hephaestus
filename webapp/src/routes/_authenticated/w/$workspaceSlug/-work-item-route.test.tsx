@@ -121,23 +121,25 @@ it("reads only the missing merger before the reader opens the other item and fol
 	await waitFor(() => expect(reads).toStrictEqual(["acme/903"]));
 	const user = userEvent.setup();
 	await user.click(trigger);
-	const panel = within(await screen.findByRole("dialog", { name: "Work" }, ROUTE_RENDER_WAIT));
-	expect(panel.getByRole("link", { name: "Expand" }).getAttribute("href")).toBe(page);
-	expect(panel.queryByRole("link", { name: /Part of repository/u })).toBeNull();
-	const reviewLink = await panel.findByRole<HTMLAnchorElement>(
+	// The row opens the item's level over Work. Work has no second kind of panel.
+	const reviewLink = await screen.findByRole<HTMLAnchorElement>(
 		"link",
 		{ name: "Open review" },
 		ROUTE_RENDER_WAIT,
 	);
+	const level = within(screen.getByRole("dialog"));
+	expect(router.state.location.maskedLocation).toBeUndefined();
+	expect(router.state.location.search.detail).toBe(`item:${request.id}`);
+	expect(level.getAllByRole("link", { name: "Open as page" })[0]?.getAttribute("href")).toBe(page);
+	expect(level.queryByRole("link", { name: /Part of repository/u })).toBeNull();
 	const review = new URL(reviewLink.href);
 	expect(review.pathname).toBe(`/w/acme/reviews/${reviewId}`);
 	expect(review.search).toBe("");
-	expect(router.state.location.maskedLocation?.pathname).toBe(page);
-	expect(panel.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
+	expect(level.getByRole("list", { name: "Observations in this review" }).textContent).toContain(
 		"1 not met",
 	);
-	await user.click(panel.getByRole("link", { name: /Closes.*#41/u }));
-	await screen.findByRole(
+	await user.click(level.getByRole("link", { name: /Closes.*#41/u }));
+	await screen.findAllByRole(
 		"heading",
 		{ level: 2, name: /Saved stops disappear/u },
 		ROUTE_RENDER_WAIT,
@@ -145,14 +147,15 @@ it("reads only the missing merger before the reader opens the other item and fol
 	expect(screen.queryByRole("link", { name: "Open review" })).toBeNull();
 	expect(screen.queryByText("Cover the regression")).toBeNull();
 	expect(screen.queryByText("retain-stops")).toBeNull();
-	expect(router.state.location.maskedLocation?.pathname).toBe("/w/acme/work/items/902");
+	expect(router.state.location.search.detail).toBe("item:902");
 	expect(reads).toStrictEqual(["acme/903", `acme/${request.id}`, "acme/902"]);
+	// The way back names the item that went, and its answer does not stay behind for the name.
 	await waitFor(() => expect(queryClient.getQueryData(queryKey)).toBeUndefined());
-	await user.click(panel.getByRole("button", { name: "Back" }));
-	await panel.findByRole("heading", { level: 2, name: /Save the last stop/u });
-	await user.click(panel.getByRole("button", { name: "Close" }));
+	await user.click(await screen.findByRole("button", { name: /Back to.*Save the last stop/u }));
+	await screen.findAllByRole("heading", { level: 2, name: /Save the last stop/u });
+	await user.click(screen.getByRole("button", { name: "Close" }));
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	expect(router.state.location.maskedLocation).toBeUndefined();
+	expect(router.state.location.search.detail).toBeUndefined();
 	expect(router.state.location.pathname).toBe("/w/acme/work");
 });
 
