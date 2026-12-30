@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationAdmission;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationRefusal;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -526,7 +527,10 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     void shouldReportAskUnavailableWhenOnlyTheUndeclaredSharedWorkModelIsReady() {
         useUndeclaredSharedWorkModel();
         choseNothing();
+        var runtime = mock(MentorRuntime.class);
+        when(runtime.isPresent()).thenReturn(true);
         var admission = new ConversationAdmission(
+                runtime,
                 new RunModelRoutesAdapter(routing, models),
                 preferences,
                 removals,

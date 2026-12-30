@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -157,13 +158,16 @@ class MentorRoutesTest {
 
     @Test
     void shouldReachOnlyTheSessionOfTheSignedInPersonOnEachRoute() throws Exception {
-        for (var route : routes()) {
-            status(route);
-            assertThat(calls()).as("%s", route).isNotEmpty().allSatisfy(call -> {
-                assertThat(call.<Long>getArgument(0)).isEqualTo(WORKSPACE);
-                if (call.getMethod().getParameterTypes()[1] == long.class)
-                    assertThat(call.<Long>getArgument(1)).isEqualTo(PERSON);
-            });
+        // The stream writes to the socket of Tomcat, which a mock request does not have.
+        try (var _ = mockConstruction(ConversationEventEmitter.class)) {
+            for (var route : routes()) {
+                status(route);
+                assertThat(calls()).as("%s", route).isNotEmpty().allSatisfy(call -> {
+                    assertThat(call.<Long>getArgument(0)).isEqualTo(WORKSPACE);
+                    if (call.getMethod().getParameterTypes()[1] == long.class)
+                        assertThat(call.<Long>getArgument(1)).isEqualTo(PERSON);
+                });
+            }
         }
         verify(streams).open(eq(WORKSPACE), eq(PERSON), any(), any(), any());
     }

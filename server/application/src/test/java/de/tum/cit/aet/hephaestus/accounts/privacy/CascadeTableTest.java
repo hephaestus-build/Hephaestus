@@ -513,6 +513,7 @@ class CascadeTableTest extends BaseUnitTest {
      */
     static final Map<String, Set<CascadeDependent>> OUTSIDE_ROWS = Map.ofEntries(
             Map.entry("PostgreSQL personal goal", EnumSet.noneOf(CascadeDependent.class)),
+            Map.entry("PostgreSQL Mentor profile", EnumSet.noneOf(CascadeDependent.class)),
             // One column of the workspace row, which the inventory already decides for: no copy lives elsewhere.
             Map.entry("PostgreSQL workspace support resources", EnumSet.noneOf(CascadeDependent.class)),
             // A restore check records a provider target and times. It carries no words or account.
@@ -551,7 +552,6 @@ class CascadeTableTest extends BaseUnitTest {
     static final Set<String> STORE_ROWS = Set.of(
             "Calibration sessions",
             "PostgreSQL GitHub App installations",
-            "PostgreSQL Mentor profile",
             "PostgreSQL MCP client grants",
             "PostgreSQL Mentoring Plans",
             "PostgreSQL own changes to a Mentoring Plan",

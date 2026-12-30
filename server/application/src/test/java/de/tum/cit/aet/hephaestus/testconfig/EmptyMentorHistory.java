@@ -32,6 +32,11 @@ public interface EmptyMentorHistory {
         }
 
         @Override
+        public boolean isPresent() {
+            return fixture != null || super.isPresent();
+        }
+
+        @Override
         public RuntimeClient requireClient() {
             var client = fixture;
             return client == null ? super.requireClient() : client;

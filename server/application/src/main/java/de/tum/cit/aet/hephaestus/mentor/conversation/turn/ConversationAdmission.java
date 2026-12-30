@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.exception.ConversationRefusedException;
+import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRuntime;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetExhaustedException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmBudgetNotChosenException;
 import de.tum.cit.aet.hephaestus.mentor.usage.LlmUnpricedUsageBlockedException;
@@ -28,14 +29,15 @@ import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Service;
 
 /**
- * Hephaestus admission, the same for the app and Slack: the person's erasure fence, the member's AI choice, a model
- * within it, and the budget that model is paid from.
+ * Hephaestus admission, the same for the app and Slack: the person's erasure fence, a runtime, the member's AI
+ * choice, a model within it, and the budget that model is paid from.
  */
 @Service
 @RequiredArgsConstructor
 @NamedInterface(name = "conversation-turn")
 public class ConversationAdmission {
 
+    private final MentorRuntime runtime;
     private final RunModelRoutes routes;
     private final MemberAiPreferences memberAiPreferences;
     private final Removals removals;
@@ -90,6 +92,7 @@ public class ConversationAdmission {
         if (removals.removedAccounts(Set.of(accountId)).contains(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
+        if (!runtime.isPresent()) throw new ConversationRefusedException(ConversationRefusal.UNAVAILABLE);
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
                 .orElseThrow(() -> new ConversationRefusedException(refusalWithoutModel(workspaceId, accountId)));
     }
