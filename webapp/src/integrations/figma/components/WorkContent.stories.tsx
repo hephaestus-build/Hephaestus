@@ -10,6 +10,7 @@ const submittedBy = exampleReference({
 	kind: "person",
 	id: "32",
 	title: "Mina Park",
+	url: "https://design.example.org/people/mina",
 });
 const submittedAt = hoursBefore(4);
 const sections = [
@@ -42,11 +43,16 @@ const meta = preview.meta({
 
 export const Default = meta.story({
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: /Mina Park/u })).toHaveAttribute(
+			"href",
+			submittedBy.url,
+		);
 		await expect(canvas.getByText("Mina Park").closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(canvas.getByRole("time")).toHaveAttribute("datetime", submittedAt.toISOString());
 		const notes = canvas.getByRole("list", { name: "What to try next" });
 		await expect(notes.closest("[data-agent-hidden]")).not.toBeNull();
 		await expect(within(notes).getAllByRole("listitem")).toHaveLength(3);
+		await expect(notes.querySelector("[data-paper]")).toBeNull();
 		await expect(notes).not.toHaveTextContent("I lost my place");
 	},
 });

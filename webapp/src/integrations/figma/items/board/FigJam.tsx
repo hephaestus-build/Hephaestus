@@ -37,7 +37,7 @@ export function StickyNote({
 	note,
 	register = "native",
 	votes,
-}: Surface & { note: Sticky; votes?: readonly StampKind[] }) {
+}: Surface & { note: Omit<Sticky, "paper"> & { paper?: Paper }; votes?: readonly StampKind[] }) {
 	return (
 		<div
 			className={cn(s.root, j.paper, j.sticky)}

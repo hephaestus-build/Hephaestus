@@ -61,9 +61,8 @@ function Heading({ to, facts }: NativeProps) {
 							className={cn(s.inline, s.muted, n.person)}
 							key={`${person.origin.sourceKey}/${person.id}/${role.code}`}
 						>
-							<SymbolIcon name="author" size={14} />
 							<bdi>{role.name}</bdi>{" "}
-							<bdi>{firstNonBlank(person.title, person.nativeLabel, person.noun.one)}</bdi>
+							<ItemReference to={person} level="named" interactive={false} quiet />
 						</div>
 					),
 			)}
@@ -94,7 +93,7 @@ export function BoardEntry({
 		return <JamSection name={text} register={register} />;
 	}
 	if (icon === "sticky") {
-		return <StickyNote note={{ text, paper: "white", shape: "rectangle" }} register={register} />;
+		return <StickyNote note={{ text }} register={register} />;
 	}
 	return (
 		<div className={cn(s.root, s.inline, n.excerpt)} data-register={register} data-kind={icon}>

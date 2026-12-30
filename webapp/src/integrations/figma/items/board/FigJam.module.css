@@ -55,6 +55,12 @@
 	box-shadow: var(--note-shadow);
 	white-space: pre-wrap;
 }
+.sticky:not([data-paper]) {
+	inline-size: 100%;
+	aspect-ratio: auto;
+	color: var(--ink);
+	box-shadow: var(--edge);
+}
 .sticky[data-register="native"] {
 	container-type: inline-size;
 }
