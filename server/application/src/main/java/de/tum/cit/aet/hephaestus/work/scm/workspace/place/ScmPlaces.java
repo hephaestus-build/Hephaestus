@@ -49,7 +49,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScmPlaces implements PlaceReader {
     private static final String ROOT = "root";
     private static final String TEAM = "team";
-    static final String ACCOUNT = "account";
+    public static final String ACCOUNT = "account";
     private static final String REPOSITORY = "repository";
 
     private final WorkspaceMirror mirror;

@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.work.activity.overview;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.work.activity.PersonSettings;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.HiddenContributorDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.place.PersonSettings;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
