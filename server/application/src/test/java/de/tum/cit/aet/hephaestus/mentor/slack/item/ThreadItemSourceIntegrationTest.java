@@ -203,7 +203,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(thread.place()).isEqualTo(ProviderReference.UNAVAILABLE);
         assertThat(references.references(item.workspaceId(), Long.MAX_VALUE, page))
                 .isEmpty();
-        consent.decide(item.workspaceId(), "U2", true, Instant.now());
+        consent.decide(item.workspaceId(), fixture.teamId(), "U2", true, Instant.now());
         assertThat(references.references(item.workspaceId(), reader, page)).isEmpty();
     }
 
@@ -239,7 +239,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
         var pinned = source.pin(fixture.item(), null);
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         var captured = source.capture(pinned, request());
@@ -384,7 +384,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         var fixture = fixture();
         var before = writersOfACapture(fixture.item());
 
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
 
         assertThat(writersOfACapture(fixture.item())).isEmpty();
         assertThat(choices.anyRefusesAi(before)).isFalse();
@@ -431,7 +431,7 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
 
-        consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        consent.decide(fixture.item().workspaceId(), fixture.teamId(), "U2", true, Instant.now());
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isFalse();
         assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);

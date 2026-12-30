@@ -117,7 +117,7 @@ public class SlackParticipantConsentService {
 
         // After every decision and before the messages, as a handler takes them: the erasure below then finds what an
         // open step stored.
-        channelEvents.endWaiting(workspaceId, withdrawn);
+        channelEvents.endWaiting(workspaceId, slackTeamId, withdrawn);
         for (String slackUserId : withdrawn) {
             // Ingestion may have linked the author's account before it released the consent lock. The erasure follows
             // the account that holds the Slack link, also after a disconnect disabled it.
@@ -126,7 +126,7 @@ public class SlackParticipantConsentService {
                             .resolveLinkHolderAccountId(slackTeamId, slackUserId)
                             .orElse(null)
                     : accountId;
-            erasure.erasePerson(workspaceId, targetAccount, slackUserId);
+            erasure.erasePerson(workspaceId, slackTeamId, targetAccount, slackUserId);
         }
 
         Map<String, Object> references = Map.of(
@@ -154,16 +154,17 @@ public class SlackParticipantConsentService {
 
     /** Whether the stored choice lets this person's channel messages in; no choice lets them in. */
     @Transactional(readOnly = true)
-    public boolean channelMessagesAllowed(long workspaceId, String slackUserId) {
-        return !participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                workspaceId, slackUserId);
+    public boolean channelMessagesAllowed(long workspaceId, String slackTeamId, String slackUserId) {
+        return !participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                workspaceId, slackTeamId, slackUserId);
     }
 
     @Transactional(readOnly = true)
     public boolean isCurrentWithdrawal(long workspaceId, String slackTeamId, String userId, Instant decidedAt) {
         return !gate.isErased(slackTeamId, userId)
-                && participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
-                        workspaceId, userId, decidedAt);
+                && participantConsentRepository
+                        .existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndDecidedAtAndIngestionOptedOutTrue(
+                                workspaceId, slackTeamId, userId, decidedAt);
     }
 
     private boolean record(long workspaceId, String teamId, String slackUserId, boolean optedOut, Instant decidedAt) {
@@ -171,8 +172,8 @@ public class SlackParticipantConsentService {
             return false;
         }
         // Ingestion takes the same decision lock before it can resolve and write a native identity.
-        participantConsentRepository.lockDecision(workspaceId, slackUserId);
+        participantConsentRepository.lockDecision(workspaceId, teamId, slackUserId);
         if (!removals.holdForWrite(List.of(identities.nativeSubject(teamId, slackUserId)))) return false;
-        return participantConsentRepository.decide(workspaceId, slackUserId, optedOut, decidedAt) > 0;
+        return participantConsentRepository.decide(workspaceId, teamId, slackUserId, optedOut, decidedAt) > 0;
     }
 }

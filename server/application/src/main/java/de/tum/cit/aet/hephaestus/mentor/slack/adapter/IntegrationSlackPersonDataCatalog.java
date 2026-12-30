@@ -47,7 +47,11 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         mapper,
                         "slack_message",
                         "slack_message",
-                        "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND i.\"teamId\"=t.slack_team_id)",
+                        "t.author_account_id = :account OR EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:identities"
+                                + " AS jsonb)) AS i(\"providerId\" bigint,subject text,\"teamId\" text) JOIN"
+                                + " identity_provider_view p ON p.id=i.\"providerId\" WHERE p.type='SLACK' AND"
+                                + " p.server_url='https://slack.com' AND i.subject=t.author_slack_user_id AND"
+                                + " i.\"teamId\"=t.slack_team_id)",
                         "id,workspace_id,slack_team_id,slack_channel_id,slack_ts,slack_thread_ts,author_slack_user_id,text,edited_at,deleted_at,ingested_at,author_account_id",
                         "id",
                         ""),
@@ -72,7 +76,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                         ""));
     }
 
-    /** A choice names no team. It is of every team that its workspace ever had a connection to. */
+    /** A Slack user ID identifies a person only within its team. */
     private JdbcPersonDataStore participantConsent() {
         return new JdbcPersonDataStore(
                 jdbc,
@@ -80,11 +84,11 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
                 "slack_participant_consent",
                 "slack_participant_consent",
                 """
-                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("workspaceId" bigint,subject text)
-                  WHERE t.workspace_id=i."workspaceId" AND t.slack_user_id=i.subject)
+                EXISTS (SELECT 1 FROM jsonb_to_recordset(CAST(:slackUsers AS jsonb)) AS i("workspaceId" bigint,"teamId" text,subject text)
+                  WHERE t.workspace_id=i."workspaceId" AND t.slack_team_id=i."teamId" AND t.slack_user_id=i.subject)
                 """,
-                "workspace_id,slack_user_id,ingestion_opted_out,decided_at",
-                "workspace_id,slack_user_id",
+                "workspace_id,slack_team_id,slack_user_id,ingestion_opted_out,decided_at",
+                "workspace_id,slack_team_id,slack_user_id",
                 "") {
             @Override
             public PersonDataSelection select(PersonScope person) {
@@ -93,7 +97,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
         };
     }
 
-    private record SlackUser(long workspaceId, String subject) {}
+    private record SlackUser(long workspaceId, String teamId, String subject) {}
 
     private List<SlackUser> slackUsers(PersonScope person) {
         Long slack = providers
@@ -109,7 +113,7 @@ public class IntegrationSlackPersonDataCatalog implements PersonDataCatalog.Ment
         return history.findWorkspaceIdsByTeam(subjectsByTeam.keySet()).entrySet().stream()
                 .flatMap(team -> team.getValue().stream()
                         .flatMap(workspaceId -> subjectsByTeam.getOrDefault(team.getKey(), List.of()).stream()
-                                .map(subject -> new SlackUser(workspaceId, subject))))
+                                .map(subject -> new SlackUser(workspaceId, team.getKey(), subject))))
                 .toList();
     }
 }

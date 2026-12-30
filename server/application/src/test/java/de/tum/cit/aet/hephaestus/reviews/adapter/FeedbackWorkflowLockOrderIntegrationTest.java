@@ -89,7 +89,7 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
                 hold -> transactions.executeWithoutResult(status -> {
                     var current = round.get();
                     var draft = current.draft();
-                    if (optOut) optOuts.erasePerson(draft.workspaceId(), draft.developerId(), null);
+                    if (optOut) optOuts.erasePerson(draft.workspaceId(), "T1",draft.developerId(), null);
                     else channels.erase(draft.workspaceId(), current.thread().channel(), Instant.now());
                     hold.run();
                 }),
@@ -184,8 +184,8 @@ class FeedbackWorkflowLockOrderIntegrationTest extends BaseIntegrationTest {
         long workspace = scenario.workspace().getId();
         String channel = "C-" + UUID.randomUUID().toString().substring(0, 8);
         long source = sql.sql("""
-                INSERT INTO slack_thread(workspace_id,slack_channel_id,slack_thread_ts)
-                VALUES (:workspace,:channel,'1700000000.000001') RETURNING id
+                INSERT INTO slack_thread(workspace_id,slack_team_id,slack_channel_id,slack_thread_ts)
+                VALUES (:workspace,'T1',:channel,'1700000000.000001') RETURNING id
                 """)
                 .param("workspace", workspace)
                 .param("channel", channel)

@@ -45,9 +45,11 @@ public class SlackChannelEvents {
      * the handler of an edit takes its event before the message.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void endWaiting(long workspaceId, Collection<String> authors) {
+    public void endWaiting(long workspaceId, String teamId, Collection<String> authors) {
         storedEvents.endNaming(workspaceId, IntegrationKind.SLACK, authors, content -> {
-            var event = mapper.readTree(content).path("event");
+            var root = mapper.readTree(content);
+            if (!teamId.equals(root.path("team_id").asString(""))) return false;
+            var event = root.path("event");
             return isChannelMessage(event) && authors.contains(author(event));
         });
     }

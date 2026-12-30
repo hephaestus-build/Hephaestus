@@ -225,6 +225,22 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void sameNativeUserOnAnotherTeamKeepsTheirDecisionAndMessages() {
+        var time = Instant.parse("2026-01-02T00:00:00Z");
+        participantConsentRepository.decide(workspaceId, "TOTHER", OPTED_OUT_USER, false, time);
+        messageRepository.insertIfAbsent(
+                workspaceId, "TOTHER", CHANNEL, "100.1", null, OPTED_OUT_USER, null, "other team");
+        consentService().recordChannelMessageOptOut(workspaceId, TEAM, List.of(OPTED_OUT_USER), null, time);
+        assertThat(consentGate().ingestionAllowed(workspaceId, TEAM, OPTED_OUT_USER))
+                .isFalse();
+        assertThat(consentGate().ingestionAllowed(workspaceId, "TOTHER", OPTED_OUT_USER))
+                .isTrue();
+        assertThat(messageRepository.findIdOf(workspaceId, "TOTHER", CHANNEL, "100.1"))
+                .isPresent();
+    }
+
+    @Test
     void shouldLockTheInboxBeforeChannelRowsDuringAdminErasure() throws Exception {
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -361,8 +377,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         ingest.commitAfter(withdrawal, () -> assertThat(withdrawal).isNotDone());
         withdrawal.get(10, TimeUnit.SECONDS);
 
-        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                        workspaceId, ALLOWED_USER))
+        assertThat(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspaceId, TEAM, ALLOWED_USER))
                 .isTrue();
         assertThat(messageRepository.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "100.1"))
                 .isFalse();
@@ -390,7 +406,6 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                         threadRepository,
                         conversationFeedbackErasure,
                         mock(AgentActions.class),
-                        history,
                         mock(GitProviderRegistry.class),
                         contextFence,
                         event -> {},
@@ -484,7 +499,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @DisplayName("an opted-out author is not stored; a non-opted-out author on the same ACTIVE channel is")
     void personFirewall_dropsOptedOutAuthor_keepsAllowedAuthor() {
         // The message at 100.1 comes after the opt-out. The history cutoff alone must not reject it.
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.ofEpochSecond(99));
 
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -509,7 +524,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
     @Test
     @DisplayName("opting back in re-allows a previously opted-out author's ingest")
     void personFirewall_optBackIn_reallowsIngest() {
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.now());
         ingestService.ingestChannelMessage(
                 TEAM,
                 CHANNEL,
@@ -519,7 +534,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 .isFalse();
 
         // Opt back in (ingestion_opted_out → false), then a fresh message from the same author is now stored.
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));
         ingestService.ingestChannelMessage(
                 TEAM,
@@ -543,8 +558,8 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
 
     @Test
     void shouldStillRefuseAnOptedOutAuthorWhenSlackWasDisconnected() {
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, true, Instant.now());
-        participantConsentRepository.decide(workspaceId, ALLOWED_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, true, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, ALLOWED_USER, false, Instant.now());
 
         dataEraser.eraseWorkspace(workspaceId);
 
@@ -566,7 +581,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
         IdentityProvider provider = identityProviderRepository.saveAndFlush(
                 new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
         UUID suppressionId = databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), OPTED_OUT_USER, TEAM);
-        participantConsentRepository.decide(workspaceId, OPTED_OUT_USER, false, Instant.now());
+        participantConsentRepository.decide(workspaceId, TEAM, OPTED_OUT_USER, false, Instant.now());
 
         // Sent after the opt-in, so only the erasure control can refuse it.
         String later = SlackTs.ofInstant(Instant.now().plusSeconds(1));

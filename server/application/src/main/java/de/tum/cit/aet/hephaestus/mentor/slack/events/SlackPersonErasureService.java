@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.slack.events;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.StoredTeam;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
@@ -35,7 +33,6 @@ public class SlackPersonErasureService {
     private final SlackThreadRepository threadRepository;
     private final ConversationFeedbackErasure conversationFeedbackErasure;
     private final AgentActions actions;
-    private final MessageHistory history;
     private final GitProviderRegistry providers;
     private final ConversationContextFence contextFence;
     private final ApplicationEventPublisher events;
@@ -46,7 +43,6 @@ public class SlackPersonErasureService {
             SlackThreadRepository threadRepository,
             ConversationFeedbackErasure conversationFeedbackErasure,
             AgentActions actions,
-            MessageHistory history,
             GitProviderRegistry providers,
             ConversationContextFence contextFence,
             ApplicationEventPublisher events,
@@ -55,7 +51,6 @@ public class SlackPersonErasureService {
         this.threadRepository = threadRepository;
         this.conversationFeedbackErasure = conversationFeedbackErasure;
         this.actions = actions;
-        this.history = history;
         this.providers = providers;
         this.contextFence = contextFence;
         this.events = events;
@@ -72,29 +67,11 @@ public class SlackPersonErasureService {
             @Nullable Long accountId,
             @ContentFree @Nullable PersonIdentity subjectIdentity) {}
 
-    @Transactional
-    public void eraseAccount(long workspaceId, long accountId, @Nullable String slackUserId) {
-        erasePersonInternal(workspaceId, accountId, slackUserId);
-    }
-
-    /**
-     * The Slack identity selects messages and trials that copied them, also for an unlinked person.
-     * A linked account also selects the conversation feedback about them.
-     */
-    @Transactional
-    public void erasePerson(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
-        erasePersonInternal(workspaceId, accountId, slackUserId);
-    }
-
-    /** The Slack user in the workspace's exact Slack team. */
-    private Optional<PersonIdentity> slackIdentity(long workspaceId, @Nullable String slackUserId) {
+    private Optional<PersonIdentity> slackIdentity(String team, @Nullable String slackUserId) {
         if (slackUserId == null || slackUserId.isBlank()) return Optional.empty();
-        return history.findStored(workspaceId).stream()
-                .findFirst()
-                .map(StoredTeam::teamId)
-                .flatMap(team -> providers
-                        .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
-                        .map(provider -> new PersonIdentity(provider, slackUserId, team)));
+        return providers
+                .findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL)
+                .map(provider -> new PersonIdentity(provider, slackUserId, team));
     }
 
     private static @Nullable PersonCopyIdentity copied(@Nullable PersonIdentity subject) {
@@ -107,14 +84,20 @@ public class SlackPersonErasureService {
                         subject.teamId());
     }
 
-    private void erasePersonInternal(long workspaceId, @Nullable Long accountId, @Nullable String slackUserId) {
-        PersonIdentity subject = slackIdentity(workspaceId, slackUserId).orElse(null);
+    @Transactional
+    public void erasePerson(
+            long workspaceId, String slackTeamId, @Nullable Long accountId, @Nullable String slackUserId) {
+        PersonIdentity subject = slackIdentity(slackTeamId, slackUserId).orElse(null);
         int messagesBySlackId = slackUserId == null || slackUserId.isBlank()
                 ? 0
-                : messageRepository.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
-        int messagesByAccountId =
-                accountId == null ? 0 : messageRepository.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
-        int threadsPruned = accountId == null ? 0 : threadRepository.pruneParticipant(workspaceId, accountId);
+                : messageRepository.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(
+                        workspaceId, slackTeamId, slackUserId);
+        int messagesByAccountId = accountId == null
+                ? 0
+                : messageRepository.deleteByWorkspaceIdAndSlackTeamIdAndAuthorAccountId(
+                        workspaceId, slackTeamId, accountId);
+        int threadsPruned =
+                accountId == null ? 0 : threadRepository.pruneParticipant(workspaceId, slackTeamId, accountId);
         // The person waits for this transaction, so another eraser's hold of the context fence must not roll it back:
         // the results go now if the fence is free, and after the commit otherwise.
         int derived = 0;
@@ -132,8 +115,8 @@ public class SlackPersonErasureService {
         if (subject != null) actions.eraseRecipient(workspaceId, subject);
         int messages = messagesBySlackId + messagesByAccountId;
         log.info(
-                "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={} derivedRows={}"
-                        + " derivedLater={}",
+                "Slack person erasure: workspace={} account={} slackUser={} → messages={} threadsPruned={}"
+                        + " derivedRows={} derivedLater={}",
                 workspaceId,
                 accountId,
                 slackUserId,

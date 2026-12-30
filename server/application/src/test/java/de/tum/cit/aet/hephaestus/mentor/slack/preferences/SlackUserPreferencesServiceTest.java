@@ -109,7 +109,8 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(new AccountMembershipQuery.MembershipView(
                         1L, "acme", "Hephaestus", AccountMembershipQuery.Role.MEMBER)));
         when(history.findStored(1L)).thenReturn(List.of(slackConnection()));
-        when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(1L, "U1"))
+        when(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        1L, "T1", "U1"))
                 .thenReturn(true);
         when(monitoredChannelRepository.countByWorkspaceIdAndSlackTeamIdAndConsentState(1L, "T1", ConsentState.ACTIVE))
                 .thenReturn(3L);
@@ -237,7 +238,7 @@ class SlackUserPreferencesServiceTest extends BaseUnitTest {
         when(participantConsentService.recordChannelMessageOptOut(
                         eq(1L), eq("T1"), eq(List.of("U1")), eq(ACCOUNT_ID), any(Instant.class)))
                 .thenReturn(List.of());
-        when(participantConsentService.channelMessagesAllowed(1L, "U1")).thenReturn(true);
+        when(participantConsentService.channelMessagesAllowed(1L, "T1", "U1")).thenReturn(true);
 
         WorkspaceSlackPreferencesDTO dto = service.updateChannelMessagesAllowed(1L, ACCOUNT_ID, false, null);
 

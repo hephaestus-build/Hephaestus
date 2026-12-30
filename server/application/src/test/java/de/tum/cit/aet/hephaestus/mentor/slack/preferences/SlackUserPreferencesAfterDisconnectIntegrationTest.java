@@ -152,7 +152,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
         assertThat(answer.channelMessagesAllowed()).isFalse();
         assertThat(answer.slackAccountConnected()).isFalse();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
         assertThat(messageTimestamps()).containsExactly("other.1");
         assertThat(participants(thread)).containsExactly(otherAccount);
@@ -184,7 +185,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
         assertThat(messageTimestamps()).containsExactly("other.1");
         patch(true).expectStatus().isNotFound();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
     }
 
@@ -195,7 +197,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
         patch(true).expectStatus().isEqualTo(409);
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
     }
 
@@ -209,9 +212,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .satisfies(entry -> assertThat(entry.slackAccountConnected()).isTrue());
         patch(false).expectStatus().isOk();
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEW"))
                 .isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
         assertThat(withdrawalsInTheJournal()).containsExactlyInAnyOrder("UNEW", SLACK_USER);
     }
@@ -236,7 +241,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .getResponseBody());
 
         assertThat(answer.channelMessagesAllowed()).isFalse();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
         assertThat(messageTimestamps()).isEmpty();
         assertThat(preferencesOfTeam())
@@ -251,16 +257,18 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         patch(false).expectStatus().isOk();
         String previous = Objects.requireNonNull(preferencesOfTeam().getFirst().bindingRevision());
         assertThat(jdbc.update("""
-                UPDATE connection SET credentials_generation=credentials_generation+1
-                WHERE workspace_id=? AND kind='SLACK' AND provider_team_id=?
-                """, workspace.getId(), team)).isOne();
+            UPDATE connection SET credentials_generation=credentials_generation+1
+            WHERE workspace_id=? AND kind='SLACK' AND provider_team_id=?
+            """, workspace.getId(), team)).isOne();
         patch(true, null).expectStatus().isEqualTo(409);
         patch(true, previous).expectStatus().isEqualTo(409);
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEW"))
                 .isTrue();
         patch(true).expectStatus().isOk();
         patch(false, previous).expectStatus().isOk();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEW"))
                 .isTrue();
     }
 
@@ -284,9 +292,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .getResponseBody());
 
         assertThat(answer.channelMessagesAllowed()).isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEW"))
                 .isFalse();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
     }
 
@@ -305,9 +315,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .getResponseBody());
 
         assertThat(answer.channelMessagesAllowed()).isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEW"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEW"))
                 .isFalse();
         assertThat(withdrawalsInTheJournal())
                 .as("the fact names only the Slack user that this decision withdrew")
@@ -326,7 +338,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(preferencesOfTeam()).isEmpty();
         patch(false).expectStatus().isNotFound();
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isFalse();
         assertThat(messageTimestamps()).containsExactly("moved.1");
     }
@@ -339,7 +352,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
         assertThat(preferencesOfTeam()).isEmpty();
         patch(false).expectStatus().isNotFound();
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isFalse();
     }
 
@@ -356,9 +370,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .satisfies(entry -> assertThat(entry.slackAccountConnected()).isFalse());
         patch(false).expectStatus().isOk();
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEWER"))
                 .isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
         assertThat(messageTimestamps()).containsExactly("other.1");
         // A restore replays the journal, one withdrawal per Slack user.
@@ -381,8 +397,8 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
 
         assertThat(answer.channelMessagesAllowed()).isFalse();
         for (String slackUserId : List.of("UHELD1", "UHELD2", "UHELD3", "UHELD4", SLACK_USER)) {
-            assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(
-                            workspace.getId(), slackUserId))
+            assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                            workspace.getId(), team, slackUserId))
                     .as(slackUserId)
                     .isTrue();
         }
@@ -404,9 +420,11 @@ class SlackUserPreferencesAfterDisconnectIntegrationTest extends AbstractWorkspa
                 .satisfies(entry -> assertThat(entry.slackAccountConnected()).isFalse());
         patch(false).expectStatus().isOk();
 
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), SLACK_USER))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, SLACK_USER))
                 .isTrue();
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspace.getId(), "UNEWER"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspace.getId(), team, "UNEWER"))
                 .isFalse();
     }
 

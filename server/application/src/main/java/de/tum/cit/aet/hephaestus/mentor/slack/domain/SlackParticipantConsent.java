@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A single individual's Slack consent decision within one workspace — the person-level layer of the two-layer
- * consent model (channel-admin activation × per-person opt-out). Keyed by {@code (workspace_id, slack_user_id)}
+ * consent model (channel-admin activation × per-person opt-out). Keyed by {@code (workspace_id, slack_team_id, slack_user_id)}
  * so it exists independently of whether that Slack user is currently linked to a workspace member: an unlinked
  * user can still opt out, and the decision applies once they later link.
  *
@@ -44,6 +44,10 @@ public class SlackParticipantConsent {
     private Long workspaceId;
 
     @jakarta.persistence.Id
+    @Column(name = "slack_team_id", nullable = false, length = 32)
+    private String slackTeamId;
+
+    @jakarta.persistence.Id
     @Column(name = "slack_user_id", nullable = false, length = 32)
     private String slackUserId;
 
@@ -61,7 +65,7 @@ public class SlackParticipantConsent {
     @Column(name = "decided_at", nullable = false)
     private Instant decidedAt;
 
-    /** Composite primary key {@code (workspaceId, slackUserId)}. Field names mirror the entity's {@code @Id} fields. */
+    /** Composite primary key {@code (workspaceId, slackTeamId, slackUserId)}. Field names mirror the entity's {@code @Id} fields. */
     @Getter
     @Setter
     @NoArgsConstructor
@@ -71,10 +75,12 @@ public class SlackParticipantConsent {
         private static final long serialVersionUID = 1L;
 
         private @Nullable Long workspaceId;
+        private @Nullable String slackTeamId;
         private @Nullable String slackUserId;
 
-        public Id(Long workspaceId, String slackUserId) {
+        public Id(Long workspaceId, String slackTeamId, String slackUserId) {
             this.workspaceId = workspaceId;
+            this.slackTeamId = slackTeamId;
             this.slackUserId = slackUserId;
         }
 
@@ -86,12 +92,14 @@ public class SlackParticipantConsent {
             if (!(o instanceof Id other)) {
                 return false;
             }
-            return Objects.equals(workspaceId, other.workspaceId) && Objects.equals(slackUserId, other.slackUserId);
+            return Objects.equals(workspaceId, other.workspaceId)
+                    && Objects.equals(slackTeamId, other.slackTeamId)
+                    && Objects.equals(slackUserId, other.slackUserId);
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(workspaceId, slackUserId);
+            return Objects.hash(workspaceId, slackTeamId, slackUserId);
         }
     }
 }

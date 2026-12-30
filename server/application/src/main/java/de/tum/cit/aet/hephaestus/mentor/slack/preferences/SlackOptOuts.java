@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.preferences;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
-import de.tum.cit.aet.hephaestus.connections.connection.RecordedConnections.MessageHistory;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
@@ -13,32 +12,28 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Who opted out of Slack message use in a workspace, as its admins read it. A stored choice names no team, and it stays
- * when the workspace connects to another team. The same Slack user ID can be another person there. So a choice has a name
- * only while the workspace has had one team, and an erasure in any of its teams leaves the choice out.
- */
+/** Show the choices of the connected team. A Slack user ID can name someone else in another team. */
 @Service
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
 @RequiredArgsConstructor
 class SlackOptOuts {
     private final MessageTeams teams;
-    private final MessageHistory history;
     private final SlackParticipantConsentRepository consents;
     private final SlackParticipantConsentGate gate;
     private final SlackConversationIdentityResolver identities;
 
     @Transactional(readOnly = true)
     public List<SlackOptOutDTO> list(long workspaceId) {
-        if (teams.findActive(workspaceId).isEmpty()) return List.of();
-        var ever = history.findTeamIds(workspaceId);
-        return consents.findByWorkspaceIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(workspaceId).stream()
-                .filter(consent -> ever.stream().noneMatch(team -> gate.isErased(team, consent.getSlackUserId())))
+        var active = teams.findActive(workspaceId).orElse(null);
+        if (active == null || active.teamId().isBlank()) return List.of();
+        String team = active.teamId();
+        return consents
+                .findByWorkspaceIdAndSlackTeamIdAndIngestionOptedOutTrueOrderByDecidedAtDesc(workspaceId, team)
+                .stream()
+                .filter(consent -> !gate.isErased(team, consent.getSlackUserId()))
                 .map(consent -> new SlackOptOutDTO(
-                        consent.getSlackUserId(),
-                        ever.size() == 1 ? name(ever.iterator().next(), consent.getSlackUserId()) : null,
-                        consent.getDecidedAt()))
+                        consent.getSlackUserId(), name(team, consent.getSlackUserId()), consent.getDecidedAt()))
                 .toList();
     }
 

@@ -45,17 +45,17 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     public void withdrawAgain(long workspaceId, String slackTeamId, String slackUserId, Instant decidedAt) {
         // The decision lock and the older-choice guard are the live path's: a later opt-in that the restore holds
         // stays.
-        consents.lockDecision(workspaceId, slackUserId);
-        consents.decide(workspaceId, slackUserId, true, decidedAt);
-        channelEvents.endWaiting(workspaceId, List.of(slackUserId));
+        consents.lockDecision(workspaceId, slackTeamId, slackUserId);
+        consents.decide(workspaceId, slackTeamId, slackUserId, true, decidedAt);
+        channelEvents.endWaiting(workspaceId, slackTeamId, List.of(slackUserId));
         Optional<Long> provider = providers.findProviderId("SLACK", SlackConversationIdentityResolver.SLACK_SERVER_URL);
         // As the live opt-out, but with the context fence first: no turn runs during a recovery.
         contextFence.exclude(List.of(workspaceId));
-        messages.deleteByWorkspaceIdAndAuthorSlackUserId(workspaceId, slackUserId);
+        messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(workspaceId, slackTeamId, slackUserId);
         Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
         account.ifPresent(accountId -> {
-            messages.deleteByWorkspaceIdAndAuthorAccountId(workspaceId, accountId);
-            threads.pruneParticipant(workspaceId, accountId);
+            messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorAccountId(workspaceId, slackTeamId, accountId);
+            threads.pruneParticipant(workspaceId, slackTeamId, accountId);
         });
         feedback.eraseConversationFeedbackAboutUser(
                 workspaceId,

@@ -32,10 +32,12 @@ public class SlackPersonSourceIdentityContributor implements SourcePeople {
         if (copy.isEmpty()) return false;
         var subjects = copy.orElseThrow().stream()
                 .filter(person -> "SLACK".equals(person.providerType()))
-                .map(PersonCopyIdentity::subject)
                 .distinct()
                 .toList();
-        return subjects.isEmpty() || consent.withholdsCopy(workspaceId, subjects, requestedAt);
+        return subjects.isEmpty()
+                || subjects.stream()
+                        .anyMatch(person -> person.teamId() == null
+                                || consent.withholdsCopy(workspaceId, person.teamId(), person.subject(), requestedAt));
     }
 
     @Override

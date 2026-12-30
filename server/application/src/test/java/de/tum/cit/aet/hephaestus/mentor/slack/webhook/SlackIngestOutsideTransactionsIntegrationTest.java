@@ -205,15 +205,15 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             api.enqueue(new MockResponse.Builder()
                     .addHeader("Content-Type", "application/json")
                     .body("""
-                            {"ok":true,"user":{"id":"U3","team_id":"%s","is_restricted":%s,"is_ultra_restricted":%s,
-                            "is_bot":false,"is_app_user":false,"deleted":false,"profile":{"display_name":"%s"}}}
-                            """.formatted(team, restricted, ultraRestricted, name))
+                        {"ok":true,"user":{"id":"U3","team_id":"%s","is_restricted":%s,"is_ultra_restricted":%s,
+                        "is_bot":false,"is_app_user":false,"deleted":false,"profile":{"display_name":"%s"}}}
+                        """.formatted(team, restricted, ultraRestricted, name))
                     .build());
             var grants = LocalSlack.grants(() -> "xoxb-test-" + team);
             var gateway = new LocalSlackMessages(grants, LocalSlack.calls(api, grants));
             String payload = """
-                    {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
-                    """.formatted(team, channel);
+                {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"700.1","user":"U3","text":"hi"}}
+                """.formatted(team, channel);
 
             var event = ProviderEvents.event(
                     "slack." + team + "." + channel + ".message", payload.getBytes(StandardCharsets.UTF_8));
@@ -230,11 +230,11 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
             assertThat(api.getRequestCount()).isOne();
         }
         assertThat(jdbc.queryForMap("""
-                SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,
-                       (SELECT count(*) FROM identity WHERE provider_team_id = ? AND provider_user_key = 'U3') AS identities,
-                       (SELECT count(*) FROM membership WHERE workspace_id = ?) AS memberships,
-                       (SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
-                """, name, team, workspaceId, workspaceId, channel))
+            SELECT (SELECT count(*) FROM account WHERE display_name = ?) AS accounts,
+                   (SELECT count(*) FROM identity WHERE provider_team_id = ? AND provider_user_key = 'U3') AS identities,
+                   (SELECT count(*) FROM membership WHERE workspace_id = ?) AS memberships,
+                   (SELECT count(*) FROM slack_message WHERE workspace_id = ? AND slack_channel_id = ?) AS messages
+            """, name, team, workspaceId, workspaceId, channel))
                 .containsEntry("accounts", (long) expected)
                 .containsEntry("identities", (long) expected)
                 .containsEntry("memberships", (long) expected)
@@ -244,8 +244,8 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     @Test
     void shouldAskSlackForTheAuthorWithNoTransactionOpenAndStoreTheMessage() {
         String payload = """
-                {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"500.1","user":"U1","text":"hi"}}
-                """.formatted(team, channel);
+            {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"500.1","user":"U1","text":"hi"}}
+            """.formatted(team, channel);
 
         handle(
                 handler(slack),
@@ -254,9 +254,9 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
 
         assertThat(transactionOpenAtLookup).containsExactly(false);
         assertThat(jdbc.queryForObject("""
-                        SELECT author_account_id IS NOT NULL FROM slack_message
-                        WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?
-                        """, Boolean.class, workspaceId, channel, "500.1"))
+            SELECT author_account_id IS NOT NULL FROM slack_message
+            WHERE workspace_id = ? AND slack_channel_id = ? AND slack_ts = ?
+            """, Boolean.class, workspaceId, channel, "500.1"))
                 .isTrue();
     }
 
@@ -264,12 +264,12 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
     void shouldStoreNothingWhenTheAuthorOptsOutWhileSlackAnswers() {
         when(slack.humanDisplayName(workspaceId, team, "U2")).thenAnswer(invocation -> {
             transactionOpenAtLookup.add(TransactionSynchronizationManager.isActualTransactionActive());
-            participantConsent.decide(workspaceId, "U2", true, Instant.now());
+            participantConsent.decide(workspaceId, team, "U2", true, Instant.now());
             return Optional.of("Grace");
         });
         String payload = """
-                {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"600.1","user":"U2","text":"bye"}}
-                """.formatted(team, channel);
+            {"team_id":"%s","event":{"type":"message","channel":"%s","ts":"600.1","user":"U2","text":"bye"}}
+            """.formatted(team, channel);
 
         handle(
                 handler(slack),

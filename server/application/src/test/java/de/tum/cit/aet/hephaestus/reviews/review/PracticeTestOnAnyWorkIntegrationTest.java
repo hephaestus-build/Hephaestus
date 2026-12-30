@@ -608,7 +608,7 @@ class PracticeTestOnAnyWorkIntegrationTest extends ScanEndToEndFixtures {
             if (deferred) {
                 transactions.run(() -> erasure.onOptOutResultErasure(
                         new SlackPersonErasureService.OptOutResultErasure(ws, null, identity)));
-            } else erasure.erasePerson(ws, null, "U2");
+            } else erasure.erasePerson(ws, team, null, "U2");
             assertThat(hasReport(complete)).isFalse();
         });
         runtime.settle(open);

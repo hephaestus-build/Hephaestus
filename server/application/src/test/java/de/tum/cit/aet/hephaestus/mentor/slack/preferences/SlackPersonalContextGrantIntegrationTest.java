@@ -202,8 +202,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(preferencesOfTeam().getFirst().bindingRevision()).isEqualTo(first);
         put(1, null).expectStatus().isEqualTo(409);
         assertThat(jdbc.update("""
-                UPDATE connection SET credentials_generation=credentials_generation+1 WHERE workspace_id=? AND id=?
-                """, workspace.getId(), connection)).isOne();
+            UPDATE connection SET credentials_generation=credentials_generation+1 WHERE workspace_id=? AND id=?
+            """, workspace.getId(), connection)).isOne();
         put(1, first).expectStatus().isEqualTo(409);
         assertThat(rows()).isZero();
 
@@ -218,7 +218,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     @WithMentorUser
     void shouldLetTheNativeIdentityHolderLockTheAccountAndRollBackAnOptInAfterUnlink() throws Exception {
         long workspaceId = workspace.getId();
-        assertThat(consents.decide(workspaceId, "UOWNER", true, Instant.now().minusSeconds(1)))
+        assertThat(consents.decide(
+                        workspaceId, team, "UOWNER", true, Instant.now().minusSeconds(1)))
                 .isOne();
         String revision = Objects.requireNonNull(
                 preferences.forWorkspace(account, workspace.getWorkspaceSlug()).bindingRevision());
@@ -240,7 +241,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         holder.commitAfter(choice, () -> assertThat(choice).isNotDone());
 
         assertThatThrownBy(() -> choice.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ResponseStatusException.class);
-        assertThat(consents.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(workspaceId, "UOWNER"))
+        assertThat(consents.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        workspaceId, team, "UOWNER"))
                 .isTrue();
     }
 
@@ -333,10 +335,10 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 throw new IllegalStateException(interrupted);
             }
             revokedAs.set(Objects.requireNonNull(jdbc.queryForObject("""
-                    UPDATE slack_personal_context_grant
-                    SET revoked_at = now(), generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
-                    WHERE account_id = ? RETURNING generation
-                    """, Long.class, account)));
+                UPDATE slack_personal_context_grant
+                SET revoked_at = now(), generation = nextval(pg_get_serial_sequence('slack_personal_context_grant', 'id'))
+                WHERE account_id = ? RETURNING generation
+                """, Long.class, account)));
         }));
         assertThat(locked.await(20, TimeUnit.SECONDS)).isTrue();
 
@@ -452,7 +454,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
                 .satisfies(
                         entry -> assertThat(entry.personalContext().granted()).isFalse());
         assertThat(jdbc.queryForObject(
-                        "SELECT revoked_at IS NULL FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ?",
+                        "SELECT revoked_at IS NULL FROM slack_personal_context_grant WHERE account_id = ? AND"
+                                + " workspace_id = ?",
                         Boolean.class,
                         otherAccount,
                         workspace.getId()))
@@ -802,8 +805,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
     }
 
     private long revokedRows() {
-        return count(
-                "SELECT count(*) FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ? AND revoked_at IS NOT NULL");
+        return count("SELECT count(*) FROM slack_personal_context_grant WHERE account_id = ? AND workspace_id = ? AND"
+                + " revoked_at IS NOT NULL");
     }
 
     private long generationOfRow() {

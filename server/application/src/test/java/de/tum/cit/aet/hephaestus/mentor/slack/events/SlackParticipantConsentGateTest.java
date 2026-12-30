@@ -37,7 +37,8 @@ class SlackParticipantConsentGateTest extends BaseUnitTest {
 
     @Test
     void optedOutPerson_isDenied() {
-        when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(7L, "U1"))
+        when(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        7L, "T1", "U1"))
                 .thenReturn(true);
 
         assertThat(gate.ingestionAllowed(7L, "T1", "U1")).isFalse();
@@ -45,7 +46,8 @@ class SlackParticipantConsentGateTest extends BaseUnitTest {
 
     @Test
     void personWithNoOptOut_isAllowed() {
-        when(participantConsentRepository.existsByWorkspaceIdAndSlackUserIdAndIngestionOptedOutTrue(7L, "U1"))
+        when(participantConsentRepository.existsByWorkspaceIdAndSlackTeamIdAndSlackUserIdAndIngestionOptedOutTrue(
+                        7L, "T1", "U1"))
                 .thenReturn(false);
 
         assertThat(gate.ingestionAllowed(7L, "T1", "U1")).isTrue();

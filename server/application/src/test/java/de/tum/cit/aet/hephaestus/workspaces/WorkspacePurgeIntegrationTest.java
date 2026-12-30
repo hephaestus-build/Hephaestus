@@ -588,6 +588,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Long workspaceId = workspace.getId();
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspaceId);
+        thread.setSlackTeamId("T1");
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);
         slackThreadRepository.save(thread);
@@ -603,7 +604,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Conversation dm = conversations.findOrCreateMain(workspaceId, accountId(owner));
         conversations.bindSlackIdentity(workspaceId, dm.getId(), "T1", "U1", "D" + channelId);
 
-        slackParticipantConsentRepository.decide(workspaceId, "U1", true, Instant.now());
+        slackParticipantConsentRepository.decide(workspaceId, "T1", "U1", true, Instant.now());
     }
 
     private UUID seedProductFeedback(long workspaceId, long accountId) {

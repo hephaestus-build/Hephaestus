@@ -238,14 +238,14 @@ class SlackRetentionErasureIntegrationTest extends BaseIntegrationTest {
         long threadA = insertThreadWithParticipants(workspace.getId(), "CA", "root-a", 100L, 200L);
         long threadB = insertThreadWithParticipants(other.getId(), "CB", "root-b", 100L, 300L);
 
-        int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), 100L);
+        int pruned = slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 100L);
 
         assertThat(pruned).isEqualTo(1);
         assertThat(participantIds(threadA)).containsExactly(200L);
         // The other tenant's identical member id is untouched.
         assertThat(participantIds(threadB)).containsExactlyInAnyOrder(100L, 300L);
         // Idempotent: removing a member no thread references is a no-op.
-        assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), 999L))
+        assertThat(slackThreadRepository.pruneParticipant(workspace.getId(), "T1", 999L))
                 .isZero();
     }
 

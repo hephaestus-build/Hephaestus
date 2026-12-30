@@ -126,9 +126,11 @@ public interface SlackThreadRepository extends JpaRepository<SlackThread, Long> 
     @Transactional
     @Query(
             value = "UPDATE slack_thread SET participant_account_ids = array_remove(participant_account_ids,"
-                    + " :memberId) WHERE workspace_id = :workspaceId AND :memberId = ANY(participant_account_ids)",
+                    + " :memberId) WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND :memberId ="
+                    + " ANY(participant_account_ids)",
             nativeQuery = true)
-    int pruneParticipant(@Param("workspaceId") long workspaceId, @Param("memberId") long memberId);
+    int pruneParticipant(
+            @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("memberId") long memberId);
 
     /** Lock first so a concurrent insert either counts here or increments this result after the lock. */
     @Query(value = """

@@ -35,7 +35,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
           AND m.deleted_at IS NULL AND m.text IS NOT NULL
           AND NOT EXISTS (
             SELECT 1 FROM slack_participant_consent p WHERE p.workspace_id=:workspaceId
-              AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out)
+              AND p.slack_team_id=m.slack_team_id AND p.slack_user_id=m.author_slack_user_id AND p.ingestion_opted_out)
           AND NOT EXISTS (
             SELECT 1 FROM person_view person JOIN identity_provider_view provider ON person.provider_id=provider.id
             WHERE provider.type='SLACK' AND provider.server_url='https://slack.com'
@@ -143,18 +143,22 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     @Modifying
     @Transactional
     @Query(
-            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND author_account_id = :memberId",
+            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND"
+                    + " author_account_id = :memberId",
             nativeQuery = true)
-    int deleteByWorkspaceIdAndAuthorAccountId(@Param("workspaceId") long workspaceId, @Param("memberId") long memberId);
+    int deleteByWorkspaceIdAndSlackTeamIdAndAuthorAccountId(
+            @Param("workspaceId") long workspaceId, @Param("teamId") String teamId, @Param("memberId") long memberId);
 
     @Modifying
     @Transactional
     @Query(
-            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND author_slack_user_id ="
-                    + " :slackUserId",
+            value = "DELETE FROM slack_message WHERE workspace_id = :workspaceId AND slack_team_id=:teamId AND"
+                    + " author_slack_user_id = :slackUserId",
             nativeQuery = true)
-    int deleteByWorkspaceIdAndAuthorSlackUserId(
-            @Param("workspaceId") long workspaceId, @Param("slackUserId") String slackUserId);
+    int deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(
+            @Param("workspaceId") long workspaceId,
+            @Param("teamId") String teamId,
+            @Param("slackUserId") String slackUserId);
 
     long countByWorkspaceId(Long workspaceId);
 

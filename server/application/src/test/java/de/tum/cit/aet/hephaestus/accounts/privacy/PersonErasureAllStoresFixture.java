@@ -244,7 +244,7 @@ final class PersonErasureAllStoresFixture {
                 "C1",
                 "channel_name",
                 "shared-channel");
-        row("slack_participant_consent", "workspace_id", workspace, "slack_user_id", "UTARGET");
+        row("slack_participant_consent", "workspace_id", workspace, "slack_team_id", "T1", "slack_user_id", "UTARGET");
         row(
                 "slack_channel_consent_event",
                 "workspace_id",

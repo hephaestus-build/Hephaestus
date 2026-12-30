@@ -209,7 +209,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
                         new SlackOptOutDTO("U-UNLINKED", null, OPTED_OUT.plusSeconds(1)));
     }
 
-    /** A choice names no team, and in another team the same Slack user ID can be another person. */
+    /** In another team the same Slack user ID can be another person. */
     @Test
     @WithAdminUser
     void shouldNameNobodyFromAnotherTeamAfterAReconnect() {
@@ -228,10 +228,7 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
         connections.saveAndFlush(first);
         connect("T2");
 
-        assertThat(readOptOuts())
-                .containsExactlyInAnyOrder(
-                        new SlackOptOutDTO("U-FIRST", null, OPTED_OUT),
-                        new SlackOptOutDTO("U-SECOND", null, OPTED_OUT));
+        assertThat(readOptOuts()).isEmpty();
     }
 
     /** Slack can use one channel ID in two teams, so the count needs the workspace and the team. */
@@ -264,8 +261,8 @@ class SlackChannelAdminControllerIntegrationTest extends AbstractWorkspaceIntegr
 
     private void optOut(Workspace chosenIn, String slackUserId, boolean optedOut, long later) {
         jdbc.update(
-                "INSERT INTO slack_participant_consent (workspace_id, slack_user_id, ingestion_opted_out, decided_at)"
-                        + " VALUES (?,?,?,?)",
+                "INSERT INTO slack_participant_consent (workspace_id, slack_team_id, slack_user_id,"
+                        + " ingestion_opted_out, decided_at) VALUES (?,'T1',?,?,?)",
                 chosenIn.getId(),
                 slackUserId,
                 optedOut,
