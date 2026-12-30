@@ -382,13 +382,20 @@ describe("Your activity", () => {
 
 	const readsOf = (path: string) => reads.filter((url) => apiPathOf(url).endsWith(path));
 
-	it("does not resolve a disconnected source against another connection", async () => {
-		renderRouteAtWithRouter("/w/acme/work?view=yours&source=missing&repo=acme/api");
-		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
-		expect(readsOf("/activity/me")).toHaveLength(0);
-		expect(readsOf("/activity/me/open-work")).toHaveLength(0);
-		expect(readsOf("/activity/me/work")).toHaveLength(0);
-	});
+	it.each(["missing", "", "a".repeat(129)])(
+		"does not resolve an unknown source against another connection (%#)",
+		async (source) => {
+			renderRouteAtWithRouter(`/w/acme/work?view=yours&source=${source}&repo=acme/api`);
+			await screen.findByRole(
+				"heading",
+				{ name: "We could not find this page" },
+				ROUTE_RENDER_WAIT,
+			);
+			expect(readsOf("/activity/me")).toHaveLength(0);
+			expect(readsOf("/activity/me/open-work")).toHaveLength(0);
+			expect(readsOf("/activity/me/work")).toHaveLength(0);
+		},
+	);
 
 	it.each(["view=yours&", ""])(
 		"keeps the selected connection on your totals, comparisons and work (%s)",

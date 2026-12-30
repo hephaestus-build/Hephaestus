@@ -179,7 +179,8 @@ export const WORK_SEARCH_DEFAULTS = workspaceActivityFilterSchema.parse({});
 /** Work reads its two tabs from one address: `?view=yours` is the reader's own. */
 export const workSearchSchema = workspaceActivityFilterSchema.extend({
 	view: pageViewSchema,
-	source: z.coerce.string().min(1).max(128).optional().catch(undefined),
+	// An invalid source must fail the route's connection lookup. Absence would widen the read.
+	source: z.coerce.string().min(1).max(128).optional().catch(""),
 	...detailStackSchema(WORKSPACE_ACTIVITY_LEVEL_KINDS).shape,
 });
 
