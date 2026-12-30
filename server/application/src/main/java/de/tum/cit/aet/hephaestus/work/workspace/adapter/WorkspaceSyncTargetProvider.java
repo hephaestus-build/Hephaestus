@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositoryScopeProvider;
 import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositoryMonitorEvents;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.work.workspace.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.work.workspace.ResourceReaderRepository;

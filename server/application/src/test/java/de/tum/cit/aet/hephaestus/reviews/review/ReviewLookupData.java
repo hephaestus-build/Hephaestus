@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -110,8 +110,9 @@ public class ReviewLookupData {
     private long connect(Workspace workspace, IdentityProviderType type) {
         String server = server(type);
         var kind = IntegrationKind.fromName(type.name());
-        ConnectionConfig config =
-                type == IdentityProviderType.GITHUB ? new GitHubPatConfig(server) : new GitLabConfig(server, 42L, null);
+        ConnectionConfig config = type == IdentityProviderType.GITHUB
+                ? new GitHubAppConfig(ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), null, server)
+                : new GitLabConfig(server, 42L, null);
         var connection = new Connection(workspace.getId(), kind, config);
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);

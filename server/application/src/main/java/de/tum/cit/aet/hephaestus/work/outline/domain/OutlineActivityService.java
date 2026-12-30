@@ -14,16 +14,16 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 /** The two bounded lists share the document lock, retention and version. Entity loads need neither list. */
-@Repository
+@Service
 @RequiredArgsConstructor
 @Transactional(propagation = Propagation.MANDATORY)
-public class OutlineActivityRepository {
+public class OutlineActivityService {
     private final OutlineActivityQueries queries;
     private final ObjectMapper mapper;
 

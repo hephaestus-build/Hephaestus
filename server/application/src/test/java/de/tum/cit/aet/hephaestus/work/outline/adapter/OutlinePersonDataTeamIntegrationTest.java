@@ -20,7 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -59,7 +59,7 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
     private EntityManager entities;
 
     @Autowired
-    private OutlineActivityRepository activity;
+    private OutlineActivityService activity;
 
     @ParameterizedTest
     @ValueSource(strings = {"outline_comment", "outline_comment_resolver", "outline_revision"})

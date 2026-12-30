@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.WorkspaceSyncStates;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunFence;
 import de.tum.cit.aet.hephaestus.work.sync.SyncRunWriteCheck;
+import de.tum.cit.aet.hephaestus.work.workspace.RepositorySyncSessions;
 import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.time.Duration;

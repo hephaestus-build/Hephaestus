@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.contract.outline.OutlineContent.Rev
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
-import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.Selection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -40,7 +40,7 @@ class OutlineReaderSync {
     private final OutlineCollectionRepository collections;
     private final OutlineDocumentRepository documents;
     private final ItemIndexService items;
-    private final OutlineActivityRepository activity;
+    private final OutlineActivityService activity;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public Set<Long> confirm(Access grant, Selection selection, String subject, List<OutlineDocumentSnapshot> listed) {

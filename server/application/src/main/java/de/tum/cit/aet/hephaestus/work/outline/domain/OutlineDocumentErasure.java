@@ -20,10 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class OutlineDocumentErasure {
     private final OutlineDocumentRepository documents;
     private final List<ItemErasure> modules;
-    private final OutlineActivityRepository activity;
+    private final OutlineActivityService activity;
 
     public OutlineDocumentErasure(
-            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityRepository activity) {
+            OutlineDocumentRepository documents, List<ItemErasure> modules, OutlineActivityService activity) {
         this.activity = activity;
         this.documents = documents;
         this.modules = modules;

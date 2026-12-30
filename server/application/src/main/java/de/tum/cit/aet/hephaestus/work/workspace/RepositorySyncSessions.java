@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.work.workspace.adapter;
+package de.tum.cit.aet.hephaestus.work.workspace;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnection.InstallationFacts;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections;
@@ -8,18 +8,18 @@ import de.tum.cit.aet.hephaestus.work.spi.RepositorySyncScope.SourceScope;
 import de.tum.cit.aet.hephaestus.work.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
-import de.tum.cit.aet.hephaestus.work.workspace.SyncTargetFactory;
 import java.util.List;
 import java.util.Optional;
 
-record RepositorySyncSessions(RepositorySyncScope scope, ActiveConnections sources, ConnectionStatus connectionStatus) {
-    List<SyncTarget> targets(SourceScope selected) {
+public record RepositorySyncSessions(
+        RepositorySyncScope scope, ActiveConnections sources, ConnectionStatus connectionStatus) {
+    public List<SyncTarget> targets(SourceScope selected) {
         return scope.allowedMonitors(selected).stream()
                 .flatMap(monitor -> SyncTargetFactory.create(monitor, sources, connectionStatus).stream())
                 .toList();
     }
 
-    Optional<SyncSession> session(SourceScope selected) {
+    public Optional<SyncSession> session(SourceScope selected) {
         var workspace = selected.workspace();
         var source = selected.source();
         String login = source.accountPath();
