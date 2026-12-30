@@ -360,6 +360,71 @@ class RunOutcomesTest {
         verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
     }
 
+    private void pinForNotification() {
+        var manifest = UUID.randomUUID();
+        var pin = RuntimeProtocol.object();
+        pin.putObject("manifest").put("id", manifest.toString());
+        review.setRuntimePin(pin);
+        review.setRuntimeManifestId(manifest);
+        review.setItemVersion("head");
+    }
+
+    @Test
+    void shouldSealOnlyClosedTargetsOfTheSameItemAndKeepGapsOutOfTheResultList() {
+        pinForNotification();
+        var result = UUID.randomUUID();
+        target.close("first", answer(), result, null, Instant.EPOCH);
+        var gap = new ReviewTarget(run, 6, 8, 9, 15L, "REVIEWER");
+        var all = List.of(target, gap);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        review.end(ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_INCOMPLETE, Instant.EPOCH);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        gap.close("second", RuntimeProtocol.object(), null, "INVALID_ANSWER", Instant.EPOCH);
+        var manifest = review.getRuntimeManifestId();
+        review.setRuntimeManifestId(null);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        review.setRuntimeManifestId(UUID.randomUUID());
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        review.setRuntimeManifestId(manifest);
+        var seal = ResultNotificationAccess.seal(review, all).orElseThrow();
+        assertThat(seal.results()).containsExactly(result);
+        assertThat(seal.completedAt()).isEqualTo(Instant.EPOCH);
+        assertThat(seal.revision()).isEqualTo("head");
+        assertThatThrownBy(() -> seal.results().clear()).isInstanceOf(UnsupportedOperationException.class);
+        var foreign = new ReviewTarget(run, 5, 6, 10, 13L, "AUTHOR");
+        foreign.close("other", answer(), UUID.randomUUID(), null, Instant.EPOCH);
+        assertThat(ResultNotificationAccess.seal(review, List.of(target, foreign)))
+                .isEmpty();
+        var otherWorkspace =
+                new ReviewRun(8, review.getId(), json.createObjectNode(), json.createArrayNode(), Instant.EPOCH);
+        var other = new ReviewTarget(otherWorkspace, 5, 6, 9, 13L, "AUTHOR");
+        other.close("third", answer(), UUID.randomUUID(), null, Instant.EPOCH);
+        assertThat(ResultNotificationAccess.seal(review, List.of(target, other)))
+                .isEmpty();
+        var erased = new ReviewTarget(run, 6, 8, 9, 15L, "REVIEWER");
+        erased.close("fourth", answer(), UUID.randomUUID(), null, Instant.EPOCH);
+        ReflectionTestUtils.setField(erased, "closure", null);
+        assertThat(ResultNotificationAccess.seal(review, List.of(erased, target)))
+                .contains(seal);
+        assertThat(ResultNotificationAccess.seal(review, List.of(erased, gap))).isEmpty();
+        review.setAudience(ReviewAudience.BOARD);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        review.setAudience(ReviewAudience.PERSONAL);
+        review.setOrigin(ReviewOrigin.BACKFILL);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+        review.setKind(ReviewKind.TRIAL);
+        review.setOrigin(ReviewOrigin.TRIAL);
+        assertThat(ResultNotificationAccess.seal(review, all)).isEmpty();
+    }
+
+    @Test
+    void shouldNeverOfferAnEarlyResultOfACancelledReviewToSharedWork() {
+        pinForNotification();
+        target.close("first", answer(), UUID.randomUUID(), null, Instant.EPOCH);
+        review.end(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED_BY_ADMIN, Instant.EPOCH);
+        assertThat(ResultNotificationAccess.seal(review, List.of(target))).isEmpty();
+    }
+
     private void seal(List<ReviewTarget> selected, List<ReviewItem> members) {
         when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
         when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(selected);

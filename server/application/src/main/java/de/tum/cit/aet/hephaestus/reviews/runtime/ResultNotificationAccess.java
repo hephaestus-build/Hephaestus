@@ -5,13 +5,16 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestTransactions;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.AcceptedResultAccess;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.contract.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
@@ -32,12 +35,55 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class ResultNotificationAccess implements AcceptedResultAccess {
     private final ReviewRequestTransactions transactions;
+    private final ReviewRepository reviews;
     private final ReviewTargetRepository targets;
     private final RunAuthority authority;
     private final ResultRepository results;
     private final ResultMarkRepository marks;
     private final PinnedEvidence evidence;
     private final FeedbackModeQuery modes;
+
+    @Override
+    public Optional<Seal> sealed(ReviewCompleted event) {
+        long ws = event.workspaceId();
+        return transactions.writeOfWorkspace(
+                ws,
+                () -> reviews.lockByIdAndWorkspaceId(event.reviewId(), ws)
+                        .flatMap(review ->
+                                seal(review, targets.findByWorkspaceIdAndReviewIdOrderById(ws, event.reviewId()))));
+    }
+
+    static Optional<Seal> seal(Review review, List<ReviewTarget> targets) {
+        var revision = review.getItemVersion();
+        var completed = review.getCompletedAt();
+        var pin = review.getRuntimePin();
+        var manifest = review.getRuntimeManifestId();
+        if (review.getKind() != ReviewKind.ITEM
+                || review.getAudience() != ReviewAudience.PERSONAL
+                || review.getOrigin() == ReviewOrigin.BACKFILL
+                || review.getOrigin() == ReviewOrigin.TRIAL
+                || (review.getStatus() != ReviewStatus.COMPLETE && review.getStatus() != ReviewStatus.PARTIAL)
+                || completed == null
+                || revision == null
+                || pin == null
+                || manifest == null
+                || !manifest.toString().equals(pin.at("/manifest/id").asString(""))) return Optional.empty();
+        if (targets.stream()
+                .anyMatch(t -> t.getWorkspaceId() != review.getWorkspaceId()
+                        || !t.getReviewId().equals(review.getId())
+                        || t.getItemId() != review.getItemId()
+                        || t.getClosedAt() == null)) return Optional.empty();
+        var accepted = targets.stream()
+                .filter(t -> t.getClosure() != null && t.getReason() == null)
+                .map(ReviewTarget::getResultId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
+        return accepted.isEmpty()
+                ? Optional.empty()
+                : Optional.of(new Seal(review.getItemId(), revision, completed, accepted));
+    }
 
     static @Nullable Long recipient(Review review, @Nullable Long subject) {
         if (review.getKind() != ReviewKind.ITEM || review.getOrigin() == ReviewOrigin.BACKFILL) return null;
