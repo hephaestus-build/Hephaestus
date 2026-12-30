@@ -608,15 +608,11 @@ To find possible matches before the results expire, run this read-only query.
 
 ```sql
 WITH quotes AS (
-  SELECT r.workspace_id, r.id AS result_id, r.item_id, r.recorded_at, 'result' AS store,
-         jsonb_path_query(doc.value, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}' AS quote
-  FROM result r
-  CROSS JOIN LATERAL (VALUES (r.evidence), (r.example)) AS doc(value)
-  UNION ALL
-  SELECT r.workspace_id, r.id, r.item_id, r.recorded_at, 'problem',
-         jsonb_path_query(p.citations, 'strict $.** ? (@.sourceKind == "scm.review-threads" && exists(@.quote)).quote') #>> '{}'
-  FROM problem p
-  JOIN result r ON r.id = p.result_id AND r.workspace_id = p.workspace_id
+  SELECT r.workspace_id, r.id AS result_id, r.item_id, r.recorded_at,
+         CASE WHEN e.problem_id IS NULL THEN 'result' ELSE 'problem' END AS store, e.quote
+  FROM evidence e
+  JOIN result r ON r.id = e.result_id AND r.workspace_id = e.workspace_id
+  WHERE e.source = 'scm.review-threads'
 ), quoted AS (
   SELECT q.workspace_id, q.result_id, q.item_id, q.recorded_at, q.store, id.match[1]::numeric AS native_id
   FROM quotes q

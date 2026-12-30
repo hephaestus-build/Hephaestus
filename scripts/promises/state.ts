@@ -414,19 +414,6 @@ async function endReview(
 	const resultId = randomUUID();
 	const problemId = randomUUID();
 	const quote = "A comment on the change";
-	const citations = JSON.stringify([
-		{
-			sourceKind: source,
-			sourcePath: "work/change/general_comments.json",
-			path: null,
-			side: null,
-			commit: null,
-			startLine: 1,
-			endLine: 1,
-			quote,
-			verification: { status: "VERIFIED", itemSha256: sha256(quote), quoteSha256: sha256(quote) },
-		},
-	]);
 	await query(
 		`UPDATE agent_run SET state = 'ENDED', stop_reason = 'COMPLETED', started_at = now(), ended_at = now()
 		WHERE id IN (SELECT run_id FROM review_job WHERE review_id = $1)`,
@@ -438,30 +425,34 @@ async function endReview(
 		[reviewId],
 	);
 	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query(
-		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
-			sealed_at = CASE WHEN audience = 'BOARD' THEN now() END
-		WHERE id = $1`,
-		[reviewId],
-	);
+	await query("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = $1", [
+		reviewId,
+	]);
 	// One statement, because a result that is not met needs its problem when the transaction ends.
 	await query(
 		`WITH found AS (
-			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, item_version,
-				person_account_id, outcome, summary, explanation, evidence, source_kinds,
-				recorded_at)
+			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_kind, revision,
+				about_account_id, about_role, outcome, summary, explanation, source_kinds, recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_kind, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
-				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
+				$3::bigint, CASE WHEN $3::bigint IS NOT NULL THEN 'AUTHOR' END, 'NOT_MET', $4::text, $4::text,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
-			RETURNING id, workspace_id
+			RETURNING id, workspace_id, item_id, practice_id, revision, about_account_id, about_role
+		), subject AS (
+			INSERT INTO problem (id, workspace_id, item_id, practice_id, about_account_id, about_role, key)
+			SELECT $6::uuid, workspace_id, item_id, practice_id, about_account_id, about_role, 'no-reason' FROM found
+		), seen AS (
+			INSERT INTO sighting (result_id, problem_id, workspace_id, seen, position, severity, statement, explanation, basis)
+			SELECT id, $6::uuid, workspace_id, true, 0, 'MAJOR', $4::text, $4::text,
+				'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
+			FROM found
 		)
-		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
-			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
-		FROM found`,
-		[resultId, reviewId, person, summary, citations, problemId, source],
+		INSERT INTO evidence (id, workspace_id, result_id, problem_id, ordinal, use, item_id, revision, source, source_path,
+			from_pos, to_pos, quote, digest, source_digest)
+		SELECT gen_random_uuid(), workspace_id, id, CASE q WHEN 1 THEN $6::uuid END, q, 'CLAIM', item_id, revision, $7::text,
+			'work/change/general_comments.json', 1, 1, $5::text, $8::text, $8::text
+		FROM found, generate_series(0, 1) q`,
+		[resultId, reviewId, person, summary, quote, problemId, source, sha256(quote)],
 	);
 	await query(
 		`UPDATE review_item SET state = 'JUDGED', attempted_at = now(),
@@ -491,7 +482,7 @@ export async function finishedWorkReview(
 	await query(
 		`INSERT INTO review SELECT later.* FROM review r, jsonb_populate_record(r, jsonb_build_object('id', $1::text,
 			'audience', 'OPERATIONAL', 'status', 'QUEUED', 'requested_by_id', NULL, 'request_key', NULL,
-			'request_digest', NULL, 'completed_at', NULL, 'sealed_at', NULL)) later WHERE r.id = $2`,
+			'request_digest', NULL, 'completed_at', NULL)) later WHERE r.id = $2`,
 		[id, reviewId],
 	);
 	await query(
@@ -518,7 +509,8 @@ export async function storedRun(result: string, marker: string) {
 	const detail = sha256(run);
 	await query(
 		`WITH subject AS (
-			SELECT id, workspace_id, review_id, practice_version_id, practice_id, item_id, person_account_id
+			SELECT id, workspace_id, review_id, practice_version_id, practice_id, item_id,
+				about_account_id AS person_account_id, about_role
 			FROM result WHERE id = $1
 		), run AS (
 			INSERT INTO review_assignment (workspace_id, review_id, run_id, workflow_version, dependencies,
@@ -529,7 +521,7 @@ export async function storedRun(result: string, marker: string) {
 			INSERT INTO review_target (id, workspace_id, review_id, run_id, practice_version_id, practice_id,
 				item_id, person_account_id, role, closed_at, closure_digest, closure, result_id)
 			SELECT $8, workspace_id, review_id, run_id, practice_version_id, practice_id,
-				item_id, person_account_id, CASE WHEN person_account_id IS NOT NULL THEN 'AUTHOR' END, now(), $3, $4::jsonb, id
+				item_id, person_account_id, about_role, now(), $3, $4::jsonb, id
 			FROM subject JOIN run USING (workspace_id, review_id)
 		), event AS (
 			INSERT INTO run_event (workspace_id, run_id, position, digest, event)
