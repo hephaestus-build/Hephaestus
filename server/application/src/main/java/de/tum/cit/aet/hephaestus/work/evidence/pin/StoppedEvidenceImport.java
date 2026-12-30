@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.platform.security.CanonicalDigest;
 import de.tum.cit.aet.hephaestus.work.evidence.ArchivedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.LegacyReviewEvidence.Copy;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -18,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -38,6 +40,14 @@ public final class StoppedEvidenceImport implements ArchivedEvidence {
     private final EvidenceObjects objects;
     private final LegacyReviewEvidence reviews;
     private final HistoricalConnections connections;
+
+    public static S3Client openStorage(Environment environment) {
+        return S3EvidenceObjects.client(
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ENDPOINT", URI.class),
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_REGION"),
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_ACCESS_KEY"),
+                environment.getRequiredProperty("HEPHAESTUS_EVIDENCE_SECRET_KEY"));
+    }
 
     public StoppedEvidenceImport(
             Connection session,

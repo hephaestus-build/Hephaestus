@@ -117,6 +117,30 @@ Startup syncs can write even while access stays closed. New reviews, feedback de
    They save new instructions or a workflow, publish that version, then [resume the practice](/user/practices#stop-a-practice).
 5. If an MCP client needs to publish, ask a workspace admin to [approve its request for permission](./mcp-clients#what-the-client-may-do).
 
+## Transfer review history to object storage
+
+Use this procedure during a [stopped upgrade](#stopped-schema-upgrades).
+Keep the original rows and the backup until you have verified the transfer.
+For a rehearsal, use an isolated database and a separate versioned bucket.
+Use the same review payload retention period as the previous server.
+The retention period starts when the job ended.
+The work files and the review details can expire at different times.
+
+1. Stop all roles. Resolve open model calls, including calls without a workspace.
+2. Run the target server image in [migration mode](./runtime-roles#database-migrations).
+   Give this process the evidence bucket, endpoint, region and credentials from the server's secret.
+   Add `--hephaestus.review-history-transfer=inspect`.
+   The process applies pending schema changes and reports the counts for each workspace.
+   It writes no evidence objects in this step.
+3. Check the counts of expired and erased copies and records that cannot transfer.
+   If a count is unexpected, keep the roles stopped and investigate before you continue.
+4. Run the same command with the digest from the inspection in place of `inspect`.
+   The process checks the inventory again before it copies evidence.
+   It compares the retained steps, outputs, captures and usage receipts with the originals.
+5. Check that the process reports a verified transfer for the expected number of workspaces.
+   If the process stops, keep the roles stopped. Resolve the cause and repeat the inspection.
+   The transfer checks existing copies and refuses conflicting content.
+
 ## Validate the actual production data
 
 Run a restricted copy of production on the production host, so that the production data stays on that host.

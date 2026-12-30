@@ -38,20 +38,22 @@ final class S3EvidenceObjects implements EvidenceObjects, AutoCloseable {
             @Value("${HEPHAESTUS_EVIDENCE_REGION}") String region,
             @Value("${HEPHAESTUS_EVIDENCE_ACCESS_KEY}") String access,
             @Value("${HEPHAESTUS_EVIDENCE_SECRET_KEY}") String secret) {
-        this(
-                S3Client.builder()
-                        .endpointOverride(endpoint)
-                        .region(Region.of(region))
-                        .credentialsProvider(
-                                StaticCredentialsProvider.create(AwsBasicCredentials.create(access, secret)))
-                        .serviceConfiguration(
-                                config -> config.pathStyleAccessEnabled(true).chunkedEncodingEnabled(false))
-                        .httpClientBuilder(UrlConnectionHttpClient.builder()
-                                .connectionTimeout(Duration.ofSeconds(3))
-                                .socketTimeout(Duration.ofSeconds(10)))
-                        .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(15)))
-                        .build(),
-                bucket);
+        this(client(endpoint, region, access, secret), bucket);
+    }
+
+    static S3Client client(URI endpoint, String region, String access, String secret) {
+        return S3Client.builder()
+                .endpointOverride(endpoint)
+                .region(Region.of(region))
+                .credentialsProvider(
+                        StaticCredentialsProvider.create(AwsBasicCredentials.create(access, secret)))
+                .serviceConfiguration(
+                        config -> config.pathStyleAccessEnabled(true).chunkedEncodingEnabled(false))
+                .httpClientBuilder(UrlConnectionHttpClient.builder()
+                        .connectionTimeout(Duration.ofSeconds(3))
+                        .socketTimeout(Duration.ofSeconds(10)))
+                .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(15)))
+                .build();
     }
 
     S3EvidenceObjects(S3Client client, String bucket) {

@@ -7,5 +7,6 @@ The migration moves pending reviews and their retry times to the new queue.
 It adds the workflow selections, review targets, evidence references and model call receipts.
 It also changes the order in which the server erases personal data.
 
-Keep the backup until you have checked the pending reviews and the workflow conversion report.
+While every role stays stopped, [transfer the review history](https://docs.hephaestus.build/admin/upgrade#transfer-review-history-to-object-storage).
+Keep the backup until you have checked the retained history, pending reviews and workflow conversion report.
 To return to the previous release, restore the backup before starting the previous server.
