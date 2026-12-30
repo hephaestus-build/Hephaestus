@@ -2,6 +2,8 @@ import { expect, fn, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import { WorkHistory } from "@/areas/work/activity/WorkHistory";
 import { PageBackLink } from "@/components/patterns/details/PageBack";
+import { WorkContent, type WorkContentProps } from "@/integrations/gitlab/components/WorkContent";
+import { sam } from "@/integrations/items/token-examples";
 import { withPageBehind, withStandardPage } from "@/stories/decorators";
 import { issue, merge, pull, review, thread } from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
@@ -27,9 +29,41 @@ const events = [
 	},
 	{ kind: "PULL_REQUEST_OPENED", occurredAt: minutesBefore(47) },
 ];
+const detail = {
+	work: {
+		id: 18,
+		type: "PULL_REQUEST",
+		state: "MERGED",
+		isDraft: false,
+		reference: merge,
+		author: { id: 7, login: "sam-l", reference: { ...sam, title: "Sam Lee" } },
+		createdAt: minutesBefore(47),
+		updatedAt: minutesBefore(8),
+		reviewDecision: "APPROVED",
+	},
+	sourceBranch: "routes/restore-on-reload",
+	targetBranch: "main",
+	pipelineStatus: "success",
+	labels: [
+		{
+			id: 1,
+			color: "6941ab",
+			reference: exampleReference({
+				...merge.origin,
+				id: "1",
+				kind: "scm.label",
+				title: "type::bug",
+			}),
+		},
+	],
+	body: "A reload used to clear the map. The editor now reads the route ID from the address and restores each stop in order.",
+} satisfies WorkContentProps["detail"];
+
 const ready = {
 	status: "ready",
-	reference: { ...merge, state: { code: "MERGED", name: "Merged" } },
+	reference: merge,
+	work: detail.work,
+	content: <WorkContent detail={detail} level={2} />,
 	asOf: minutesBefore(7),
 	revision: "7b398e1",
 	history: <WorkHistory provider={merge.origin.provider} events={events} />,
@@ -87,7 +121,12 @@ export const Default = meta.story({
 			"href",
 			"#4101",
 		);
+		await expect(await canvas.findByText("Merged")).toBeVisible();
+		await expect(canvas.getByText("routes/restore-on-reload")).toBeVisible();
 		const history = canvas.getByRole("heading", { name: "History" });
+		await expect(canvas.getByRole("heading", { name: "Description", level: 2 })).toAppearBefore(
+			history,
+		);
 		await expect(canvas.getByText("Lina Hoff")).toBeVisible();
 		await expect(canvas.getByText(/I tried a reload/u)).toBeVisible();
 		await expect(history).toAppearBefore(
@@ -116,6 +155,8 @@ export const Empty = meta.story({
 		state: {
 			...ready,
 			reference: pull,
+			work: undefined,
+			content: undefined,
 			links: [],
 			review: undefined,
 			revision: undefined,
@@ -187,13 +228,23 @@ export const Drawer = meta.story({
 			path={{ behind: [{ label: "Work", depth: 0 }], onClose: fn() }}
 		>
 			{(level) => (
-				<WorkItemDetails state={state} frame={{ ...level, pageLink: <a href="#1802" /> }} />
+				<WorkItemDetails
+					state={
+						state.status === "ready"
+							? { ...state, content: <WorkContent detail={detail} level={3} /> }
+							: state
+					}
+					frame={{ ...level, pageLink: <a href="#1802" /> }}
+				/>
 			)}
 		</InLevelStack>
 	),
 	play: async () => {
 		const panel = await settledDrawerPanel();
 		await expectNoPanelOverflow(panel);
+		await expect(
+			within(panel).getByRole("heading", { level: 3, name: "Description" }),
+		).toBeVisible();
 		await expect(
 			within(panel).getByRole("heading", { level: 3, name: "Your latest review" }),
 		).toBeVisible();

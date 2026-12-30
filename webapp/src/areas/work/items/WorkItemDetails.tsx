@@ -1,5 +1,5 @@
 import { Suspense, type ReactElement, type ReactNode } from "react";
-import type { GetWorkItemResponse, VisibleReference } from "@/api/types.gen";
+import type { GetWorkItemResponse, VisibleReference, WorkItem } from "@/api/types.gen";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
@@ -18,8 +18,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { describeRef, emptyScope, placeName } from "@/integrations/items/ladder";
 import { usePresentation } from "@/integrations/items/presentation";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
+import { useWorkReference } from "@/integrations/items/work-reference";
 import { useArtwork } from "@/integrations/registry";
 import { formatDateTime } from "@/lib/dates";
+import { isAvailableReference } from "@/lib/item-reference";
 import type { PanelState } from "@/lib/panel-state";
 import { capitalise, hasText } from "@/lib/text";
 import { LinkedWork, type WorkLink } from "./LinkedWork";
@@ -29,6 +31,8 @@ export type WorkItemState = PanelState<{
 	asOf: Date;
 	revision?: string;
 	links: WorkLink[];
+	content?: ReactElement;
+	work?: WorkItem;
 	history?: ReactElement;
 	review?: Pick<NonNullable<GetWorkItemResponse["outcome"]>, "recordedAt" | "counts"> & {
 		link: ReactElement;
@@ -47,9 +51,15 @@ interface WorkItemDetailsProps {
 	frame: { back: ReactElement } | { nested: boolean; path: LevelPath; pageLink: ReactElement };
 }
 
-function ItemSource({ item }: { item: VisibleReference }) {
+function ItemSource({ item, work }: { item: VisibleReference; work?: WorkItem }) {
+	const reference = useWorkReference(work ? { ...work, reference: item } : { reference: item });
 	const { origin } = item;
-	const { icon: Icon, mark, ink, label } = usePresentation(item);
+	const {
+		icon: Icon,
+		mark,
+		ink,
+		label,
+	} = usePresentation(isAvailableReference(reference) ? reference : item);
 	const place = placeName(item);
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -104,7 +114,7 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 		case "ready": {
 			description = (
 				<div data-agent-hidden className="grid gap-2">
-					<ItemSource item={state.reference} />
+					<ItemSource item={state.reference} work={state.work} />
 					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs wrap-anywhere text-muted-foreground">
 						{hasText(state.revision) && (
 							<span>
@@ -126,6 +136,9 @@ export function WorkItemDetails({ state, frame }: WorkItemDetailsProps) {
 			const { review, discussion } = state;
 			body = (
 				<>
+					{state.content && (
+						<Suspense fallback={<Skeleton className="h-16 w-full" />}>{state.content}</Suspense>
+					)}
 					{Discussion && discussion && discussion.messages.length > 0 && (
 						<Suspense fallback={null}>
 							<Section title="Current discussion" level={level} data-agent-hidden>
