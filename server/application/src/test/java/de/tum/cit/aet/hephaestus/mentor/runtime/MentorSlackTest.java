@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,7 +46,7 @@ class MentorSlackTest {
                 consent,
                 mock(MentorOperations.class),
                 mapper,
-                mock(org.springframework.context.ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class));
         var token = new ConnectionFencingToken(5, IntegrationKind.SLACK, 1, 1);
         when(teams.findUse(11)).thenReturn(new MessageUse(new MessageTeam(11, "T", "B", token, null), false));
         when(locks.share(11, token)).thenReturn(true);
