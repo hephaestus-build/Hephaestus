@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * One comment on a document, and the writes on it, as the user of the API key. A failed call throws. Its cause is the
- * answer of Outline, if there was one. Each write leaves once and asks {@code admit} before, which throws to stop it.
+ * answer of Outline, if there was one. Each write leaves once. The caller decides before it whether it may.
  *
  * <p>A text is a list of plain paragraphs. Outline gets no markdown: it downloads each image that markdown names.
  */
@@ -36,14 +36,14 @@ public interface OutlineComments {
     Optional<Comment> find(Access access, UUID comment);
 
     /** @param id the id of the new comment. Outline refuses a second comment with the same id */
-    void reply(Access access, UUID id, UUID document, UUID parent, List<String> paragraphs, Runnable admit);
+    void reply(Access access, UUID id, UUID document, UUID parent, List<String> paragraphs);
 
-    void edit(Access access, UUID comment, List<String> paragraphs, Runnable admit);
+    void edit(Access access, UUID comment, List<String> paragraphs);
 
-    void delete(Access access, UUID comment, Runnable admit);
+    void delete(Access access, UUID comment);
 
     /** Outline keeps one reaction for each user and emoji, so a second one changes nothing. */
-    void react(Access access, UUID comment, String emoji, Runnable admit);
+    void react(Access access, UUID comment, String emoji);
 
-    void unreact(Access access, UUID comment, String emoji, Runnable admit);
+    void unreact(Access access, UUID comment, String emoji);
 }

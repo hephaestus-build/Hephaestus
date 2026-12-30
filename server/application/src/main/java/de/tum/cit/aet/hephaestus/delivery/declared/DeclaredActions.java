@@ -369,7 +369,7 @@ public class DeclaredActions {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void eraseWorkspace(long workspaceId) {
+    public void eraseWorkspace(long workspaceId) {
         rows.eraseWorkspace(workspaceId);
     }
 

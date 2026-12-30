@@ -64,6 +64,11 @@ public class ActionKinds {
         return adapter == null ? ActionKind.unknown(name) : adapter.kind();
     }
 
+    /** The action of a stored row. */
+    ActionRef ref(AgentActionRepository.RefRow row) {
+        return new ActionRef(row.getId(), row.getWorkspaceId(), of(row.getKind()), row.getIdempotencyKey());
+    }
+
     /** Whether an adapter of this build carries out the name. */
     public boolean carries(String name) {
         return byName().containsKey(name);

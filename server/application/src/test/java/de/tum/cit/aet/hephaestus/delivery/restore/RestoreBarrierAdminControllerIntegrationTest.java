@@ -167,8 +167,8 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
         assertThat(get(null, 200).sends().content())
                 .extracting(RestoreSendDTO::id, RestoreSendDTO::kind, RestoreSendDTO::operation)
                 .containsExactly(
-                        tuple(removal, FeedbackSendAdapter.KIND, FeedbackSendAction.RETRACT),
-                        tuple(join, SlackChannelJoinActions.KIND, null));
+                        tuple(removal, FeedbackSendAdapter.KIND.name(), FeedbackSendAction.RETRACT),
+                        tuple(join, SlackChannelJoinActions.KIND.name(), null));
     }
 
     @Test
@@ -201,7 +201,7 @@ class RestoreBarrierAdminControllerIntegrationTest extends AbstractWorkspaceInte
                         RestoreSendDTO::outcome,
                         RestoreSendDTO::workspaceSlug)
                 .containsExactly(
-                        tuple(pending, SlackChannelJoinActions.KIND, Outcome.PENDING, team.getWorkspaceSlug()));
+                        tuple(pending, SlackChannelJoinActions.KIND.name(), Outcome.PENDING, team.getWorkspaceSlug()));
         assertThat(first.sends().nextCursor()).isNotNull();
 
         RestoreBarrierDTO second = get(first.sends().nextCursor(), 1);

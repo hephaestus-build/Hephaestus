@@ -63,7 +63,7 @@ public class RestoreCheckStore {
     /** Ends one pending action that no provider can prove. Its owner's row ends in this transaction. */
     @Transactional
     public Optional<ActionStore.Settled> suppress(UUID id, ActionOwners owners) {
-        actions.findRef(id, registry).ifPresent(owners::hold);
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         return ended(barrier.endUnproven(id, "SUPPRESSED", null, null), false, owners);
     }
 
@@ -101,7 +101,7 @@ public class RestoreCheckStore {
      */
     @Transactional
     public Optional<ActionStore.Settled> stop(UUID id, Instant heldSince, ActionOwners owners) {
-        actions.findRef(id, registry).ifPresent(owners::hold);
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         if (barrier.lockIfHolds(heldSince) != 1) throw new BarrierChanged();
         return ended(barrier.endUnproven(id, "UNPROVEN", null, RestoreChecks.STOPPED), false, owners);
     }

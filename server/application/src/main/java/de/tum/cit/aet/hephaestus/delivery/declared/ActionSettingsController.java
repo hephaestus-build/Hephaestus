@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.delivery.declared;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -38,10 +39,7 @@ public class ActionSettingsController {
 
     /** One action. A name without {@code byDefault} comes from an earlier release, and can only be reset. */
     public record ActionSettingDTO(
-            @Schema(
-                    requiredMode = Schema.RequiredMode.REQUIRED,
-                    description = "Stable name of the tool",
-                    example = "GITHUB")
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Stable name of the tool")
             String tool,
 
             @Schema(
@@ -113,10 +111,11 @@ public class ActionSettingsController {
         return list(workspace);
     }
 
+    @RecentSignInExempt(reason = "a workspace admin can choose again, and the default comes from the release")
     @DeleteMapping("/{tool}/{action}")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "WORKSPACE_FEATURES")
     @Operation(operationId = "resetActionSetting", summary = "Remove the choice, so that the default holds again")
-    @ApiResponse(responseCode = "200", description = "Each action after the change")
+    @ApiResponse(responseCode = "200", description = "Each action after the change. Without a choice nothing changes")
     public List<ActionSettingDTO> reset(
             WorkspaceContext workspace, @PathVariable String tool, @PathVariable String action) {
         settings.reset(workspace.id(), tool, action);

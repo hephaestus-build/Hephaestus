@@ -61,6 +61,12 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     private static final String PRODUCT_FEEDBACK_API =
             "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
 
+    /** The calls of the declared actions in each tool. Package-private too. */
+    private static final Set<String> DECLARED_ACTION_CALLS = Set.of(
+            "de.tum.cit.aet.hephaestus.delivery.provider.github.GitHubReviewThreadCalls",
+            "de.tum.cit.aet.hephaestus.delivery.provider.gitlab.GitLabThreadCalls",
+            "de.tum.cit.aet.hephaestus.delivery.provider.outline.OutlineCommentCalls");
+
     private static final DescribedPredicate<JavaMethodCall> ASKS = DescribedPredicate.describe(
             "ask the writer's guard",
             call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
@@ -149,11 +155,15 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .orShould()
                 .haveFullyQualifiedName(PRODUCT_FEEDBACK_API)
                 .orShould()
+                .be(DescribedPredicate.describe(
+                        "a call of a declared action",
+                        candidate -> DECLARED_ACTION_CALLS.contains(candidate.getName())))
+                .orShould()
                 .haveFullyQualifiedName(SlackMessageService.class.getName())
                 .orShould()
                 .haveFullyQualifiedName(EmailAdapter.class.getName())
                 .because(
-                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, Slack and email client surfaces");
+                        "gateway status is limited to the reviewed SPI, GitLab notes, product feedback, declared action, Slack and email client surfaces");
 
         rule.check(classes);
     }

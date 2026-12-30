@@ -167,7 +167,7 @@ public class ActionSettings {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    void eraseWorkspace(long workspaceId) {
+    public void eraseWorkspace(long workspaceId) {
         owners.ofWorkspaceJob(workspaceId);
         rows.eraseWorkspace(workspaceId);
     }

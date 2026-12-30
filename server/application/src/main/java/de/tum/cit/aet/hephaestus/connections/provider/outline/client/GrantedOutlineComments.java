@@ -38,7 +38,7 @@ class GrantedOutlineComments implements OutlineComments {
     }
 
     @Override
-    public void reply(Access access, UUID id, UUID document, UUID parent, List<String> paragraphs, Runnable admit) {
+    public void reply(Access access, UUID id, UUID document, UUID parent, List<String> paragraphs) {
         write(
                 access,
                 "/api/comments.create",
@@ -46,33 +46,31 @@ class GrantedOutlineComments implements OutlineComments {
                         "id", id.toString(),
                         "documentId", document.toString(),
                         "parentCommentId", parent.toString(),
-                        "data", document(paragraphs)),
-                admit);
+                        "data", document(paragraphs)));
     }
 
     @Override
-    public void edit(Access access, UUID comment, List<String> paragraphs, Runnable admit) {
-        write(access, "/api/comments.update", Map.of("id", comment.toString(), "data", document(paragraphs)), admit);
+    public void edit(Access access, UUID comment, List<String> paragraphs) {
+        write(access, "/api/comments.update", Map.of("id", comment.toString(), "data", document(paragraphs)));
     }
 
     @Override
-    public void delete(Access access, UUID comment, Runnable admit) {
-        write(access, "/api/comments.delete", Map.of("id", comment.toString()), admit);
+    public void delete(Access access, UUID comment) {
+        write(access, "/api/comments.delete", Map.of("id", comment.toString()));
     }
 
     @Override
-    public void react(Access access, UUID comment, String emoji, Runnable admit) {
-        write(access, "/api/comments.add_reaction", Map.of("id", comment.toString(), "emoji", emoji), admit);
+    public void react(Access access, UUID comment, String emoji) {
+        write(access, "/api/comments.add_reaction", Map.of("id", comment.toString(), "emoji", emoji));
     }
 
     @Override
-    public void unreact(Access access, UUID comment, String emoji, Runnable admit) {
-        write(access, "/api/comments.remove_reaction", Map.of("id", comment.toString(), "emoji", emoji), admit);
+    public void unreact(Access access, UUID comment, String emoji) {
+        write(access, "/api/comments.remove_reaction", Map.of("id", comment.toString(), "emoji", emoji));
     }
 
-    private void write(Access access, String path, Map<String, Object> body, Runnable admit) {
+    private void write(Access access, String path, Map<String, Object> body) {
         call(access, key -> {
-            admit.run();
             client.write(access.serverUrl(), key, path, body);
             return true;
         });

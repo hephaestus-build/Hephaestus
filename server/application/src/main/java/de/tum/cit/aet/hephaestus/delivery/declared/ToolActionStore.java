@@ -25,7 +25,7 @@ class ToolActionStore {
      * An erased or ended row withdraws the outbox action.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    boolean mayStart(long workspaceId, String key) {
+    public boolean mayStart(long workspaceId, String key) {
         if (!gates.stream().allMatch(gate -> gate.mayStart(workspaceId, key))) return false;
         return rows.lock(workspaceId, key)
                 .filter(action -> action.outcome == ActionOutcome.PENDING)
@@ -34,13 +34,13 @@ class ToolActionStore {
 
     /** Keeps why the action does not happen, for the receipt that its end writes. */
     @Transactional
-    void note(long workspaceId, String key, String reason) {
+    public void note(long workspaceId, String key, String reason) {
         rows.lock(workspaceId, key).ifPresent(action -> action.reason = reason);
     }
 
     /** Locks the row that {@link #end} changes. The row can be gone. */
     @Transactional(propagation = Propagation.MANDATORY)
-    void hold(long workspaceId, String key) {
+    public void hold(long workspaceId, String key) {
         rows.lock(workspaceId, key);
     }
 
@@ -51,7 +51,7 @@ class ToolActionStore {
      * @param fallback the reason to record when no attempt left one and the action is not confirmed
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    void end(long workspaceId, String key, ActionOutcome outcome, @Nullable String nativeId, String fallback) {
+    public void end(long workspaceId, String key, ActionOutcome outcome, @Nullable String nativeId, String fallback) {
         ToolAction action = rows.lock(workspaceId, key).orElse(null);
         if (action == null || action.outcome.ended()) return;
         boolean confirmed = outcome == ActionOutcome.CONFIRMED;

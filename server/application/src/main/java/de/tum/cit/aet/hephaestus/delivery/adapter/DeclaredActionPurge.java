@@ -1,5 +1,7 @@
-package de.tum.cit.aet.hephaestus.delivery.declared;
+package de.tum.cit.aet.hephaestus.delivery.adapter;
 
+import de.tum.cit.aet.hephaestus.delivery.declared.ActionSettings;
+import de.tum.cit.aet.hephaestus.delivery.declared.DeclaredActions;
 import de.tum.cit.aet.hephaestus.workspaces.contract.WorkspacePurgeContributor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -7,7 +9,7 @@ import org.springframework.stereotype.Component;
 /** Deletes the proposed actions and the action settings of a purged workspace. */
 @Component
 @RequiredArgsConstructor
-class DeclaredActionPurge implements WorkspacePurgeContributor {
+public class DeclaredActionPurge implements WorkspacePurgeContributor {
     private final DeclaredActions actions;
     private final ActionSettings settings;
 

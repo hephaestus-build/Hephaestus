@@ -131,7 +131,7 @@ class GitHubReviewThreadCalls {
         var written = access(work)
                 .send(
                         TIMEOUT,
-                        egress::requireDeliveryAllowed,
+                        operation -> egress.requireDeliveryAllowed(operation),
                         "github.action-reply",
                         HttpMethod.POST,
                         Map.of("body", RepositoryActions.body(call.input("text"), List.of(call.key()))),
@@ -173,7 +173,7 @@ class GitHubReviewThreadCalls {
             return new Performed.Refused("The reply is no longer on GitHub.");
         access.send(
                 TIMEOUT,
-                egress::requireDeliveryAllowed,
+                operation -> egress.requireDeliveryAllowed(operation),
                 "github.action-edit",
                 HttpMethod.PATCH,
                 Map.of("body", RepositoryActions.edited(call.input("text"), current.body(), call.key())),
@@ -200,7 +200,7 @@ class GitHubReviewThreadCalls {
         if (comment(access, work, id) == null) return new Performed.Done(id);
         access.send(
                 TIMEOUT,
-                egress::requireDeliveryAllowed,
+                operation -> egress.requireDeliveryAllowed(operation),
                 "github.action-remove",
                 HttpMethod.DELETE,
                 null,

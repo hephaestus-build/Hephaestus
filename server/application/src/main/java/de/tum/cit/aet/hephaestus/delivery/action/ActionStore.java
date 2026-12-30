@@ -510,7 +510,7 @@ class ActionStore {
      */
     @Transactional
     public Optional<Settled> endStale(UUID id, ActionOwners owners) {
-        actions.findRef(id, registry).ifPresent(owners::hold);
+        actions.findRef(id, registry.names()).map(registry::ref).ifPresent(owners::hold);
         return actions.lockLive(id, registry.names())
                 .flatMap(row -> MessageRule.due(message(row, row.getWriteStarted(), Seen.valueOf(row.getSeen())))
                                 instanceof MessageRule.Step.End end

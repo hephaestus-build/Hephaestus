@@ -129,7 +129,7 @@ class GitLabThreadCalls {
             Object... below) {
         return access.send(
                         TIMEOUT,
-                        egress::requireDeliveryAllowed,
+                        write -> egress.requireDeliveryAllowed(write),
                         operation,
                         method,
                         payload,

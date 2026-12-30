@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.quillroom.QuillroomConnect
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
+import de.tum.cit.aet.hephaestus.delivery.adapter.DeclaredActionPurge;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionDeclaration.Account;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionPerformer.Target;
 import de.tum.cit.aet.hephaestus.delivery.declared.ActionReceipts.Receipt;
@@ -23,6 +24,7 @@ import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration.Gate;
 import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration.Receipts;
 import de.tum.cit.aet.hephaestus.delivery.declared.StampIntegration.StampTool;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -37,6 +39,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -60,6 +63,9 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ActionExecutor executor;
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -447,14 +453,16 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
         settings(HttpMethod.DELETE, "/QUILLROOM/STAMP_WIDGET", admin, null)
                 .expectStatus()
                 .isOk();
+        AuditedRequestCheck.assertNoViolations();
         settings(HttpMethod.DELETE, "/QUILLROOM/STAMP_WIDGET", admin, null)
                 .expectStatus()
                 .isOk();
+        AuditedRequestCheck.acceptUnchanged(ActionSettingsController.class, "reset");
 
         assertThat(setting("STAMP_WIDGET").chosen()).isNull();
         assertThat(jdbc.queryForList("""
-                        SELECT new_value ->> 'enabled' FROM config_audit_event
-                         WHERE workspace_id = ? AND new_value ->> 'action' = 'STAMP_WIDGET' ORDER BY id
+                        SELECT new_value::jsonb ->> 'enabled' FROM config_audit_event
+                         WHERE workspace_id = ? AND new_value::jsonb ->> 'action' = 'STAMP_WIDGET' ORDER BY id
                         """, String.class, workspaceId)).containsExactly("false", "true");
     }
 
@@ -565,7 +573,7 @@ class DeclaredActionJourneyIntegrationTest extends AbstractWorkspaceIntegrationT
     /** Runs the head of the widget's lane as the executor does, also one that waits to read back. */
     private Optional<ActionResult> run() {
         ActionTestSupport.due(jdbc, lane());
-        return ActionTestSupport.runLane(executor, jdbc, lane());
+        return ActionTestSupport.runLane(context, executor, jdbc, lane());
     }
 
     private String lane() {

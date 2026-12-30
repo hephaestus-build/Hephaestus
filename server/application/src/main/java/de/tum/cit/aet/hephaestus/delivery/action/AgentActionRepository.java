@@ -832,14 +832,7 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             SELECT id AS "id", workspace_id AS "workspaceId", kind AS "kind", idempotency_key AS "idempotencyKey"
               FROM agent_action WHERE id = :id AND state IN ('ADMITTED', 'EXECUTING') AND kind IN (:kinds)
             """, nativeQuery = true)
-    Optional<RefRow> findRefRow(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
-
-    /** The action, if it is live and this build knows its kind. */
-    default Optional<ActionRef> findRef(UUID id, ActionKinds registry) {
-        return findRefRow(id, registry.names())
-                .map(row -> new ActionRef(
-                        row.getId(), row.getWorkspaceId(), registry.of(row.getKind()), row.getIdempotencyKey()));
-    }
+    Optional<RefRow> findRef(@Param("id") UUID id, @Param("kinds") Collection<String> kinds);
 
     /** Locks the action while the attempt of {@code epoch} still holds it; empty when another claim or an end took it. */
     @WorkspaceAgnostic("Settles one claimed action by its id and epoch")

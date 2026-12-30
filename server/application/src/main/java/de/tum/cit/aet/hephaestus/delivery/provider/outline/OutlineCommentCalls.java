@@ -116,10 +116,6 @@ class OutlineCommentCalls {
                 .orElse(null);
     }
 
-    private Runnable admit(String operation) {
-        return () -> egress.requireDeliveryAllowed(operation);
-    }
-
     // --- Comments ---
 
     ActionPerformer.Performed reply(Work work, ActionPerformer.Call call) {
@@ -130,14 +126,8 @@ class OutlineCommentCalls {
         if (start.parent() != null)
             return new ActionPerformer.Performed.Refused("Only the comment that starts the thread takes a reply.");
         var own = replyId(call.key());
-        work.comments()
-                .reply(
-                        work.access(),
-                        own,
-                        work.document(),
-                        parent,
-                        paragraphs(call.input("text")),
-                        admit("outline.action-reply"));
+        egress.requireDeliveryAllowed("outline.action-reply");
+        work.comments().reply(work.access(), own, work.document(), parent, paragraphs(call.input("text")));
         return new ActionPerformer.Performed.Done(own.toString());
     }
 
@@ -152,7 +142,8 @@ class OutlineCommentCalls {
         var current = work.comment(reply).orElse(null);
         if (reply == null || current == null || !own(work, current))
             return new ActionPerformer.Performed.Refused("The reply is no longer in Outline.");
-        work.comments().edit(work.access(), reply, paragraphs(call.input("text")), admit("outline.action-edit"));
+        egress.requireDeliveryAllowed("outline.action-edit");
+        work.comments().edit(work.access(), reply, paragraphs(call.input("text")));
         return new ActionPerformer.Performed.Done(reply.toString());
     }
 
@@ -173,7 +164,8 @@ class OutlineCommentCalls {
         if (reply == null || current == null) return new ActionPerformer.Performed.Done(call.input("reply"));
         // An admin's key could delete the comment of anybody.
         if (!own(work, current)) return new ActionPerformer.Performed.Refused("Hephaestus did not write the comment.");
-        work.comments().delete(work.access(), reply, admit("outline.action-remove"));
+        egress.requireDeliveryAllowed("outline.action-remove");
+        work.comments().delete(work.access(), reply);
         return new ActionPerformer.Performed.Done(reply.toString());
     }
 
@@ -191,7 +183,8 @@ class OutlineCommentCalls {
         if (emoji == null) return new ActionPerformer.Performed.Refused("Hephaestus does not use this reaction.");
         if (comment == null || work.comment(comment).isEmpty())
             return new ActionPerformer.Performed.Refused("The document has no such comment.");
-        work.comments().react(work.access(), comment, emoji, admit("outline.action-react"));
+        egress.requireDeliveryAllowed("outline.action-react");
+        work.comments().react(work.access(), comment, emoji);
         return new ActionPerformer.Performed.Done(comment + ":" + name);
     }
 
@@ -204,12 +197,8 @@ class OutlineCommentCalls {
         String reaction = call.input("reaction");
         if (!reacted(work, reaction)) return new ActionPerformer.Performed.Done(reaction);
         String[] parts = reaction.split(":", 2);
-        work.comments()
-                .unreact(
-                        work.access(),
-                        UUID.fromString(parts[0]),
-                        REACTIONS.getOrDefault(parts[1], ""),
-                        admit("outline.action-unreact"));
+        egress.requireDeliveryAllowed("outline.action-unreact");
+        work.comments().unreact(work.access(), UUID.fromString(parts[0]), REACTIONS.getOrDefault(parts[1], ""));
         return new ActionPerformer.Performed.Done(reaction);
     }
 

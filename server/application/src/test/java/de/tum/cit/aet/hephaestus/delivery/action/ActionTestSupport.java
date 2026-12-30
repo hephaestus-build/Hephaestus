@@ -179,6 +179,12 @@ public final class ActionTestSupport {
         return claim(jdbc, laneKey).map(executor::run);
     }
 
+    /** The same for an action of any kind that the server carries, also one that only an integration declares. */
+    public static Optional<ActionResult> runLane(
+            ApplicationContext context, ActionExecutor executor, JdbcTemplate jdbc, String laneKey) {
+        return claim(jdbc, laneKey, context.getBean(ActionKinds.class)::of).map(executor::run);
+    }
+
     /**
      * Claims the due head of one lane as the executor would, and carries it out with {@code adapter} in place of the
      * kind's own; the kind's own adapter still learns of an end. Empty when the lane has no due head.
@@ -393,6 +399,11 @@ public final class ActionTestSupport {
     }
 
     static Optional<ActionStore.Claim> claim(JdbcTemplate jdbc, String laneKey) {
+        return claim(jdbc, laneKey, ActionTestSupport::kind);
+    }
+
+    private static Optional<ActionStore.Claim> claim(
+            JdbcTemplate jdbc, String laneKey, Function<String, ActionKind> kinds) {
         var claims = jdbc.query(
                 """
                 UPDATE agent_action c
@@ -412,7 +423,7 @@ public final class ActionTestSupport {
                 (rs, row) -> new ActionStore.Claim(
                         rs.getObject("id", UUID.class),
                         rs.getObject("workspace_id", Long.class),
-                        kind(rs.getString("kind")),
+                        kinds.apply(rs.getString("kind")),
                         rs.getString("idempotency_key"),
                         rs.getString("delivery_key"),
                         rs.getString("payload"),
