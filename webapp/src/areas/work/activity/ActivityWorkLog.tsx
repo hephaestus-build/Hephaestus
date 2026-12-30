@@ -7,7 +7,7 @@ import { groupCount } from "@/integrations/items/phrasing";
 import { SourceLabel } from "@/integrations/items/SourceLabel";
 import type { ReferencedWork } from "@/integrations/items/work-reference";
 import { byProvider } from "@/integrations/registry";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import type { ActivityPeriod } from "./activity-period";
 import { memberActivity, type PlaceActivity, type TimelineColumn } from "./activity-timeline";
@@ -333,6 +333,11 @@ function PlaceGroup({
 								<ActivityTimelineRow
 									key={item.id}
 									subjectId={subject.people === "several" ? undefined : subject.userId}
+									personSource={
+										subject.people === "several" && isAvailableReference(item.work.reference)
+											? item.work.reference.origin.sourceKey
+											: undefined
+									}
 									item={item}
 									{...frame}
 								/>

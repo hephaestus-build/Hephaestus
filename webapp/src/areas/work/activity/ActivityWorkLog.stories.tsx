@@ -429,13 +429,18 @@ export const ByPlace = meta.story({
 /** This reader has access only to the project. Its counts and item list come from that response alone. */
 export const RestrictedMember = meta.story({
 	args: { state: { ...memberState, items: [approval] }, subject: { people: "several" } },
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.queryByText(/hephaestus-build|issues|restore/iu)).toBeNull();
 		await expect(canvas.queryByRole("link", { name: /Linked work/u })).toBeNull();
 		await expect(canvas.queryByText(/Your review ·/u)).toBeNull();
 		await expect(
 			canvas.getByRole("button", { name: /Events for.*Approved.*Chen Wei/u }),
 		).toBeVisible();
+		await userEvent.click(canvas.getByRole("button", { name: /Events for/u }));
+		const actor = await canvas.findByRole("link", { name: /Chen Wei/u });
+		const address = new URL(actor.getAttribute("href") ?? "", window.location.href);
+		await expect(address.searchParams.get("source")).toBe("GITLAB/gitlab.example.com");
+		await expect(address.searchParams.get("detail")).toBe("person:chen");
 		await expect(canvas.getByText("1 merge request")).toBeVisible();
 	},
 });

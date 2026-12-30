@@ -61,6 +61,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/work")({
 		const workspaceItem = listed.find((item) => item.workspaceSlug === params.workspaceSlug);
 		const selection = pageActivitySelection(workspaceItem?.activitySources ?? [], search);
 		if (
+			selection.ambiguous ||
 			(search.source !== undefined && !selection.selected) ||
 			search.repo?.some((key) => key.startsWith("source:")) === true
 		) {

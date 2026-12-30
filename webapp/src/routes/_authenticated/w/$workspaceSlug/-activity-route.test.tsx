@@ -1528,6 +1528,23 @@ async function teamOptions(user: ReturnType<typeof userEvent.setup>) {
 	return names;
 }
 
+function listSources(keys: string[]) {
+	const activitySources = keys.map((sourceKey) =>
+		exampleReference({
+			provider: "GITHUB",
+			kind: "site",
+			id: sourceKey,
+			host: "github.test",
+			sourceKey,
+		}),
+	);
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("acme", { activitySources })]),
+		),
+	);
+}
+
 describe("Workspace activity", () => {
 	let reads: URL[] = [];
 	let automation: URL[] = [];
@@ -1586,6 +1603,85 @@ describe("Workspace activity", () => {
 				},
 			),
 		);
+	});
+
+	it.each([
+		"repo=acme/api",
+		"detail=person:bob",
+		"team=core",
+		"source=17&repo=source:18",
+		"repo=source:*",
+	])("refuses an ambiguous or reserved activity filter before any read (%s)", async (filter) => {
+		listSources(["17", "18"]);
+		renderRouteAtWithRouter(`/w/acme/work?view=workspace&${filter}`);
+		await screen.findByRole("heading", { name: "We could not find this page" }, ROUTE_RENDER_WAIT);
+		expect(reads).toHaveLength(0);
+	});
+
+	it("pins the only connection before sharing a filtered work address", async () => {
+		listSources(["17"]);
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace&repo=acme/api");
+		await waitFor(() => expect(readsOf("/activity/work").length).toBeGreaterThan(0));
+		expect(router.state.location.search.source).toBe("17");
+		expect(readsOf("/activity/work")[0]?.searchParams.getAll("repo")).toStrictEqual([
+			"source:17",
+			"acme/api",
+		]);
+	});
+
+	it("opens the actor on the clicked connection when two accounts have the same login", async () => {
+		const sources = ["17", "18"];
+		const content = sources.map((sourceKey, index) => {
+			const row = workItem(index + 1);
+			assert(row.work);
+			const actor = {
+				id: index + 6,
+				login: "ada-lrz",
+				reference: exampleWireReference({
+					provider: "GITHUB",
+					kind: "person",
+					id: String(index + 6),
+					sourceKey,
+					title: "Ada",
+				}),
+			};
+			row.work.reference = exampleWireReference({
+				provider: "GITHUB",
+				kind: "scm.pull_request",
+				id: String(index + 1),
+				sourceKey,
+				title: `Pull request ${index + 1}`,
+			});
+			row.people = [actor];
+			row.actions = [{ kind: "COMMENTED", count: 1 }];
+			row.occurrences = [{ kind: "COMMENTED", actorId: actor.id, occurredAt: row.lastOccurredAt }];
+			return row;
+		});
+		listSources(sources);
+		server.use(
+			http.get("*/workspaces/acme/activity/work", ({ request }) => {
+				record(request);
+				return HttpResponse.json({ content });
+			}),
+		);
+		const user = userEvent.setup();
+		const { router } = renderRouteAtWithRouter("/w/acme/work?view=workspace");
+		await user.click(
+			await screen.findByRole("button", { name: /Events for.*Pull request 2/u }, ROUTE_RENDER_WAIT),
+		);
+		expect(readsOf("/activity/work")[0]?.searchParams.get("repo")).toBe("source:*");
+		const link = screen.getByRole("link", { name: /Ada/u });
+		await user.click(link);
+		await waitFor(() => expect(readsOf("/activity/people/7/work").length).toBeGreaterThan(0));
+		expect(router.state.location.search.source).toBe("18");
+		for (const path of ["/activity/people", "/activity/people/7", "/activity/people/7/work"]) {
+			expect(new Set(readsOf(path).map((read) => read.searchParams.get("repo")))).toStrictEqual(
+				new Set(["source:18"]),
+			);
+		}
+		await user.keyboard("{Escape}");
+		await waitFor(() => expect(router.state.location.search.source).toBeUndefined());
+		expect(router.state.location.search.detail).toBeUndefined();
 	});
 
 	it("scopes a workspace path to one connection and resets it on switch", async () => {

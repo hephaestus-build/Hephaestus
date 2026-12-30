@@ -11,6 +11,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { InlineLink } from "@/components/ui/inline-link";
 import { ItemContent } from "@/components/ui/item";
 import { useActivityGrammar } from "./activity-grammar";
+import { personLevel } from "./activity-search";
 import { timelineRow, type TimelineEvent, type TimelineRow } from "./timeline-events";
 
 import { ItemReference, RefGroup } from "@/integrations/items/ItemReference";
@@ -179,7 +180,7 @@ function EventStrip({
 }
 
 function EventText({
-	event: { actor, label, reviewId },
+	event: { actor, label, reviewId, person },
 	subjectId,
 	workspaceSlug,
 }: {
@@ -191,7 +192,6 @@ function EventText({
 		return (
 			<InlineLink
 				tone="prose"
-
 				render={
 					<Link
 						to="/w/$workspaceSlug/practices"
@@ -204,6 +204,15 @@ function EventText({
 			</InlineLink>
 		);
 	}
+	const link = workspaceSlug !== undefined && person !== undefined;
+	const name = actor && (
+		<ItemReference
+			to={actor.reference}
+			quiet
+			level="named"
+			interactive={workspaceSlug !== undefined && !link}
+		/>
+	);
 	return (
 		<span
 			className={cn(
@@ -213,13 +222,20 @@ function EventText({
 		>
 			{label}
 			{actor && <span>·</span>}
-			{actor && (
-				<ItemReference
-					to={actor.reference}
-					quiet
-					level="named"
-					interactive={workspaceSlug !== undefined}
-				/>
+			{link ? (
+				<InlineLink
+					tone="prose"
+					render={
+						<DetailStackLink
+							entry={personLevel(person.login)}
+							levelSearch={{ source: person.source }}
+						/>
+					}
+				>
+					{name}
+				</InlineLink>
+			) : (
+				name
 			)}
 		</span>
 	);
@@ -304,13 +320,14 @@ function History({
 export function ActivityTimelineRow({
 	item,
 	inPlace = true,
+	personSource,
 	...props
-}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean }) {
+}: TimelineProps & { item: TimelineRow["item"]; inPlace?: boolean; personSource?: string }) {
 	const { work } = item;
 	const grammar = useActivityGrammar(
 		isVisibleReference(work?.reference) ? work.reference.origin.provider : undefined,
 	);
-	const { events, omitted, cutoff } = timelineRow(item, grammar);
+	const { events, omitted, cutoff } = timelineRow(item, grammar, personSource);
 	return (
 		<ActivityTimelineFrame
 			{...props}

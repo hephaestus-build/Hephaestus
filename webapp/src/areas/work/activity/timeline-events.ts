@@ -3,7 +3,7 @@ import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { statusValues } from "@/components/patterns/status/status-def";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import type { Glyph } from "@/integrations/define-integration";
-import { isVisibleReference } from "@/lib/item-reference";
+import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
 import { formatNumber } from "@/lib/numbers";
 import { activityKind, type ActivityGrammar, type ActivityKind } from "./activity-kind-defs";
 
@@ -15,6 +15,7 @@ export interface TimelineEvent {
 	icon: Glyph;
 	ink?: string;
 	reviewId?: string;
+	person?: { login: string; source: string };
 }
 
 export interface TimelineRow {
@@ -77,17 +78,25 @@ export function withReview(events: TimelineEvent[], outcome: ActivityWork["outco
 		: events;
 }
 
-export function timelineRow(item: ActivityWork, grammar: ActivityGrammar): TimelineRow {
+export function timelineRow(
+	item: ActivityWork,
+	grammar: ActivityGrammar,
+	personSource?: string,
+): TimelineRow {
 	const total = item.actions.reduce((sum, action) => sum + action.count, 0);
 	const omitted = Math.max(0, total - item.occurrences.length);
-	const events = item.occurrences.map(({ kind, occurredAt, actorId }) =>
-		activityEvent(
-			kind,
-			occurredAt,
-			item.people.find((person) => person.id === actorId),
-			grammar,
-		),
-	);
+	const events = item.occurrences.map(({ kind, occurredAt, actorId }) => {
+		const credited = item.people.find((person) => person.id === actorId);
+		const event = activityEvent(kind, occurredAt, credited, grammar);
+		if (
+			credited &&
+			isAvailableReference(event.actor?.reference) &&
+			personSource === event.actor.reference.origin.sourceKey
+		) {
+			event.person = { login: credited.login, source: personSource };
+		}
+		return event;
+	});
 	const cutoff = omitted > 0 ? events.at(-1)?.at : undefined;
 	return {
 		item,

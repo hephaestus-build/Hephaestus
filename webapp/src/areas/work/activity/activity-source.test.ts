@@ -105,9 +105,9 @@ it("selects a conversation without asking the code service for a repository", ()
 	expect(alone.canSelectAll).toBe(false);
 });
 
-it("pins a scoped link to the only code connection but keeps the unfiltered address short", () => {
+it("pins the only code connection before a replacement can take over a saved link", () => {
 	const search = workSearchSchema.parse({ view: "workspace" });
-	expect(pageActivitySelection([merge], search).sourceKey).toBeUndefined();
+	expect(pageActivitySelection([merge], search).sourceKey).toBe(merge.origin.sourceKey);
 	for (const filter of [{ team: "core" }, { repo: ["org/app"] }, { detail: ["person:ada"] }]) {
 		const link = pageActivitySelection([merge], { ...search, ...filter });
 		expect(link.sourceKey).toBe(merge.origin.sourceKey);

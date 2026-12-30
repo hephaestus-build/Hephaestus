@@ -1,12 +1,8 @@
 import type { ActivityFacets, ProviderReference, ProviderOrigin } from "@/api/types.gen";
+import { parseDetailStack } from "@/components/patterns/details/drawer/detail-stack";
 import { isAvailableReference } from "@/lib/item-reference";
 
-import {
-	parseActivityStack,
-	SELF_ACTIVITY_LEVEL_KINDS,
-	WORKSPACE_ACTIVITY_LEVEL_KINDS,
-	type WorkSearch,
-} from "./activity-search";
+import { WORKSPACE_ACTIVITY_LEVEL_KINDS, type WorkSearch } from "./activity-search";
 
 /** Only an unfiltered timeline can combine connections. A person or category uses one account. */
 export function pageActivitySelection(
@@ -15,19 +11,17 @@ export function pageActivitySelection(
 	otherSites: readonly ProviderReference[] = [],
 ) {
 	const own = search.view === "yours";
-	const details = parseActivityStack(
-		search.detail,
-		own ? SELF_ACTIVITY_LEVEL_KINDS : WORKSPACE_ACTIVITY_LEVEL_KINDS,
-	);
+	const details = parseDetailStack(search.detail, WORKSPACE_ACTIVITY_LEVEL_KINDS);
 	const timeline = search.list === "timeline" || search.list === (own ? "people" : "open");
 	const paths = own ? undefined : search.repo;
 	const scoped =
-		(!own && search.team !== undefined) ||
-		(paths?.length ?? 0) > 0 ||
-		details.some(({ target }) => target.kind === "person" || target.kind === "activity");
-	// A saved link must never reinterpret a login or path on a replacement connection.
-	const source = search.source ?? (scoped ? activitySources(sites)[0]?.sourceKey : undefined);
-	return activitySelection(sites, source, paths, timeline && !scoped, otherSites);
+		search.team !== undefined ||
+		(search.repo?.length ?? 0) > 0 ||
+		details.some(({ kind }) => kind !== "item");
+	const selection = activitySelection(sites, search.source, paths, timeline && !scoped, otherSites);
+	// A shared path, team or login cannot identify which installation the sender meant.
+	const ambiguous = search.source === undefined && selection.choices.length > 1 && scoped;
+	return { ...selection, ambiguous };
 }
 
 export function activitySources(sites: readonly ProviderReference[]) {
@@ -58,7 +52,7 @@ export function activitySelection(
 		requested === undefined ? fallback : choices.find((source) => source.sourceKey === requested);
 	const readOther = others.some((source) => all || source.sourceKey === selected?.sourceKey);
 	const readCode = !readOther || (all && code.length > 0);
-	const sourceKey = requested ?? (choices.length > 1 ? selected?.sourceKey : undefined);
+	const sourceKey = requested ?? selected?.sourceKey;
 	const belongs = ({ reference }: { reference: ProviderReference }) =>
 		isAvailableReference(reference) && reference.origin.sourceKey === selected?.sourceKey;
 	function narrow(facets?: ActivityFacets) {
