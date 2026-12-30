@@ -4,6 +4,7 @@ import preview, { isolatedDocs } from "#.storybook/preview";
 import { WORK_LOG } from "@/stories/activity-story-data";
 import { atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
+import { HeldCopy } from "@/stories/held-copy";
 import { daysBefore } from "@/stories/story-clock";
 
 import { CopyWorkAction } from "./CopyWorkAction";
@@ -46,9 +47,11 @@ export const Default = meta.story({
 
 export const Closed = meta.story({
 	args: { open: false },
+	render: (args) => <HeldCopy copy={args}>{(held) => <CopyWorkAction {...held} />}</HeldCopy>,
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(args.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+		await expect(args.onOpenChange).toHaveBeenCalledWith(true);
+		await dialog();
 	},
 });
 
