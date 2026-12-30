@@ -274,7 +274,7 @@ const convertWorkflows = async (run: Scenario) => {
 };
 const applied = async (run: Scenario) => {
 	const [row] = await run.query(
-		"SELECT count(*)::int AS applied FROM databasechangelog WHERE id = '1798604671463-18'",
+		"SELECT count(*)::int AS applied FROM databasechangelog WHERE id = '1798604671463-20'",
 	);
 	return row?.applied;
 };
@@ -353,7 +353,7 @@ async function practicesMoved(run: Scenario) {
 	);
 
 	const done = await all();
-	await run.query("DELETE FROM databasechangelog WHERE id = '1798604671463-18'");
+	await run.query("DELETE FROM databasechangelog WHERE id = '1798604671463-20'");
 	await run.migrate();
 	assert.equal(await applied(run), 1);
 	assert.deepEqual(await all(), done);
