@@ -1,15 +1,23 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 public record RunOutcomeDTO(
-        @NonNull UUID target,
-        @NonNull UUID run,
-        long practiceId,
-        long practiceVersionId,
-        @NonNull String state,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        UUID target,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        UUID run,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long practiceId,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long practiceVersionId,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        String state,
+
         @Nullable String reason,
         @Nullable UUID resultId,
         @Nullable String verdict) {}

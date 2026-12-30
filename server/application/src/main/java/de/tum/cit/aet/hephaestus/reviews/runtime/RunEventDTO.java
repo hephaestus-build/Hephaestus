@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.runtime;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -8,22 +9,37 @@ import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
 public record RunEventDTO(
-        long position,
-        @NonNull String kind,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) long position,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        String kind,
+
         @Nullable String node,
-        @NonNull List<String> path,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        List<String> path,
+
         @Nullable Integer attempt,
         @Nullable Instant at,
         @Nullable String state,
         @Nullable String reason,
         @Nullable Instant until,
         @Nullable String detailId,
-        @NonNull List<String> ids,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        List<String> ids,
+
         @Nullable String sourceRun,
-        @NonNull List<String> sourcePath,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        List<String> sourcePath,
+
         @Nullable String childRun,
         @Nullable String operation,
-        @NonNull List<RunAttemptDTO> attempts,
+
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NonNull
+        List<RunAttemptDTO> attempts,
+
         @Nullable Map<String, Integer> counts) {
     static RunEventDTO of(RunEvent row, List<RunAttemptDTO> attempts) {
         var event = row.getEvent();
