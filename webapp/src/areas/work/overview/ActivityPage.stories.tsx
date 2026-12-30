@@ -496,8 +496,9 @@ export const FailedTools = meta.story({
 });
 
 /**
- * The page at its own address in a workspace with all five tools: one card per tool in the order
- * of the registry, then the open work by type with what waits for the reader first.
+ * The page at its own address in a workspace with all five tools: what waits for the reader as a
+ * list of its own, each row as its tool draws it, then one card per tool in the order of the
+ * registry, then the rest of the open work by type.
  */
 export const Overview = meta.story({
 	args: {
@@ -507,26 +508,33 @@ export const Overview = meta.story({
 		charts: FIVE_TOOLS,
 		table: openWorkTableState({ status: "ready", openWork: [OPEN_WORK] }),
 	},
-	play: async ({ canvas, canvasElement, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Overview" })).toAppearBefore(
+	play: async ({ canvas, canvasElement }) => {
+		const waiting = canvas.getByRole("region", { name: "Needs your attention" });
+		await expect(waiting).toAppearBefore(canvas.getByRole("region", { name: "Overview" }));
+		await expect(canvas.getByRole("region", { name: "Overview" })).toAppearBefore(
 			canvas.getByRole("table", { name: "Work" }),
 		);
+		// A list of the tools' own rows, not a table. Each row says why it waits, in the words of its tool.
+		await expect(within(waiting).queryByRole("table")).toBeNull();
+		await expect(within(waiting).getAllByRole("listitem")).toHaveLength(4);
+		// The row of a tool loads with the tool.
+		const [reason] = await within(waiting).findAllByText("Review requested");
+		await expect(reason).toBeVisible();
+		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
 		const cards = toolCardNames(canvasElement);
 		await expect(cards.length).toBeGreaterThan(3);
 		await expect(cards).toEqual(TOOL_NAMES.filter((name) => cards.includes(name)));
+		// The table holds the rest, one group per type in the words of the tool.
 		const table = within(canvas.getByRole("table", { name: "Work" }));
-		await expect(table.getByRole("columnheader", { name: "Type" })).toBeVisible();
-		// What waits for the reader is first, then one group per type in the words of the tool.
+		await expect(table.getAllByRole("columnheader").map((header) => header.textContent)).toEqual([
+			"Type",
+			"Last activity",
+		]);
 		await expect(
 			table
-				.getAllByRole("button", { name: /^(?:Needs your attention|Pull requests|Issues)$/u })
+				.getAllByRole("button", { expanded: false })
 				.map((group) => group.getAttribute("aria-label")),
-		).toEqual(["Needs your attention", "Pull requests", "Issues"]);
-		await expect(canvas.queryByText("Nothing needs your attention")).not.toBeInTheDocument();
-		await userEvent.click(table.getByRole("button", { name: "Needs your attention" }));
-		// Each row says why it waits, in the words of its tool.
-		const [reason] = await table.findAllByText("Review requested");
-		await expect(reason).toBeVisible();
+		).toEqual(["Pull requests", "Issues"]);
 	},
 });
 
@@ -551,7 +559,7 @@ export const OverviewWithoutCode = meta.story({
 	},
 });
 
-/** Open work and none of it waits for the reader: the page says so, and the types follow. */
+/** Open work and none of it waits for the reader: the page says so over the charts, and the types follow them. */
 export const OverviewNothingWaits = meta.story({
 	args: {
 		view: "overview",
@@ -559,6 +567,7 @@ export const OverviewNothingWaits = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Nothing needs your attention")).toBeVisible();
+		await expect(canvas.queryByRole("region", { name: "Needs your attention" })).toBeNull();
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
 	},
 });
@@ -629,6 +638,7 @@ export const OverviewPhone = meta.story({
 	args: Overview.input.args,
 	globals: { viewport: { value: "phone390", isRotated: false } },
 	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("region", { name: "Needs your attention" })).toBeVisible();
 		await expect(canvas.getByRole("table", { name: "Work" })).toBeVisible();
 		await expectNoPageOverflow();
 	},

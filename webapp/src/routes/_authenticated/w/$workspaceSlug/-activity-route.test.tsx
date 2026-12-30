@@ -660,10 +660,8 @@ describe("Your activity", () => {
 			),
 			http.get("*/workspaces/acme/activity/me/by-source", () => HttpResponse.json(own)),
 		);
-		const user = userEvent.setup();
 		const { queryClient } = renderRouteAtWithRouter("/w/acme/work?view=yours");
-		const table = await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT);
-		await user.click(within(table).getByRole("button", { name: "Needs your attention" }));
+		await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT);
 		await screen.findAllByText("Pull request 80");
 		expect(screen.getAllByText("Pull request 81").length).toBeGreaterThan(0);
 
@@ -1817,17 +1815,21 @@ describe("Your activity", () => {
 
 		it("starts with what waits for you, then your open work by type", async () => {
 			serveReviewRequests();
-			const user = userEvent.setup();
 			renderRouteAtWithRouter("/w/acme/work?view=yours");
-			const table = within(await screen.findByRole("table", { name: "Work" }, ROUTE_RENDER_WAIT));
+			const waiting = within(
+				await screen.findByRole("region", { name: "Needs your attention" }, ROUTE_RENDER_WAIT),
+			);
 			expect(screen.queryByRole("tab")).toBeNull();
+			// The row is its tool's own row, and says why it waits in the words of its tool.
+			expect(waiting.queryByRole("table")).toBeNull();
+			await expect(waiting.findAllByText("Review requested")).resolves.toHaveLength(1);
+			expect(waiting.getAllByText("Pull request 45").length).toBeGreaterThan(0);
+			// The table holds the rest, by type.
+			const table = within(screen.getByRole("table", { name: "Work" }));
 			table.getByRole("button", { name: "Pull requests" });
 			table.getByRole("button", { name: "Issues" });
-			await user.click(table.getByRole("button", { name: "Needs your attention" }));
-			// The row says why it waits, in the words of its tool.
-			const reasons = await table.findAllByText("Review requested");
-			expect(reasons).toHaveLength(1);
-			expect(table.getAllByText("Pull request 45").length).toBeGreaterThan(0);
+			expect(table.queryByRole("button", { name: "Needs your attention" })).toBeNull();
+			expect(table.queryByRole("columnheader", { name: "Working on" })).toBeNull();
 		});
 
 		it("offers no review of someone else's pull request that asks for your review", async () => {
