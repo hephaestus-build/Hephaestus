@@ -220,7 +220,7 @@ const DATA = {
 			level: { kind: "practice-edit", id: "clear-descriptions" },
 		},
 	],
-	repositories: ["acme/api"],
+	repositories: [{ repository: "acme/api", connectionId: 7, noun: "repository" }],
 } as const;
 
 /**

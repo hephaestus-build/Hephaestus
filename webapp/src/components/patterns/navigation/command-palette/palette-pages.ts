@@ -51,7 +51,12 @@ export interface DataPageInputs {
 	/** Every practice of the workspace, as Practice setup reads it. Only an admin can read it. */
 	practiceSettings?: readonly PracticeDestination[];
 	/** The repositories that the workspace monitors, as the GitHub or GitLab settings page reads them. */
-	repositories?: readonly string[];
+	repositories?: readonly {
+		repository: string;
+		connectionId: number;
+		noun: string;
+		source?: string;
+	}[];
 }
 
 /**
@@ -102,17 +107,17 @@ export function dataPages({
 			}),
 		});
 	}
-	for (const repository of repositories) {
+	for (const { repository, connectionId, noun, source } of repositories) {
 		pages.push({
 			kind: "data-page",
-			id: `repository:${workspaceSlug}:${repository}`,
-			label: repository,
+			id: `repository:${workspaceSlug}:${connectionId}:${repository}`,
+			label: source === undefined ? repository : `${repository} · ${source}`,
 			group: "Repositories",
-			keywords: ["repository"],
+			keywords: [noun],
 			link: linkOptions({
 				to: "/w/$workspaceSlug/admin/integrations/scm",
 				params,
-				search: { repository },
+				search: { repository, connectionId },
 			}),
 		});
 	}

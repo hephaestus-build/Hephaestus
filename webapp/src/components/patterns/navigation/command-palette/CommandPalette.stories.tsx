@@ -66,7 +66,10 @@ const adminDataPages = dataPages({
 			level: { kind: "practice", id: "small-changes" },
 		},
 	],
-	repositories: ["acme/api", "acme/webapp"],
+	repositories: [
+		{ repository: "acme/api", connectionId: 7, noun: "repository", source: "GitHub" },
+		{ repository: "acme/api", connectionId: 9, noun: "project", source: "GitLab · git.acme.test" },
+	],
 });
 
 /**

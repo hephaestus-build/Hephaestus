@@ -3,10 +3,11 @@ import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http, type JsonBodyType } from "msw";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { pageBridge } from "@/lib/page-tools/bridge";
 import { authClient } from "@/runtime/auth/auth-client";
 import { exampleReference, exampleWireReference } from "@/stories/integrations/test-data";
 import { dismissConfirmAccess } from "@/test/confirm-access";
-import { serve, signInAgain } from "@/test/serve";
+import { ok, serve, signInAgain } from "@/test/serve";
 import { toWire } from "@/test/to-wire";
 
 import {
@@ -234,6 +235,30 @@ async function openInOtherWorkspace(
 }
 
 describe("selecting a source control connection", () => {
+	it("clears a project draft when the only account at a legacy address changes", async () => {
+		const { entry, detail } = mockConnection("GITLAB");
+		const { queryClient } = renderRouteAtWithRouter(scmUrl);
+		const user = userEvent.setup();
+		await user.type(
+			await screen.findByLabelText("Add a project", undefined, ROUTE_RENDER_WAIT),
+			"team/draft",
+		);
+		entry.connectionId = 8;
+		entry.reference = exampleReference({
+			provider: "GITLAB",
+			kind: "tool",
+			id: "8",
+			title: "Second GitLab",
+		});
+		server.use(
+			http.get("*/workspaces/acme/connections/8", () =>
+				HttpResponse.json({ ...detail, id: 8, reference: entry.reference }),
+			),
+		);
+		await reread(queryClient, catalogKey);
+		await waitFor(() => expect(screen.getByLabelText("Add a project")).toHaveProperty("value", ""));
+	});
+
 	it("reads the connection in the address and clears its draft on switching", async () => {
 		const reads = serveTwoConnections();
 		const { router } = renderRouteAtWithRouter(`${scmUrl}?connectionId=8`);
@@ -269,6 +294,191 @@ describe("selecting a source control connection", () => {
 			);
 		},
 	);
+});
+
+function offer(kind: "GITHUB" | "GITLAB"): IntegrationCatalogEntry {
+	const displayName = kind === "GITHUB" ? "GitHub" : "GitLab";
+	return {
+		kind,
+		displayName,
+		reference: exampleReference({ provider: kind, kind: "tool", id: kind, title: displayName }),
+		nextAction: "CONNECT",
+		credentialsStored: false,
+		managedAtProvider: false,
+	};
+}
+
+describe("connecting another tool", () => {
+	it("opens the GitHub App offer alongside an installation and sends no account credentials", async () => {
+		const { entry } = mockConnection("GITHUB", 42);
+		serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITHUB")]);
+		const url = new URL("#install", window.location.href).href;
+		const install = serve("post", "*/workspaces/acme/connections", signInAgain);
+		const { router } = renderRouteAtWithRouter(overviewUrl);
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("link", { name: "Connect GitHub" }, ROUTE_RENDER_WAIT),
+		);
+		await waitFor(() => expect(router.state.location.search).toStrictEqual({ connect: "GITHUB" }));
+		await press(user, "Continue to GitHub");
+		await dismissConfirmAccess();
+		expect(install.requests).toHaveLength(1);
+		install.answer = ok({
+			nextAction: { type: "REDIRECT", url, expiresAt: "2026-12-01T09:10:00Z" },
+		});
+		try {
+			await press(user, "Continue to GitHub");
+			await waitFor(() => expect(window.location.href).toBe(url));
+			expect(install.requests.map(({ body }) => body)).toStrictEqual([
+				{ kind: "GITHUB" },
+				{ kind: "GITHUB" },
+			]);
+		} finally {
+			window.location.hash = "";
+		}
+	});
+
+	it.each([
+		{ reason: "withdrawn", offers: [], search: "" },
+		{
+			reason: "disabled",
+			offers: [{ ...offer("GITHUB"), nextAction: "NONE", noActionReason: "NOT_ENABLED" }],
+			search: "",
+		},
+		{ reason: "ambiguous", offers: [offer("GITHUB"), offer("GITHUB")], search: "" },
+		{ reason: "conflicting ID", offers: [offer("GITHUB")], search: "&connectionId=7" },
+	])(
+		"returns to Integrations without opening another account ($reason)",
+		async ({ offers, search }) => {
+			const { entry } = mockConnection("GITHUB", 42);
+			serveRead("*/workspaces/acme/connections/catalog", [entry, ...offers]);
+			const { router } = renderRouteAtWithRouter(`${scmUrl}?connect=GITHUB${search}`);
+			await waitFor(
+				() => expect(router.state.location.pathname).toBe(overviewUrl),
+				ROUTE_RENDER_WAIT,
+			);
+			expect(screen.queryByRole("link", { name: /Manage installation/u })).toBeNull();
+			expect(screen.queryByRole("button", { name: "Continue to GitHub" })).toBeNull();
+		},
+	);
+
+	it("drops the token when the catalog withdraws the offer", async () => {
+		const { entry } = mockConnection("GITHUB");
+		const catalog = serveRead("*/workspaces/acme/connections/catalog", [entry, offer("GITLAB")]);
+		serveRead("*/workspaces/providers", {
+			creationPolicy: "SELF_SERVICE",
+			available: [{ kind: "GITLAB", setupUrl: "https://gitlab.example.org" }],
+		});
+		const { router, queryClient } = renderRouteAtWithRouter(`${scmUrl}?connect=GITLAB`);
+		const user = userEvent.setup();
+		await user.type(
+			await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT),
+			"temporary",
+		);
+		catalog.answer([entry]);
+		await reread(queryClient, catalogKey);
+		await waitFor(() => expect(router.state.location.pathname).toBe(overviewUrl));
+		expect(screen.queryByLabelText("Access token")).toBeNull();
+	});
+
+	it("connects the chosen GitLab projects, then opens the returned id beside the other accounts", async () => {
+		const { entry } = mockConnection("GITHUB", 42);
+		const rows = [entry, offer("GITLAB")];
+		const serverUrl = "https://gitlab.example.org";
+		const groupPath = "acme/lab";
+		serveRead("*/workspaces/acme/connections/catalog", rows);
+		serveRead("*/workspaces/providers", {
+			creationPolicy: "SELF_SERVICE",
+			available: [{ kind: "GITLAB", setupUrl: serverUrl }],
+		});
+		const token = serve(
+			"post",
+			"*/workspaces/gitlab/token-validation",
+			ok({ username: "maintainer", userId: 1 }),
+		);
+		const groups = serve(
+			"post",
+			"*/workspaces/gitlab/groups",
+			ok({ content: [{ id: 12, name: "Lab", fullPath: groupPath }] }),
+		);
+		const projects = serve(
+			"post",
+			"*/workspaces/gitlab/projects",
+			ok({ content: [{ id: 31, name: "Web", fullPath: `${groupPath}/web` }] }),
+		);
+		const write = serve("post", "*/workspaces/acme/connections", signInAgain);
+		const { router } = renderRouteAtWithRouter(overviewUrl);
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole("link", { name: "Connect GitLab" }, ROUTE_RENDER_WAIT),
+		);
+
+		const input = await screen.findByLabelText("Access token", {}, ROUTE_RENDER_WAIT);
+		const { agent } = await pageBridge();
+		expect(agent.snapshot().map(({ label }) => label)).not.toContain("Access token");
+		expect(input).toHaveProperty("value", "");
+		await user.type(input, "sample-token");
+		await press(user, "Show token");
+		expect(JSON.stringify(agent.snapshot())).not.toContain("sample-token");
+		await press(user, "Validate token");
+		await screen.findByText("Token valid");
+		await press(user, "Next");
+		await user.click(await screen.findByRole("radio", { name: /Lab/u }));
+		await press(user, "Next");
+		expect(screen.queryByLabelText("Short name")).toBeNull();
+		await user.click(await screen.findByRole("radio", { name: /^Selected projects/u }));
+		expect(screen.getByRole("button", { name: "Connect GitLab" })).toHaveProperty("disabled", true);
+		await user.click(await screen.findByRole("checkbox", { name: "Web" }));
+		await press(user, "Connect GitLab");
+		await dismissConfirmAccess();
+		expect(write.requests).toHaveLength(1);
+		expect(JSON.stringify(sessionStorage)).not.toContain("sample-token");
+		const reference = exampleReference({
+			provider: "GITLAB",
+			kind: "tool",
+			id: "8",
+			title: "GitLab",
+		});
+		write.answer = () => {
+			rows.push({
+				...offer("GITLAB"),
+				reference,
+				...SYNCS,
+				credentialsStored: true,
+				connectionId: 8,
+			});
+			return HttpResponse.json({
+				connection: { id: 8, kind: "GITLAB", state: "ACTIVE", reference },
+			});
+		};
+		serveRead("*/workspaces/acme/connections/8", {
+			id: 8,
+			kind: "GITLAB",
+			state: "ACTIVE",
+			reference,
+		});
+		await press(user, "Connect GitLab");
+		await screen.findByLabelText("New access token", {}, ROUTE_RENDER_WAIT);
+		expect(router.state.location.search).toStrictEqual({ connectionId: 8 });
+		const sent = {
+			kind: "GITLAB",
+			serverUrl,
+			accountId: 12,
+			groupPath,
+			accessToken: "sample-token",
+			repositorySelection: "SELECTED",
+			selectedProjectIds: [31],
+		};
+		expect(write.requests.map(({ body }) => body)).toStrictEqual([sent, sent]);
+		for (const request of [
+			...token.requests,
+			...groups.requests,
+			...projects.requests,
+			...write.requests,
+		]) {
+			expect(request.url.href).not.toContain("sample-token");
+		}
+	});
 });
 
 describe("Confirm access", () => {
@@ -504,6 +714,7 @@ describe("GitLab", () => {
 		const writes: string[] = [];
 		const record = (request: Request) => {
 			const url = new URL(request.url);
+			url.searchParams.sort();
 			const names = [...url.searchParams.values()].join(" ");
 			writes.push(`${request.method} ${apiPathOf(url)} ${names}`);
 		};
@@ -545,7 +756,7 @@ describe("GitLab", () => {
 		await press(user, `Stop monitoring ${project}`);
 		await press(user, "Stop monitoring");
 		await screen.findByText("No projects monitored yet");
-		const stopped = `DELETE /workspaces/acme/repositories ${project}`;
+		const stopped = `DELETE /workspaces/acme/repositories 7 ${project}`;
 		expect(writes).toStrictEqual([stopped]);
 
 		const remove = `Remove synced work from ${project}`;
@@ -557,7 +768,10 @@ describe("GitLab", () => {
 		await press(user, remove);
 		await screen.findByRole("alertdialog");
 		stop();
-		await reread(queryClient, getStoppedGitLabProjectsQueryKey(acme));
+		await reread(
+			queryClient,
+			getStoppedGitLabProjectsQueryKey({ ...acme, query: { connectionId: 7 } }),
+		);
 		await confirmationCloses();
 		expect(writes).toStrictEqual([stopped]);
 
@@ -568,7 +782,7 @@ describe("GitLab", () => {
 		await press(user, "Remove synced work");
 		await screen.findByText("We could not remove the synced work");
 		await confirmationCloses();
-		const removed = "DELETE /workspaces/acme/repositories/stopped/9001";
+		const removed = "DELETE /workspaces/acme/repositories/stopped/9001 7";
 		expect(writes).toStrictEqual([stopped, `${removed} ${stopReceipt(2)}`]);
 
 		await press(user, remove);
@@ -583,7 +797,7 @@ describe("GitLab", () => {
 		await press(user, "Add project");
 		await screen.findByRole("button", { name: `Stop monitoring ${project}` });
 		await waitFor(() => expect(input).toHaveProperty("value", ""));
-		const added = `POST /workspaces/acme/repositories ${project}`;
+		const added = `POST /workspaces/acme/repositories 7 ${project}`;
 		expect(writes).toStrictEqual([
 			stopped,
 			`${removed} ${stopReceipt(2)}`,
@@ -644,7 +858,10 @@ describe("GitLab", () => {
 		await user.click(screen.getByRole("radio", all));
 		await screen.findByRole("alertdialog", { name: "Add new projects from the group?" });
 		stored = { repositorySelection: "ALL" };
-		await reread(queryClient, getGitLabRepositorySelectionQueryKey(acme));
+		await reread(
+			queryClient,
+			getGitLabRepositorySelectionQueryKey({ ...acme, query: { connectionId: 7 } }),
+		);
 		await confirmationCloses();
 		expect(changes).toStrictEqual(["SELECTED", "SELECTED"]);
 
@@ -743,7 +960,7 @@ describe("GitLab", () => {
 		await screen.findByRole("button", { name: "Sync now" });
 		await screen.findByText("The token expires on 2 January 2031.");
 		expect(screen.getByLabelText("New access token")).toHaveProperty("value", "");
-		const connect = { kind: "GITLAB", accessToken: "new-token" };
+		const connect = { kind: "GITLAB", connectionId: 7, accessToken: "new-token" };
 		expect(connects).toStrictEqual([connect, connect]);
 	});
 });
@@ -902,7 +1119,7 @@ describe("GitHub", () => {
 		await user.type(screen.getByLabelText(label), "new-token");
 		await press(user, "Reconnect GitHub");
 		await screen.findByRole("button", { name: "Sync now" });
-		expect(connects).toStrictEqual([{ kind: "GITHUB", accessToken: "new-token" }]);
+		expect(connects).toStrictEqual([{ kind: "GITHUB", connectionId: 7, accessToken: "new-token" }]);
 		expect(gitLabReads).toStrictEqual([]);
 
 		await screen.findByText("123,456");

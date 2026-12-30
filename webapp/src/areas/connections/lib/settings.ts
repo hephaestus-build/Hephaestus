@@ -1,5 +1,6 @@
 import type { IntegrationCatalogEntry, SlackMonitoredChannel } from "@/api/types.gen";
 import { isAvailableReference, isVisibleReference } from "@/lib/item-reference";
+import { selectedConnection } from "./live-connection";
 
 import { providerGrammar } from "@/integrations/items/grammar";
 import { workSourceSettings } from "@/integrations/setup";
@@ -24,6 +25,7 @@ export function slackRegistrationName({ reference }: SlackMonitoredChannel) {
 const github = {
 	kind: "GITHUB",
 	name: setupSource("GITHUB").name,
+	setup: "Choose which repositories the Hephaestus GitHub App can read.",
 	tokenName: "personal access token",
 	pathExample: "owner/name",
 	change: { one: "pull request", many: "pull requests" },
@@ -39,6 +41,7 @@ const github = {
 const gitlab = {
 	kind: "GITLAB",
 	name: setupSource("GITLAB").name,
+	setup: "Choose a GitLab group and the projects to monitor.",
 	tokenName: "access token",
 	pathExample: "group/subgroup/project",
 	change: { one: "merge request", many: "merge requests" },
@@ -58,6 +61,23 @@ export function scmSettings(provider: string | undefined) {
 		return github;
 	}
 	return provider === gitlab.kind ? gitlab : undefined;
+}
+
+/** An offer and a connected account can have the same kind. Only the account has an ID. */
+export function scmOffer(entry: IntegrationCatalogEntry) {
+	return entry.connectionId === undefined &&
+		entry.connectionState === undefined &&
+		entry.nextAction === "CONNECT" &&
+		entry.noActionReason === undefined
+		? scmSettings(entry.kind)
+		: undefined;
+}
+
+export function selectedScmOffer(
+	catalog: readonly IntegrationCatalogEntry[] | undefined,
+	kind: ScmSettings["kind"],
+) {
+	return selectedConnection(catalog, undefined, (row) => scmOffer(row)?.kind === kind);
 }
 
 export type SyncSource = Pick<IntegrationCatalogEntry, "scope" | "kind">;
