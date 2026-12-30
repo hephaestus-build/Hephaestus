@@ -29,18 +29,17 @@ class SessionRetentionTest {
     }
 
     @Test
-    void shouldEraseCopiesAtTheShortestSourceRetentionOfThisWorkspaceOnly() {
-        CopyingSourceRetention slack = () -> Map.of(11L, Duration.ofDays(30), 12L, Duration.ofDays(20));
+    void shouldEraseCopiesAtTheShortestSourceRetentionOfThisWorkspaceAndAfterThirtyDaysAtTheLatest() {
+        CopyingSourceRetention slack = () -> Map.of(11L, Duration.ofDays(25), 12L, Duration.ofDays(20));
         CopyingSourceRetention longer = () -> Map.of(11L, Duration.ofDays(900));
         var retention = new SessionRetention(
                 new FeedbackRetentionProperties(Duration.ofDays(400)),
                 List.of(slack, longer),
                 Clock.fixed(Instant.parse("2026-12-30T12:00:00Z"), ZoneOffset.UTC));
         assertThat(retention.answer(11)).isEqualTo(new JsonMapper().readTree("""
-                {"messages":"2025-12-06T03:45:00Z","copies":"2026-12-11T03:45:00Z","next":"2027-01-03T03:45:00Z"}
+                {"messages":"2025-12-06T03:45:00Z","copies":"2026-12-16T03:45:00Z","next":"2027-01-03T03:45:00Z"}
                 """));
-        assertThat(retention.answer(13).required("copies"))
-                .isEqualTo(retention.answer(13).required("messages"));
+        assertThat(retention.answer(13).required("copies").asString()).isEqualTo("2026-12-11T03:45:00Z");
     }
 
     @Test
