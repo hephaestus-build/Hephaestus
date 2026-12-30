@@ -366,12 +366,6 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     Optional<Instant> findBoardReviewSeal(
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("reviewId") UUID reviewId);
 
-    interface SealedReview {
-        UUID getId();
-
-        Instant getSealedAt();
-    }
-
     /** A result never changes, so Hibernate refuses a lock mode for it. The statement takes the lock. */
     @Query(
             value = "SELECT r.* FROM result r WHERE r.id=:id AND r.workspace_id=:workspaceId FOR UPDATE",
