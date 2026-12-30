@@ -46,6 +46,8 @@ final class ErasureOrder {
             new Step(REVIEWS, "review_attempt_input"),
             // After cancellation of the jobs, while the evidence receipts still identify their steps.
             new Step(REVIEWS, "review_step"),
+            // Delete personal targets before Work retires a capture and its shared traces.
+            new Step(REVIEWS, "review_target"),
             new Step(ACCOUNTS, "event_publication"),
             new Step(MENTOR, "conversation_entry_feedback_copy"),
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.

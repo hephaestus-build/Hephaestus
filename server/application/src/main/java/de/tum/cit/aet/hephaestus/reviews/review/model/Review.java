@@ -14,6 +14,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
@@ -38,6 +39,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Entity
 @Table(
         name = "review",
+        indexes = @Index(name = "idx_review_runtime_manifest", columnList = "workspace_id,runtime_manifest_id"),
         uniqueConstraints = {
             @UniqueConstraint(
                     name = "uk_review_request",
@@ -177,6 +179,9 @@ public class Review {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "runtime_pin", columnDefinition = "jsonb")
     private @Nullable JsonNode runtimePin;
+
+    @Column(name = "runtime_manifest_id")
+    private @Nullable UUID runtimeManifestId;
 
     @Column(name = "request_key")
     private @Nullable UUID requestKey;

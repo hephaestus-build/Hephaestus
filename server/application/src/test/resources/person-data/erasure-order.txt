@@ -6,6 +6,7 @@ WORK artifact
 REVIEWS person_evidence_copy
 REVIEWS review_attempt_input
 REVIEWS review_step
+REVIEWS review_target
 ACCOUNTS event_publication
 MENTOR conversation_entry_feedback_copy
 WORK captured_version

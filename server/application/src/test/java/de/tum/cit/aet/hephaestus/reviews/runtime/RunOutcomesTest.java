@@ -28,10 +28,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultAccepted;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedSources;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -42,6 +45,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -64,16 +68,19 @@ class RunOutcomesTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final ReviewPracticeRepository practices = mock(ReviewPracticeRepository.class);
     private final ReviewItemRepository items = mock(ReviewItemRepository.class);
+    private final ReviewClosure closure = mock(ReviewClosure.class);
+    private final ReviewRunRepository runs = mock(ReviewRunRepository.class);
+    private final ReviewTargetRepository targets = mock(ReviewTargetRepository.class);
     private final RunOutcomes outcomes = new RunOutcomes(
             mock(OwnerScope.class),
-            mock(ReviewRunRepository.class),
-            mock(ReviewTargetRepository.class),
+            runs,
+            targets,
             mock(ReviewRepository.class),
             practices,
             items,
             mock(FeedbackModeQuery.class),
             claims,
-            mock(ReviewClosure.class),
+            closure,
             json,
             events,
             Clock.systemUTC());
@@ -142,5 +149,53 @@ class RunOutcomesTest {
         assertThat(ResultNotificationAccess.recipient(review, null)).isEqualTo(51L);
         review.setRequestedById(null);
         assertThat(ResultNotificationAccess.recipient(review, 13L)).isNull();
+    }
+
+    @Test
+    void shouldStoreTheExactSourceWhenTheModelReindentsAQuote() {
+        var proof = new RunJudgment(Map.of(
+                "a",
+                new PinnedSources.Entry(
+                        "a",
+                        "r1",
+                        "text",
+                        "one\n    two",
+                        null,
+                        null,
+                        null,
+                        List.of(),
+                        new SourceKind("scm.issue.core"),
+                        null)));
+        var judgment = answer().required("judgment");
+        ((ObjectNode) judgment.at("/evidence/0/quotes/0")).put("to", 2).put("quote", "one\ntwo");
+        var result = proof.candidate(target, selected().assignment(target), judgment);
+        assertThat(result.evidence().citations().getFirst().quote()).isEqualTo("one\n    two");
+    }
+
+    @Test
+    void shouldCloseAnUnreportedTargetOnceAndLeaveAnAcceptedSiblingIntact() {
+        var selected = selected();
+        var result = UUID.randomUUID();
+        target.close("first", answer(), result, null, Instant.EPOCH);
+        var other = new ReviewTarget(run, 5, 6, 9, 15L, "AUTHOR");
+        var both = List.of(target, other);
+        var locked = new RunAuthority.Locked(review, run, both, selected.assignments(), Set.of());
+        var entityManager = mock(EntityManager.class);
+        ReflectionTestUtils.setField(outcomes, "entityManager", entityManager);
+        when(runs.findByWorkspaceIdAndReviewId(7, review.getId())).thenReturn(List.of(run));
+        when(targets.findByWorkspaceIdAndReviewIdOrderById(7, review.getId())).thenReturn(both);
+        var end = json.createObjectNode()
+                .put("kind", "end")
+                .put("run", run.getRunId().toString())
+                .put("position", 1)
+                .put("state", "finished");
+        var reply = outcomes.record(locked, end);
+        when(runs.digest(7, run.getRunId(), 1)).thenReturn(Optional.of(RuntimeProtocol.digest(end)));
+        assertThat(outcomes.record(locked, end)).isEqualTo(reply);
+        assertThat(other.getReason()).isEqualTo("NO_RESULT");
+        assertThat(target.getResultId()).isEqualTo(result);
+        verify(entityManager).persist(any(RunEvent.class));
+        verify(closure).finish(eq(review), eq(ReviewStatus.PARTIAL), eq(ReviewStopReason.EXECUTION_INCOMPLETE), any());
+        verifyNoInteractions(events, claims);
     }
 }

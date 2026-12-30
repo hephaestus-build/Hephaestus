@@ -106,7 +106,8 @@ record RunJudgment(Map<String, PinnedSources.Entry> sources) {
         var entry = sources.get(text(quote, "source"));
         if (entry == null || !entry.revision().equals(text(quote, "revision")))
             throw new IllegalArgumentException("stale");
-        var value = text(quote, "quote");
+        var value = entry.original(
+                RuntimeProtocol.positive(quote, "from"), RuntimeProtocol.positive(quote, "to"), text(quote, "quote"));
         var proof = new CitationProof(
                 CitationVerificationStatus.VERIFIED,
                 CanonicalDigest.sha256Hex(entry.text()),

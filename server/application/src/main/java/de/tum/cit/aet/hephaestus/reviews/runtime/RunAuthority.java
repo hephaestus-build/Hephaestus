@@ -72,7 +72,25 @@ class RunAuthority {
         return transactions.writeOfWorkspace(workspace, () -> {
             require(transactions.tryShareContext(workspace), "stale");
             var reviewId = runs.review(workspace, runId).orElseThrow(() -> new IllegalArgumentException("denied"));
+            // A projection keeps the unlocked parent out of the persistence context.
+            // Account absorption can change a recipient between the first read and the lock.
+            var before = runs.audience(workspace, reviewId).orElseThrow(() -> new IllegalArgumentException("denied"));
+            var recipients = runs.people(workspace, reviewId);
+            Members.Audience audience;
+            if (before.getAudience() == ReviewAudience.BOARD) {
+                var requester = before.getRequestedById();
+                if (requester == null) throw new IllegalArgumentException("denied");
+                audience = new Members.Board(requester);
+            } else audience = recipients.isEmpty() ? new Members.Nobody() : new Members.People(recipients);
+            var answer = members.mayServeHeld(
+                    new Members.Work(workspace, audience, ServingUse.REVIEW, before.getCreatedAt()));
+            if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
+            if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
             var review = reviews.lockByIdAndWorkspaceId(reviewId, workspace).orElseThrow();
+            if (review.getAudience() != before.getAudience()
+                    || !Objects.equals(review.getRequestedById(), before.getRequestedById())
+                    || !recipients.equals(runs.people(workspace, reviewId)))
+                throw new IllegalStateException("Review recipients changed while locking");
             var run = runs.findByWorkspaceIdAndRunId(workspace, runId).orElseThrow();
             var selected = targets.findByWorkspaceIdAndReviewIdOrderById(workspace, reviewId).stream()
                     .filter(t -> t.getRunId().equals(runId))
@@ -105,13 +123,6 @@ class RunAuthority {
                     people.add(person);
                 } else require(a.practice().about() == null, "denied");
             }
-            Members.Audience audience = review.getAudience() == ReviewAudience.BOARD
-                    ? new Members.Board(Objects.requireNonNull(review.getRequestedById()))
-                    : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
-            var answer = members.mayServeHeld(
-                    new Members.Work(workspace, audience, ServingUse.REVIEW, review.getCreatedAt()));
-            if (answer instanceof ServingAnswer.Wait) throw new IllegalStateException("Review authority is busy");
-            if (!(answer instanceof ServingAnswer.Go go)) throw new IllegalArgumentException("denied");
             var all = List.copyOf(pinned.values());
             require(
                     policy.suppressedAssignment(workspace, reviewId, all) == null

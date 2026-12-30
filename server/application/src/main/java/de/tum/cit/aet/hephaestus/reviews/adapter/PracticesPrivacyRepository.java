@@ -175,4 +175,23 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @WorkspaceAgnostic("Verifies that the absorbed global account no longer owns result attribution")
     @Query(value = "SELECT EXISTS(SELECT 1 FROM result WHERE person_account_id=:account)", nativeQuery = true)
     boolean hasAccountResults(long account);
+
+    @Query(value = """
+        SELECT id FROM result WHERE workspace_id=:ws AND review_id IN (:reviews) ORDER BY id
+        """, nativeQuery = true)
+    List<UUID> runtimeResults(long ws, List<UUID> reviews);
+
+    @Modifying
+    @Query(value = """
+        UPDATE review_target SET closure=NULL,closure_digest=NULL,thread=NULL
+        WHERE workspace_id=:ws AND review_id IN (:reviews)
+        """, nativeQuery = true)
+    int clearRuntimeClosures(long ws, List<UUID> reviews);
+
+    @Modifying
+    @Query(value = """
+        DELETE FROM run_event e USING review_assignment a
+        WHERE e.workspace_id=:ws AND a.workspace_id=e.workspace_id AND a.run_id=e.run_id AND a.review_id IN (:reviews)
+        """, nativeQuery = true)
+    int deleteRuntimeEvents(long ws, List<UUID> reviews);
 }

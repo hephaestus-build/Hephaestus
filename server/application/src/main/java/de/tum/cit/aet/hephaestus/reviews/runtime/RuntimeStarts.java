@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -72,21 +73,24 @@ class RuntimeStarts {
     void start(long workspace, UUID run) {
         // Commit the rotation before capture. A failed or paused batch must give the next batch a turn.
         if (transactions.writeOfWorkspace(workspace, () -> runs.rotate(workspace, run, clock.instant())) == 0) return;
-        Request request;
+        Optional<Request> proposed;
         try {
-            request = authority.held(workspace, run, held -> {
+            proposed = authority.held(workspace, run, held -> {
                 held.active();
                 var review = held.review();
                 if (held.run().getVersion().has("blocked"))
                     throw new IllegalArgumentException(text(held.run().getVersion(), "blocked"));
                 require(!review.isSavedTrial(), "UNSUPPORTED");
-                require(starts.endIfUnwanted(workspace, review.getId()) == null, "stale");
-                return new Request(
+                if (starts.endIfUnwanted(workspace, review.getId()) != null) {
+                    outcomes.fail(workspace, run, "SUPERSEDED");
+                    return Optional.empty();
+                }
+                return Optional.of(new Request(
                         held.binding(),
                         review.getId(),
                         review.getItemId(),
                         Objects.requireNonNull(review.getItemVersion()),
-                        review.getRuntimePin());
+                        review.getRuntimePin()));
             });
         } catch (IllegalArgumentException refused) {
             var why = Objects.requireNonNullElse(refused.getMessage(), "WITHHELD");
@@ -99,6 +103,8 @@ class RuntimeStarts {
                             : "WITHHELD");
             return;
         }
+        if (proposed.isEmpty()) return;
+        var request = proposed.orElseThrow();
         var binding = request.binding();
         JsonNode pin;
         try {
@@ -114,7 +120,10 @@ class RuntimeStarts {
                             && text(pin, "work").equals(Long.toString(request.item())),
                     "stale");
             text(pin.path("manifest"), "digest");
-            text(pin.path("manifest"), "id");
+            UUID.fromString(text(pin.path("manifest"), "id"));
+        } catch (SecurityException denied) {
+            fail(workspace, run, "WITHHELD");
+            return;
         } catch (IllegalArgumentException refused) {
             fail(workspace, run, "denied".equals(refused.getMessage()) ? "WITHHELD" : "UNAVAILABLE");
             return;
@@ -131,7 +140,10 @@ class RuntimeStarts {
                                 && request.revision().equals(review.getItemVersion())
                                 && held.run().getStartAckAt() == null,
                         "stale");
-                if (review.getRuntimePin() == null) review.setRuntimePin(pin);
+                if (review.getRuntimePin() == null) {
+                    review.setRuntimeManifestId(UUID.fromString(text(pin.path("manifest"), "id")));
+                    review.setRuntimePin(pin);
+                }
                 require(
                         evidence.permits(
                                 binding.access("run", run),

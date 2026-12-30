@@ -81,6 +81,8 @@ class RuntimeController {
                         "denied");
             }
             return object().put("ok", true).set("value", operations.invoke(binding, op, body));
+        } catch (SecurityException denied) {
+            return object().put("ok", false).put("reason", "denied");
         } catch (IllegalArgumentException | DateTimeParseException | JacksonException invalid) {
             String message = invalid.getMessage();
             return object().put("ok", false)
