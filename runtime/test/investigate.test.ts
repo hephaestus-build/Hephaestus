@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { WorkflowError } from "#src/channel.ts";
 import type { Read } from "#src/contract/review.ts";
 import { investigate } from "#src/investigate.ts";
 
@@ -44,6 +45,43 @@ const good = {
 	reason: "Checked.",
 	evidence: [{ kind: "observed", statement: "One.", quotes: [citation] }],
 };
+void test("reserve one answer after truncation without accepting partial text or starting over", async () => {
+	const requests: string[] = [];
+	const result = await investigate(
+		options,
+		[original],
+		async () => assert.fail("unexpected read"),
+		async (messages, index) => {
+			requests.push(JSON.stringify(messages));
+			if (index === 0) {
+				throw new WorkflowError("ANSWER_TOO_LONG");
+			}
+			return JSON.stringify(good);
+		},
+	);
+	assert.equal(requests.length, 2);
+	assert.match(requests[1] ?? "", /a.ts/u);
+	assert.match(requests[1] ?? "", /answer only/iu);
+	assert.deepEqual(result.value, good);
+});
+void test("a second truncation ends the step and uncertain dispatch never gets an answer retry", async () => {
+	for (const reason of ["ANSWER_TOO_LONG", "UNCERTAIN"] as const) {
+		let calls = 0;
+		await assert.rejects(
+			investigate(
+				options,
+				[original],
+				async () => original,
+				async () => {
+					calls += 1;
+					throw new WorkflowError(reason);
+				},
+			),
+			{ message: reason },
+		);
+		assert.equal(calls, reason === "ANSWER_TOO_LONG" ? 2 : 1);
+	}
+});
 void test("citation repair stays in the same conversation with the read, bad answer and verified observations", async () => {
 	const prompts: string[] = [];
 	const bad = {

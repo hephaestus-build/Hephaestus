@@ -86,11 +86,57 @@ function allowance(options: Options) {
 		? { maxCalls: 2, maxInputTokens: 1_024_000 }
 		: (options.tools ?? { maxCalls: 8, maxInputTokens: 512_000 });
 }
+type Ask = (messages: readonly Message[], index: number, countRetry: () => void) => Promise<string>;
+async function askOnce(
+	ask: Ask,
+	session: ReturnType<typeof conversation>,
+	limits: ReturnType<typeof allowance>,
+	next: object,
+	truncated: boolean,
+) {
+	const { messages, calls: index } = session;
+	session.calls += 1;
+	const left = truncated ? 0 : limits.maxCalls - session.calls;
+	const final =
+		left === 0
+			? "Return the answer only. Use the existing evidence, keep the JSON short and do not request another read."
+			: undefined;
+	messages.push({
+		role: "user",
+		content: JSON.stringify({ ...next, remainingCalls: left, final }),
+	});
+	const bound = new TextEncoder().encode(JSON.stringify(messages)).length + 256;
+	session.spent += bound;
+	if (session.spent > limits.maxInputTokens || bound > (limits.maxContextTokens ?? 512_000)) {
+		throw new WorkflowError("RESOURCE_LIMIT");
+	}
+	try {
+		return await ask([...messages], index, () => {
+			if (session.calls >= limits.maxCalls || session.spent + bound > limits.maxInputTokens) {
+				throw new WorkflowError("RESOURCE_LIMIT");
+			}
+			session.calls += 1;
+			session.spent += bound;
+		});
+	} catch (error) {
+		// A measured length stop has already settled. Give the answer a separate call
+		// with its own reservation. Never append incomplete provider output.
+		if (
+			!(error instanceof WorkflowError) ||
+			error.reason !== "ANSWER_TOO_LONG" ||
+			truncated ||
+			session.calls >= limits.maxCalls
+		) {
+			throw error;
+		}
+		return null;
+	}
+}
 export async function investigate(
 	options: Options,
 	initial: Read[],
 	read: (query: Query, index: number) => Promise<Read>,
-	ask: (messages: readonly Message[], index: number, countRetry: () => void) => Promise<string>,
+	ask: Ask,
 	target?: Target,
 	session = conversation(),
 ) {
@@ -104,23 +150,15 @@ export async function investigate(
 	}
 	let next: object = turn(options, initial, target, messages.length > 0, limits);
 	let corrected = false;
+	let truncated = false;
 	while (session.calls < limits.maxCalls) {
 		const index = session.calls;
-		session.calls += 1;
-		const left = limits.maxCalls - session.calls;
-		messages.push({ role: "user", content: JSON.stringify({ ...next, remainingCalls: left }) });
-		const bound = new TextEncoder().encode(JSON.stringify(messages)).length + 256;
-		session.spent += bound;
-		if (session.spent > limits.maxInputTokens || bound > (limits.maxContextTokens ?? 512_000)) {
-			throw new WorkflowError("RESOURCE_LIMIT");
+		const raw = await askOnce(ask, session, limits, next, truncated);
+		if (raw === null) {
+			truncated = true;
+			messages.pop();
+			continue;
 		}
-		const raw = await ask([...messages], index, () => {
-			if (session.calls >= limits.maxCalls || session.spent + bound > limits.maxInputTokens) {
-				throw new WorkflowError("RESOURCE_LIMIT");
-			}
-			session.calls += 1;
-			session.spent += bound;
-		});
 		messages.push({ role: "assistant", content: raw });
 		for (const p of reads.flatMap((r) => r.pages)) {
 			const range = span(p);
@@ -134,7 +172,7 @@ export async function investigate(
 		}
 		const tool = action.safeParse(value);
 		if (tool.success) {
-			if (session.calls >= limits.maxCalls || options.tools === false) {
+			if (truncated || session.calls >= limits.maxCalls || options.tools === false) {
 				throw new WorkflowError("RESOURCE_LIMIT");
 			}
 			if (limits.allow && !limits.allow.includes(tool.data.query.op)) {
@@ -149,7 +187,7 @@ export async function investigate(
 		if (!issue) {
 			return { value, observations };
 		}
-		if (corrected || session.calls >= limits.maxCalls) {
+		if (truncated || corrected || session.calls >= limits.maxCalls) {
 			throw new WorkflowError(issue);
 		}
 		corrected = true;

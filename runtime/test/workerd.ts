@@ -18,6 +18,7 @@ for (const scenario of [
 	"wait",
 	"timeout",
 	"known",
+	"truncated",
 	"limit",
 	"reject",
 	"before-reserve",

@@ -24,7 +24,7 @@ const judgment = {
 };
 const version = { id: "v", workflow: "w", digest: "" };
 const fault = argv[2];
-const failFirstCall = fault === "known" || fault === "limit";
+const failFirstCall = fault === "known" || fault === "limit" || fault === "truncated";
 const waiting = fault === "wait" || fault === "timeout";
 const nested = fault?.startsWith("child") ?? false;
 const childSource = `export default async ({agent,answer,read})=>{
@@ -152,6 +152,12 @@ function packageFor(body: object) {
 function rejection(op: string, body: object) {
 	return fault === "reject" && op === "close" && "judgment" in body;
 }
+function finishReason() {
+	if (!failFirstCall || calls.filter((c) => c === "model").length !== 1) {
+		return "stop";
+	}
+	return fault === "truncated" ? "length" : "error";
+}
 async function mock(req: IncomingMessage, res: ServerResponse) {
 	let raw = "";
 	for await (const part of req) {
@@ -168,8 +174,7 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 			JSON.stringify({
 				choices: [
 					{
-						finish_reason:
-							failFirstCall && calls.filter((c) => c === "model").length === 1 ? "error" : "stop",
+						finish_reason: finishReason(),
 						message: { content: JSON.stringify({ kind: "result", judgment }) },
 					},
 				],
@@ -189,7 +194,8 @@ async function mock(req: IncomingMessage, res: ServerResponse) {
 	}
 	const slot = op === "close" && "target" in body ? String(body.target) : op;
 	const paid = ["reserve", "dispatch", "settle"].includes(op) || slot === "a";
-	const receipt = "attempt" in body && body.attempt === 2 ? `${slot}2` : slot;
+	const receipt =
+		"attempt" in body && "call" in body ? JSON.stringify([slot, body.call, body.attempt]) : slot;
 	const prior = writes.get(receipt);
 	if (paid) {
 		if (await interrupt(`before-${op}`)) {
@@ -630,6 +636,7 @@ try {
 		if (
 			fault !== undefined &&
 			fault !== "known" &&
+			fault !== "truncated" &&
 			fault !== "reject" &&
 			fault !== "trial" &&
 			!nested
@@ -645,7 +652,7 @@ try {
 		}
 		assert.deepEqual(calls, [
 			"b=WORKFLOW_FAILED",
-			...(fault === "known" ? ["reserve", "dispatch", "model", "failed"] : []),
+			...(failFirstCall ? ["reserve", "dispatch", "model", "failed"] : []),
 			"reserve",
 			"dispatch",
 			...(fault === "after-dispatch" ? [] : ["model"]),
