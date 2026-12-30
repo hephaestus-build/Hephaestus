@@ -1,6 +1,7 @@
 import type { ActivityLastWork } from "@/api/types.gen";
 import { RelativeTime } from "@/components/patterns/content/RelativeTime";
-import { WorkRow } from "@/integrations/items/WorkRow";
+import { ItemReference } from "@/integrations/items/ItemReference";
+import { WorkReference } from "@/integrations/items/WorkRow";
 
 import { goneWork } from "./activity-kind-defs";
 
@@ -8,19 +9,34 @@ export interface PersonLastWorkProps {
 	lastWork: ActivityLastWork;
 }
 
-/** Missing work keeps its timestamp. */
+/**
+ * The cell is two lines for every person, so the rows of a people table have one height: the work
+ * on one line, then its place and the time. Missing work keeps its timestamp.
+ */
 export function PersonLastWork({ lastWork: { work, occurredAt } }: PersonLastWorkProps) {
-	const when = <RelativeTime value={occurredAt} />;
 	return (
-		<div className="grid w-72 max-w-full min-w-0 gap-1 whitespace-normal @max-4xl/people:w-full">
+		<div className="grid w-72 max-w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-0.5 @max-4xl/people:w-full">
 			{work ? (
-				<WorkRow item={work} aside={when} />
+				// A long title ends in an ellipsis. The padding keeps the link's focus ring inside the clip.
+				<div className="-m-1 truncate p-1">
+					<WorkReference item={work} />
+				</div>
 			) : (
-				<>
-					<span className="text-muted-foreground">{goneWork([])}</span>
-					<span className="text-xs text-muted-foreground">{when}</span>
-				</>
+				<span className="truncate text-muted-foreground">{goneWork([])}</span>
 			)}
+			<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+				{work && (
+					<>
+						<span className="min-w-0 truncate">
+							<ItemReference to={work.repository.reference} level="named" interactive={false} />
+						</span>
+						<span aria-hidden>·</span>
+					</>
+				)}
+				<span className="shrink-0">
+					<RelativeTime value={occurredAt} />
+				</span>
+			</p>
 		</div>
 	);
 }
