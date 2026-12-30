@@ -244,6 +244,7 @@ function GitLabWizard({ serverUrl, headingId }: { serverUrl: string; headingId: 
 					...data,
 					publishesPublicActivity: false,
 					sites: [],
+					activitySources: [],
 					onlyOwner: true,
 					linkHosts: [],
 				},

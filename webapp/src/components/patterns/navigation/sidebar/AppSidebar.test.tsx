@@ -26,6 +26,7 @@ const workspace = {
 	displayName: "Acme",
 	createdAt: new Date("2026-01-01T00:00:00Z"),
 	sites: [],
+	activitySources: [],
 	status: "ACTIVE",
 	practicesEnabled: false,
 	publishesPublicActivity: false,

@@ -86,7 +86,7 @@ export function WorkspaceActivity() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
-		workspace?.sites,
+		workspace?.activitySources,
 		search.source,
 		search.repo,
 	);

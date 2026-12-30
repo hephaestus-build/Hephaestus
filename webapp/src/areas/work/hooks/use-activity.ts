@@ -231,12 +231,17 @@ export function useActivityPerson({
 /** Open work is now, not a period, so it reads nothing until it knows whose it is. */
 export function useOpenWork({
 	workspaceSlug,
+	source,
 	enabled,
 }: {
 	workspaceSlug: string;
+	source?: string;
 	enabled: boolean;
 }): OpenWorkState {
-	const options = getOpenWorkOptions({ path: { workspaceSlug } });
+	const options = getOpenWorkOptions({
+		path: { workspaceSlug },
+		...(source ? { query: { source } } : {}),
+	});
 	const query = useQuery({
 		...options,
 		enabled,

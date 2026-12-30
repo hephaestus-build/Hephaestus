@@ -89,6 +89,7 @@ const WORKSPACE_LIST_ITEM = {
 	workspaceSlug: "acme",
 	accountLogin: "acme",
 	sites: [],
+	activitySources: [],
 };
 const ACME = { path: { workspaceSlug: "acme" } };
 const MODEL_ASSIGNMENTS_QUERY_KEY = listModelAssignmentsQueryKey(ACME);

@@ -63,7 +63,7 @@ export function YourActivity() {
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
 	const { selection, grammar, provider, sourcePicker } = useActivitySource(
-		workspace?.sites,
+		workspace?.activitySources,
 		search.source,
 	);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
@@ -71,7 +71,7 @@ export function YourActivity() {
 	const account = accountOf(
 		combinePanelStates([queryLoadState(membership), queryLoadState(details)]),
 		details.data?.hasScmIdentity === true,
-		workspace?.sites.some((site) => site.availability === "AVAILABLE") === true,
+		workspace?.activitySources.some((site) => site.availability === "AVAILABLE") === true,
 	);
 
 	const detailStack = parseActivityStack(search.detail, SELF_ACTIVITY_LEVEL_KINDS);
@@ -87,7 +87,11 @@ export function YourActivity() {
 		enabled: account.status === "ready",
 	};
 	const category = openCategory?.kind === "activity" ? openCategory.category : undefined;
-	const openWork = useOpenWork({ workspaceSlug, enabled: scope.enabled });
+	const openWork = useOpenWork({
+		workspaceSlug,
+		source: selection.choices.length > 1 ? selection.selected?.sourceKey : undefined,
+		enabled: scope.enabled,
+	});
 	const overview = useActivityPerson(scope);
 	const timeline = useActivityWork({
 		...scope,

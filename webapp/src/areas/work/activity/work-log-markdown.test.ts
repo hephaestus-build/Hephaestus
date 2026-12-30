@@ -41,6 +41,8 @@ const reviewed: ActivityWork = {
 		{ kind: "REVIEW_APPROVED", count: 1 },
 		{ kind: "CODE_COMMENTED", count: 3 },
 	],
+	occurrences: [],
+	hasLinkedWork: false,
 	lastOccurredAt: new Date(2026, 8, 27, 10),
 	people: [person("ada", "Ada Lovelace"), person("bob", "Bob Brenner")],
 };
@@ -48,6 +50,8 @@ const reviewed: ActivityWork = {
 const gone: ActivityWork = {
 	id: "event:5f0c",
 	actions: [{ kind: "PULL_REQUEST_CLOSED", count: 1 }],
+	occurrences: [],
+	hasLinkedWork: false,
 	lastOccurredAt: new Date(2026, 8, 26, 10),
 	people: [person("ada", "Ada Lovelace")],
 };

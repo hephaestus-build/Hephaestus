@@ -46,6 +46,9 @@ export const ORBIT = {
 	id: 1,
 	status: "ACTIVE",
 	sites: [exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" })],
+	activitySources: [
+		exampleReference({ provider: "GITHUB", kind: "site", id: "1", host: "github.com" }),
+	],
 	createdAt: new Date("2025-01-15T00:00:00Z"),
 	practicesEnabled: true,
 	publishesPublicActivity: false,
