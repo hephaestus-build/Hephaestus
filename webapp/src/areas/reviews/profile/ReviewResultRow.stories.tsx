@@ -236,12 +236,13 @@ export const ListedResult = meta.story({
 			first.getBoundingClientRect().height,
 			0,
 		);
-		const card = first.closest("li")?.firstElementChild;
-		if (!card) {
-			throw new Error("Missing problem card");
-		}
-		await expect(getComputedStyle(card).borderTopWidth).toBe("1px");
-		await expect(getComputedStyle(card).boxShadow).toBe("none");
+		const rows = within(problems).getAllByRole("listitem");
+		await expect(rows.map((row) => getComputedStyle(row).borderBottomWidth)).toEqual([
+			"1px",
+			"1px",
+			"0px",
+		]);
+		await expect(rows.every((row) => getComputedStyle(row).boxShadow === "none")).toBe(true);
 		await expect(canvas.queryByText("Why it was noted")).toBeNull();
 		await expect(canvas.queryByText("Feedback from this observation")).toBeNull();
 		await expect(canvas.queryByRole("group")).toBeNull();
@@ -432,6 +433,13 @@ export const SearchedAndFoundNothing = meta.story({
 	},
 });
 
+export const RejectedSuggestion = meta.story({
+	args: { result: { ...detailResult, markedIncorrectAt: daysBefore(1) } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getAllByText("Original suggestion")[0]).toBeVisible();
+		await expect(canvas.queryByText("Next step")).toBeNull();
+	},
+});
 export const NotMetWithProblems = meta.story({
 	args: { result: detailResult },
 	play: async ({ canvas }) => {

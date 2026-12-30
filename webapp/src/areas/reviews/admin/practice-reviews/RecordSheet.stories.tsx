@@ -1,6 +1,7 @@
 import { expect, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { forgetSectionFold } from "@/components/patterns/page/section-folds";
 import { minutesBefore } from "@/stories/story-clock";
 
 import { SheetHistory, SheetStatusLine, SheetTechnical } from "./RecordSheet";
@@ -57,16 +58,23 @@ export const StatusLine = meta.story({
 
 /** A fact that carries text to copy gets a button named for it; one without gets none. */
 export const Technical = meta.story({
+	beforeEach: () => {
+		forgetSectionFold("record-sheet-story");
+		return () => forgetSectionFold("record-sheet-story");
+	},
 	render: () => (
 		<SheetTechnical
 			foldKey="record-sheet-story"
+			defaultOpen={false}
 			facts={[
 				{ label: "Review ID", value: <code>8f2c0d1e</code>, copy: "8f2c0d1e" },
 				{ label: "Runner", value: "agent-3" },
 			]}
 		/>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("button", { name: "Copy review id" })).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Technical" }));
 		canvas.getByRole("button", { name: "Copy review id" });
 		await expect(canvas.getAllByRole("button", { name: /^Copy/u })).toHaveLength(1);
 	},

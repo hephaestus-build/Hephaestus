@@ -137,7 +137,15 @@ function hasReasons(reasons: ResultReasons): boolean {
 	);
 }
 
-function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultId?: string }) {
+function ReasonSections({
+	reasons,
+	resultId,
+	originalSuggestion,
+}: {
+	reasons: ResultReasons;
+	resultId?: string;
+	originalSuggestion: boolean;
+}) {
 	return (
 		<>
 			{hasText(reasons.explanation) && (
@@ -165,7 +173,7 @@ function ReasonSections({ reasons, resultId }: { reasons: ResultReasons; resultI
 							/>
 						)}
 						numbered
-						emphasized
+						originalSuggestion={originalSuggestion}
 					/>
 				</DetailSection>
 			)}
@@ -407,7 +415,11 @@ export function ReviewResultDetails({
 			{isResultDetail(result) && <NotReadNote notRead={result.notRead} />}
 			{showHeader && <ResultEvidence resultId={result.id} locator={{ piece: "HEADER" }} />}
 			<EvidenceOrigin value={result.item.reference}>
-				<ReasonSections reasons={reasons} resultId={resultId} />
+				<ReasonSections
+					reasons={reasons}
+					resultId={resultId}
+					originalSuggestion={markedIncorrect || result.currentness !== "CURRENT"}
+				/>
 			</EvidenceOrigin>
 			{hasReasons(reasons) && <WrittenByHephaestusNote />}
 			{feedback.length > 0 && (

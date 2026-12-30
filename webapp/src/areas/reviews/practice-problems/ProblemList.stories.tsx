@@ -6,6 +6,7 @@ import { reviewResultDetail } from "@/areas/reviews/admin/practice-reviews/fixtu
 import { ResultEvidence } from "@/areas/reviews/admin/practice-reviews/ResultEvidence";
 import { SEVERITY_DEFS } from "@/components/practice-vocabulary/severity-defs";
 import { expectNoPageOverflow } from "@/stories/reflow";
+import { precedes } from "@/test/dom";
 
 import { ProblemList } from "./ProblemList";
 
@@ -57,6 +58,10 @@ export const Full = meta.story({
 		await expect(items).toHaveLength(problems.length);
 		await expect(items[0]).toHaveTextContent(SEVERITY_DEFS[first.severity].label);
 		await expect(items[0]).toHaveTextContent(first.summary.trim());
+		const place = canvas.getByText(/ReviewQueryService\.java:116–119$/u);
+		const reason = canvas.getByText("findVisible", { selector: "code" });
+		await expect(precedes(place, reason)).toBe(true);
+		await expect(precedes(reason, canvas.getByText(/Fetch the row first/u))).toBe(true);
 		await expectNoPageOverflow();
 	},
 });

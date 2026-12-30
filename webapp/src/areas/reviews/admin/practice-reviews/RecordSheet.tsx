@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 
 import { Section } from "@/components/patterns/page/Section";
+import { useSectionOpen } from "@/components/patterns/page/section-folds";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DotSeparator } from "@/components/ui/separator";
 import { hasText } from "@/lib/text";
@@ -9,12 +10,9 @@ import { ReviewDayTime } from "@/areas/reviews/vocabulary/ReviewDayTime";
 import { DescriptionList, DescriptionListRow } from "@/components/ui/description-list";
 
 /**
- * The parts every record sheet of Practice reviews is built from, in the same order on every sheet:
- * the header's one status line, then "What it is", "State and history", "Details", "Technical"
- * and the actions as the footer. The status of the record is said in the status line only, a past
- * event only in the history, and every time absolute. Every sheet's sections take the size of a
- * practice surface's sections. Every sheet stands its sections in a `SectionStack` and lets each
- * of them fold under its own key (`levelFoldKey`), open by default.
+ * The parts of a record sheet in Practice reviews. An observation puts its details before the
+ * review metadata so a reader can start with the evidence. Each section remembers its fold
+ * under its own key (`levelFoldKey`).
  */
 
 export interface SheetStatusLineProps {
@@ -189,19 +187,22 @@ export interface TechnicalFact {
 export function SheetTechnical({
 	facts,
 	foldKey,
+	defaultOpen = true,
 	children,
 }: {
 	facts: readonly TechnicalFact[];
 	/** Where the fold is kept (`levelFoldKey`); identifiers are what an admin folds away first. */
 	foldKey: string;
+	defaultOpen?: boolean;
 	children?: ReactNode;
 }) {
+	const [open, onOpenChange] = useSectionOpen(foldKey, { defaultOpen });
 	return (
 		<Section
 			level={3}
 			size="lg"
 			title={SHEET_SECTIONS.technical}
-			foldKey={foldKey}
+			fold={{ open, onOpenChange }}
 			className="min-w-0"
 			data-sheet-section="technical"
 		>

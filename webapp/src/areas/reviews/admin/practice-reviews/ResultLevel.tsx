@@ -38,6 +38,7 @@ import { Badge } from "@/components/ui/badge";
 import { DrawerBody, DrawerFooter } from "@/components/ui/drawer";
 import { InlineLink } from "@/components/ui/inline-link";
 import { accountName } from "@/lib/account-name";
+import { formatDate } from "@/lib/dates";
 import type { PanelState } from "@/lib/panel-state";
 import { hasText } from "@/lib/text";
 
@@ -56,7 +57,7 @@ import {
 } from "./RecordSheet";
 import { RESULT_WORDS_UNAVAILABLE } from "./result-words";
 import { citationLocation, ResultEvidence } from "./ResultEvidence";
-import { feedbackLevel, problemLevel, reviewLevel } from "./review-levels";
+import { feedbackLevel, practiceLevel, problemLevel, reviewLevel } from "./review-levels";
 import { ResultOutcome } from "./ReviewBadges";
 import { ReviewLevelHeader } from "./ReviewLevelHeader";
 import { WorkflowFacts } from "./WorkflowFacts";
@@ -92,14 +93,17 @@ function activeMark(result: ReviewResultDetail, kind: ResultMarkKind): ResultMar
 }
 
 function resultFlag(result: ReviewResultDetail): ReactNode {
-	if (activeMark(result, "INCORRECT") !== undefined) {
-		return <StatusBadge def={RESULT_MARK_DEFS.INCORRECT} />;
-	}
+	const mark = activeMark(result, "INCORRECT") ?? activeMark(result, "ACCEPTED");
 	const currentness = currentnessCopy(result);
-	if (currentness !== undefined) {
-		return <Badge variant={currentness.badgeVariant}>{currentness.badge}</Badge>;
+	if (!mark && !currentness) {
+		return undefined;
 	}
-	return undefined;
+	return (
+		<>
+			{mark && <StatusBadge def={definitionFor(RESULT_MARK_DEFS, mark.kind)} />}
+			{currentness && <Badge variant={currentness.badgeVariant}>{currentness.badge}</Badge>}
+		</>
+	);
 }
 
 // A developer's answers to feedback, a disagreement included, stay theirs (ADR 0164).
@@ -124,7 +128,19 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 				result &&
 				observationSummaryText({ summary: result.summary, withheld: result.evidenceHidden })
 			}
-			description={result && <ItemReference to={result.item.reference} level="placed" />}
+			description={
+				result && (
+					<>
+						<InlineLink
+							tone="prose"
+							render={<DetailStackLink entry={practiceLevel(result.practiceSlug)} single />}
+						>
+							{result.practiceName}
+						</InlineLink>
+						{!result.evidenceHidden && <ItemReference to={result.item.reference} level="placed" />}
+					</>
+				)
+			}
 		/>
 	);
 
@@ -149,21 +165,95 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 	}
 
 	const { result: record } = state;
-	const { problems } = record;
-	const openQuestions = record.evidence?.openQuestions ?? [];
+	const problems = record.evidenceHidden
+		? record.problems.map((problem) => ({
+				...problem,
+				explanation: null,
+				nextStep: null,
+				citations: [],
+			}))
+		: record.problems;
+	const openQuestions = record.evidenceHidden ? [] : (record.evidence?.openQuestions ?? []);
 	const incorrect = activeMark(record, "INCORRECT");
 	const accepted = activeMark(record, "ACCEPTED");
+	const mark = incorrect ?? accepted;
+	const explanation = record.evidenceHidden ? null : record.explanation;
 
 	return (
 		<EvidenceOrigin value={record.item.reference}>
 			{header}
 			<DrawerBody className="pt-2">
 				<SectionStack>
+					<SheetSection part="details" foldKey={levelFoldKey("result", "details")}>
+						<div className="space-y-6">
+							{mark && (
+								<p className="text-sm wrap-anywhere">
+									<strong className="font-medium">{actorName(mark.createdBy)}</strong> “
+									{mark.reason}”
+								</p>
+							)}
+							{!record.evidenceHidden && <NotReadNote notRead={record.notRead} />}
+							{hasText(explanation) && (
+								// Every outcome carries an explanation, so its heading names none: a met or
+								// inapplicable observation raised nothing.
+								<Section level={4} size="sm" title="Why this observation">
+									{/* The review writes its explanation in Markdown, as the developer's own row shows it. */}
+									<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm")}>
+										<UntrustedMarkdown headingLevel={5}>{explanation}</UntrustedMarkdown>
+									</div>
+								</Section>
+							)}
+							{problems.length > 0 && (
+								<Section level={4} size="sm" title="Problems">
+									<ProblemList
+										numbered={problems.length > 1}
+										originalSuggestion={incorrect !== undefined || record.currentness !== "CURRENT"}
+										problems={problems}
+										open={problemLevel}
+										evidence={(problem) => (
+											<ResultEvidence
+												citations={problem.citations}
+												hidden={record.evidenceHidden}
+												headingLevel={5}
+											/>
+										)}
+									/>
+								</Section>
+							)}
+							{openQuestions.length > 0 && (
+								<Section level={4} size="sm" title="Open questions">
+									<ul aria-label="Open questions" className="space-y-4 text-sm">
+										{openQuestions.map((question, index) => (
+											<OpenQuestionItem
+												key={`${question.openQuestion}:${index}`}
+												question={question}
+											/>
+										))}
+									</ul>
+								</Section>
+							)}
+							{(hasText(explanation) || problems.length > 0 || openQuestions.length > 0) && (
+								<WrittenByHephaestusNote />
+							)}
+							{/* A not met result's passages are its problems'. Its own section stands only when it
+						    cites something of its own, or when nothing else on the sheet would say that
+						    nothing was quoted. Hidden evidence is neither: the server sends none of it. A
+						    readable result without evidence had it withheld, such as by a person's erasure,
+						    which is not a claim that nothing was quoted. A Does not apply proven by its
+						    Applies when check quotes nothing: its explanation is its reason, so no section
+						    says that nothing was quoted. */}
+							<EvidenceSection result={record} />
+							{/* Only what the record holds: none listed is no claim that none was written. */}
+							{record.feedback.length > 0 && (
+								<Section level={4} size="sm" title="Feedback">
+									<ResultFeedback feedback={record.feedback} />
+								</Section>
+							)}
+						</div>
+					</SheetSection>
+
 					<SheetSection part="what" foldKey={levelFoldKey("result", "what")}>
 						<DescriptionList variant="grid">
-							<DescriptionListRow label="Practice">
-								<span className="break-words">{record.practiceName}</span>
-							</DescriptionListRow>
 							<DescriptionListRow label="Review">
 								<InlineLink
 									render={<DetailStackLink entry={reviewLevel(record.reviewId)} single />}
@@ -191,67 +281,8 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 						<SheetHistory events={resultHistory(record)} now={resultNow(record)} />
 					</SheetSection>
 
-					<SheetSection part="details" foldKey={levelFoldKey("result", "details")}>
-						<div className="space-y-6">
-							<NotReadNote notRead={record.notRead} />
-							{hasText(record.explanation) && (
-								// Every outcome carries an explanation, so its heading names none: a met or
-								// inapplicable observation raised nothing.
-								<Section level={4} size="sm" title="Why this observation">
-									{/* The review writes its explanation in Markdown, as the developer's own row shows it. */}
-									<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm")}>
-										<UntrustedMarkdown headingLevel={5}>{record.explanation}</UntrustedMarkdown>
-									</div>
-								</Section>
-							)}
-							{problems.length > 0 && (
-								<Section level={4} size="sm" title="Problems">
-									<ProblemList
-										problems={problems}
-										open={problemLevel}
-										evidence={(problem) => (
-											<ResultEvidence
-												citations={problem.citations}
-												hidden={record.evidenceHidden}
-												headingLevel={5}
-											/>
-										)}
-									/>
-								</Section>
-							)}
-							{openQuestions.length > 0 && (
-								<Section level={4} size="sm" title="Open questions">
-									<ul aria-label="Open questions" className="space-y-4 text-sm">
-										{openQuestions.map((question, index) => (
-											<OpenQuestionItem
-												key={`${question.openQuestion}:${index}`}
-												question={question}
-											/>
-										))}
-									</ul>
-								</Section>
-							)}
-							{(hasText(record.explanation) || problems.length > 0 || openQuestions.length > 0) && (
-								<WrittenByHephaestusNote />
-							)}
-							{/* A not met result's passages are its problems'. Its own section stands only when it
-						    cites something of its own, or when nothing else on the sheet would say that
-						    nothing was quoted. Hidden evidence is neither: the server sends none of it. A
-						    readable result without evidence had it withheld, such as by a person's erasure,
-						    which is not a claim that nothing was quoted. A Does not apply proven by its
-						    Applies when check quotes nothing: its explanation is its reason, so no section
-						    says that nothing was quoted. */}
-							<EvidenceSection result={record} />
-							{/* Only what the record holds: none listed is no claim that none was written. */}
-							{record.feedback.length > 0 && (
-								<Section level={4} size="sm" title="Feedback">
-									<ResultFeedback feedback={record.feedback} />
-								</Section>
-							)}
-						</div>
-					</SheetSection>
-
 					<SheetTechnical
+						defaultOpen={false}
 						foldKey={levelFoldKey("result", "technical")}
 						facts={[
 							{ label: "Observation ID", value: <code>{record.id}</code>, copy: record.id },
@@ -263,10 +294,9 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 										? "—"
 										: String(record.practiceVersionNumber),
 							},
-							{
-								label: "Version",
-								value: record.itemVersion === null ? "—" : <code>{record.itemVersion}</code>,
-							},
+							...(!record.evidenceHidden && record.itemVersion !== null
+								? [{ label: "Version", value: <code>{record.itemVersion}</code> }]
+								: []),
 							{ label: "Currentness", value: <code>{record.currentness}</code> },
 						]}
 					/>
@@ -274,10 +304,18 @@ export function ResultLevel({ nested, path, result: state, marks }: ResultLevelP
 			</DrawerBody>
 			{/* Keyed, so marking or unmarking keeps its trigger, and with it the focus the popover gives back. */}
 			<DrawerFooter>
-				{incorrect === undefined && (
-					<MarkPopover key="ACCEPTED" kind="ACCEPTED" active={accepted} marks={marks} />
-				)}
-				<MarkPopover key="INCORRECT" kind="INCORRECT" active={incorrect} marks={marks} />
+				<fieldset className="min-w-0">
+					<legend className="mb-2 text-sm text-muted-foreground">
+						Observation from {formatDate(record.recordedAt)}
+						{problems.length > 1 && <> · All {problems.length} problems</>}
+					</legend>
+					<div className="flex flex-wrap gap-2">
+						{incorrect === undefined && (
+							<MarkPopover key="ACCEPTED" kind="ACCEPTED" active={accepted} marks={marks} />
+						)}
+						<MarkPopover key="INCORRECT" kind="INCORRECT" active={incorrect} marks={marks} />
+					</div>
+				</fieldset>
 			</DrawerFooter>
 		</EvidenceOrigin>
 	);
@@ -342,8 +380,15 @@ function ResultFeedback({ feedback }: { feedback: readonly ReviewBoundFeedback[]
 						>
 							{destination}
 						</DetailStackLink>
-						<StatusBadge def={delivery} />
 						{withdrawal !== undefined && <StatusBadge def={withdrawal} />}
+						{withdrawal !== undefined && entry.state === "DELIVERED" ? (
+							<span className="text-xs text-muted-foreground">
+								Previously {delivery.label.toLowerCase()}
+								{entry.deliveredAt && ` on ${formatDate(entry.deliveredAt)}`}
+							</span>
+						) : (
+							<StatusBadge def={delivery} />
+						)}
 					</li>
 				);
 			})}

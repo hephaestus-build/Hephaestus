@@ -32,23 +32,23 @@ export interface ProblemCardProps {
 	open?: DetailStackEntry;
 	/** Its place in the list, shown in a small circle before the summary where the list numbers them. */
 	number?: number;
-	/** Emphasize the explanation and separate the next step from the evidence. */
-	emphasized?: boolean;
+	/** Advice from an outdated or disputed review stays in the record. */
+	originalSuggestion?: boolean;
 }
 
-/** One problem under a Not met result: its severity, summary, explanation, evidence and next step. */
+/** One problem under a Not met result: its severity, summary, evidence, explanation and suggestion. */
 export function ProblemCard({
 	problem,
 	evidence,
 	open,
 	number,
-	emphasized = false,
+	originalSuggestion = false,
 }: ProblemCardProps) {
 	const full = "citations" in problem ? problem : undefined;
 	const summary = problem.summary.trim();
 	return (
-		<div className="flex min-w-0 flex-col gap-2 rounded-xl border bg-background p-3">
-			<div className="flex flex-wrap items-start gap-2">
+		<div className="flex min-w-0 flex-col gap-3">
+			<div className="flex flex-wrap items-baseline gap-2">
 				{number !== undefined && (
 					// The list is an `ol`, so a screen reader counts it already. The number leads in its
 					// circle, then the severity, then the summary: "1 Major The caching change hides…".
@@ -63,7 +63,7 @@ export function ProblemCard({
 				{/* The severity, from the same registry on every surface: the operator ranks problems by it,
 				    and the developer reads which problem blocks the work and which is a small gap. */}
 				<StatusBadge def={definitionFor(SEVERITY_DEFS, problem.severity)} />
-				<p className="min-w-0 flex-1 basis-48 text-sm font-medium text-pretty break-words">
+				<p className="min-w-0 flex-1 basis-48 text-sm font-semibold text-pretty wrap-anywhere">
 					{open === undefined ? (
 						summary
 					) : (
@@ -73,23 +73,16 @@ export function ProblemCard({
 					)}
 				</p>
 			</div>
-			{hasText(full?.explanation) && (
-				<ProblemProse emphasized={emphasized}>{full.explanation}</ProblemProse>
-			)}
 			{evidence}
+			{hasText(full?.explanation) && <ProblemProse>{full.explanation}</ProblemProse>}
 			{hasText(full?.nextStep) && (
-				<div className={cn("space-y-1 text-sm", emphasized && "border-t pt-2")}>
+				<div className="space-y-1 rounded-lg bg-muted/50 p-3 text-sm">
 					{/* The feedback card's sign for what to do next, so a next step reads the same everywhere. */}
-					<p
-						className={cn(
-							"flex items-center gap-1.5",
-							emphasized ? "font-semibold text-muted-foreground" : "font-medium",
-						)}
-					>
+					<p className="flex items-center gap-1.5 font-semibold">
 						<FootprintsIcon aria-hidden className="size-3.5 shrink-0" />
-						Next step
+						{originalSuggestion ? "Original suggestion" : "Next step"}
 					</p>
-					<ProblemProse emphasized={emphasized}>{full.nextStep}</ProblemProse>
+					<ProblemProse>{full.nextStep}</ProblemProse>
 				</div>
 			)}
 		</div>
@@ -97,15 +90,9 @@ export function ProblemCard({
 }
 
 // The review writes a problem's explanation and next step in Markdown.
-function ProblemProse({ children, emphasized }: { children: string; emphasized: boolean }) {
+function ProblemProse({ children }: { children: string }) {
 	return (
-		<div
-			className={cn(
-				UNTRUSTED_MARKDOWN_PROSE,
-				"text-sm text-pretty",
-				emphasized && "text-foreground",
-			)}
-		>
+		<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "text-sm text-pretty text-foreground")}>
 			<UntrustedMarkdown>{children}</UntrustedMarkdown>
 		</div>
 	);
@@ -119,8 +106,8 @@ export interface ProblemListProps {
 	open?: (problemId: string) => DetailStackEntry;
 	/** Numbers the problems 1, 2, each in a small circle, in the order shown. */
 	numbered?: boolean;
-	/** Emphasize the explanation and next step in each problem. */
-	emphasized?: boolean;
+	/** The result is no longer current or an admin marked it incorrect. */
+	originalSuggestion?: boolean;
 }
 
 function positionOf(problem: ProblemEntry): number {
@@ -133,20 +120,20 @@ export function ProblemList({
 	evidence,
 	open,
 	numbered = false,
-	emphasized = false,
+	originalSuggestion = false,
 }: ProblemListProps) {
 	// A summary carries no position; the list read sends summaries in the recorded order already.
 	const ordered = [...problems].sort((a, b) => positionOf(a) - positionOf(b));
 	return (
-		<ol aria-label="Problems" className="flex min-w-0 flex-col gap-2">
+		<ol aria-label="Problems" className="min-w-0 divide-y">
 			{ordered.map((problem, index) => (
-				<li key={problem.id} className="min-w-0">
+				<li key={problem.id} className="min-w-0 py-5 first:pt-0 last:pb-0">
 					<ProblemCard
 						problem={problem}
 						evidence={"citations" in problem ? evidence?.(problem) : undefined}
 						open={open?.(problem.id)}
 						number={numbered ? index + 1 : undefined}
-						emphasized={emphasized}
+						originalSuggestion={originalSuggestion}
 					/>
 				</li>
 			))}
