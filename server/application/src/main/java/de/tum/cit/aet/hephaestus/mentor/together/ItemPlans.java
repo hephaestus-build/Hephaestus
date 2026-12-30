@@ -116,6 +116,10 @@ public class ItemPlans {
         if (step.arrived(id) != null) {
             return step.n();
         }
+        if (step.head.getRevision().isEmpty()) {
+            // The item was reviewed before its first push arrived here.
+            step.head.revision(revision);
+        }
         List<String> touches = new ArrayList<>();
         for (Result result : results) {
             PlanProblem known = step.problems.get(result.problem());

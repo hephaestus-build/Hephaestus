@@ -9,15 +9,12 @@ import de.tum.cit.aet.hephaestus.practices.contract.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackMode;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.practices.contract.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Finding;
+import de.tum.cit.aet.hephaestus.reviews.contract.AdmittedFindings.Findings;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted.Admitted;
 import de.tum.cit.aet.hephaestus.reviews.contract.ResultsAdmitted.ProblemNews;
-import de.tum.cit.aet.hephaestus.reviews.model.Evidence;
-import de.tum.cit.aet.hephaestus.reviews.model.Sighting;
-import de.tum.cit.aet.hephaestus.reviews.problem.SightingRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.EvidenceRepository;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
@@ -47,16 +44,11 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class AdmittedResults {
-    private static final String DIFF = "scm.pull-request.diff";
-    private static final String NEW_SIDE = "NEW";
     private static final String AUTHOR = "AUTHOR";
 
     private final ItemPlans plans;
-    private final ResultRepository results;
-    private final SightingRepository sightings;
-    private final EvidenceRepository evidence;
+    private final AdmittedFindings findings;
     private final ReviewSnapshotQuery reviews;
-    private final ReviewPracticeRepository practices;
     private final FeedbackModeQuery modes;
     private final de.tum.cit.aet.hephaestus.accounts.people.People accounts;
 
@@ -74,7 +66,8 @@ class AdmittedResults {
     private void plan(ResultsAdmitted event, Admitted result) {
         long workspaceId = event.workspaceId();
         long itemId = event.itemId();
-        FeedbackPlaces places = places(event, result);
+        Findings stored = findings.of(workspaceId, result.resultId());
+        FeedbackPlaces places = places(event, result, stored.feedbackMode());
         String person = person(result);
         boolean onWork = AUTHOR.equals(result.aboutRole()) && places.allowsOnWork();
         // Only a person who can sign in has a Mentor, so what may not stand on the work reaches nobody else.
@@ -82,9 +75,8 @@ class AdmittedResults {
                 && places.allowsUnasked(FeedbackDestination.CONVERSATION)
                 && (onWork || People.account(person) != null);
 
-        Map<UUID, Sighting> seen = sightings.findSeen(workspaceId, List.of(result.resultId())).stream()
-                .collect(Collectors.toMap(Sighting::getProblemId, Function.identity()));
-        Map<UUID, List<Where>> quotes = quotes(workspaceId, itemId, result.resultId());
+        Map<UUID, Finding> seen =
+                stored.problems().stream().collect(Collectors.toMap(Finding::problemId, Function.identity()));
         List<ItemPlans.Result> found = new ArrayList<>();
         for (ProblemNews problem : result.problems()) {
             UUID id = problem.problemId();
@@ -99,21 +91,25 @@ class AdmittedResults {
                 case REPAIRED -> found.add(ItemPlans.Result.gone(id));
                 case FIRST, AGAIN -> {
                     if (told && person != null) {
-                        Sighting sighting = seen.get(id);
+                        Finding finding = seen.get(id);
                         found.add(ItemPlans.Result.found(
                                 id,
                                 person,
                                 !onWork,
                                 serious(problem.severity()),
-                                sighting == null ? null : sighting.getStatement(),
-                                quotes.getOrDefault(id, List.of())));
+                                finding == null ? null : finding.statement(),
+                                places(finding)));
                     }
                 }
             }
         }
         if (!found.isEmpty()) {
             plans.reviewCompleted(
-                    workspaceId, itemId, "results:" + result.resultId(), revision(workspaceId, result), found);
+                    workspaceId,
+                    itemId,
+                    "results:" + result.resultId(),
+                    Objects.requireNonNullElse(stored.revision(), ""),
+                    found);
         }
     }
 
@@ -122,14 +118,12 @@ class AdmittedResults {
      * practice that stopped meanwhile, or whose comments on the work were turned off, has fewer places now. A review of
      * earlier work tells nobody.
      */
-    private FeedbackPlaces places(ResultsAdmitted event, Admitted result) {
+    private FeedbackPlaces places(ResultsAdmitted event, Admitted result, @Nullable FeedbackMode recorded) {
         FeedbackPlaces none = FeedbackPlaces.of(FeedbackMode.OFF);
         boolean earlierWork = reviews.kindAndOrigin(event.workspaceId(), event.reviewId())
                 .filter(review -> review.origin() != ReviewOrigin.BACKFILL)
                 .isEmpty();
-        boolean automatic = practices.findSealedFeedbackModes(event.workspaceId(), List.of(event.reviewId())).stream()
-                .anyMatch(one -> one.practiceId() == result.practiceId() && one.mode() == FeedbackMode.AUTOMATIC);
-        return earlierWork || !automatic
+        return earlierWork || recorded != FeedbackMode.AUTOMATIC
                 ? none
                 : modes.effectivePlaces(event.workspaceId(), List.of(result.practiceId()))
                         .getOrDefault(result.practiceId(), none);
@@ -146,30 +140,12 @@ class AdmittedResults {
         return view.active() ? People.person(view.id()) : People.toolAccount(view.id());
     }
 
-    /** The places of the quotes from the changed files of this item, for each problem. A line of the old side is not in the file. */
-    private Map<UUID, List<Where>> quotes(long workspaceId, long itemId, UUID resultId) {
-        return evidence
-                .findByWorkspaceIdAndResultIdInOrderByResultIdAscOrdinalAsc(workspaceId, List.of(resultId))
-                .stream()
-                .filter(quote -> quote.getProblemId() != null
-                        && quote.getPath() != null
-                        && quote.getFrom() != null
-                        && Objects.equals(quote.getItemId(), itemId)
-                        && DIFF.equals(quote.getSource())
-                        && NEW_SIDE.equals(quote.getSide()))
-                .collect(Collectors.groupingBy(
-                        Evidence::getProblemId,
-                        Collectors.mapping(
-                                quote -> new Where(
-                                        Objects.requireNonNull(quote.getPath()), quote.getFrom(), quote.getTo()),
-                                Collectors.toList())));
-    }
-
-    private String revision(long workspaceId, Admitted result) {
-        String revision = results.findByIdAndWorkspaceId(result.resultId(), workspaceId)
-                .orElseThrow()
-                .getRevision();
-        return revision == null ? "" : revision;
+    private static List<Where> places(@Nullable Finding finding) {
+        return finding == null
+                ? List.of()
+                : finding.lines().stream()
+                        .map(lines -> new Where(lines.path(), lines.from(), lines.to()))
+                        .toList();
     }
 
     private static boolean serious(@Nullable String severity) {
