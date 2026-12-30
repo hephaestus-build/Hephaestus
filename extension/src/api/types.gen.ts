@@ -499,7 +499,6 @@ export type AdmittedWorkDetail = {
 	item: AdmittedWorkItem;
 	omitted?: number;
 	outcome?: ActivityOutcome;
-	outline?: OutlineDetail;
 	relations: Array<WorkRelation>;
 	results?: Array<WorkResult>;
 	revision?: string;
@@ -2542,6 +2541,17 @@ export type CursorPageDtoGitLabProject = {
  */
 export type CursorPageDtoMyReview = {
 	content: Array<MyReview>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoOutlineDocumentRow = {
+	content: Array<OutlineDocumentRow>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -6086,6 +6096,37 @@ export type OutlineCollectionCandidate = {
 
 export type OutlineCollectionMirrorState = "ENABLED" | "PAUSED" | "DELETED";
 
+export type OutlineCollectionRow = {
+	/**
+	 * Whether all documents in it were read at least once
+	 */
+	complete: boolean;
+	id: string;
+	/**
+	 * Absent if Outline gave no name
+	 */
+	name?: string;
+	state: OutlineCollectionState;
+	/**
+	 * When all documents in it were last read; absent if that did not happen yet
+	 */
+	updatedAt?: string;
+};
+
+export type OutlineCollectionState = "ACTIVE" | "ARCHIVED";
+
+export type OutlineCollectionSummary = {
+	collectionId: string;
+	documents: WorkCount;
+	lastEditedAt: string;
+	quiet: WorkCount;
+	reference: VisibleReference;
+	/**
+	 * Absent as in the total
+	 */
+	unresolved?: WorkCount;
+};
+
 export type OutlineCollectionSyncStatus = "PENDING" | "COMPLETE";
 
 export type OutlineComment = {
@@ -6105,15 +6146,82 @@ export type OutlineComparison = {
 	before: string;
 };
 
-export type OutlineDetail = {
+export type OutlineDay = {
+	day: string;
+	/**
+	 * Documents with a publication or a saved revision on this day
+	 */
+	documents: WorkCount;
+};
+
+export type OutlineDocument = {
 	author?: VisibleReference;
 	collectionColor?: string;
 	collectionIcon?: string;
 	comments: Array<OutlineComment>;
+	history: Array<SourceOccurrence>;
 	publishedAt?: string;
-	revision?: string;
 	revisions: Array<OutlineRevision>;
 	text?: string;
+};
+
+export type OutlineDocumentPage = {
+	document: OutlineDocument;
+	work: WorkItemPage;
+};
+
+export type OutlineDocumentRow = {
+	author?: VisibleReference;
+	collectionId: string;
+	id: string;
+	/**
+	 * The last edit, also if its author is not shown
+	 */
+	lastEditedAt: string;
+	/**
+	 * Absent if the last edit has no author that you may see
+	 */
+	lastEditedBy?: VisibleReference;
+	/**
+	 * The document that contains it; absent at the top, and if you may not open that one
+	 */
+	parentDocumentId?: string;
+	publishedAt: string;
+	reference: VisibleReference;
+	/**
+	 * Revisions that match the filter and whose author you may see
+	 */
+	revisions: number;
+	unresolvedComments: number;
+	/**
+	 * When the oldest unresolved comment was written
+	 */
+	unresolvedSince?: string;
+};
+
+/**
+ * What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents
+ */
+export type OutlineInsights = {
+	asOf: string;
+	/**
+	 * The collections with a matching document, by name
+	 */
+	collections: Array<OutlineCollectionSummary>;
+	/**
+	 * Days in UTC with a publication or a saved revision that you may see, oldest first. An edit without a saved revision shows only in lastEditedAt
+	 */
+	days: Array<OutlineDay>;
+	documents: WorkCount;
+	/**
+	 * Documents whose last edit was before quietSince
+	 */
+	quiet: WorkCount;
+	quietSince: string;
+	/**
+	 * Documents with an unresolved comment; absent if the filter asks for documents without one
+	 */
+	unresolved?: WorkCount;
 };
 
 export type OutlineRevision = {
@@ -10935,16 +11043,13 @@ export type TimeBucketSize = "DAY" | "WEEK" | "MONTH";
 export type Tool = {
 	activities: Array<ActivityWord>;
 	/**
-	 * Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member
+	 * Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit; absent for an instance admin who is not a member
 	 */
 	connected?: boolean;
 	key: IntegrationKind;
 	name: string;
 	placeKinds: Array<PlaceKind>;
-	/**
-	 * The kinds of work that you can see of this tool
-	 */
-	workKinds: Array<WorkOption>;
+	types: Array<WorkType>;
 };
 
 export type ToolCall = {
@@ -11950,7 +12055,7 @@ export type WorkCount = {
 	before?: WorkCountBefore;
 	count: number;
 	/**
-	 * Pass unchanged to the list of work items. Its keys are sorted, so one question has one text
+	 * Pass unchanged to the list that belongs to these numbers: the list of work items, or the tool's own list for the numbers of one tool. Its keys are sorted, so one question has one text
 	 */
 	query: string;
 };
@@ -12223,6 +12328,25 @@ export type WorkItemList = {
 };
 
 /**
+ * What every tool's item has in common, for one reader
+ */
+export type WorkItemPage = {
+	/**
+	 * What the reader can ask Hephaestus to do with this work; absent if not known
+	 */
+	actions?: Array<WorkAction>;
+	asOf: string;
+	item: AdmittedWorkItem;
+	outcome?: ActivityOutcome;
+	relations: Array<WorkRelation>;
+	results?: Array<WorkResult>;
+	/**
+	 * The revision that the content of the same answer shows
+	 */
+	revision?: string;
+};
+
+/**
  * One item of work with the facts its tool shows in a list
  */
 export type WorkItemRow = {
@@ -12312,23 +12436,6 @@ export type WorkNoun = {
 	one: string;
 };
 
-export type WorkOption = {
-	events: Array<WorkEvent>;
-	group: string;
-	kind: string;
-	name: WorkNoun;
-	onWork: Array<CopyCapability>;
-	part: WorkNoun;
-	peopleRoles: Array<string>;
-	provider: IntegrationKind;
-	roles: Array<AboutRole>;
-	sources: Array<ProviderReference>;
-};
-
-export type WorkOptions = {
-	kinds: Array<WorkOption>;
-};
-
 export type WorkPerson = {
 	person: PersonRef;
 	role: "author" | "assignee" | "reviewer";
@@ -12411,6 +12518,19 @@ export type WorkSource = {
 	usable: boolean;
 };
 
+export type WorkStatus = {
+	code: string;
+	label: string;
+	/**
+	 * Whether such work is not finished
+	 */
+	open: boolean;
+	/**
+	 * Which people of the item have the next step; absent if it waits for nobody
+	 */
+	waitsFor?: WorkTypeWaitsFor;
+};
+
 export type WorkTestReport = {
 	errors: number;
 	failed: number;
@@ -12430,6 +12550,33 @@ export type WorkTestSuite = {
 	skipped: number;
 	total: number;
 };
+
+/**
+ * One type of work as its tool has it
+ */
+export type WorkType = {
+	events: Array<WorkEvent>;
+	group: string;
+	/**
+	 * The type in addresses and filters, with its tool in front
+	 */
+	key: string;
+	/**
+	 * The stored kind of the item, which tools can share
+	 */
+	kind: string;
+	name: WorkNoun;
+	onWork: Array<CopyCapability>;
+	part: WorkNoun;
+	peopleRoles: Array<string>;
+	roles: Array<AboutRole>;
+	/**
+	 * In the tool's order. An item is in at most one; empty if the type has only activity
+	 */
+	statuses: Array<WorkStatus>;
+};
+
+export type WorkTypeWaitsFor = "AUTHOR" | "REVIEWER" | "ASSIGNEE";
 
 export type Workflow = {
 	meta: WorkflowMeta;
@@ -32553,40 +32700,6 @@ export type GetUsersWithTeamsResponses = {
 export type GetUsersWithTeamsResponse =
 	GetUsersWithTeamsResponses[keyof GetUsersWithTeamsResponses];
 
-export type GetWorkOptionsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/work-options";
-};
-
-export type GetWorkOptionsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetWorkOptionsError = GetWorkOptionsErrors[keyof GetWorkOptionsErrors];
-
-export type GetWorkOptionsResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkOptions;
-};
-
-export type GetWorkOptionsResponse = GetWorkOptionsResponses[keyof GetWorkOptionsResponses];
-
 export type GetSourceActivityData = {
 	body?: never;
 	path: {
@@ -32936,6 +33049,145 @@ export type GetWorkItemResponses = {
 
 export type GetWorkItemResponse = GetWorkItemResponses[keyof GetWorkItemResponses];
 
+export type ListOutlineReadableCollectionsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/outline/collections";
+};
+
+export type ListOutlineReadableCollectionsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineReadableCollectionsError =
+	ListOutlineReadableCollectionsErrors[keyof ListOutlineReadableCollectionsErrors];
+
+export type ListOutlineReadableCollectionsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<OutlineCollectionRow>;
+};
+
+export type ListOutlineReadableCollectionsResponse =
+	ListOutlineReadableCollectionsResponses[keyof ListOutlineReadableCollectionsResponses];
+
+export type ListOutlineDocumentsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of collections
+		 */
+		collection?: Array<string>;
+		/**
+		 * who published it or saved a revision in the range: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day with a publication or a saved revision that the reader may see
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * documents without an edit since the start of this UTC day
+		 */
+		quietSince?: string;
+		/**
+		 * whether it has an unresolved comment
+		 */
+		unresolved?: boolean;
+		/**
+		 * words in the title
+		 */
+		q?: string;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/documents";
+};
+
+export type ListOutlineDocumentsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListOutlineDocumentsError =
+	ListOutlineDocumentsErrors[keyof ListOutlineDocumentsErrors];
+
+export type ListOutlineDocumentsResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoOutlineDocumentRow;
+};
+
+export type ListOutlineDocumentsResponse =
+	ListOutlineDocumentsResponses[keyof ListOutlineDocumentsResponses];
+
+export type GetOutlineDocumentData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		itemId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}";
+};
+
+export type GetOutlineDocumentErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOutlineDocumentError = GetOutlineDocumentErrors[keyof GetOutlineDocumentErrors];
+
+export type GetOutlineDocumentResponses = {
+	/**
+	 * OK
+	 */
+	200: OutlineDocumentPage;
+};
+
+export type GetOutlineDocumentResponse =
+	GetOutlineDocumentResponses[keyof GetOutlineDocumentResponses];
+
 export type GetOutlineComparisonData = {
 	body?: never;
 	path: {
@@ -32949,7 +33201,7 @@ export type GetOutlineComparisonData = {
 		from: string;
 		to: string;
 	};
-	url: "/workspaces/{workspaceSlug}/work/outline/{itemId}/comparison";
+	url: "/workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison";
 };
 
 export type GetOutlineComparisonErrors = {
@@ -32975,6 +33227,70 @@ export type GetOutlineComparisonResponses = {
 
 export type GetOutlineComparisonResponse =
 	GetOutlineComparisonResponses[keyof GetOutlineComparisonResponses];
+
+export type GetOutlineInsightsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: {
+		/**
+		 * ids of collections
+		 */
+		collection?: Array<string>;
+		/**
+		 * who published it or saved a revision in the range: keys of people, or <code>me</code>
+		 */
+		person?: Array<string>;
+		/**
+		 * the first UTC day with a publication or a saved revision that the reader may see
+		 */
+		from?: string;
+		/**
+		 * the UTC day after the last one
+		 */
+		to?: string;
+		/**
+		 * documents without an edit since the start of this UTC day
+		 */
+		quietSince?: string;
+		/**
+		 * whether it has an unresolved comment
+		 */
+		unresolved?: boolean;
+		/**
+		 * words in the title
+		 */
+		q?: string;
+	};
+	url: "/workspaces/{workspaceSlug}/work/outline/insights";
+};
+
+export type GetOutlineInsightsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetOutlineInsightsError = GetOutlineInsightsErrors[keyof GetOutlineInsightsErrors];
+
+export type GetOutlineInsightsResponses = {
+	/**
+	 * OK
+	 */
+	200: OutlineInsights;
+};
+
+export type GetOutlineInsightsResponse =
+	GetOutlineInsightsResponses[keyof GetOutlineInsightsResponses];
 
 export type GetWorkSourcesData = {
 	body?: never;

@@ -178,13 +178,17 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             write(HttpMethod.POST, "/workspaces/gitlab/projects", null),
             write(HttpMethod.POST, "/github-installations/{installationId}/claim", null));
 
-    /** A member's own Slack choices and comparisons of documents they can read. */
+    /** A member's own Slack choices, and the documents that they can read. */
     private static final List<Operation> PERSONAL = List.of(
             new Operation(
                     HttpMethod.GET,
-                    WORKSPACE + "/work/outline/{itemId}/comparison",
+                    WORKSPACE + "/work/outline/documents/{itemId}/comparison",
                     "?from=" + UNKNOWN_ID + "&to=00000000-0000-4000-8000-000000000001",
                     null),
+            read(WORKSPACE + "/work/outline/collections"),
+            read(WORKSPACE + "/work/outline/documents"),
+            read(WORKSPACE + "/work/outline/insights"),
+            read(WORKSPACE + "/work/outline/documents/{itemId}"),
             write(HttpMethod.PATCH, WORKSPACE + "/slack/me/preferences", null),
             write(HttpMethod.PUT, WORKSPACE + "/slack/me/personal-context", null),
             write(HttpMethod.DELETE, WORKSPACE + "/slack/me/personal-context", null));
@@ -269,7 +273,15 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                         : "isAuthenticated()"));
         assertThat(rulesOf(PERSONAL))
                 .isEqualTo(Map.of(
-                        "GET " + WORKSPACE + "/work/outline/{itemId}/comparison",
+                        "GET " + WORKSPACE + "/work/outline/collections",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/insights",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents/{itemId}",
+                        "@workspaceSecure.isMemberWithoutElevation()",
+                        "GET " + WORKSPACE + "/work/outline/documents/{itemId}/comparison",
                         "@workspaceSecure.isMemberWithoutElevation()",
                         "PATCH " + WORKSPACE + "/slack/me/preferences",
                         "@workspaceSecure.isMember()",

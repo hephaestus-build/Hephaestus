@@ -931,7 +931,23 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/work/outline/{itemId}/comparison",
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/collections",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents/{itemId}",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/documents/{itemId}/comparison",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/work/outline/insights",
 		"access": "internal"
 	},
 	{
@@ -1232,10 +1248,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/users",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/work-options",
 		"access": "internal"
 	},
 	{

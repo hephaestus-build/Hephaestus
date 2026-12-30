@@ -1129,9 +1129,6 @@ export const AdmittedWorkDetailSchema = {
 		outcome: {
 			$ref: "#/components/schemas/ActivityOutcome",
 		},
-		outline: {
-			$ref: "#/components/schemas/OutlineDetail",
-		},
 		relations: {
 			type: "array",
 			items: {
@@ -5035,6 +5032,24 @@ export const CursorPageDTOMyReviewSchema = {
 			type: "array",
 			items: {
 				$ref: "#/components/schemas/MyReview",
+			},
+		},
+		nextCursor: {
+			type: "string",
+			description: "Pass as cursor to read the next page; absent on the last page",
+		},
+	},
+	required: ["content"],
+} as const;
+
+export const CursorPageDTOOutlineDocumentRowSchema = {
+	type: "object",
+	description: "One page of a list that a client reads forward with a cursor",
+	properties: {
+		content: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/OutlineDocumentRow",
 			},
 		},
 		nextCursor: {
@@ -11975,6 +11990,64 @@ export const OutlineCollectionMirrorStateSchema = {
 	enum: ["ENABLED", "PAUSED", "DELETED"],
 } as const;
 
+export const OutlineCollectionRowSchema = {
+	type: "object",
+	properties: {
+		complete: {
+			type: "boolean",
+			description: "Whether all documents in it were read at least once",
+		},
+		id: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+			description: "Absent if Outline gave no name",
+		},
+		state: {
+			$ref: "#/components/schemas/OutlineCollectionState",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When all documents in it were last read; absent if that did not happen yet",
+		},
+	},
+	required: ["complete", "id", "state"],
+} as const;
+
+export const OutlineCollectionStateSchema = {
+	type: "string",
+	enum: ["ACTIVE", "ARCHIVED"],
+} as const;
+
+export const OutlineCollectionSummarySchema = {
+	type: "object",
+	properties: {
+		collectionId: {
+			type: "string",
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		lastEditedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		quiet: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		unresolved: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Absent as in the total",
+		},
+	},
+	required: ["collectionId", "documents", "lastEditedAt", "quiet", "reference"],
+} as const;
+
 export const OutlineCollectionSyncStatusSchema = {
 	type: "string",
 	enum: ["PENDING", "COMPLETE"],
@@ -12030,7 +12103,22 @@ export const OutlineComparisonSchema = {
 	required: ["after", "before"],
 } as const;
 
-export const OutlineDetailSchema = {
+export const OutlineDaySchema = {
+	type: "object",
+	properties: {
+		day: {
+			type: "string",
+			format: "date",
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Documents with a publication or a saved revision on this day",
+		},
+	},
+	required: ["day", "documents"],
+} as const;
+
+export const OutlineDocumentSchema = {
 	type: "object",
 	properties: {
 		author: {
@@ -12048,12 +12136,15 @@ export const OutlineDetailSchema = {
 				$ref: "#/components/schemas/OutlineComment",
 			},
 		},
+		history: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/SourceOccurrence",
+			},
+		},
 		publishedAt: {
 			type: "string",
 			format: "date-time",
-		},
-		revision: {
-			type: "string",
 		},
 		revisions: {
 			type: "array",
@@ -12065,7 +12156,123 @@ export const OutlineDetailSchema = {
 			type: "string",
 		},
 	},
-	required: ["comments", "revisions"],
+	required: ["comments", "history", "revisions"],
+} as const;
+
+export const OutlineDocumentPageSchema = {
+	type: "object",
+	properties: {
+		document: {
+			$ref: "#/components/schemas/OutlineDocument",
+		},
+		work: {
+			$ref: "#/components/schemas/WorkItemPage",
+		},
+	},
+	required: ["document", "work"],
+} as const;
+
+export const OutlineDocumentRowSchema = {
+	type: "object",
+	properties: {
+		author: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		collectionId: {
+			type: "string",
+		},
+		id: {
+			type: "string",
+		},
+		lastEditedAt: {
+			type: "string",
+			format: "date-time",
+			description: "The last edit, also if its author is not shown",
+		},
+		lastEditedBy: {
+			$ref: "#/components/schemas/VisibleReference",
+			description: "Absent if the last edit has no author that you may see",
+		},
+		parentDocumentId: {
+			type: "string",
+			description:
+				"The document that contains it; absent at the top, and if you may not open that one",
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		reference: {
+			$ref: "#/components/schemas/VisibleReference",
+		},
+		revisions: {
+			type: "integer",
+			format: "int32",
+			description: "Revisions that match the filter and whose author you may see",
+		},
+		unresolvedComments: {
+			type: "integer",
+			format: "int32",
+		},
+		unresolvedSince: {
+			type: "string",
+			format: "date-time",
+			description: "When the oldest unresolved comment was written",
+		},
+	},
+	required: [
+		"collectionId",
+		"id",
+		"lastEditedAt",
+		"publishedAt",
+		"reference",
+		"revisions",
+		"unresolvedComments",
+	],
+} as const;
+
+export const OutlineInsightsSchema = {
+	type: "object",
+	description:
+		"What happened to the documents that you may open and that match the filter. Each number has the query that lists exactly its documents",
+	properties: {
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		collections: {
+			type: "array",
+			description: "The collections with a matching document, by name",
+			items: {
+				$ref: "#/components/schemas/OutlineCollectionSummary",
+			},
+		},
+		days: {
+			type: "array",
+			description:
+				"Days in UTC with a publication or a saved revision that you may see, oldest first. An edit without a saved revision shows only in lastEditedAt",
+			items: {
+				$ref: "#/components/schemas/OutlineDay",
+			},
+		},
+		documents: {
+			$ref: "#/components/schemas/WorkCount",
+		},
+		quiet: {
+			$ref: "#/components/schemas/WorkCount",
+			description: "Documents whose last edit was before quietSince",
+		},
+		quietSince: {
+			type: "string",
+			format: "date",
+		},
+		unresolved: {
+			$ref: "#/components/schemas/WorkCount",
+			description:
+				"Documents with an unresolved comment; absent if the filter asks for documents without one",
+		},
+	},
+	required: ["asOf", "collections", "days", "documents", "quiet", "quietSince"],
 } as const;
 
 export const OutlineRevisionSchema = {
@@ -24567,7 +24774,7 @@ export const ToolSchema = {
 		connected: {
 			type: "boolean",
 			description:
-				"Whether you can see a place of this tool in the workspace; absent for an instance admin who is not a member",
+				"Whether your access covers a connection of this tool, or you see a place of it. You may still see no work there. False if the tool only takes work that members submit; absent for an instance admin who is not a member",
 		},
 		key: {
 			$ref: "#/components/schemas/IntegrationKind",
@@ -24581,15 +24788,14 @@ export const ToolSchema = {
 				$ref: "#/components/schemas/PlaceKind",
 			},
 		},
-		workKinds: {
+		types: {
 			type: "array",
-			description: "The kinds of work that you can see of this tool",
 			items: {
-				$ref: "#/components/schemas/WorkOption",
+				$ref: "#/components/schemas/WorkType",
 			},
 		},
 	},
-	required: ["activities", "key", "name", "placeKinds", "workKinds"],
+	required: ["activities", "key", "name", "placeKinds", "types"],
 } as const;
 
 export const ToolCallSchema = {
@@ -26453,7 +26659,7 @@ export const WorkCountSchema = {
 		query: {
 			type: "string",
 			description:
-				"Pass unchanged to the list of work items. Its keys are sorted, so one question has one text",
+				"Pass unchanged to the list that belongs to these numbers: the list of work items, or the tool's own list for the numbers of one tool. Its keys are sorted, so one question has one text",
 		},
 	},
 	required: ["count", "query"],
@@ -26885,6 +27091,47 @@ export const WorkItemListSchema = {
 	required: ["content", "hasMore"],
 } as const;
 
+export const WorkItemPageSchema = {
+	type: "object",
+	description: "What every tool's item has in common, for one reader",
+	properties: {
+		actions: {
+			type: "array",
+			description: "What the reader can ask Hephaestus to do with this work; absent if not known",
+			items: {
+				$ref: "#/components/schemas/WorkAction",
+			},
+		},
+		asOf: {
+			type: "string",
+			format: "date-time",
+		},
+		item: {
+			$ref: "#/components/schemas/AdmittedWorkItem",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ActivityOutcome",
+		},
+		relations: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkRelation",
+			},
+		},
+		results: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkResult",
+			},
+		},
+		revision: {
+			type: "string",
+			description: "The revision that the content of the same answer shows",
+		},
+	},
+	required: ["asOf", "item", "relations"],
+} as const;
+
 export const WorkItemRowSchema = {
 	type: "object",
 	description: "One item of work with the facts its tool shows in a list",
@@ -27060,82 +27307,6 @@ export const WorkNounSchema = {
 		},
 	},
 	required: ["many", "one"],
-} as const;
-
-export const WorkOptionSchema = {
-	type: "object",
-	properties: {
-		events: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkEvent",
-			},
-		},
-		group: {
-			type: "string",
-		},
-		kind: {
-			type: "string",
-		},
-		name: {
-			$ref: "#/components/schemas/WorkNoun",
-		},
-		onWork: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/CopyCapability",
-			},
-		},
-		part: {
-			$ref: "#/components/schemas/WorkNoun",
-		},
-		peopleRoles: {
-			type: "array",
-			items: {
-				type: "string",
-			},
-		},
-		provider: {
-			$ref: "#/components/schemas/IntegrationKind",
-		},
-		roles: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/AboutRole",
-			},
-		},
-		sources: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/ProviderReference",
-			},
-		},
-	},
-	required: [
-		"events",
-		"group",
-		"kind",
-		"name",
-		"onWork",
-		"part",
-		"peopleRoles",
-		"provider",
-		"roles",
-		"sources",
-	],
-} as const;
-
-export const WorkOptionsSchema = {
-	type: "object",
-	properties: {
-		kinds: {
-			type: "array",
-			items: {
-				$ref: "#/components/schemas/WorkOption",
-			},
-		},
-	},
-	required: ["kinds"],
 } as const;
 
 export const WorkPersonSchema = {
@@ -27323,6 +27494,27 @@ export const WorkSourceSchema = {
 	required: ["active", "failed", "ready", "reference", "selected", "usable"],
 } as const;
 
+export const WorkStatusSchema = {
+	type: "object",
+	properties: {
+		code: {
+			type: "string",
+		},
+		label: {
+			type: "string",
+		},
+		open: {
+			type: "boolean",
+			description: "Whether such work is not finished",
+		},
+		waitsFor: {
+			$ref: "#/components/schemas/WorkTypeWaitsFor",
+			description: "Which people of the item have the next step; absent if it waits for nobody",
+		},
+	},
+	required: ["code", "label", "open"],
+} as const;
+
 export const WorkTestReportSchema = {
 	type: "object",
 	properties: {
@@ -27390,6 +27582,80 @@ export const WorkTestSuiteSchema = {
 		},
 	},
 	required: ["errors", "failed", "name", "passed", "skipped", "total"],
+} as const;
+
+export const WorkTypeSchema = {
+	type: "object",
+	description: "One type of work as its tool has it",
+	properties: {
+		events: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/WorkEvent",
+			},
+		},
+		group: {
+			type: "string",
+		},
+		key: {
+			type: "string",
+			description: "The type in addresses and filters, with its tool in front",
+			example: "gitlab.merge_request",
+		},
+		kind: {
+			type: "string",
+			description: "The stored kind of the item, which tools can share",
+		},
+		name: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		onWork: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CopyCapability",
+			},
+		},
+		part: {
+			$ref: "#/components/schemas/WorkNoun",
+		},
+		peopleRoles: {
+			type: "array",
+			items: {
+				type: "string",
+			},
+		},
+		roles: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/AboutRole",
+			},
+		},
+		statuses: {
+			type: "array",
+			description:
+				"In the tool's order. An item is in at most one; empty if the type has only activity",
+			items: {
+				$ref: "#/components/schemas/WorkStatus",
+			},
+		},
+	},
+	required: [
+		"events",
+		"group",
+		"key",
+		"kind",
+		"name",
+		"onWork",
+		"part",
+		"peopleRoles",
+		"roles",
+		"statuses",
+	],
+} as const;
+
+export const WorkTypeWaitsForSchema = {
+	type: "string",
+	enum: ["AUTHOR", "REVIEWER", "ASSIGNEE"],
 } as const;
 
 export const WorkflowSchema = {

@@ -411,7 +411,7 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[*].key")).containsSubsequence("GITHUB", "GITLAB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
         assertThat(keys(tools, "$[*].connected")).isEmpty();
-        assertThat(keys(tools, "$[*].workKinds[*]")).isEmpty();
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request");
         assertThat(elevations(instanceAdmin)).isOne();
 
         jdbc.update("UPDATE workspace SET admin_passkey_required = TRUE WHERE id = ?", workspace.getId());
@@ -543,7 +543,22 @@ class PeopleControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(keys(tools, "$[?(@.connected==true)].key")).containsExactly("GITHUB");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].name")).containsExactly("GitHub");
         assertThat(keys(tools, "$[?(@.key=='GITHUB')].placeKinds[*].code")).contains("TEAM", "REPOSITORY");
-        assertThat(keys(tools, "$[?(@.key=='GITHUB')].workKinds[*].kind")).isNotEmpty();
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[*].key")).contains("github.pull_request", "github.issue");
+        assertThat(keys(tools, "$[?(@.key=='GITHUB')].types[?(@.key=='github.issue')].statuses[?(@.open==true)].code"))
+                .containsExactly("no_reply", "open");
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldGiveTheToolOfAPlaceAlsoToAReaderWhoCanOpenNoWork() {
+        jdbc.update("DELETE FROM repository_collaborator WHERE repository_id = ?", readable.getId());
+        teamMemberships.save(new TeamMembership(team, reader, TeamMembership.Role.MEMBER));
+
+        assertThat(keys(read("/places", as(reader)), "$[*].key"))
+                .contains(key(team))
+                .doesNotContain(key(readable));
+        assertThat(keys(read("/tools", as(reader)), "$[?(@.connected==true)].key"))
+                .containsExactly("GITHUB");
     }
 
     @Test

@@ -16,7 +16,8 @@ import type {
 	GitHubDetail,
 	GitLabDetail,
 	LabelInfo,
-	OutlineDetail,
+	OutlineDocument,
+	OutlineDocumentPage,
 	ProviderPlace,
 	ProviderReference,
 	RepositoryInfo,
@@ -702,7 +703,7 @@ function slackDiscussion(world: World, item: WorldItem): WorkDiscussion {
 	};
 }
 
-function outlineDetail(world: World, item: WorldItem): OutlineDetail {
+function outlineDocument(world: World, item: WorldItem): OutlineDocument {
 	const random = createRandom(world.seed).fork(`document:${item.id}`);
 	const events = eventsOf(world, item.id);
 	const person = (event: WorldEvent) =>
@@ -715,7 +716,7 @@ function outlineDetail(world: World, item: WorldItem): OutlineDetail {
 				? undefined
 				: personReference(findPerson(world, item.authorId), "OUTLINE"),
 		publishedAt: events.find((event) => event.kind === "PUBLISHED")?.at,
-		revision: `${item.id}-r${item.commits}`,
+		history: events.slice(-200).map((event) => occurrence(world, item, event)),
 		revisions: events
 			.filter((event) => event.kind === "REVISED")
 			.map((event, index) => ({
@@ -855,8 +856,23 @@ export function workDetail(world: World, item: WorldItem): AdmittedWorkDetail {
 		github: scm && item.tool === "GITHUB" ? scmDetail(world, item) : undefined,
 		gitlab: scm && item.tool === "GITLAB" ? gitLabDetail(world, item) : undefined,
 		discussion: item.kind === "chat.thread" ? slackDiscussion(world, item) : undefined,
-		outline: item.kind === "docs.document" ? outlineDetail(world, item) : undefined,
 		figma: item.kind === "design.board" ? figJamDetail(world, item) : undefined,
+	};
+}
+
+/** The read of one readable document at its tool's own address. */
+export function documentPage(world: World, item: WorldItem): OutlineDocumentPage {
+	const { asOf, item: admitted, relations, outcome, results } = workDetail(world, item);
+	return {
+		work: {
+			asOf,
+			item: admitted,
+			revision: `${item.id}-r${item.commits}`,
+			relations,
+			outcome,
+			results,
+		},
+		document: outlineDocument(world, item),
 	};
 }
 

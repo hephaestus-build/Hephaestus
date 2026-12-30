@@ -1,10 +1,9 @@
-import { createElement, lazy } from "react";
+import { lazy } from "react";
 import {
 	nativeViews,
 	type Glyph,
 	type NativeActivity,
 	type Artwork,
-	type ItemParts,
 	type NativeState,
 } from "@/integrations/define-integration";
 import {
@@ -22,8 +21,6 @@ import {
 	QuestionMark,
 	Trash,
 } from "@/integrations/outline/foundations/glyphs";
-import { isAvailableReference } from "@/lib/item-reference";
-import { passageUnder } from "./components/passages";
 import { tool } from "./tool";
 import { activityNouns } from "./vocabulary";
 import styles from "@/integrations/outline/foundations/Colors.module.css";
@@ -71,60 +68,11 @@ export const documentStates = {
 
 const states = new Map<string, NativeState>(Object.entries(documentStates));
 
-const WorkPage = lazy(async () => {
-	const page = await import("./components/WorkPage");
-	return { default: page.WorkPage };
-});
-
-const DocumentPassage = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.DocumentPassage };
-});
-
-const DocumentRevisions = lazy(async () => {
-	const content = await import("./components/WorkContent");
-	return { default: content.DocumentRevisions };
-});
-
 export const adapter = {
 	sourceSummary: lazy(async () => {
 		const { SourceSummary } = await import("./components/SourceSummary");
 		return { default: SourceSummary };
 	}),
-	workDetail({ outline, item }, level) {
-		if (!outline || !isAvailableReference(item.reference)) {
-			return;
-		}
-		const { origin } = item.reference;
-		const revisions = outline.revisions.filter(
-			({ author }) =>
-				isAvailableReference(author) &&
-				author.origin.sourceKey === origin.sourceKey &&
-				author.origin.provider === origin.provider,
-		);
-		return {
-			historyDetails:
-				revisions.length > 0
-					? createElement(DocumentRevisions, { revisions, level, itemId: item.id })
-					: undefined,
-			renderItem: (parts: ItemParts) => createElement(WorkPage, { ...parts, detail: outline }),
-			// `passage:<heading>` is one heading and the text under it.
-			renderPart(anchor: string, parts: ItemParts) {
-				const blocks = anchor.startsWith("passage:")
-					? passageUnder(outline.text ?? "", anchor.slice("passage:".length))
-					: undefined;
-				return (
-					blocks &&
-					createElement(DocumentPassage, {
-						blocks,
-						level: parts.level,
-						documentText: outline.text ?? "",
-						review: parts.review,
-					})
-				);
-			},
-		};
-	},
 	...tool,
 	activity: (kind: string) => activities.get(kind),
 	...nativeViews(async () => import("@/integrations/outline/items/document/Preview")),

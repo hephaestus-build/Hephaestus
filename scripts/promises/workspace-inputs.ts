@@ -205,9 +205,10 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 /** Inputs that name a thing which no test here can make yet, by the reason. This is work that is left. */
 const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 	"The server of this suite runs without Outline.": [
+		"collection",
 		"nativeId",
-		"GET /work/outline/{itemId}/comparison from",
-		"GET /work/outline/{itemId}/comparison to",
+		"GET /work/outline/documents/{itemId}/comparison from",
+		"GET /work/outline/documents/{itemId}/comparison to",
 	],
 	"No test connects a Slack channel yet.": ["slackChannelId", "slackChannelIds"],
 	"Only an event of a provider that the server could not process leaves one behind.": [
@@ -231,7 +232,7 @@ const NOT_COVERED: Readonly<Record<string, readonly string[]>> = {
 export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 	"The person has no activity at the provider.": /\/activity\/people\/\{userId\}\S* path userId$/u,
 	"The workspace has no Outline connection or document revisions.":
-		/\/work\/outline\/\{itemId\}\/comparison path itemId$/u,
+		/\/work\/outline\/documents\/\{itemId\}(?:\/comparison)? path itemId$/u,
 	"The connection of the workspace is to another tool, and only the tool of the address answers there.":
 		/\/connections\/\{connectionId\}\/collections\S* path connectionId$/u,
 	"A general review comment has no inline discussion to open for the problem.":
