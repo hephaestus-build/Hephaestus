@@ -47,7 +47,6 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         workspace = Objects.requireNonNull(scenario.workspace().getId());
         first = Objects.requireNonNull(scenario.account().getId());
@@ -92,7 +91,8 @@ class ExpectationsIntegrationTest extends BaseIntegrationTest {
     }
 
     private long stored() {
-        return Objects.requireNonNull(owner.queryForObject("SELECT count(*) FROM case_expectation", Long.class));
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM case_expectation WHERE case_id=?", Long.class, work.caseId()));
     }
 
     @Test
