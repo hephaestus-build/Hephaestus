@@ -1,6 +1,5 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link, useSearch } from "@tanstack/react-router";
-import { Maximize2Icon } from "lucide-react";
 import { type ReactElement, type ReactNode, useState } from "react";
 
 import { getWorkItemOptions } from "@/api/@tanstack/react-query.gen";
@@ -255,19 +254,13 @@ function ItemLevel({
 				step={step}
 				actions={
 					<LevelActions
-						actions={[
-							{
-								label: "Open as page",
-								icon: Maximize2Icon,
-								render: (
-									<Link
-										to="/w/$workspaceSlug/work/items/$itemId"
-										params={{ workspaceSlug, itemId }}
-										hash={part === undefined ? undefined : encodeURI(part).replaceAll("#", "%23")}
-									/>
-								),
-							},
-						]}
+						page={
+							<Link
+								to="/w/$workspaceSlug/work/items/$itemId"
+								params={{ workspaceSlug, itemId }}
+								hash={part === undefined ? undefined : encodeURI(part).replaceAll("#", "%23")}
+							/>
+						}
 					/>
 				}
 			/>

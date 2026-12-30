@@ -1,4 +1,3 @@
-import { BriefcaseBusinessIcon, FilterIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import type { LevelPath } from "@/components/patterns/details/drawer/DetailPath";
 import { LevelHeader } from "@/components/patterns/details/drawer/LevelHeader";
@@ -95,23 +94,18 @@ export function PlaceDrawer({
 				parents={parents}
 				actions={
 					<LevelActions
+						work={
+							<a
+								href={workAddress(workspaceSlug, { place: place.key })}
+								aria-label={`Work in ${place.name}`}
+							/>
+						}
+						only={{ kind: kind.toLowerCase(), onSelect: () => onSelect(place.key) }}
 						tool={
 							place.href === undefined
 								? undefined
 								: { href: place.href, name: place.tool.name, mark: place.tool.mark }
 						}
-						actions={[
-							{
-								label: `Show only this ${kind.toLowerCase()}`,
-								icon: FilterIcon,
-								onSelect: () => onSelect(place.key),
-							},
-							{
-								label: `Work in ${place.name}`,
-								icon: BriefcaseBusinessIcon,
-								render: <a href={workAddress(workspaceSlug, { place: place.key })} />,
-							},
-						]}
 					/>
 				}
 			/>
