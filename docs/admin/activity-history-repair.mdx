@@ -56,17 +56,20 @@ After the backfill, request a new review of that work. Existing results do not c
    ```sql
    SELECT id, slug FROM workspace WHERE slug = '<workspace slug>';
 
-   SELECT r.id, r.name_with_owner, p.type, p.server_url
+   SELECT r.id, m.connection_id, r.name_with_owner, p.type, p.server_url
    FROM repository r JOIN identity_provider p ON p.id = r.provider_id
-   WHERE r.name_with_owner = '<owner/repo>';
+   JOIN repository_to_monitor m ON m.provider_id = r.provider_id AND m.native_id = r.native_id
+   JOIN workspace w ON w.id = m.workspace_id
+   WHERE w.slug = '<workspace slug>' AND r.name_with_owner = '<owner/repo>';
    ```
 
-   If the repository name exists on more than one provider instance, use the row of the workspace's provider.
+   Use the row for the connection that started the backfill.
 
 2. Run the read-only checks with those IDs:
 
    ```sql
    \set workspace_id <workspace id>
+   \set connection_id <connection id>
    \set repository_id <repository id>
 
    BEGIN READ ONLY;
@@ -75,7 +78,7 @@ After the backfill, request a new review of that work. Existing results do not c
           m.backfill_last_run_at, m.backfill_repair_provider_count,
           m.historical_backfill_sync_error
    FROM repository_to_monitor m
-   WHERE m.workspace_id = :workspace_id;
+   WHERE m.workspace_id = :workspace_id AND m.connection_id = :connection_id;
 
    SELECT i.issue_type, count(*) AS stored_rows,
           count(*) FILTER (WHERE i.deleted_at IS NULL) AS live_rows,
@@ -92,7 +95,7 @@ After the backfill, request a new review of that work. Existing results do not c
 
    SELECT event_type, count(*), min(occurred_at)
    FROM activity_event
-   WHERE workspace_id = :workspace_id AND repository_id = :repository_id
+   WHERE workspace_id = :workspace_id AND repository_id = :repository_id AND connection_id = :connection_id
    GROUP BY event_type
    ORDER BY event_type;
 

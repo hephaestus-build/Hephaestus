@@ -102,7 +102,6 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) A change is judged against the advisory snapshot that it pins, and a release against the newest advisories.
 - [0191](0191-each-area-of-the-webapp-has-its-own-folder-and-areas-do-not-import-each-other.md) Each area of the webapp has its own folder, and areas do not import each other.
 - [0193](0193-reviews-judges-the-mentor-speaks-and-delivery-acts.md) Reviews judges, the Mentor speaks, and Delivery acts.
-- [0194](0194-a-workspace-has-one-source-control-tool-at-a-time.md) A workspace has one source-control tool at a time.
 - [0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) One starting schema at 1.0.0-rc.31 replaces the released changelogs before it.
 - [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes.
 - [0198](0198-the-server-has-ten-modules-and-each-rule-has-one-owner.md) Each rule has one owner in the ten-module design. The borders close in stages.
@@ -111,6 +110,8 @@ For a proposal with an implementation, the entry covers the part in use. The pro
 - [0201](0201-the-overview-shows-the-work-first-and-gives-nobody-a-position.md) The overview shows the work first and gives nobody a position.
 - [0202](0202-admins-see-what-hephaestus-does-and-only-a-conversation-with-the-mentor-is-private.md) Admins see what Hephaestus does, and only a conversation with the Mentor is private.
 - [0203](0203-a-review-is-one-workflow-file-and-the-server-refuses-only-rights-identity-shape-and-false-quotes.md) A review is one workflow file, and the server refuses only rights, identity, shape and false quotes.
+
+- [0204](0204-each-code-import-belongs-to-one-connection.md) Each code import belongs to one connection.
 
 ### Not built yet
 
@@ -143,6 +144,8 @@ Later decisions replaced these designs. Check the point below before you remove 
 - [0055](0055-practice-scripts-use-one-result-contract.md) Why an invalid script never falls back to the built-in one, and why a script has no model credential.
 - [0068](0068-reviews-and-heph-run-on-one-agent-runtime.md) Attempt signing keys, rotation and revocation.
 - [0102](0102-sync-status-hints-use-postgresql-notifications.md) Why each PostgreSQL listener keeps its own connection, and why no broker returns.
+
+- [0194](0194-a-workspace-has-one-source-control-tool-at-a-time.md) Why repository access must name its connection.
 
 ## These are repo-only, not on the docs site
 

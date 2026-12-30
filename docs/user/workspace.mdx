@@ -13,13 +13,14 @@ To change your own notifications or AI choice, open [your settings](./user-setti
 Each setting on this page applies only to its own workspace.
 Members can belong to several workspaces and [switch between them](./getting-started#switch-workspaces).
 
-A workspace connects to GitHub or GitLab in one of two ways:
+A workspace can use GitHub and GitLab together.
 
-- A **GitHub App** workspace mirrors the repositories, members, and teams that the Hephaestus GitHub App can see.
-- A **token-managed** workspace uses an access token. A workspace admin chooses the monitored repositories.
+- A **GitHub App** installation gives Hephaestus access to the repositories you choose.
+- For a connection that uses an access token, a workspace admin chooses the repositories to monitor.
 
-A workspace cannot connect to GitHub and GitLab at the same time.
-If your team has code on both GitHub and GitLab, create a workspace for each.
+Under **Admin → Integrations**, you can add another GitHub installation or GitLab group.
+Choose the account before you change which repositories to follow.
+Adding a code source does not change who belongs to the workspace.
 
 ## Create a workspace
 
@@ -31,7 +32,7 @@ To start without GitHub or GitLab, select **Create workspace**, then **Start wit
 Enter a display name and check the short name in the workspace address.
 Select **Create workspace**. You become the owner.
 You can invite people and connect Slack or Outline.
-If you need GitHub or GitLab, create a workspace with that provider.
+You can add GitHub or GitLab later under **Admin → Integrations**.
 
 For GitHub:
 
@@ -60,11 +61,11 @@ Before the token expires, Hephaestus rotates it, which needs the **api** or **se
 A rotation revokes the old token at once, so use the token only for this workspace.
 If another workspace already uses the token, Hephaestus refuses it.
 
-The workspace belongs to that GitLab account.
+The connection belongs to that GitLab group.
 With **All projects**, the workspace monitors every project of the group and its subgroups, including projects added later.
 With **Selected projects**, it monitors only the projects that you chose.
 
-The choice also decides who becomes a member.
+When you create the workspace with this group, the choice also decides who becomes a member.
 With **All projects**, members come from the whole group.
 With **Selected projects**, a person becomes a member with Reporter access or higher to a chosen project, or to a subgroup that contains it.
 Access through the whole group, or a group above it, is not enough.
