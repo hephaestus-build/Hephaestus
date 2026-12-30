@@ -48,8 +48,9 @@ export const Default = meta.story({
 
 /** A list of one place does not repeat the place on each row. */
 export const InPlace = meta.story({
-	args: { hidePlace: true },
+	args: { hidePlace: true, hideTime: true },
 	play: async ({ canvas }) => {
+		await expect(canvas.queryByText(/^Active/u)).toBeNull();
 		await expect(canvas.queryByText("Field guides")).toBeNull();
 	},
 });

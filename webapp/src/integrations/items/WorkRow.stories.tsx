@@ -49,6 +49,7 @@ export const Default = meta.story({
 		await expect(await canvas.findByText("Review requested")).toBeVisible();
 		await expect(canvas.getByText("Checks failing")).toBeVisible();
 		await expect(canvas.getByText("atlas/web#18")).toBeVisible();
+		await expect(canvas.getByText(/^Updated/u)).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Save the last stop" })).toHaveAttribute(
 			"href",
 			"#work-change-18",
@@ -58,10 +59,15 @@ export const Default = meta.story({
 	},
 });
 export const InRepository = meta.story({
-	args: { hidePlace: true, item: { ...change, reviewDecision: "CHANGES_REQUESTED" } },
+	args: {
+		hideTime: true,
+		hidePlace: true,
+		item: { ...change, reviewDecision: "CHANGES_REQUESTED" },
+	},
 	play: async ({ canvas }) => {
 		await expect(await canvas.findByText("Changes requested")).toBeVisible();
 		await expect(canvas.getByText("#18")).toBeVisible();
+		await expect(canvas.queryByText(/^Updated/u)).toBeNull();
 		await expect(canvas.queryByText(/atlas\/web/u)).toBeNull();
 	},
 });

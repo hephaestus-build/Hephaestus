@@ -77,7 +77,7 @@ export function SourceSummary(props: SourceSummaryProps) {
 								<Face person={editor} />
 							</span>
 						)}
-						{last && (
+						{props.hideTime !== true && last && (
 							<span>
 								Active <Timestamp at={last} now={now} />
 							</span>

@@ -25,6 +25,8 @@ export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" 
 	itemId?: string | null;
 	/** The list or the group around the row already names the place. */
 	hidePlace?: boolean;
+	/** The list has a separate time column. */
+	hideTime?: boolean;
 	/** What this list adds to the row: a reason, an event, an action. */
 	aside?: ReactNode;
 }
