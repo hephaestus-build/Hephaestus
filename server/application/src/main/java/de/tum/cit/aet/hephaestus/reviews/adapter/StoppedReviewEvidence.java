@@ -161,6 +161,7 @@ public final class StoppedReviewEvidence implements LegacyReviewEvidence {
 
     private record Job(
             Instant expiry,
+            int remaining,
             @Nullable String output,
             @Nullable String capture) {}
 
@@ -169,22 +170,35 @@ public final class StoppedReviewEvidence implements LegacyReviewEvidence {
         if (copy.calibration()) return Optional.empty();
         var job = jdbc.queryForObject(
                 """
-            SELECT completed_at,
-                CASE WHEN evidence_copy_id=? THEN output::text END,
-                CASE WHEN evidence_copy_id=? THEN capture::text END
-            FROM review_job WHERE workspace_id=? AND id=? AND review_id=?
+            SELECT completed_at, bytes,
+                   CASE WHEN bytes<=? THEN output END, CASE WHEN bytes<=? THEN capture END
+            FROM (
+                SELECT completed_at,output,capture,
+                       coalesce(octet_length(output),0)::bigint + coalesce(octet_length(capture),0) AS bytes
+                FROM (
+                    SELECT completed_at, CASE WHEN evidence_copy_id=? THEN output::text END AS output,
+                           CASE WHEN evidence_copy_id=? THEN capture::text END AS capture
+                    FROM review_job WHERE workspace_id=? AND id=? AND review_id=?
+                ) current_copy
+            ) bounded
             """,
                 (rs, n) -> {
                     var completed = rs.getTimestamp(1);
                     if (completed == null) return null;
-                    return new Job(completed.toInstant().plus(payloadRetention), rs.getString(2), rs.getString(3));
+                    var expiry = completed.toInstant().plus(payloadRetention);
+                    if (!expiry.isAfter(Instant.now())) return null;
+                    long bytes = rs.getLong(2);
+                    require(bytes <= limit);
+                    return new Job(expiry, limit - Math.toIntExact(bytes), rs.getString(3), rs.getString(4));
                 },
+                limit,
+                limit,
                 copy.id(),
                 copy.id(),
                 workspace,
                 copy.job(),
                 copy.review());
-        if (job == null || !job.expiry().isAfter(Instant.now())) return Optional.empty();
+        if (job == null) return Optional.empty();
         var steps = new TreeMap<UUID, String>();
         jdbc.query(
                 """
@@ -199,7 +213,7 @@ public final class StoppedReviewEvidence implements LegacyReviewEvidence {
                                     Objects.requireNonNull(content))
                             == null);
                 },
-                limit,
+                job.remaining(),
                 workspace,
                 copy.job(),
                 copy.id());

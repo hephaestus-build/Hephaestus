@@ -212,11 +212,8 @@ class StoppedEvidenceImportTest {
         try (var connection = DriverManager.getConnection(db.jdbcUrl(), db.username(), db.password())) {
             var jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
             var objects = mock(EvidenceObjects.class);
-            var importer = new StoppedEvidenceImport(
-                    connection,
-                    objects,
-                    new StoppedReviewEvidence(connection, Duration.ofDays(3)),
-                    new StoppedConnections(connection));
+            var reviews = new StoppedReviewEvidence(connection, Duration.ofDays(3));
+            var importer = new StoppedEvidenceImport(connection, objects, reviews, new StoppedConnections(connection));
             jdbc.execute("SELECT pg_advisory_lock(" + MaintenanceBarrier.MIGRATION_LOCK + ")");
             seed(jdbc);
             var first = new UUID(0, 1);
@@ -226,7 +223,9 @@ class StoppedEvidenceImportTest {
             var review = Objects.requireNonNull(jdbc.queryForObject("SELECT review_id FROM review_job", UUID.class));
             var completed = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.SECONDS);
             jdbc.update("""
-                UPDATE review_job SET evidence_copy_id=?,completed_at=?,output='{"out":1}',capture='{"input":2,"feedbackReaders":{"reader":{"person":15}}}'
+                UPDATE review_job SET evidence_copy_id=?,completed_at=?,output='{"out":1}',
+                    capture='{"sourceSummary":{"sources":[{"kind":"test.source","state":{"availability":"UNAVAILABLE"}}]},
+                        "feedbackReaders":{"reader":{"person":15}}}'
                 """, current, Timestamp.from(completed));
             jdbc.update("""
                 INSERT INTO review_step VALUES(7,?,?,?,'{"retained":true}',15,NULL,NULL),
@@ -234,6 +233,14 @@ class StoppedEvidenceImportTest {
                 """, step, job, current, job, current);
             jdbc.update(
                     "UPDATE person_evidence_copy SET payload=jsonb_set(payload,'{repositories}','[3]') WHERE workspace_id=7");
+            var copy = reviews.copies(7).stream()
+                    .filter(row -> row.id().equals(current))
+                    .findFirst()
+                    .orElseThrow();
+            int jobBytes = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT octet_length(output::text) + octet_length(capture::text) FROM review_job", Integer.class));
+            assertThatThrownBy(() -> reviews.trace(7, copy, jobBytes - 1)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> reviews.trace(7, copy, jobBytes)).isInstanceOf(IllegalArgumentException.class);
             var bytes = new HashMap<UUID, byte[]>();
             when(objects.put(anyLong(), any(), any())).thenAnswer(call -> {
                 bytes.put(call.getArgument(1), call.getArgument(2));
