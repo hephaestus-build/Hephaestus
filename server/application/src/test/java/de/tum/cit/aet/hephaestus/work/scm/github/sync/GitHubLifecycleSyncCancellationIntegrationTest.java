@@ -448,7 +448,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 })
                 .doNothing()
                 .when(pullRequests)
-                .readUnknownCounts(workspace.getId(), first);
+                .rereadPullRequests(workspace.getId(), first);
 
         run.start(waitingOnly);
 
@@ -549,7 +549,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                     return null;
                 })
                 .when(pullRequests)
-                .readUnknownCounts(eq(workspace.getId()), any());
+                .rereadPullRequests(eq(workspace.getId()), any());
 
         run.start(waitingOnly);
 

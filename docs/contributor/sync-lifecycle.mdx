@@ -75,9 +75,14 @@ The commit, line and file counts of a pull or merge request describe one diff:
 Reviews, conversations and practice workflows leave out a count that is not known.
 
 A GitHub sync first reads the changed pull requests of a repository.
-After a complete pass, it tries to read up to 20 live ones with unknown counts again by number.
-It does this also when no pull request changed since the last sync.
-It chooses them at random, so those whose read always fails do not keep the others out. A critical rate limit stops it.
+After a complete pass, it reads up to 20 live pull requests again by number.
+It selects pull requests with unknown counts and open pull requests with pending, failed or canceled checks.
+It chooses them at random, so those whose read always fails do not keep the others out.
+A critical rate limit stops it.
+
+A single successful suite cannot confirm that all checks passed.
+If the webhook cannot read the combined result, the sync can read it even when the pull request did not change.
+If the webhook cannot store the result, the inbox retries the event.
 
 After a page of issues or merge requests, a GitLab sync saves the cursor of the next page on the monitor.
 If it cannot store an item, it first saves its number in `gitlab_item_retry` and reports a warning.
@@ -970,7 +975,7 @@ Thus, an earlier read or delayed webhook cannot restore a state GitLab has since
 
 A later observation replaces the state outright, including a pipeline that passes on retry.
 A record of unknown age accepts any dated observation.
-GitHub's check paths remain undated and unchanged.
+GitHub records the combined check state without a timestamp.
 
 ### Check runs of the head
 

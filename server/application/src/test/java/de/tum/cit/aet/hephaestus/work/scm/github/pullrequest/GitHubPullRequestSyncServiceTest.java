@@ -347,6 +347,19 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         }
 
         @Test
+        void shouldReturnTheWriteFailureToTheInbox() {
+            var failure = new DataAccessResourceFailureException("Write unavailable");
+            when(content.read(any(), any(), any(), any()))
+                    .thenReturn(new GitHubContent.Data(PULL, List.of()), new GitHubContent.Data(TAIL, List.of()));
+            when(repositoryRepository.findById(REPO_ID)).thenReturn(Optional.of(createRepository()));
+            when(pullRequestProcessor.process(any(), any())).thenThrow(failure);
+
+            assertThatThrownBy(() ->
+                            service.refreshPullRequest(SCOPE_ID, createRepository(), PR_NUMBER, EventSteps.untracked()))
+                    .isSameAs(failure);
+        }
+
+        @Test
         void shouldLetTheInboxRetryWhenFindingTheGrantFails() {
             var failure = new DataAccessResourceFailureException("Grant unavailable");
             doThrow(failure).when(reads).find(SCOPE_ID);
@@ -377,7 +390,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
     class UnknownCounts {
         @BeforeEach
         void twoPullRequestsHaveUnknownCounts() {
-            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+            when(pullRequestRepository.findNumbersToReread(REPO_ID, Limit.of(20)))
                     .thenReturn(List.of(7, 9));
         }
 
@@ -390,7 +403,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
         void shouldStopBeforeTheNextPullRequestWhenTheInstallationGetsNoToken() {
             failRead(new GitHubContent.Refused(7L));
 
-            assertThatThrownBy(() -> service.readUnknownCounts(SCOPE_ID, createRepository()))
+            assertThatThrownBy(() -> service.rereadPullRequests(SCOPE_ID, createRepository()))
                     .isInstanceOfSatisfying(
                             InstallationRefusedException.class,
                             failure -> assertThat(failure.getInstallationId()).isEqualTo(7L));
@@ -398,11 +411,12 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             verify(content, never()).read(any(), any(), eq(single(9)), any());
         }
 
-        @Test
-        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
-            failRead(GitHubContent.Failure.UNAVAILABLE);
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed(boolean gone) {
+            failRead(gone ? GitHubContent.Failure.NOT_FOUND : GitHubContent.Failure.UNAVAILABLE);
 
-            service.readUnknownCounts(SCOPE_ID, createRepository());
+            service.rereadPullRequests(SCOPE_ID, createRepository());
 
             verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
             verify(content).read(any(), any(), eq(single(9)), eq(GitHubContent.Waiter.SYNC));
@@ -413,7 +427,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
             failRead(GitHubContent.Failure.UNAVAILABLE);
             when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
 
-            service.readUnknownCounts(SCOPE_ID, createRepository());
+            service.rereadPullRequests(SCOPE_ID, createRepository());
 
             verify(content).read(any(), any(), eq(single(7)), eq(GitHubContent.Waiter.SYNC));
             verify(content, never()).read(any(), any(), eq(single(9)), any());

@@ -202,12 +202,13 @@ public interface PullRequestRepository extends JpaRepository<PullRequest, Long> 
             @Param("repositoryId") long repositoryId, @Param("headRefOid") String headRefOid);
 
     /**
-     * Live pull requests of a repository whose counts are unknown ({@link PullRequest#countsKnown}), chosen at random. A
+     * Choose live pull requests with unknown counts or open ones whose checks may have passed. A
      * read that fails leaves no trace in the row, so in a fixed order the rows that always fail would hide the others.
      */
     @Query("SELECT p.number FROM PullRequest p WHERE p.repository.id = :repositoryId AND p.deletedAt IS NULL"
-            + " AND p.readWholeAt IS NULL AND p.commits = 0 ORDER BY function('random')")
-    List<Integer> findNumbersWithUnknownCounts(@Param("repositoryId") long repositoryId, Limit limit);
+            + " AND ((p.readWholeAt IS NULL AND p.commits = 0)"
+            + " OR (p.state = OPEN AND p.headCheckState IN (PENDING, FAILURE, CANCELLED))) ORDER BY function('random')")
+    List<Integer> findNumbersToReread(@Param("repositoryId") long repositoryId, Limit limit);
 
     /**
      * SQL for the live pull requests of a repository whose commit list was not read for their present head and target.

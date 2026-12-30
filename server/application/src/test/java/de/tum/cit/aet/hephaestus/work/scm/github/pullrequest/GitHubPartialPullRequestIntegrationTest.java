@@ -1,20 +1,27 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.pullrequest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.contract.RepositorySources;
 import de.tum.cit.aet.hephaestus.connections.contract.github.GitHubContent;
+import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.OpeningAssertions;
@@ -26,22 +33,32 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubCheckSuiteEventHandler;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubCommitCheckRuns;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubHeadCheckProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.check.GitHubStatusEventHandler;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommit;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommit;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestCommitConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestState;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusCheckRollup;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHStatusState;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
@@ -79,9 +96,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -354,7 +374,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
         assertThat(mergedFlag()).isTrue();
         assertCounts(3, 20, 9, 4);
-        assertThat(unknown()).isEmpty();
+        assertThat(numbersToReread()).isEmpty();
     }
 
     @ParameterizedTest
@@ -365,13 +385,13 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(mergedFlag()).isTrue();
         assertThat(stored().getMergedAt()).isEqualTo(MERGED_AT);
         assertThat(stored().countsKnown()).isFalse();
-        assertThat(unknown()).containsExactly(1);
+        assertThat(numbersToReread()).containsExactly(1);
 
         sync(whole(VERSION, 3));
 
         assertThat(mergedFlag()).isTrue();
         assertCounts(3, 20, 9, 4);
-        assertThat(unknown()).isEmpty();
+        assertThat(numbersToReread()).isEmpty();
     }
 
     @Test
@@ -384,7 +404,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
 
         assertThat(stored().getHeadRefOid()).isEqualTo("b".repeat(40));
         assertThat(stored().countsKnown()).isFalse();
-        assertThat(unknown()).containsExactly(1);
+        assertThat(numbersToReread()).containsExactly(1);
     }
 
     @Test
@@ -392,11 +412,11 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         sync(whole(VERSION, 0).put("additions", 0).put("deletions", 0).put("changed_files", 0));
 
         assertThat(stored().countsKnown()).isTrue();
-        assertThat(unknown()).isEmpty();
+        assertThat(numbersToReread()).isEmpty();
         receive(Partial.REVIEW_THREAD, merged("2025-10-28T22:00:00Z"));
 
         assertCounts(0, 0, 0, 0);
-        assertThat(unknown()).isEmpty();
+        assertThat(numbersToReread()).isEmpty();
     }
 
     @Test
@@ -406,7 +426,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(stored().countsKnown())
                 .as("one count without the others is not the size of the change")
                 .isFalse();
-        assertThat(unknown()).containsExactly(1);
+        assertThat(numbersToReread()).containsExactly(1);
     }
 
     /** The release before the read time was stored left such rows: a merge time, no merge and zeros. */
@@ -419,13 +439,13 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 """, stored().getId());
         assertThat(stored().isMerged()).isTrue();
         assertThat(stored().countsKnown()).isFalse();
-        assertThat(unknown()).containsExactly(1);
+        assertThat(numbersToReread()).containsExactly(1);
 
         sync(whole(VERSION, 3));
 
         assertThat(mergedFlag()).isTrue();
         assertCounts(3, 20, 9, 4);
-        assertThat(unknown()).isEmpty();
+        assertThat(numbersToReread()).isEmpty();
     }
 
     /** The whole path: the sync finds the row, reads it from GitHub by number and stores what it read. */
@@ -440,8 +460,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         GitHubContent request = requestAnsweredWith(readFromGitHub());
         var service = syncServiceReading(request);
 
-        service.readUnknownCounts(workspace.getId(), repository);
-        service.readUnknownCounts(workspace.getId(), repository);
+        service.rereadPullRequests(workspace.getId(), repository);
+        service.rereadPullRequests(workspace.getId(), repository);
 
         assertThat(mergedFlag()).isTrue();
         assertCounts(3, 20, 9, 4);
@@ -465,7 +485,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         // One pass leaves out one of the 21 rows at random, so the row stays unread in all passes only by a chance of
         // 1 in 21 to the power of 30.
         for (int pass = 0; pass < 30 && !stored().countsKnown(); pass++) {
-            service.readUnknownCounts(workspace.getId(), repository);
+            service.rereadPullRequests(workspace.getId(), repository);
         }
 
         assertCounts(3, 20, 9, 4);
@@ -483,7 +503,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         onGitHub.setClosingIssuesReferences(closing(3));
         var service = syncServiceReading(requestAnsweredWith(onGitHub));
 
-        if (fill) service.readUnknownCounts(workspace.getId(), repository);
+        if (fill) service.rereadPullRequests(workspace.getId(), repository);
         else service.refreshPullRequest(workspace.getId(), repository, 1, EventSteps.untracked());
 
         assertCounts(3, 20, 9, 4);
@@ -578,7 +598,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         onGitHub.setBody(Objects.requireNonNull(stored().getBody()));
         onGitHub.setBaseRefOid("a".repeat(40));
 
-        syncServiceReading(requestAnsweredWith(onGitHub)).readUnknownCounts(workspace.getId(), repository);
+        syncServiceReading(requestAnsweredWith(onGitHub)).rereadPullRequests(workspace.getId(), repository);
 
         assertThat(opened().get("item_version")).isEqualTo(version());
         assertThat(edits()).isZero();
@@ -591,7 +611,7 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         changed.setBody("Now says why.");
         changed.setUpdatedAt(OffsetDateTime.parse("2025-10-28T22:00:00Z"));
 
-        syncServiceReading(requestAnsweredWith(changed)).readUnknownCounts(workspace.getId(), repository);
+        syncServiceReading(requestAnsweredWith(changed)).rereadPullRequests(workspace.getId(), repository);
 
         assertThat(stored().getBody()).isEqualTo("Now says why.");
         assertThat(edits()).isEqualTo(1);
@@ -671,21 +691,167 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
         }
         jdbc.update("UPDATE issue SET deleted_at = now() WHERE repository_id = ? AND number = 4", repository.getId());
 
-        assertThat(unknown()).containsExactlyInAnyOrder(1, 2, 3);
-        assertThat(pullRequests.findNumbersWithUnknownCounts(repository.getId(), Limit.of(2)))
+        assertThat(numbersToReread()).containsExactlyInAnyOrder(1, 2, 3);
+        assertThat(pullRequests.findNumbersToReread(repository.getId(), Limit.of(2)))
                 .hasSize(2)
                 .isSubsetOf(1, 2, 3);
     }
 
+    @Autowired
+    private ApplicationContext application;
+
+    private static final String SUITE = "github.HephaestusTest.TestRepository.check_suite";
+
+    @ParameterizedTest
+    @CsvSource({"success,SUCCESS,SUCCESS", "success,PENDING,PENDING", "failure,SUCCESS,FAILURE"})
+    void shouldReadTheRollupOnlyWhenACommitStatusPasses(String status, GHStatusState combined, CheckState expected)
+            throws Exception {
+        sync(openWork(Instant.parse(VERSION)));
+        String head = Objects.requireNonNull(stored().getHeadRefOid());
+        var request = rollup(head, combined);
+        var handler = new GitHubStatusEventHandler(
+                application.getBean(ProcessingContextFactory.class),
+                application.getBean(GitHubHeadCheckProcessor.class),
+                syncServiceReading(request),
+                pullRequests,
+                mock(GitHubCommitCheckRuns.class),
+                application.getBean(HeadCheckRunsRecorder.class),
+                application.getBean(TransactionTemplate.class));
+        var event = json("status").put("sha", head).put("state", status);
+        event.set("repository", json(Partial.REVIEW.fixture).get("repository"));
+        var delivery = new InterruptedDelivery(application, workspace.getId());
+
+        assertThat(delivery.handle(
+                        handler, "github.HephaestusTest.TestRepository.status", objectMapper.writeValueAsBytes(event)))
+                .isEqualTo("DONE");
+        assertThat(stored().getHeadCheckState()).isEqualTo(expected);
+        if (status.equals("success")) {
+            verify(request).read(any(), eq("GetPullRequestByNumber"), any(), eq(GitHubContent.Waiter.INBOX));
+        } else {
+            verifyNoInteractions(request);
+        }
+    }
+
+    @Test
+    void shouldRetryOnlyTheRefreshWhenItsWriteFails() throws Exception {
+        sync(openWork(Instant.parse(VERSION)));
+        String head = Objects.requireNonNull(stored().getHeadRefOid());
+        var writer = mock(GitHubPullRequestProcessor.class, delegatesTo(processor));
+        doThrow(new CannotAcquireLockException("Row busy"))
+                .doAnswer(call -> processor.process(call.getArgument(0), call.getArgument(1)))
+                .when(writer)
+                .process(any(), any());
+        var checks =
+                mock(GitHubHeadCheckProcessor.class, delegatesTo(application.getBean(GitHubHeadCheckProcessor.class)));
+        var handler = suiteHandler(syncServiceReading(rollup(head, GHStatusState.SUCCESS), writer), checks);
+        var delivery = new InterruptedDelivery(application, workspace.getId());
+
+        assertThat(delivery.handle(handler, SUITE, suite(head, "failure"))).isEqualTo("QUEUED");
+        assertThat(stored().getHeadCheckState()).isEqualTo(CheckState.FAILURE);
+        assertThat(delivery.handleAgain(handler)).isEqualTo("DONE");
+        assertThat(stored().getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
+        verify(checks).observe(eq(head), eq(CheckState.FAILURE), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"success,PENDING", "failure,FAILURE", "cancelled,CANCELLED"})
+    void shouldRecoverTheRollupAtSyncWithoutBlockingTheRepository(String conclusion, CheckState state)
+            throws Exception {
+        sync(openWork(Instant.parse(VERSION)));
+        String head = Objects.requireNonNull(stored().getHeadRefOid());
+        var request = rollup(head, GHStatusState.SUCCESS);
+        when(request.read(any(), any(), any(), eq(GitHubContent.Waiter.INBOX)))
+                .thenReturn(new GitHubContent.Failed(GitHubContent.Failure.UNAVAILABLE));
+        var service = syncServiceReading(request);
+        var handler = suiteHandler(service, application.getBean(GitHubHeadCheckProcessor.class));
+        var delivery = new InterruptedDelivery(application, workspace.getId());
+
+        assertThat(delivery.handle(handler, SUITE, suite(head, conclusion))).isEqualTo("DONE");
+        assertThat(stored().getHeadCheckState()).isEqualTo(state);
+        assertThat(stored().countsKnown()).isTrue();
+        assertThat(delivery.handle(handler, SUITE, suite("b".repeat(40), "success")))
+                .isEqualTo("DONE");
+
+        service.rereadPullRequests(workspace.getId(), repository);
+        assertThat(stored().getHeadCheckState()).isEqualTo(CheckState.SUCCESS);
+        assertThat(numbersToReread()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldFinishWhenTheConnectionOrPullRequestIsGone(boolean ended) throws Exception {
+        sync(openWork(Instant.parse(VERSION)));
+        String head = Objects.requireNonNull(stored().getHeadRefOid());
+        var request = mock(GitHubContent.class);
+        when(request.read(any(), any(), any(), any())).thenAnswer(call -> {
+            if (ended)
+                ConnectionFixtures.end(
+                        application.getBean(ConnectionLifecycle.class),
+                        connections.findByWorkspaceId(workspace.getId()).getFirst());
+            return new GitHubContent.Failed(ended ? GitHubContent.Failure.ENDED : GitHubContent.Failure.NOT_FOUND);
+        });
+        var handler = suiteHandler(syncServiceReading(request), application.getBean(GitHubHeadCheckProcessor.class));
+        var delivery = new InterruptedDelivery(application, workspace.getId());
+
+        String result = delivery.handle(handler, SUITE, suite(head, "success"));
+        if (ended) {
+            assertThat(result).isEqualTo("QUEUED");
+            result = delivery.handleAgain(handler);
+        }
+        assertThat(result).isEqualTo("DONE");
+        verify(request).read(any(), any(), any(), any());
+    }
+
+    private GitHubCheckSuiteEventHandler suiteHandler(
+            GitHubPullRequestSyncService service, GitHubHeadCheckProcessor checks) {
+        return new GitHubCheckSuiteEventHandler(
+                application.getBean(ProcessingContextFactory.class),
+                checks,
+                service,
+                pullRequests,
+                mock(GitHubCommitCheckRuns.class),
+                application.getBean(HeadCheckRunsRecorder.class),
+                application.getBean(GitHubApp.class),
+                application.getBean(TransactionTemplate.class));
+    }
+
+    private byte[] suite(String head, String conclusion) throws IOException {
+        var event = json("check_suite.completed");
+        event.set("repository", json(Partial.REVIEW.fixture).get("repository"));
+        ((ObjectNode) event.path("check_suite")).put("head_sha", head).put("conclusion", conclusion);
+        return objectMapper.writeValueAsBytes(event);
+    }
+
+    private GitHubContent rollup(String head, GHStatusState state) {
+        var pull = readFromGitHub();
+        pull.setState(GHPullRequestState.OPEN);
+        pull.setClosedAt(null);
+        pull.setMergedAt(null);
+        pull.setHeadRefOid(head);
+        var commit = new GHCommit();
+        commit.setOid(head);
+        var rollup = new GHStatusCheckRollup();
+        rollup.setState(state);
+        commit.setStatusCheckRollup(rollup);
+        var node = new GHPullRequestCommit();
+        node.setCommit(commit);
+        Objects.requireNonNull(pull.getCommits()).setNodes(List.of(node));
+        return requestAnsweredWith(pull);
+    }
+
     /** The service of the sync, with GitHub's side replaced by {@code request}. */
     private GitHubPullRequestSyncService syncServiceReading(GitHubContent request) {
+        return syncServiceReading(request, processor);
+    }
+
+    private GitHubPullRequestSyncService syncServiceReading(GitHubContent request, GitHubPullRequestProcessor writer) {
         GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
         var reads = new GitHubReads(sources, request, model, mock(GitHubGraphQlSyncCoordinator.class));
         return new GitHubPullRequestSyncService(
                 repositories,
                 pullRequests,
                 clients,
-                processor,
+                writer,
                 new GitHubClosingIssueClient(reads),
                 mock(GitHubPullRequestReviewSyncService.class),
                 mock(GitHubPullRequestReviewCommentSyncService.class),
@@ -780,8 +946,8 @@ class GitHubPartialPullRequestIntegrationTest extends BaseIntegrationTest {
                 jdbc.queryForObject("SELECT is_merged FROM issue WHERE id = ?", Boolean.class, stored().getId()));
     }
 
-    private List<Integer> unknown() {
-        return pullRequests.findNumbersWithUnknownCounts(repository.getId(), Limit.of(20));
+    private List<Integer> numbersToReread() {
+        return pullRequests.findNumbersToReread(repository.getId(), Limit.of(20));
     }
 
     private void sync(ObjectNode pullRequest) {
