@@ -43,7 +43,25 @@ public interface PinnedEvidence {
     record Detail(String state, @Nullable String text) {}
 
     /** Keep the piece beside the pin, with the same people, sources and expiry. A repeated call stores nothing new. */
-    void keepDetail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, DetailPart part);
+    default void keepDetail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, DetailPart part) {
+        keepDetail(access, reviewId, runId, pin, part, List.of());
+    }
+
+    /** The kept text of a step of another run. */
+    record KeptDetail(UUID runId, String id) {}
+
+    /**
+     * Keep the piece also for the people, the sources and the expiry of the texts that it continues. Each of these texts
+     * already carries those of the texts before it. Give the same list for every piece of a text. It fails if one of them
+     * is gone.
+     */
+    void keepDetail(
+            PinnedSources.Access access,
+            UUID reviewId,
+            UUID runId,
+            JsonNode pin,
+            DetailPart part,
+            List<KeptDetail> continued);
 
     /** The caller has checked the reader. */
     Detail detail(PinnedSources.Access access, UUID reviewId, UUID runId, JsonNode pin, String id, String digest);

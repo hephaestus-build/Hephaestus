@@ -236,17 +236,24 @@ class ArtifactRecords implements ArtifactIndex {
                 Reason.WITHDRAWN);
     }
 
-    int retirePerson(long workspaceId, long account, List<UUID> frozen) {
+    int retirePerson(long workspaceId, @Nullable Long account, List<String> writers, List<UUID> frozen) {
         bind(workspaceId);
         return retire(
                 workspaceId,
-                jdbc.query("""
+                jdbc.query(
+                        """
                 SELECT a.id,a.review_id,a.request_key FROM artifact a
                 WHERE a.workspace_id=? AND a.id=ANY(?) AND EXISTS (
                   SELECT 1 FROM artifact_dependency d
-                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id AND d.account_id=?
+                  WHERE d.workspace_id=a.workspace_id AND d.artifact_id=a.id
+                    AND (d.account_id=? OR d.source_key=ANY(?))
                 )
-                """, Candidate::of, workspaceId, new SqlArrayValue("uuid", frozen.toArray()), account),
+                """,
+                        Candidate::of,
+                        workspaceId,
+                        new SqlArrayValue("uuid", frozen.toArray()),
+                        account,
+                        new SqlArrayValue("text", writers.toArray())),
                 Reason.WITHDRAWN);
     }
 

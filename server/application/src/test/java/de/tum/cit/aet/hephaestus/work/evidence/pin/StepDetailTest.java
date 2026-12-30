@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.assertArg;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -180,6 +181,64 @@ class StepDetailTest {
         evidence.retireDetails(7, run, List.of(STEP));
         verify(index, times(1)).retireRequests(anyLong(), any());
         assertThatThrownBy(() -> keep("one two", 2, 2, "two")).hasMessage("gone");
+    }
+
+    @Test
+    void shouldKeepATextForThePeopleAndSourcesOfTheTextsThatItContinues() {
+        var earlier = new PinnedEvidence.KeptDetail(UUID.randomUUID(), STEP);
+        var next = new PinnedEvidence.KeptDetail(run, STEP);
+        String key = new CanonicalDigest()
+                .add("detail")
+                .add(earlier.runId().toString())
+                .add(STEP)
+                .addInt(1)
+                .hex();
+        var metadata = new ArtifactIndex.Metadata(
+                "input", ArtifactIndex.DETAIL, pin, 1, List.of(8L), List.of("other"), UUID.randomUUID());
+        put(key, UUID.randomUUID(), now.plusSeconds(30), "ready", "version", metadata);
+        String last = "c".repeat(64);
+        // The last text names only the text before it, which already carries the people of the first one.
+        evidence.keepDetail(
+                access, review, run, pin, new PinnedEvidence.DetailPart(STEP, STEP, 1, 1, "one"), List.of(earlier));
+        evidence.keepDetail(
+                access, review, run, pin, new PinnedEvidence.DetailPart(last, last, 1, 1, "two"), List.of(next));
+
+        assertThat(details())
+                .hasSize(3)
+                .filteredOn(row -> !metadata.equals(row.metadata()))
+                .allSatisfy(row -> {
+                    var kept = Objects.requireNonNull(row.metadata());
+                    assertThat(kept.accounts()).containsExactly(3L, 5L, 8L);
+                    assertThat(kept.dependencies()).containsExactly("origin", "other");
+                    assertThat(row.expiresAt()).isEqualTo(now.plusSeconds(30));
+                });
+    }
+
+    @Test
+    void shouldNotPublishATextWhenTheTextThatItContinuesIsGone() {
+        keep("one", 1, 1, "one");
+        String id = "c".repeat(64);
+        var part = new PinnedEvidence.DetailPart(id, id, 1, 1, "two");
+        var earlier = List.of(new PinnedEvidence.KeptDetail(run, STEP));
+        doAnswer(put -> {
+                    // The earlier text is erased while the bucket takes the new one.
+                    rows.replaceAll((_, row) -> ArtifactIndex.DETAIL.equals(Objects.requireNonNull(row.metadata())
+                                            .authority())
+                                    && row.state().equals("ready")
+                            ? new ArtifactIndex.Stored(row.id(), row.expiresAt(), "deleted", null, null)
+                            : row);
+                    return put.callRealMethod();
+                })
+                .when(objects)
+                .put(anyLong(), any(), any());
+
+        assertThatThrownBy(() -> evidence.keepDetail(access, review, run, pin, part, earlier))
+                .hasMessage("gone");
+        // Once for the pin and once for the earlier text.
+        verify(index, times(2)).publish(eq(7L), any(), anyString());
+        assertThatThrownBy(() -> evidence.keepDetail(
+                        access, review, run, pin, new PinnedEvidence.DetailPart(id, id, 2, 2, "two"), earlier))
+                .hasMessage("gone");
     }
 
     @Test
