@@ -31,10 +31,6 @@ class GitLabWorkApiIntegrationTest extends RepositoryWorkContract {
 
     @Override
     protected Set<String> missing() {
-        return Set.of(
-                TYPES,
-                "/work/gitlab/merge-requests",
-                "/work/gitlab/issues",
-                "/work/gitlab/insights");
+        return Set.of(TYPES, "/work/gitlab/merge-requests", "/work/gitlab/issues", "/work/gitlab/insights");
     }
 }
