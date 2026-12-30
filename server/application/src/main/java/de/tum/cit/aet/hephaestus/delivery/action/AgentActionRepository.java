@@ -440,6 +440,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             FROM locked WHERE moved.id = locked.id""", nativeQuery = true)
     int absorbAccount(long claimed, long unclaimed);
 
+    @Query(value = """
+            SELECT subject_account_id FROM agent_action
+            WHERE workspace_id = :workspaceId AND id = :id AND subject_account_id IS NOT NULL
+            """, nativeQuery = true)
+    Optional<Long> subjectAccount(long workspaceId, UUID id);
+
     /** The lease epoch of one action of a workspace: each claim raises it. */
     @Query(
             value = "SELECT lease_epoch FROM agent_action WHERE workspace_id = :workspaceId AND id = :id",

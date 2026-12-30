@@ -79,7 +79,12 @@ public class MentorSlack {
                 .put("source", "delivery")
                 .put("id", item.action().toString() + "/" + item.state())
                 .put("at", item.at().toString());
-        var event = json.createObjectNode().put("kind", "delivery").put("copy", "reply:" + item.decision());
+        var account = delivery.mentorSubject(item.workspace(), item.action());
+        if (account == null) return;
+        String copy = account == item.account()
+                ? "reply:" + item.decision()
+                : "reply:" + item.account() + ":" + item.decision();
+        var event = json.createObjectNode().put("kind", "delivery").put("copy", copy);
         var status = event.putObject("status").put("state", item.state());
         if (item.ts() != null) status.put("nativeId", item.ts());
         else
@@ -89,7 +94,7 @@ public class MentorSlack {
                             ? "Slack did not confirm the reply."
                             : "Slack did not receive the reply.");
         try {
-            operations.submit(item.workspace(), item.account(), cause, event);
+            operations.submit(item.workspace(), account, cause, event);
         } catch (ResponseStatusException failure) {
             if (failure.getStatusCode().value() != 403) throw failure;
         }
@@ -111,9 +116,8 @@ public class MentorSlack {
                 ? null
                 : identities.resolveActiveAccountId(workspace, team, user).orElse(null);
         if (linked == null && replacement != null) return;
-        var previous = delivery.withdrawMentor(workspace, team, channel, ts);
-        var account = previous == null ? linked : previous;
-        if (account == null || (linked != null && !linked.equals(account))) return;
+        var account = delivery.withdrawMentor(workspace, team, channel, ts, linked);
+        if (account == null) return;
         String id = "slack:" + team + ":" + channel + ":" + ts;
         var cause = json.createObjectNode()
                 .put("source", "slack-edit")

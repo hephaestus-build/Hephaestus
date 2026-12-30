@@ -70,6 +70,20 @@ interface Progress {
 	digest: string;
 	closed: boolean;
 }
+function rememberSlackQuestion(kv: SyncKvStorage, row: Extract<RecordRow, { type: "entry" }>) {
+	// The public entry keeps its UUID. Only the recorded DM can revise this
+	// question. A later connection on the main conversation proves nothing.
+	if (
+		row.kind === "USER" &&
+		row.surface === "SLACK" &&
+		row.redacted === null &&
+		row.team &&
+		row.channel?.startsWith("D") &&
+		row.native
+	) {
+		kv.put(`slack:${row.id}`, `dm:${row.team}:${row.channel}:${row.native}`);
+	}
+}
 export async function restore(
 	storage: DurableObjectStorage,
 	journal: Journal,
@@ -154,6 +168,7 @@ export async function restore(
 				};
 				kv.put(`message:${String(position).padStart(16, "0")}`, message);
 				kv.put(`basis:${row.id}`, { ...metadata, payload: row.redacted === null ? payload : null });
+				rememberSlackQuestion(kv, row);
 			} else {
 				kv.put(`archive:${id}:${row.id}`, row);
 				if (row.type === "turn") {

@@ -20,7 +20,7 @@ interface Use {
 	kind: Kind;
 	count: number;
 }
-interface State {
+export interface State {
 	id: string;
 	conversation: string;
 	requestId: string;

@@ -43,3 +43,6 @@ await test("calibration session", () => {
 await test("mentor session", () => {
 	execFileSync(execPath, ["test/mentor-workerd.ts"], { cwd });
 });
+await test("mentor account absorption", () => {
+	execFileSync(execPath, ["test/mentor-absorption.ts"], { cwd });
+});

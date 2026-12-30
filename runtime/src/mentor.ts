@@ -2,10 +2,12 @@ import type { ConversationId, Harness, TaskId } from "@earendil-works/pi-durable
 import { DurableObject } from "cloudflare:workers";
 import { z } from "zod";
 import type { Instruction, Message } from "./contract/mentor.ts";
+import { append, interrupt, transferPage, type Incoming, type Receipt } from "./mentor/absorb.ts";
 import { Journal, rejected, type Turn } from "./mentor/journal.ts";
 import { Access, capabilities, instructions } from "./mentor/tools.ts";
 import { restore, transfer } from "./mentor/transfer.ts";
 import {
+	absorption,
 	control,
 	inspect,
 	notice,
@@ -17,7 +19,7 @@ import {
 import { refused } from "./registry.ts";
 import { metered } from "./session-model.ts";
 import { conversation, cx, openSession, sessionModels } from "./session/index.ts";
-import { sha, type Env } from "./transport.ts";
+import { javaRequest, sha, type Env } from "./transport.ts";
 
 const occasion = z.strictObject({
 	work: person,
@@ -89,6 +91,20 @@ function appEvent(event: Entry["body"]["event"]) {
 	}
 	return event;
 }
+// An app retry gets a fresh server timestamp. A retry after a verified claim
+// must match the original submission under its original owner.
+function eventDigest(entry: Entry) {
+	const { cause, event, to } = entry.body;
+	return sha(JSON.stringify(cause.source === "app" ? [to, event.kind, appEvent(event)] : entry));
+}
+function validClaim(key: string, account: string, source: string) {
+	return key === `absorb/${source}` && account !== source;
+}
+function systemControl(headers: Headers, op: string) {
+	return (
+		headers.get("x-runtime-principal") === "system" && ["erase", "import", "absorb"].includes(op)
+	);
+}
 function isWorkEvent(op: string, headers: Headers) {
 	return op === "event" && headers.get("x-runtime-owner")?.startsWith("mentor:work:") === true;
 }
@@ -103,19 +119,19 @@ export async function receiveMentor(
 	if (isWorkEvent(op, headers)) {
 		return receiveWork(env, headers, workspace, key, raw);
 	}
-	const parsed = { event: notice, inspect, stream, control: z.union([control, transfer]) }[
-		op
-	].safeParse(raw);
+	const parsed = {
+		event: notice,
+		inspect,
+		stream,
+		control: z.union([control, transfer, absorption]),
+	}[op].safeParse(raw);
 	if (!parsed.success) {
 		return Response.json(refused("invalid"));
 	}
 	const body = parsed.data;
 	const account = ("to" in body ? body.to : body.owner).person;
 	const audience = headers.get("x-runtime-audience");
-	const system =
-		"op" in body &&
-		(body.op === "erase" || body.op === "import") &&
-		headers.get("x-runtime-principal") === "system";
+	const system = "op" in body && systemControl(headers, body.op);
 	if (
 		!authorized(headers, workspace, account, system) ||
 		!(
@@ -139,10 +155,16 @@ export async function receiveMentor(
 		if ("after" in body) {
 			return Response.json(await mentor.frame(body.conversation, body.after));
 		}
+		if (body.op === "absorb") {
+			if (!system || !validClaim(key, account, body.source)) {
+				return Response.json(refused("denied"));
+			}
+			return Response.json(await mentor.absorb(workspace, body.source, account));
+		}
 		if (body.op === "import") {
 			return Response.json(system ? await mentor.restore(workspace, body) : refused("denied"));
 		}
-		return Response.json(await mentor.control(body.op, body.cursor));
+		return Response.json(await mentor.control(body.op, body.cursor, system));
 	} catch {
 		return new Response(null, { status: 503 });
 	}
@@ -208,11 +230,12 @@ export class Mentor extends DurableObject<Env> {
 	async changed(workspace: string, key: string, event: z.infer<typeof occasion>) {
 		const { kv } = this.ctx.storage;
 		const identity = kv.get<{ workspace: string; person: string }>("identity");
-		if (
-			!identity ||
-			identity.workspace !== workspace ||
-			!this.journal.watches(event.event).has(event.work)
-		) {
+		// A claim can move a subscription between reading the index and reaching
+		// the old object. Retry the occurrence under the new owner's authority.
+		if (!identity || this.inactive) {
+			throw new Error("Owner changing");
+		}
+		if (identity.workspace !== workspace || !this.journal.watches(event.event).has(event.work)) {
 			return;
 		}
 		const cause = { source: "integration", id: key, at: event.at };
@@ -222,6 +245,9 @@ export class Mentor extends DurableObject<Env> {
 		}
 		const access = new Access(this.env, workspace, identity.person);
 		const pin = await access.trigger(event.work, event.revision);
+		if (this.inactive) {
+			throw new Error("Owner changing");
+		}
 		if (!pin) {
 			return;
 		}
@@ -235,7 +261,7 @@ export class Mentor extends DurableObject<Env> {
 				event: { kind: event.event, pin },
 			},
 		});
-		if (!outcome.ok && kv.get(index) === undefined && kv.get<boolean>("revoked") !== true) {
+		if (!outcome.ok && kv.get(index) === undefined) {
 			throw new Error("Unacknowledged occasion");
 		}
 	}
@@ -277,30 +303,186 @@ export class Mentor extends DurableObject<Env> {
 			storage.kv.delete("reset");
 		});
 	}
+	async freeze(target: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const outgoing = kv.get<string>("outgoing");
+		// Retirement can lose its response after revocation but before removal of the last route.
+		if (!outgoing && kv.get<boolean>("revoked") === true) {
+			return null;
+		}
+		if (
+			this.merging ||
+			kv.get("incoming") !== undefined ||
+			(outgoing !== undefined && outgoing !== target) ||
+			kv.get<{ closed: boolean }>("import")?.closed === false
+		) {
+			throw new Error("Owner busy");
+		}
+		if (!outgoing) {
+			storage.transactionSync(() => {
+				kv.put("outgoing", target);
+				interrupt(this.journal);
+			});
+		}
+		await this.reset();
+		return { position: this.journal.position, epoch: this.journal.timeline.epoch };
+	}
+	transferPage(target: string, cursor?: string) {
+		const { kv } = this.ctx.storage;
+		if (kv.get("outgoing") !== target || kv.get("revoked") === true) {
+			throw new Error("Wrong target");
+		}
+		return transferPage(kv, cursor);
+	}
+	async retire(target: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		if (kv.get("outgoing") !== target) {
+			throw new Error("Wrong target");
+		}
+		kv.put("revoked", true);
+		await this.routes();
+		await storage.deleteAlarm();
+		this.purge();
+	}
+	private purge() {
+		const { storage } = this.ctx;
+		// A crash between clearing the journal and writing the tombstone would
+		// let an old request recreate an erased owner.
+		storage.transactionSync(() => {
+			const { kv } = storage;
+			for (;;) {
+				const keys = Array.from(kv.list({ limit: 32 }), ([key]) => key);
+				for (const key of keys) {
+					kv.delete(key);
+				}
+				if (keys.length < 32) {
+					break;
+				}
+			}
+			kv.put("revoked", true);
+		});
+	}
+	private merging = false;
+	private get fenced() {
+		return this.merging || this.journal.fenced;
+	}
+	async absorb(workspace: string, source: string, target: string) {
+		const { storage } = this.ctx;
+		const { kv } = storage;
+		const running = success({ state: "running" });
+		const finished = success({ state: "finished" });
+		const incoming = kv.get<Incoming>("incoming");
+		if (
+			this.merging ||
+			kv.get("outgoing") !== undefined ||
+			(incoming && incoming.source !== source) ||
+			kv.get<{ closed: boolean }>("import")?.closed === false
+		) {
+			return refused("conflict");
+		}
+		this.merging = true;
+		try {
+			const from = this.env.MENTOR.getByName(await sha(JSON.stringify([workspace, source])));
+			const high = await from.freeze(target);
+			if (high === null && !incoming) {
+				return finished;
+			}
+			if (kv.get("revoked") === true || (!incoming && high?.position === 0)) {
+				if (high !== null) {
+					await from.retire(target);
+				}
+				return finished;
+			}
+			if (!incoming) {
+				storage.transactionSync(() => {
+					interrupt(this.journal);
+					kv.put("incoming", { source, offset: this.journal.position });
+					kv.put("identity", { workspace, person: target });
+				});
+				return running;
+			}
+			await this.reset();
+			if (!incoming.ready) {
+				if (high === null) {
+					return refused("conflict");
+				}
+				const batch = await from.transferPage(target, incoming.cursor);
+				if (kv.get("revoked") === true) {
+					return running;
+				}
+				storage.transactionSync(() => {
+					append(kv, incoming, target, batch);
+					kv.put("sequence", incoming.offset + high.position + 1);
+					if (batch.cursor === undefined) {
+						kv.put("epoch", Math.max(this.journal.timeline.epoch, high.epoch) + 1);
+					}
+				});
+				return running;
+			}
+			// Bind the new work subscriptions before the old object drops them.
+			await this.routes();
+			if (high !== null) {
+				await from.retire(target);
+			}
+			await storage.setAlarm(Date.now() + 1);
+			storage.transactionSync(() => {
+				if (kv.get("revoked") !== true) {
+					kv.put("resuming", true);
+				}
+				kv.delete("incoming");
+			});
+			return finished;
+		} finally {
+			this.merging = false;
+		}
+	}
 	async restore(workspace: string, body: z.infer<typeof transfer>) {
 		return this.ctx.blockConcurrencyWhile(async () =>
-			success(await restore(this.ctx.storage, this.journal, workspace, body)),
+			this.fenced
+				? refused("conflict")
+				: success(await restore(this.ctx.storage, this.journal, workspace, body)),
 		);
 	}
 	async accept(entry: Entry) {
 		const { cause, event, to } = entry.body;
 		const index = `cause:${await sha(JSON.stringify([cause.source, cause.id]))}`;
-		// App retries receive a fresh server timestamp. The id and submitted content define the request.
-		const digest = await sha(
-			JSON.stringify(cause.source === "app" ? [to, event.kind, appEvent(event)] : entry),
-		);
+		const digest = await eventDigest(entry);
+		if (this.fenced) {
+			return refused("conflict");
+		}
 		await this.reset();
 		const result = await this.ctx.blockConcurrencyWhile(async () => {
 			const { storage } = this.ctx;
 			if (storage.kv.get<boolean>("revoked") === true) {
 				return refused("gone");
 			}
-			if (storage.kv.get<{ closed: boolean }>("import")?.closed === false) {
+			if (this.fenced || storage.kv.get<{ closed: boolean }>("import")?.closed === false) {
 				return refused("conflict");
 			}
-			const previous = storage.kv.get<{ digest: string; position: number }>(index);
+			const previous = storage.kv.get<Receipt>(index);
 			if (previous) {
-				return previous.digest === digest ? acknowledged(previous.position) : refused("conflict");
+				const original = previous.person;
+				let expected = digest;
+				if (original !== undefined) {
+					const prior = structuredClone(entry);
+					prior.body.to.person = original;
+					if ("message" in prior.body.event && typeof prior.body.event.message !== "string") {
+						if (prior.body.event.message.sender !== to.person) {
+							return refused("denied");
+						}
+						prior.body.event.message.sender = original;
+					}
+					if (prior.body.event.kind === "delivery") {
+						const prefix = `reply:${original}:`;
+						if (prior.body.event.copy.startsWith(prefix)) {
+							prior.body.event.copy = `reply:${prior.body.event.copy.slice(prefix.length)}`;
+						}
+					}
+					expected = await eventDigest(prior);
+				}
+				return previous.digest === expected ? acknowledged(previous.position) : refused("conflict");
 			}
 			await storage.setAlarm(Date.now() + 1);
 			try {
@@ -340,6 +522,9 @@ export class Mentor extends DurableObject<Env> {
 		return result;
 	}
 	async inspect(query: Inspection) {
+		if (this.fenced) {
+			return refused("conflict");
+		}
 		if (this.ctx.storage.kv.get<boolean>("revoked") === true) {
 			return refused("gone");
 		}
@@ -350,6 +535,9 @@ export class Mentor extends DurableObject<Env> {
 		});
 	}
 	async frame(roomId: string, after: number) {
+		if (this.fenced) {
+			return refused("conflict");
+		}
 		if (this.ctx.storage.kv.get<boolean>("revoked") === true) {
 			return refused("gone");
 		}
@@ -373,8 +561,11 @@ export class Mentor extends DurableObject<Env> {
 				: { state: "unavailable" },
 		);
 	}
-	async control(op: string, cursor?: string) {
+	async control(op: string, cursor?: string, system = false) {
 		const { storage } = this.ctx;
+		if (this.fenced && (!system || op !== "erase" || storage.kv.get("outgoing") !== undefined)) {
+			return refused("conflict");
+		}
 		if (op === "erase" || op === "revoke" || op === "stop") {
 			storage.kv.put("revoked", true);
 			await this.routes();
@@ -382,12 +573,14 @@ export class Mentor extends DurableObject<Env> {
 			this.journal.reset();
 			await this.reset();
 			if (op === "erase") {
-				await storage.deleteAll();
-				storage.kv.put("revoked", true);
+				this.purge();
 			}
 			return success({ state: "canceled" });
 		}
 		return this.ctx.blockConcurrencyWhile(async () => {
+			if (this.fenced) {
+				return refused("conflict");
+			}
 			if (op === "export") {
 				const page = [
 					...storage.kv.list({
@@ -573,19 +766,56 @@ export class Mentor extends DurableObject<Env> {
 		await work;
 		await this.ctx.storage.setAlarm(Date.now() + 1);
 	}
+	private get inactive() {
+		return this.fenced || this.ctx.storage.kv.get<boolean>("revoked") === true;
+	}
+	private async resume(access: Access) {
+		const { storage } = this.ctx;
+		if (storage.kv.get("resuming") !== true) {
+			return true;
+		}
+		// The server still fences callbacks until it commits the acknowledgement.
+		// Check access before a busy response can end a task as blocked.
+		const owner = { kind: "mentor", person: access.person };
+		const reply = await javaRequest(this.env, access.binding, "tools", "resume", { owner });
+		if (this.inactive) {
+			return false;
+		}
+		if (!reply.ok) {
+			await storage.deleteAlarm();
+			return false;
+		}
+		storage.kv.delete("resuming");
+		return true;
+	}
 	async alarm() {
 		const { storage } = this.ctx;
 		const identity = storage.kv.get<{ workspace: string; person: string }>("identity");
-		if (!identity || storage.kv.get<boolean>("revoked") === true) {
+		if (!identity || this.journal.fenced || storage.kv.get("revoked") === true) {
 			return;
 		}
 		await storage.setAlarm(Date.now() + 30_000);
+		if (this.inactive) {
+			return;
+		}
+		const access = new Access(this.env, identity.workspace, identity.person);
+		if (!(await this.resume(access))) {
+			return;
+		}
 		await this.reset();
 		const { journal } = this;
+		if (this.inactive) {
+			return;
+		}
 		const next = storage.transactionSync(() => journal.wake(Date.now()));
 		await this.routes();
-		const access = new Access(this.env, identity.workspace, identity.person);
+		if (this.inactive) {
+			return;
+		}
 		const { harness, task } = await (this.session ??= this.open(access));
+		if (this.inactive) {
+			return;
+		}
 		harness.resume();
 		for (const job of journal.rows<Instruction & { state: string }>("task:")) {
 			if (job.state !== "running") {
@@ -595,15 +825,26 @@ export class Mentor extends DurableObject<Env> {
 			let handle = storage.kv.get<TaskId<string>>(key);
 			if (!handle) {
 				const room = await this.room(harness, job.conversation);
+				if (this.inactive) {
+					return;
+				}
 				handle = await room.commit(
 					async (tx) =>
 						tx.createTask(task, job, { ownership: { kind: "conversation" }, background: true }),
 					cx,
 				);
+				if (this.inactive) {
+					return;
+				}
 				storage.kv.put(key, handle);
 			}
 			this.ctx.waitUntil(this.wakeAfter(harness.waitForTask(handle, cx)));
 		}
+		await this.runPending(harness, access, next);
+	}
+	private async runPending(harness: Harness, access: Access, next: number) {
+		const { journal } = this;
+		const { storage } = this.ctx;
 		const first = new Map<string, Turn>();
 		for (const turn of journal.pending()) {
 			if (!first.has(turn.room.id)) {

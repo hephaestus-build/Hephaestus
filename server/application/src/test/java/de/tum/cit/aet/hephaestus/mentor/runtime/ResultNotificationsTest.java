@@ -28,7 +28,7 @@ class ResultNotificationsTest {
     void shouldRetryAnUnacknowledgedResultWithItsOriginalKeyAndStopOnRevocation() {
         var access = mock(AcceptedResultAccess.class);
         var client = mock(RuntimeClient.class);
-        var listener = new ResultNotifications(access, client);
+        var listener = new ResultNotifications(mock(MentorAbsorption.class), access, client);
         var event = new ResultAccepted(7, UUID.randomUUID(), UUID.randomUUID(), 4);
         var key = event.resultId() + "/4";
         var receipt = Optional.of(new AcceptedResultAccess.Receipt(Instant.EPOCH, "BOARD", UUID.randomUUID()));

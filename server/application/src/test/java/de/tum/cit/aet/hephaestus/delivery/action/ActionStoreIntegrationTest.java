@@ -1628,6 +1628,25 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadTheCurrentSubjectOnlyInTheWorkspaceOfTheActionAfterAJoin() {
+        long claimed = account("ACTIVE");
+        long unclaimed = account("UNCLAIMED");
+        long ws = workspace();
+        String key = "notice:" + UUID.randomUUID();
+        UUID id = actions.enqueue(ActionRequest.keyedByIdempotency(
+                ActionKind.SLACK_NOTICE,
+                ws,
+                key,
+                key,
+                JsonNodeFactory.instance.objectNode(),
+                new ActionRequest.Options(unclaimed, 3, null, null, new RestoreScope.SourceTime(Instant.EPOCH))));
+        assertThat(actions.subjectAccount(ws, id)).contains(unclaimed);
+        join(claimed, unclaimed);
+        assertThat(actions.subjectAccount(ws, id)).contains(claimed);
+        assertThat(actions.subjectAccount(ws + 1, id)).isEmpty();
+    }
+
+    @Test
     void shouldLetASendThatRunsDuringAJoinSettleOnTheMovedAction() {
         long claimed = account("ACTIVE");
         long unclaimed = account("UNCLAIMED");

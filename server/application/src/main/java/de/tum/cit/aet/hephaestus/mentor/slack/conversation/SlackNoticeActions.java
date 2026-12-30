@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -41,14 +42,21 @@ public class SlackNoticeActions {
         actions.enqueue(request(workspaceId, teamId, userId, accountId, notice, source));
     }
 
+    /** The key keeps its original owner across a verified claim. The subject follows the claim. */
+    public @Nullable Long mentorSubject(long workspaceId, UUID action) {
+        return actions.subjectAccount(workspaceId, action).orElse(null);
+    }
+
     @Transactional
-    public @Nullable Long withdrawMentor(long workspaceId, String team, String channel, String ts) {
+    public @Nullable Long withdrawMentor(
+            long workspaceId, String team, String channel, String ts, @Nullable Long linked) {
         String prefix = "slack_notice:" + workspaceId + ":" + team + ":" + channel + ":" + ts + ":mentor:";
         var action = actions.newestWithKeyPrefix(workspaceId, prefix);
+        if (action.isEmpty()) return linked;
+        var subject = mentorSubject(workspaceId, action.orElseThrow().id());
+        if (subject == null || (linked != null && !linked.equals(subject))) return null;
         actions.withdrawWithKeyPrefix(workspaceId, prefix);
-        return action.map(row -> Long.valueOf(
-                        row.idempotencyKey().substring(prefix.length()).split(":", 2)[0]))
-                .orElse(null);
+        return subject;
     }
 
     /**

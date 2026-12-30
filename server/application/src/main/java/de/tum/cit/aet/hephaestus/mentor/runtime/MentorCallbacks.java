@@ -42,6 +42,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 public class MentorCallbacks implements SessionCallbacks {
+    private final MentorAbsorption absorption;
     private final ObjectProvider<MentorSlack> slack;
     private final BoardSession boards;
     private final Members members;
@@ -73,6 +74,7 @@ public class MentorCallbacks implements SessionCallbacks {
                 || !"PERSONAL".equals(b.audience())) throw new SecurityException();
         var decision = members.mayServeHeld(new Members.Work(
                 b.workspace(), new Members.People(Set.of(b.account())), ServingUse.PERSONAL_QUESTION, clock.instant()));
+        absorption.check(b.workspace(), b.account());
         if (decision instanceof ServingAnswer.Wait) throw new IllegalStateException("Mentor access is busy");
         if (!(decision instanceof ServingAnswer.Go grant)) throw new SecurityException();
         return grant;
@@ -81,7 +83,10 @@ public class MentorCallbacks implements SessionCallbacks {
     @Override
     @Transactional
     public JsonNode pay(Binding binding, String op, Function<ModelRoute, JsonNode> charge) {
-        if ("BOARD".equals(binding.audience())) return boards.pay(binding, op, charge);
+        if ("BOARD".equals(binding.audience())) {
+            absorption.check(binding.workspace(), binding.account());
+            return boards.pay(binding, op, charge);
+        }
         var grant = hold(binding);
         var route = routes.route(binding.workspace(), RunModelUse.CONVERSATION, binding.account())
                 .filter(model -> grant.models().contains(model.tier()))
@@ -93,7 +98,10 @@ public class MentorCallbacks implements SessionCallbacks {
     public JsonNode invoke(Binding b, String op, JsonNode body) {
         if (!body.path("owner").equals(json.valueToTree(Map.of("kind", kind(), "person", Long.toString(b.account())))))
             throw new SecurityException();
-        if ("BOARD".equals(b.audience())) return boards.invoke(b, op, body);
+        if ("BOARD".equals(b.audience())) {
+            absorption.check(b.workspace(), b.account());
+            return boards.invoke(b, op, body);
+        }
         if (op.equals("resolve") || op.equals("read")) {
             transactions.executeWithoutResult(status -> hold(b));
             var source = new PinnedSources.Access(

@@ -16,6 +16,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
 @ConditionalOnProperty("hephaestus.runtime.url")
 @RequiredArgsConstructor
 public class ResultNotifications {
+    private final MentorAbsorption absorption;
     private final AcceptedResultAccess access;
     private final RuntimeClient client;
 
@@ -23,6 +24,7 @@ public class ResultNotifications {
     public void accepted(ResultAccepted event) {
         var receipt = access.current(event).orElse(null);
         if (receipt == null) return;
+        absorption.check(event.workspaceId(), event.accountId());
         String key = event.resultId() + "/" + event.accountId();
         var body = JsonNodeFactory.instance.objectNode();
         body.putObject("to").put("kind", "mentor").put("person", Long.toString(event.accountId()));

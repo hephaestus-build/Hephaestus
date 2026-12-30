@@ -25,6 +25,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @ConditionalOnProperty("hephaestus.runtime.url")
 public class MentorOperations {
+    private final MentorAbsorption absorption;
     private final RuntimeClient runtime;
     private final Members members;
     private final TransactionTemplate transactions;
@@ -49,7 +50,7 @@ public class MentorOperations {
     private void check(long workspace, long account) {
         transactions.executeWithoutResult(status -> {
             switch (members.tryHold(workspace, account)) {
-                case ACTIVE -> {}
+                case ACTIVE -> absorption.check(workspace, account);
                 case INACTIVE -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
                 case BUSY -> throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
             }

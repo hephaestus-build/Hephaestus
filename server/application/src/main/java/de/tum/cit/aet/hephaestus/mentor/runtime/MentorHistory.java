@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class MentorHistory implements MentorContent, MentorAccountErasure, WorkspacePurgeContributor {
+    private final MentorAbsorption absorption;
     private final ObjectProvider<RuntimeClient> clients;
     private final WorkspaceMemberships memberships;
     private final MembershipPageQuery people;
@@ -34,6 +35,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
         if (client != null) {
             for (long workspace : memberships.workspaceIds(accountId)) {
                 if (!people.isCurrentMember(workspace, accountId)) continue;
+                absorption.check(workspace, accountId);
                 String cursor = null;
                 do {
                     var body = MentorOperations.owner(accountId, "owner")
@@ -61,6 +63,7 @@ public class MentorHistory implements MentorContent, MentorAccountErasure, Works
                         throw new IllegalStateException("Nonadvancing conversation export");
                     cursor = next;
                 } while (cursor != null);
+                absorption.check(workspace, accountId);
             }
         }
         return List.of(new Section(PortableField.MENTOR_HISTORY, result.isEmpty() ? mapper.nullNode() : result));

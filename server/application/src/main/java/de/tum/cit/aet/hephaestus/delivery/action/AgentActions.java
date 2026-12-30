@@ -60,6 +60,11 @@ public class AgentActions {
         store.forgetEnded(workspaceId, keys);
     }
 
+    @Transactional(readOnly = true)
+    public Optional<Long> subjectAccount(long workspaceId, UUID id) {
+        return store.subjectAccount(workspaceId, id);
+    }
+
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */
     @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID actionId) {

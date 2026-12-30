@@ -35,8 +35,15 @@ interface Signal {
 }
 type Change<K extends Notice["event"]["kind"]> = Extract<Notice["event"], { kind: K }>;
 type Input = Change<"message" | "stop" | "correct">;
-type Rule = Automation & { next?: number; since: string };
-type Job = (Instruction & { state: "running" }) | TaskResult;
+export type Rule = Automation & { next?: number; since: string };
+export type Job = (Instruction & { state: "running" }) | TaskResult;
+function newerRevision(previous: Posted, revision: string, at: string) {
+	// An imported revision is a counter until Slack supplies the first edit timestamp.
+	if (previous.imported && previous.edited && !previous.revision.includes(".")) {
+		return Date.parse(at) > Date.parse(previous.edited);
+	}
+	return Number(revision) > Number(previous.revision);
+}
 function sameInstruction(job: Job | undefined, input: Instruction) {
 	return (
 		job?.task === input.task &&
@@ -91,6 +98,9 @@ export class Journal {
 	constructor(kv: SyncKvStorage) {
 		this.kv = kv;
 		this.timeline = new Timeline(kv);
+	}
+	get fenced() {
+		return this.kv.get("outgoing") !== undefined || this.kv.get("incoming") !== undefined;
 	}
 	get position() {
 		return this.kv.get<number>("sequence") ?? 0;
@@ -160,6 +170,7 @@ export class Journal {
 	}
 	current(turn: Turn) {
 		if (
+			this.fenced ||
 			this.kv.get<boolean>("revoked") === true ||
 			this.kv.get(key("pending:", turn.position)) === undefined ||
 			(turn.board !== true && this.room(turn.room.id)?.archived !== false)
@@ -392,6 +403,7 @@ export class Journal {
 	complete(result: TaskResult) {
 		const job = this.job(result.task);
 		if (
+			this.fenced ||
 			this.kv.get<boolean>("revoked") === true ||
 			job?.state !== "running" ||
 			!sameInstruction(job, result)
@@ -506,21 +518,38 @@ export class Journal {
 			(event.kind === "mark" && event.op === "erase" ? event.conversation : undefined);
 		const ts = update?.nativeId ?? (event.kind === "mark" ? event.message : undefined);
 		requireState(channel !== undefined && channel.startsWith("dm:") && ts !== undefined);
-		const previous = this.rows<Posted>("message:").find(
-			(m) =>
-				m.sender === to.person &&
+		if (update) {
+			requireState(
+				update.sender === to.person &&
+					update.conversation.kind === "dm" &&
+					channel === `dm:${update.conversation.connection}:${update.conversation.channel}`,
+			);
+		}
+		const locator = `${channel}:${ts}`;
+		const previous = this.rows<Posted>("message:").find((m) => {
+			if (m.sender !== to.person) {
+				return false;
+			}
+			if (m.imported) {
+				return this.kv.get(`slack:${m.id}`) === locator;
+			}
+			return (
 				m.nativeId === ts &&
 				m.conversation.kind === "dm" &&
-				(m.conversation.id === channel || m.conversation.id.startsWith(`${channel}:`)),
-		);
+				(m.conversation.id === channel || m.conversation.id.startsWith(`${channel}:`))
+			);
+		});
 		if (!previous || previous.deleted === true) {
 			return;
 		}
-		if (update && Number(previous.revision) >= Number(update.revision)) {
+		if (update && !newerRevision(previous, update.revision, cause.at)) {
 			return;
 		}
-		this.redact(previous.conversation.id, ts);
+		this.redact(previous.conversation.id, previous.nativeId);
 		if (update) {
+			if (previous.imported) {
+				this.kv.put(`slack:${previous.id}`, locator);
+			}
 			this.kv.put(key("message:", previous.position), {
 				...previous,
 				text: update.text,
@@ -879,6 +908,9 @@ export class Journal {
 			}
 			this.kv.delete(key("uses:", row.position));
 			this.kv.delete(`basis:${row.nativeId}`);
+			if (row.imported) {
+				this.kv.delete(`slack:${row.id}`);
+			}
 		}
 		return { removed, ids };
 	}

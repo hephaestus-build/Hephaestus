@@ -31,7 +31,8 @@ const queries = [
 		sql: `SELECT 'turn' AS type, id, created_at AS at, conversation_id AS conversation, surface, request_id AS request,
 	basis_id AS basis, status, run_id AS run, started_at AS started, finished_at AS finished, error,
  jsonb_build_object('attempt',attempt,'admission',admission,'page',page_context,'failedCall',failed_call,'status',failed_call_status,
- 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,'withFile',with_file,'recordedBasis',recorded_basis_id) AS details FROM public.conversation_turn`,
+ 'failure',failure_cause,'queued',queued_at,'loads',tools_loads,'outline',outline_context,
+ 'withFile',to_jsonb(t)->'with_file','recordedBasis',to_jsonb(t)->'recorded_basis_id') AS details FROM public.conversation_turn t`,
 	},
 ];
 export async function transferConversations(client: Client) {

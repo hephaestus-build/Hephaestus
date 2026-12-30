@@ -177,3 +177,9 @@ export interface Entry {
 	body: Notice;
 }
 export type Inspection = z.infer<typeof inspect>["query"];
+export const absorption = z.strictObject({
+	owner,
+	generation: z.literal(1),
+	op: z.literal("absorb"),
+	source: person,
+});

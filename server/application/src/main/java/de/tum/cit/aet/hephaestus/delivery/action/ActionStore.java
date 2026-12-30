@@ -220,6 +220,11 @@ class ActionStore {
     }
 
     @Transactional(readOnly = true)
+    public Optional<Long> subjectAccount(long workspaceId, UUID id) {
+        return actions.subjectAccount(workspaceId, id);
+    }
+
+    @Transactional(readOnly = true)
     public Optional<Long> leaseEpoch(long workspaceId, UUID id) {
         return actions.leaseEpoch(workspaceId, id);
     }
