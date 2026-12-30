@@ -71,7 +71,7 @@ class ConnectionAccessIntegrationTest extends AbstractWorkspaceIntegrationTest {
             read(WORKSPACE + "/connections/{id}"),
             write(HttpMethod.DELETE, WORKSPACE + "/connections/{id}", null),
             read(WORKSPACE + "/connections/catalog"),
-            read(WORKSPACE + "/connections/outline/api-key"),
+            read(CONNECTION + "/token"),
             write(HttpMethod.PUT, CONNECTION + "/token", "{\"token\": \"not-a-token\"}"),
             read(CONNECTION + "/sync"),
             read(CONNECTION + "/sync/resources"),

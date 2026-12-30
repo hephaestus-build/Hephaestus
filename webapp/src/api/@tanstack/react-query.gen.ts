@@ -397,6 +397,10 @@ export {
 	getConnectionSyncStatusQueryKey,
 } from "./react-query/getConnectionSyncStatus.gen.js";
 export {
+	getConnectionTokenStateOptions,
+	getConnectionTokenStateQueryKey,
+} from "./react-query/getConnectionTokenState.gen.js";
+export {
 	getConsentStatusOptions,
 	getConsentStatusQueryKey,
 } from "./react-query/getConsentStatus.gen.js";
@@ -502,10 +506,6 @@ export {
 	getOperatorStatementOptions,
 	getOperatorStatementQueryKey,
 } from "./react-query/getOperatorStatement.gen.js";
-export {
-	getOutlineApiKeyStatusOptions,
-	getOutlineApiKeyStatusQueryKey,
-} from "./react-query/getOutlineApiKeyStatus.gen.js";
 export {
 	getOutlineComparisonOptions,
 	getOutlineComparisonQueryKey,

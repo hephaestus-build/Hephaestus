@@ -1560,7 +1560,7 @@ describe("Outline", () => {
 				]),
 			),
 			http.get("*/workspaces/:workspaceSlug/outline/collections", () => HttpResponse.json([])),
-			http.get("*/workspaces/:workspaceSlug/connections/outline/api-key", () =>
+			http.get("*/workspaces/:workspaceSlug/connections/:connectionId/token", () =>
 				HttpResponse.json({ accepted: true }),
 			),
 			http.post("*/workspaces/acme/connections", async ({ request }) => {

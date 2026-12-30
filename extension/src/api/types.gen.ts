@@ -1536,6 +1536,32 @@ export type ConnectionSyncStatus = {
 	webhookRegistered?: boolean;
 };
 
+/**
+ * Live state of the stored token of a connection
+ */
+export type ConnectionTokenState = {
+	/**
+	 * Whether the provider still accepts the stored token. False means revoked, expired or rejected.
+	 */
+	accepted: boolean;
+	/**
+	 * When the token expires. Absent for a token without an expiry.
+	 */
+	expiresAt?: string;
+	/**
+	 * Last four characters of the token, as the provider reports them
+	 */
+	last4?: string;
+	/**
+	 * When the provider last saw the token used
+	 */
+	lastActiveAt?: string;
+	/**
+	 * The token's name at the provider. Absent if the token cannot read its own description.
+	 */
+	name?: string;
+};
+
 export type ConsentStatus = {
 	completed: boolean;
 	/**
@@ -5959,32 +5985,6 @@ export type OutcomeVector = {
 	doesNotApply: number;
 	met: number;
 	notMet: number;
-};
-
-/**
- * Live state of the API key behind the workspace's Outline connection
- */
-export type OutlineApiKeyStatus = {
-	/**
-	 * Whether Outline still accepts the stored key. False means revoked, expired or rejected.
-	 */
-	accepted: boolean;
-	/**
-	 * When the key lapses. Absent for a key created without an expiry.
-	 */
-	expiresAt?: string;
-	/**
-	 * Last four characters of the key, as Outline reports them
-	 */
-	last4?: string;
-	/**
-	 * When Outline last saw the key used
-	 */
-	lastActiveAt?: string;
-	/**
-	 * The key's name in Outline. Absent when the key cannot list itself (a scoped key, or one owned by a user who cannot see it) — sync is unaffected.
-	 */
-	name?: string;
 };
 
 /**
@@ -22347,50 +22347,6 @@ export type GetIntegrationCatalogResponses = {
 export type GetIntegrationCatalogResponse =
 	GetIntegrationCatalogResponses[keyof GetIntegrationCatalogResponses];
 
-export type GetOutlineApiKeyStatusData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/connections/outline/api-key";
-};
-
-export type GetOutlineApiKeyStatusErrors = {
-	/**
-	 * The account is not an admin of this workspace
-	 */
-	403: ProblemDetail;
-	/**
-	 * The workspace has no ACTIVE Outline connection
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetOutlineApiKeyStatusError =
-	GetOutlineApiKeyStatusErrors[keyof GetOutlineApiKeyStatusErrors];
-
-export type GetOutlineApiKeyStatusResponses = {
-	/**
-	 * API key state returned
-	 */
-	200: OutlineApiKeyStatus;
-};
-
-export type GetOutlineApiKeyStatusResponse =
-	GetOutlineApiKeyStatusResponses[keyof GetOutlineApiKeyStatusResponses];
-
 export type ListConnectionProviderResourceCleanupsData = {
 	body?: never;
 	path: {
@@ -22739,6 +22695,63 @@ export type ListConnectionSyncResourcesResponses = {
 
 export type ListConnectionSyncResourcesResponse =
 	ListConnectionSyncResourcesResponses[keyof ListConnectionSyncResourcesResponses];
+
+export type GetConnectionTokenStateData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		connectionId: number;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/connections/{connectionId}/token";
+};
+
+export type GetConnectionTokenStateErrors = {
+	/**
+	 * The account is not an admin of this workspace or needs a recent sign-in
+	 */
+	403: ProblemDetail;
+	/**
+	 * The workspace has no active connection with this ID, or the connection has no token
+	 */
+	404: ProblemDetail;
+	/**
+	 * Hephaestus cannot read the state of a token of this integration
+	 */
+	409: ProblemDetail;
+	/**
+	 * The provider gave no answer about the token
+	 */
+	502: ProblemDetail;
+	/**
+	 * The provider limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetConnectionTokenStateError =
+	GetConnectionTokenStateErrors[keyof GetConnectionTokenStateErrors];
+
+export type GetConnectionTokenStateResponses = {
+	/**
+	 * The state of the stored token
+	 */
+	200: ConnectionTokenState;
+};
+
+export type GetConnectionTokenStateResponse =
+	GetConnectionTokenStateResponses[keyof GetConnectionTokenStateResponses];
 
 export type ReplaceConnectionTokenData = {
 	body: ReplaceConnectionTokenRequest;
