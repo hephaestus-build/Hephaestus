@@ -1476,6 +1476,19 @@ ALTER TABLE public.repository
         <rollback><sql>ALTER TABLE public.membership DROP COLUMN work_visit_starts</sql></rollback>
     </changeSet>
     <changeSet id="1798560698824-33" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists schemaName="public" tableName="issue" columnName="id"/>
+            <columnExists schemaName="public" tableName="issue" columnName="provider_id"/>
+            <columnExists schemaName="public" tableName="issue" columnName="issue_type"/>
+            <columnExists schemaName="public" tableName="issue" columnName="discussion_read_whole"/>
+            <columnExists schemaName="public" tableName="identity_provider" columnName="id"/>
+            <columnExists schemaName="public" tableName="identity_provider" columnName="type"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="pull_request_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="provider_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="review_id"/>
+            <columnExists schemaName="public" tableName="pull_request_review_comment" columnName="authored_text_erased"/>
+        </preConditions>
+        <comment>Some GitHub comments arrived before their reviews. Incremental sync can skip an unchanged pull request even when a comment still needs its review. Set the flag to false so the discussion backfill reads these pull requests again. Skip erased comments.</comment>
         <sql>
 UPDATE public.issue p
 SET discussion_read_whole = FALSE
