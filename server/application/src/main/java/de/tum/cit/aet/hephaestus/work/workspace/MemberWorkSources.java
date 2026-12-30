@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-class MemberWorkSources {
+public class MemberWorkSources {
     private final IdentityProviderLookup.WorkspaceSources connections;
     private final BoardSubmissions submissions;
     private final BoardReviewChoices choices;

@@ -16,11 +16,9 @@ public interface MembershipSearch {
 
     record Order(Field field, Sort.Direction direction) {}
 
-    /** A team filter applies only within the organization of the workspace. */
+    /** A team filter applies only within the connected organization that owns the team. */
     record Filter(
             long workspaceId,
-            @Nullable Long providerId,
-            @Nullable Long organizationId,
             @Nullable String query,
             @Nullable Long teamId,
             boolean activeOnly) {}

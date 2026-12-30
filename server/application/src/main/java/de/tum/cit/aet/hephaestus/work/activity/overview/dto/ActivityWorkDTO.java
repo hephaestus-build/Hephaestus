@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.NonNull;
@@ -51,6 +52,15 @@ public record ActivityWorkDTO(
 
         @Nullable @Schema(description = "The reader's latest visible review of this item")
         ActivityOutcomeDTO outcome) {
+    // The author receives credit even when someone else merged or closed the work.
+    private static @Nullable Visible actor(ActivityOccurrenceDTO event, Map<Long, Visible> credited) {
+        return switch (event.kind()) {
+            case PULL_REQUEST_MERGED, PULL_REQUEST_CLOSED, ISSUE_CLOSED ->
+                event.actedBy() != null && event.actedBy().reference() instanceof Visible person ? person : null;
+            default -> credited.get(event.actorId());
+        };
+    }
+
     public Entry entry(ItemRef item) {
         var actors = new HashMap<Long, Visible>();
         for (var actor : people) if (actor.reference() instanceof Visible person) actors.put(actor.id(), person);
@@ -62,7 +72,7 @@ public record ActivityWorkDTO(
                         .map(event -> new SourceOccurrenceDTO(
                                 event.kind().name(),
                                 event.occurredAt(),
-                                actors.get(event.actorId()),
+                                actor(event, actors),
                                 null,
                                 null,
                                 null,
@@ -81,9 +91,13 @@ public record ActivityWorkDTO(
             @NonNull @Schema(description = "The person credited in this activity, who can differ from the operator")
             Long actorId,
 
-            @Nullable String url) {
+            @Nullable String url,
+
+            @Nullable
+            @Schema(description = "Who merged or closed it; null when the provider did not say, or for another kind")
+            UserInfoDTO actedBy) {
         public ActivityOccurrenceDTO(ActivityKind kind, Instant occurredAt, Long actorId) {
-            this(kind, occurredAt, actorId, null);
+            this(kind, occurredAt, actorId, null, null);
         }
     }
 }

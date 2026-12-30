@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.Set;
@@ -72,12 +73,18 @@ public class OutlineReaders {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    public Set<String> teamSubjects(Server server, Collection<String> subjects, Set<Long> accounts) {
+    public Map<String, Long> accounts(Server server, Collection<String> subjects) {
         var url = server.serverUrl();
-        if (accounts.isEmpty() || subjects.isEmpty() || url == null) return Set.of();
-        var provider = providers.findProviderId("OUTLINE", url);
-        if (provider.isEmpty()) return Set.of();
-        return identities.resolveActiveAccountIds(provider.get(), subjects, server.providerTeamId()).entrySet().stream()
+        if (subjects.isEmpty() || url == null) return Map.of();
+        return providers
+                .findProviderId("OUTLINE", url)
+                .map(provider -> identities.resolveActiveAccountIds(provider, subjects, server.providerTeamId()))
+                .orElseGet(Map::of);
+    }
+
+    public Set<String> teamSubjects(Server server, Collection<String> subjects, Set<Long> accounts) {
+        if (accounts.isEmpty()) return Set.of();
+        return accounts(server, subjects).entrySet().stream()
                 .filter(row -> accounts.contains(row.getValue()))
                 .map(Entry::getKey)
                 .collect(Collectors.toSet());

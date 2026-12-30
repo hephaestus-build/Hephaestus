@@ -26,6 +26,7 @@ import tools.jackson.databind.ObjectMapper;
     "user",
     "organization_membership",
     "team_membership",
+    "team_inherited_member",
     "repository_collaborator",
     "issue_assignee",
     "pull_request_requested_reviewers",
@@ -46,6 +47,9 @@ import tools.jackson.databind.ObjectMapper;
     "git_commit_authored_content",
     "git_commit_committer",
     "issue_merger",
+    "issue_closer",
+    "requested_reviewer_requester",
+    "requested_team_requester",
     "resource_reader"
 })
 public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
@@ -86,7 +90,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "organization_membership",
                         "organization_membership",
                         "t.user_id = ANY(:users)",
-                        "organization_id,user_id,role",
+                        "organization_id,user_id,role,native_role,membership_origin,granted_by_group_id,expires_at",
                         "organization_id,user_id",
                         ""),
                 new StillMatchingJdbcPersonDataStore(
@@ -95,7 +99,16 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "team_membership",
                         "team_membership",
                         "t.user_id = ANY(:users)",
-                        "role,user_id,team_id",
+                        "role,user_id,team_id,native_role,membership_origin,granted_by_group_id,expires_at",
+                        "user_id,team_id",
+                        ""),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "team_inherited_member",
+                        "team_inherited_member",
+                        "t.user_id = ANY(:users)",
+                        "user_id,team_id,native_role,granted_by_group_id,expires_at",
                         "user_id,team_id",
                         ""),
                 new StillMatchingJdbcPersonDataStore(
@@ -333,7 +346,34 @@ public class ScmPersonDataCatalog implements PersonDataCatalog.WorkStores {
                         "t.merged_by_id = ANY(:users)",
                         "id,native_id,provider_id,repository_id,merged_by_id,merged_at",
                         "id",
-                        "merged_by_id=NULL"));
+                        "merged_by_id=NULL"),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "issue_closer",
+                        "issue",
+                        "t.closed_by_id = ANY(:users)",
+                        "id,native_id,provider_id,repository_id,closed_by_id,closed_at",
+                        "id",
+                        "closed_by_id=NULL"),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "requested_reviewer_requester",
+                        "pull_request_requested_reviewers",
+                        "t.requested_by_id = ANY(:users)",
+                        "pull_request_id,user_id,requested_by_id,requested_at",
+                        "pull_request_id,user_id",
+                        "requested_by_id=NULL"),
+                new StillMatchingJdbcPersonDataStore(
+                        jdbc,
+                        mapper,
+                        "requested_team_requester",
+                        "pull_request_requested_team",
+                        "t.requested_by_id = ANY(:users)",
+                        "pull_request_id,team_id,requested_by_id,requested_at",
+                        "pull_request_id,team_id",
+                        "requested_by_id=NULL"));
     }
 
     /**

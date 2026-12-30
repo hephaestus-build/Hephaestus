@@ -27,7 +27,14 @@ public interface WorkspaceTeamSettingsRepository
      */
     @Query(value = """
         WITH RECURSIVE mine (id) AS (
-            SELECT m.team_id FROM team_membership m WHERE m.user_id = CAST(:readerId AS bigint)
+            SELECT m.team_id FROM team_membership m
+            JOIN team owned ON owned.id = m.team_id AND owned.organization_id = :organizationId
+            JOIN "user" u ON u.id = m.user_id AND u.provider_id = owned.provider_id AND u.type = 'USER'
+            JOIN standing_link_view link ON link.provider_id = u.provider_id AND link.provider_team_id = ''
+                AND link.provider_user_key = CAST(u.native_id AS text)
+            JOIN member_view reader ON reader.workspace_id = :workspaceId AND reader.account_id = link.account_id
+                AND reader.is_current
+            WHERE reader.account_id = CAST(:readerAccountId AS bigint)
         ), excluded (id, hidden) AS (
             SELECT t.id, COALESCE(s.hidden, FALSE) FROM team t
             JOIN identity_provider p ON p.id = t.provider_id
@@ -46,7 +53,7 @@ public interface WorkspaceTeamSettingsRepository
             @Param("organizationId") long organizationId,
             @Param("excludeSecret") boolean excludeSecret,
             @Param("secretTeamProviders") Collection<String> secretTeamProviders,
-            @Param("readerId") @Nullable Long readerId);
+            @Param("readerAccountId") @Nullable Long readerAccountId);
 
     @Modifying
     @Transactional

@@ -854,7 +854,9 @@ class GitLabEventPreparationTest {
             GitLabGroupMemberResponse maintainer = new GitLabGroupMemberResponse(
                     new GitLabGroupMemberResponse.GitLabMemberUser(
                             "gid://gitlab/User/9", "alice", null, null, null, null),
-                    new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40));
+                    new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40),
+                    null,
+                    null);
             when(teamSync.fetchMembership(WORKSPACE_ID, GROUP, GROUP_ID, 9L, true))
                     .thenReturn(Optional.of(List.of(maintainer)));
             AtomicReference<GitLabEventPreparation.@Nullable ReportedMembership> seen = new AtomicReference<>();

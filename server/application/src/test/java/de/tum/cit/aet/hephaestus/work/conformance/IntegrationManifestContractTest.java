@@ -1,17 +1,22 @@
 package de.tum.cit.aet.hephaestus.work.conformance;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.Capability;
+import de.tum.cit.aet.hephaestus.connections.contract.Connections;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventTypeKey;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationFrameworkBootstrap;
+import de.tum.cit.aet.hephaestus.work.registry.IntegrationManifestRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ReviewContractValidator;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.IntegrationManifest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -71,6 +76,20 @@ abstract class IntegrationManifestContractTest extends BaseUnitTest {
                     .as("%s declares INLINE_FEEDBACK but names no item it would anchor them" + " to", manifest.kind())
                     .contains(CopyCapability.LINE_NOTE);
         }
+    }
+
+    @Test
+    void shouldDeclarePlacesAndActivitiesThatTheServerStartsWith() {
+        var kind = manifest().kind();
+        var off = Map.of(kind.path(), new Connections.Tool(false, kind.family().name(), kind.displayName()));
+
+        assertThatCode(
+                        new IntegrationFrameworkBootstrap(
+                                        new IntegrationManifestRegistry(List.of(manifest())),
+                                        () -> off,
+                                        List.of(),
+                                        validator())::validate)
+                .doesNotThrowAnyException();
     }
 
     final ReviewContractValidator validator() {

@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.core.PropertyReferenceException;
@@ -31,7 +32,6 @@ public class MembershipService {
     private final MembershipRepository memberships;
     private final WorkspaceJoinLinks joinLinks;
     private final WorkspaceRepository workspaces;
-    private final MembershipSearchScope searchScope;
     private final MembershipAudit audit;
     private final WorkspaceAccessService access;
     private final ProviderMembershipService providerMemberships;
@@ -158,6 +158,16 @@ public class MembershipService {
     }
 
     @Transactional(readOnly = true)
+    public List<Long> directoryAccountIds(long workspaceId) {
+        return memberships.findDirectoryAccountIds(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> hiddenAccountIds(long workspaceId) {
+        return memberships.findHiddenAccountIds(workspaceId);
+    }
+
+    @Transactional(readOnly = true)
     public Membership getMembership(Long workspaceId, Long accountId) {
         return requireMembership(workspaceId, accountId);
     }
@@ -187,7 +197,8 @@ public class MembershipService {
                     return new MembershipSearch.Order(field, key.getDirection());
                 })
                 .toList();
-        var filter = searchScope.filter(workspaceId, query, teamId, activeOnly);
+        var filter = new MembershipSearch.Filter(
+                workspaceId, query == null || query.isBlank() ? null : query.strip(), teamId, activeOnly);
         var ids = memberSearch.findMembers(filter, order, pageable);
         var rows = new HashMap<Long, Membership>();
         if (ids.hasContent()) {

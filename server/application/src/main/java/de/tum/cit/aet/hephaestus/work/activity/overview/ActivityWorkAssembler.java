@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinkedWork;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmLinks;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
+import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ActivityScmFacts;
@@ -62,13 +63,13 @@ class ActivityWorkAssembler {
                 ? Map.of()
                 : workItems.findAllByIdIn(workIds).stream()
                         .collect(Collectors.toMap(Issue::getId, Function.identity()));
-        Map<Long, User> userById =
-                scm
-                        .users(groups.stream()
-                                .flatMap(ActivityWorkAssembler::actorIds)
-                                .collect(Collectors.toSet()))
-                        .stream()
-                        .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<Long, User> userById = scm
+                .users(Stream.concat(
+                                groups.stream().flatMap(ActivityWorkAssembler::actorIds),
+                                workById.values().stream().flatMap(ActivityWorkAssembler::operatorIds))
+                        .collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
 
         var items = new HashMap<String, WorkItemDTO>();
         var origins = new HashMap<Long, ProviderReference>();
@@ -124,13 +125,38 @@ class ActivityWorkAssembler {
                                                             && item.reference()
                                                                     instanceof ProviderReference.Visible visible
                                                     ? links.comment(visible, event.getPermalink())
-                                                    : null))
+                                                    : null,
+                                            item == null
+                                                    ? null
+                                                    : operator(event, workById.get(item.id()), userById, source)))
                                     .toList(),
                             link == null ? null : Long.toString(link.itemId()),
                             link != null && link.hasLinkedWork(),
                             link == null ? null : reviews.get(link.itemId()));
                 })
                 .toList();
+    }
+
+    /** The ledger credits an outcome to the author. The work itself names who merged or closed it, and when. */
+    private static @Nullable UserInfoDTO operator(
+            Occurrence event, @Nullable Issue work, Map<Long, User> users, ScmReferences.Page page) {
+        if (work == null) return null;
+        var operator = switch (event.getEventType()) {
+            case PULL_REQUEST_MERGED ->
+                work instanceof PullRequest pull && event.getOccurredAt().equals(pull.getMergedAt())
+                        ? pull.getMergedBy()
+                        : null;
+            case PULL_REQUEST_CLOSED, ISSUE_CLOSED -> work.closedByAt(event.getOccurredAt());
+            default -> null;
+        };
+        var user = operator == null ? null : users.get(operator.getId());
+        return user == null ? null : UserInfoDTO.fromUser(user, page);
+    }
+
+    private static Stream<Long> operatorIds(Issue work) {
+        return Stream.of(work.getClosedBy(), work instanceof PullRequest pull ? pull.getMergedBy() : null)
+                .filter(Objects::nonNull)
+                .map(User::getId);
     }
 
     private static @Nullable WorkItemDTO available(WorkGroup group, ScmReferences.Page page, @Nullable Issue work) {

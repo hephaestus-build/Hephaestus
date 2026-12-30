@@ -178,7 +178,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_settings",
             "review_scope_repository",
             "pull_request_closing_issue",
-            "pull_request_requested_team",
             // A ReplicaSet's template hash, a release version, a commit and an image digest.
             "release_activation",
             "provider_event_step", // Event ids and step names contain no person data.

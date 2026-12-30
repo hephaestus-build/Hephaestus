@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubTimelineRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubReads;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubRepositoryPagesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHCommit;
@@ -168,6 +169,7 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
                 pullRequestRepository,
                 graphQlClientProvider,
                 pullRequestProcessor,
+                mock(GitHubTimelineRecorder.class),
                 new GitHubClosingIssueClient(reads),
                 reviewSyncService,
                 reviewCommentSyncService,

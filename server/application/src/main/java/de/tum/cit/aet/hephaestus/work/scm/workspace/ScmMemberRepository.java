@@ -38,7 +38,13 @@ public interface ScmMemberRepository extends Repository<User, Long> {
             @Param("providerId") @Nullable Long providerId,
             @Param("login") @Nullable String login);
 
-    @Query(value = "SELECT DISTINCT u.id " + CURRENT + " AND m.hidden", nativeQuery = true)
+    // A contributor can be hidden without ever having been a current member.
+    @Query(value = """
+        SELECT DISTINCT u.id FROM member_view m
+        JOIN person_view p ON p.account_id = m.account_id AND p.provider_team_id = ''
+        JOIN "user" u ON u.provider_id = p.provider_id AND CAST(u.native_id AS text) = p.provider_user_key
+        WHERE m.workspace_id = :workspaceId AND m.hidden
+        """, nativeQuery = true)
     Set<Long> findHiddenUserIdsByWorkspaceId(@Param("workspaceId") long workspaceId);
 
     @WorkspaceAgnostic(

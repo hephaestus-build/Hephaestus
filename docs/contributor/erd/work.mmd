@@ -218,6 +218,7 @@ erDiagram
         TEXT native_state
         TIMESTAMPTZ native_state_observed_at
         JSONB head_pipeline_details
+        BIGINT closed_by_id FK
     }
 
     IssueAssignee {
@@ -345,6 +346,10 @@ erDiagram
         BIGINT organization_id PK,FK
         BIGINT user_id PK,FK
         VARCHAR(32) role "NOT NULL"
+        TIMESTAMPTZ expires_at
+        BIGINT granted_by_group_id
+        VARCHAR(255) membership_origin
+        VARCHAR(255) native_role
     }
 
     OutlineCollection {
@@ -426,11 +431,15 @@ erDiagram
         BIGINT pull_request_id PK,FK
         BIGINT user_id PK,FK
         VARCHAR(32) review_state
+        TIMESTAMPTZ requested_at
+        BIGINT requested_by_id FK
     }
 
     PullRequestRequestedTeam {
         BIGINT pull_request_id PK,FK
         BIGINT team_id PK,FK
+        TIMESTAMPTZ requested_at
+        BIGINT requested_by_id FK
     }
 
     PullRequestReview {
@@ -524,6 +533,10 @@ erDiagram
         TIMESTAMPTZ metadata_observed_at
         TIMESTAMPTZ readers_listed_at
         BIGINT readers_generation "NOT NULL"
+        TIMESTAMPTZ feature_access_read_at
+        VARCHAR(16) issues_access
+        VARCHAR(16) merge_requests_access
+        VARCHAR(16) repository_access
     }
 
     RepositoryCollaborator {
@@ -633,10 +646,22 @@ erDiagram
         TIMESTAMPTZ organization_missing_since
     }
 
+    TeamInheritedMember {
+        BIGINT team_id PK,FK
+        BIGINT user_id PK,FK
+        TIMESTAMPTZ expires_at
+        BIGINT granted_by_group_id
+        VARCHAR(255) native_role "NOT NULL"
+    }
+
     TeamMembership {
         VARCHAR(32) role
         BIGINT user_id PK,FK
         BIGINT team_id PK,FK
+        TIMESTAMPTZ expires_at
+        BIGINT granted_by_group_id
+        VARCHAR(255) membership_origin
+        VARCHAR(255) native_role
     }
 
     TeamRepositoryPermission {
@@ -725,6 +750,7 @@ erDiagram
     Workspace ||--o{ GitlabItemRetry : has
     Repository ||--o{ Issue : has
     Milestone ||--o{ Issue : has
+    User ||--o{ Issue : references
     IssueType ||--o{ Issue : has
     Issue ||--o{ Issue : has
     User ||--o{ Issue : merged_by
@@ -747,6 +773,8 @@ erDiagram
     User ||--o{ Milestone : created_by
     IdentityProvider ||--o{ Milestone : references
     IdentityProvider ||--o{ Organization : references
+    Organization ||--o{ OrganizationMembership : belongs_to
+    User ||--o{ OrganizationMembership : belongs_to
     Connection ||--o{ OutlineCollection : connection_id
     Connection ||--o{ OutlineCollection : connection_id
     Workspace ||--o{ OutlineCollection : has
@@ -780,6 +808,10 @@ erDiagram
     Workspace ||--o{ SyncJob : has
     Organization ||--o{ Team : has
     IdentityProvider ||--o{ Team : references
+    Team ||--o{ TeamInheritedMember : belongs_to
+    User ||--o{ TeamInheritedMember : belongs_to
+    User ||--o{ TeamMembership : belongs_to
+    Team ||--o{ TeamMembership : belongs_to
     IdentityProvider ||--o{ User : references
     Connection ||--o{ WorkspaceSyncState : has
     Workspace ||--o{ WorkspaceSyncState : has
@@ -797,20 +829,18 @@ erDiagram
     Issue }o--o{ IssueBlocking : blocking_issue_id
     Issue }o--o{ IssueLabel : labeled
     Label }o--o{ IssueLabel : labeled
-    Organization }o--o{ OrganizationMembership : belongs_to
-    User }o--o{ OrganizationMembership : belongs_to
     Connection }o--o{ ProviderCredentialPause : has
     Workspace }o--o{ ProviderCredentialPause : has
     Issue }o--o{ PullRequestClosingIssue : has
     Issue }o--o{ PullRequestClosingIssue : references
     Issue }o--o{ PullRequestRequestedReviewer : reviewed
-    User }o--o{ PullRequestRequestedReviewer : reviewed
+    User }o--o{ PullRequestRequestedReviewer : requested_by_id
+    User }o--o{ PullRequestRequestedReviewer : user_id
     Issue }o--o{ PullRequestRequestedTeam : references
     Team }o--o{ PullRequestRequestedTeam : has
+    User }o--o{ PullRequestRequestedTeam : references
     Repository }o--o{ RepositoryCollaborator : has
     User }o--o{ RepositoryCollaborator : has
-    User }o--o{ TeamMembership : belongs_to
-    Team }o--o{ TeamMembership : belongs_to
     Team }o--o{ TeamRepositoryPermission : has
     Repository }o--o{ TeamRepositoryPermission : has
     Connection }o--o{ WorkspaceOrganization : has

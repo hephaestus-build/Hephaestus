@@ -121,7 +121,7 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
             @Nullable String url,
             long total) {}
 
-    // A close and a merge credit the author in the ledger. Only a dated merge identifies its operator.
+    // A close and a merge credit the author in the ledger. Only a dated merge or close identifies its operator.
     @NativeQuery("""
         WITH targets AS (
           SELECT w.id, CASE w.issue_type WHEN 'ISSUE' THEN 'issue' ELSE 'pull_request' END AS target,
@@ -146,7 +146,8 @@ interface ScmWorkDetailRepository extends Repository<Item, Long> {
         JOIN "user" credited ON credited.id=e.actor_id AND credited.provider_id=:providerId
           AND NOT public.person_identity_erased(credited.provider_id,CAST(credited.native_id AS text),'')
         LEFT JOIN "user" actor ON actor.provider_id=:providerId AND actor.id=CASE
-          WHEN e.event_type IN ('PULL_REQUEST_CLOSED','ISSUE_CLOSED') THEN NULL
+          WHEN e.event_type IN ('PULL_REQUEST_CLOSED','ISSUE_CLOSED') THEN
+            CASE WHEN date_trunc('second',w.closed_at)=date_trunc('second',e.occurred_at) THEN w.closed_by_id END
           WHEN e.event_type='PULL_REQUEST_MERGED' THEN CASE WHEN w.merged_at=e.occurred_at THEN w.merged_by_id END
           ELSE t.author_id END
           AND NOT public.person_identity_erased(actor.provider_id,CAST(actor.native_id AS text),'')

@@ -1,82 +1,130 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmReferences;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRootDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRosterMemberDTO;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryListing;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.WorkspaceAccessService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces;
-import de.tum.cit.aet.hephaestus.workspaces.spi.SyncedWorkspaces.SyncedWorkspace;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@RequiredArgsConstructor
 public class TeamService {
 
     private final TeamRepository teamRepository;
     private final SyncedWorkspaces workspaces;
-    private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceMirror mirror;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final ScmMemberRepository workspaceMembershipService;
     private final RepositoryRepository repositoryRepository;
     private final WorkspaceAccessService access;
     private final WorkspaceRepositoryListing repositoryListing;
-    private final ScmReferences references;
+    private final OrganizationMembershipRepository memberships;
 
-    public TeamService(
-            TeamRepository teamRepository,
-            SyncedWorkspaces workspaces,
-            WorkspaceOrganizationLookup organizations,
-            WorkspaceMirror mirror,
-            WorkspaceTeamSettingsService workspaceTeamSettingsService,
-            ScmMemberRepository workspaceMembershipService,
-            RepositoryRepository repositoryRepository,
-            WorkspaceAccessService access,
-            WorkspaceRepositoryListing repositoryListing,
-            ScmReferences references) {
-        this.teamRepository = teamRepository;
-        this.workspaces = workspaces;
-        this.organizations = organizations;
-        this.mirror = mirror;
-        this.workspaceTeamSettingsService = workspaceTeamSettingsService;
-        this.workspaceMembershipService = workspaceMembershipService;
-        this.repositoryRepository = repositoryRepository;
-        this.access = access;
-        this.repositoryListing = repositoryListing;
-        this.references = references;
-    }
-
-    private SyncedWorkspace requireTeamWorkspace(long workspaceId) {
-        return workspaces
-                .findTeam(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
+    private void requireTeamWorkspace(long workspaceId) {
+        if (workspaces.findTeam(workspaceId).isEmpty()) throw new EntityNotFoundException("Workspace", workspaceId);
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<TeamInfoDTO> getAllTeams(long workspaceId) {
-        var workspace = requireTeamWorkspace(workspaceId);
-        Organization organization =
-                organizations.find(workspace.organizationId()).orElse(null);
-        if (organization == null) {
-            return List.of();
-        }
+        requireTeamWorkspace(workspaceId);
+        return mirror.roots(workspaceId).stream()
+                .flatMap(root -> teams(workspaceId, root.organization(), root.page()).stream())
+                .toList();
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<TeamRootDTO> getRoots(long workspaceId) {
+        requireTeamWorkspace(workspaceId);
+        var hidden = workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId);
+        return mirror.roots(workspaceId).stream()
+                .filter(root -> {
+                    var org = root.organization();
+                    return !Objects.requireNonNull(root.page().sources().get(org.getProviderId()))
+                                    .manifest()
+                                    .rootIsTeam()
+                            || !teamRepository.isHiddenRoot(
+                                    workspaceId, org.getId(), org.getProviderId(), org.getNativeId());
+                })
+                .map(root -> root(root.organization(), hidden, root.page()))
+                .toList();
+    }
+
+    private TeamRootDTO root(Organization org, Set<Long> hidden, ScmReferences.Page page) {
+        var source = Objects.requireNonNull(page.sources().get(org.getProviderId()));
+        var path = org.getLogin();
+        var root = source.manifest().rootPage(path);
+        var webUrl = source.pageUrl(path);
+        var reference = new ProviderReference.Visible(
+                "AVAILABLE",
+                org.getNativeId().toString(),
+                root.referenceKind(),
+                source.origin(),
+                new ProviderReference.Noun(root.noun().one(), root.noun().many()),
+                null,
+                org.getName(),
+                path,
+                webUrl,
+                null,
+                null,
+                null,
+                null);
+        var roster = memberships.roster(org.getId(), org.getProviderId()).stream()
+                .filter(member -> !hidden.contains(member.id()))
+                .map(member -> new TeamRosterMemberDTO(
+                        new UserInfoDTO(
+                                member.id(),
+                                member.login(),
+                                page.person(
+                                        org.getProviderId(),
+                                        member.id(),
+                                        member.login(),
+                                        member.name(),
+                                        member.avatarUrl(),
+                                        member.htmlUrl())),
+                        member.nativeId(),
+                        member.nativeRole(),
+                        member.origin()))
+                .toList();
+        return new TeamRootDTO(
+                org.getId(),
+                reference,
+                root.kind(),
+                path,
+                Objects.requireNonNull(source.origin().host()),
+                org.getProviderId(),
+                source.connectionId(),
+                org.getNativeId(),
+                org.getLastSyncAt(),
+                webUrl,
+                source.pageUrl(root.members()),
+                roster);
+    }
+
+    private List<TeamInfoDTO> teams(long workspaceId, Organization organization, ScmReferences.Page page) {
         long organizationId = Objects.requireNonNull(organization.getId());
         long providerId = organization.getProviderId();
 
@@ -93,6 +141,9 @@ public class TeamService {
                         .toList();
         // Fills the memberships of the teams above in this transaction; without it each team loads them on its own.
         teamRepository.findWithMembershipsByOrganizationIdAndProviderId(organizationId, providerId);
+        if (Objects.requireNonNull(page.sources().get(providerId)).manifest().rootIsTeam()) {
+            teamRepository.findWithInheritedMembersByOrganizationIdAndProviderId(organizationId, providerId);
+        }
 
         Set<Long> teamIds = teams.stream().map(Team::getId).collect(Collectors.toSet());
         Map<Long, Set<Long>> hiddenRepositoryIdsByTeam =
@@ -100,7 +151,6 @@ public class TeamService {
         Map<Long, Set<Label>> labelFiltersByTeam =
                 workspaceTeamSettingsService.getTeamLabelFiltersForTeams(workspaceId, teamIds, listedRepoIds);
 
-        var page = references.page(workspaceId);
         return teams.stream()
                 .map(team -> convertToDTO(
                         team,
@@ -116,21 +166,27 @@ public class TeamService {
     /** One team of the workspace as the team list shows it, or empty when the team is not in the workspace. */
     @Transactional(readOnly = true)
     public Optional<TeamInfoDTO> teamInfo(long workspaceId, Long teamId) {
-        return mirror.team(workspaceId, teamId).map(team -> {
-            // Fill the team's permissions and memberships in this transaction, each in its own query.
-            teamRepository.findWithRepoPermissionsById(teamId);
-            teamRepository.findWithMembershipsById(teamId);
-            return convertToDTO(
-                    team,
-                    workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
-                    workspaceTeamSettingsService
-                            .getHiddenRepositoryIdsByTeam(workspaceId, Set.of(teamId))
-                            .getOrDefault(teamId, Set.of()),
-                    repositoryRepository.findMonitoredRepositoryIds(workspaceId),
-                    Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
-                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId),
-                    references.page(workspaceId));
-        });
+        return mirror.team(workspaceId, teamId)
+                .flatMap(team -> mirror.roots(workspaceId).stream()
+                        .filter(root -> root.contains(team))
+                        .findFirst()
+                        .map(root -> {
+                            // Fill the team's permissions and memberships in this transaction, each in its own query.
+                            teamRepository.findWithRepoPermissionsById(teamId);
+                            teamRepository.findWithMembershipsById(teamId);
+                            return convertToDTO(
+                                    team,
+                                    workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
+                                    workspaceTeamSettingsService
+                                            .getHiddenRepositoryIdsByTeam(workspaceId, Set.of(teamId))
+                                            .getOrDefault(teamId, Set.of()),
+                                    repositoryRepository.findMonitoredRepositoryIds(workspaceId),
+                                    Map.of(
+                                            teamId,
+                                            workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
+                                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId),
+                                    root.page());
+                        }));
     }
 
     @Transactional
