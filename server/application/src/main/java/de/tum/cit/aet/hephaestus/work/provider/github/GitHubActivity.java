@@ -152,7 +152,7 @@ public class GitHubActivity {
             @Nullable Instant updatedAt,
             String body,
             @Nullable String thread,
-            @Nullable PullRequestReviewThread.State resolution,
+            PullRequestReviewThread.@Nullable State resolution,
             @Nullable Boolean outdated,
             @Nullable Position position,
             @Nullable Long replyToFeedback) {}

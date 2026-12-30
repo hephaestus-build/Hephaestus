@@ -11,17 +11,34 @@ import de.tum.cit.aet.hephaestus.work.spi.Capabilities;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /** Per-kind capability declaration for GitHub. */
 @Component
-public class GitHubManifest implements ScmManifest {
+public class GitHubManifest implements ScmManifest, SourceOperationManifest {
+    private @Nullable ObjectProvider<GitHubSourceReader> readers;
+
+    // The catalog also runs in jobs without the server's item and consent readers.
+    @Autowired
+    void readers(ObjectProvider<GitHubSourceReader> provider) {
+        readers = provider;
+    }
+
+    @Override
+    public Optional<SourceOperationManifest.Reader> reader(ItemKind kind) {
+        if (readers == null || !ScmItemEvents.ALL.contains(kind) || kind.equals(ScmItemEvents.FILE))
+            return Optional.empty();
+        return Optional.ofNullable(readers.getIfAvailable());
+    }
 
     private static final Pattern COMMIT_SHA = Pattern.compile("[0-9a-f]{7,64}");
     private static final Set<String> TABS = Set.of("files", "changes", "commits", "checks");
