@@ -158,6 +158,8 @@ export interface WorldEvent {
 	actorId?: number;
 	kind: string;
 	at: Date;
+	/** What was written, where a journey reads it. Every other text comes from the detail of the work. */
+	text?: string;
 }
 
 export interface WorldMoment {

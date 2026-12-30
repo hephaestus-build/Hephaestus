@@ -1,5 +1,6 @@
 import type { ActivityOutcome, ResultOutcome, WorkResult } from "@/api/types.gen";
 
+import { commitsOf, type WorldCommit } from "./world-code";
 import { createRandom, type Random } from "./world-random";
 import { need, type World, type WorldItem } from "./world-types";
 
@@ -48,7 +49,7 @@ const PATHS = [
 	"src/alerts/rules.ts",
 ] as const;
 
-/** A version of a change that Hephaestus reviewed: a push. */
+/** A version of a merge request in GitLab: one push. GitHub has commits and no versions. */
 export interface WorldVersion {
 	number: number;
 	sha: string;
@@ -61,12 +62,15 @@ export interface WorldPoint {
 	practiceName: string;
 	path: string;
 	side: "LEFT" | "RIGHT";
-	/** The line in the newest version. */
+	/** The line at the head. */
 	line: number;
-	firstSeenVersion: number;
-	seenInVersions: number[];
-	/** Set when the line moved between two versions. */
-	movedFrom?: { version: number; line: number };
+	/** The commit where Hephaestus found it first, and the head, where it still is. */
+	firstSeenSha: string;
+	stillInSha: string;
+	/** Set when the line was elsewhere in an earlier commit. */
+	movedFrom?: { sha: string; line: number };
+	/** Only in GitLab: the version of the merge request where it was found first. */
+	firstSeenVersion?: number;
 	/** The comment thread of the tool on the same line, in `discussions.threads` of the detail. */
 	threadId?: string;
 }
@@ -77,8 +81,10 @@ export interface WorldPracticeReview {
 	/** The results about the author's contribution. Empty for every reader but the author. */
 	personalResultIds: string[];
 	points: WorldPoint[];
-	/** The oldest first. The results are those of the last one. */
-	versions: WorldVersion[];
+	/** The commits of the change, the oldest first. The results are those of the last one. */
+	commits: WorldCommit[];
+	/** Only in GitLab: one version for each commit here. */
+	versions?: WorldVersion[];
 }
 
 /** The pieces of work whose feedback a journey tells: one open point each, at a known place. */
@@ -87,42 +93,28 @@ interface Fixed {
 	explanation?: string;
 	path: string;
 	line: number;
-	/** Minutes after the change was opened, one for each version. */
-	versions: number[];
-	firstSeenVersion: number;
-	movedFrom?: WorldPoint["movedFrom"];
+	/** The number of the commit where it was found first, counted from 1. */
+	firstSeenCommit: number;
+	lineBefore?: number;
 }
 export const MONDAY_POINT = { path: "src/ingest/batch_writer.py", line: 58, lineBefore: 44 };
 
 function fixedFor(world: World, item: WorldItem): Fixed | undefined {
 	if (item.id === world.picks.feedbackPullRequest) {
-		return {
-			first: 2,
-			path: "src/ui/map/StationGroups.tsx",
-			line: 44,
-			versions: [0],
-			firstSeenVersion: 1,
-		};
+		return { first: 2, path: "src/ui/map/StationGroups.tsx", line: 44, firstSeenCommit: 1 };
 	}
 	if (item.id === world.picks.mondayPullRequest) {
 		return {
 			first: 2,
 			explanation:
-				"The writer now drops a reading that the batch already holds. No test sends the same reading twice.",
+				"The writer now drops a reading that the batch already holds. No test sends the same reading twice in one batch.",
 			path: MONDAY_POINT.path,
 			line: MONDAY_POINT.line,
-			// Opened on Friday, pushed again 70 minutes later, and again on Sunday evening.
-			versions: [0, 70, 3210],
-			firstSeenVersion: 2,
-			movedFrom: { version: 2, line: MONDAY_POINT.lineBefore },
+			firstSeenCommit: 2,
+			lineBefore: MONDAY_POINT.lineBefore,
 		};
 	}
 	return undefined;
-}
-
-export function versionSha(world: World, itemId: string, version: number): string {
-	const random = createRandom(world.seed).fork(`version:${itemId}:${version}`);
-	return Array.from({ length: 40 }, () => random.int(0, 15).toString(16)).join("");
 }
 
 function uuid(random: Random): string {
@@ -207,13 +199,10 @@ export function practiceReview(
 	const fixed = fixedFor(world, item);
 	const first = fixed?.first ?? random.int(0, PRACTICES.length - 1);
 	const count = fixed === undefined ? random.int(2, 5) : 4;
-	const opened = item.createdAt.getTime();
-	const versions = (fixed?.versions ?? [0]).map((minutes, index) => ({
-		number: index + 1,
-		sha: versionSha(world, item.id, index + 1),
-		at: new Date(opened + minutes * 60_000),
-	}));
-	const last = need(versions.at(-1), "version");
+	const commits = commitsOf(world, item);
+	const last = need(commits.at(-1), "commit");
+	const found = need(commits[(fixed?.firstSeenCommit ?? commits.length) - 1], "commit");
+	const gitLab = item.tool === "GITLAB";
 	const results: WorkResult[] = [];
 	const points: WorldPoint[] = [];
 	const counts: Record<string, number> = {};
@@ -230,19 +219,18 @@ export function practiceReview(
 		});
 		counts[outcome] = (counts[outcome] ?? 0) + 1;
 		if (outcome === "NOT_MET") {
-			const since = fixed?.firstSeenVersion ?? 1;
 			points.push({
 				resultId,
 				practiceName: practice.name,
 				path: fixed?.path ?? random.pick(PATHS),
 				side: "RIGHT",
 				line: fixed?.line ?? random.int(3, 380),
-				firstSeenVersion: since,
-				seenInVersions: versions
-					.map((version) => version.number)
-					.filter((number) => number >= since),
-				movedFrom: fixed?.movedFrom,
-				threadId: fixed?.movedFrom === undefined ? undefined : `${item.id}-t1`,
+				firstSeenSha: found.sha,
+				stillInSha: last.sha,
+				movedFrom:
+					fixed?.lineBefore === undefined ? undefined : { sha: found.sha, line: fixed.lineBefore },
+				firstSeenVersion: gitLab ? commits.indexOf(found) + 1 : undefined,
+				threadId: fixed?.lineBefore === undefined ? undefined : `${item.id}-t1`,
 			});
 		}
 	}
@@ -256,7 +244,10 @@ export function practiceReview(
 		results,
 		personalResultIds: personal === undefined ? [] : [personal.resultId],
 		points,
-		versions,
+		commits,
+		versions: gitLab
+			? commits.map((commit, index) => ({ number: index + 1, sha: commit.sha, at: commit.at }))
+			: undefined,
 		outcome: {
 			reviewId: uuid(random),
 			resultIds: results.map((result) => result.resultId),

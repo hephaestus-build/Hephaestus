@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { WorkFile } from "@/api/types.gen";
 import {
 	zAdmittedWorkDetail,
 	zPerson,
@@ -13,6 +14,7 @@ import { toWire } from "@/test/to-wire";
 import {
 	activityPeople,
 	releasesIn,
+	personReference,
 	teamTotals,
 	since,
 	waitingForFirstAnswer,
@@ -138,31 +140,100 @@ const mondayChain = (world: World) => {
 		message: thread?.messages.find((message) => message.ts === discussed?.there?.id)?.text,
 		named: discussed?.there?.text,
 		passage: document?.text?.includes(described?.there?.text ?? "none"),
+		decided: thread?.messages.some((message) => message.text.startsWith("Decision then:")),
 		back: selectItem(world, picks.mondayIssue).links.some(
 			(link) => link.kind === "LINKED_FROM" && link.here?.part === "COMMENT",
 		),
 	};
 };
+const lineAt = (
+	files: WorkFile[] | undefined,
+	path: string | undefined,
+	line: number | undefined,
+) =>
+	files
+		?.find((file) => file.path === path)
+		?.lines.find((entry) => entry.newLine === line)
+		?.text.trim();
+/** The open point of the Monday pull request: where it is, since which commit, and the code on its line. */
 const mondayPoint = (world: World) => {
-	const { picks } = world;
-	const { practice } = selectItem(world, picks.mondayPullRequest);
+	const { practice, commits, detail, changesAt } = selectItem(world, world.picks.mondayPullRequest);
 	const point = practice?.points[0];
-	const thread = selectItem(
-		world,
-		picks.mondayPullRequest,
-	).detail?.github?.discussions.threads.find((entry) => entry.id === point?.threadId);
+	const before = changesAt(commits[1]?.sha ?? "")?.files;
 	return {
 		points: practice?.points.length,
-		versions: practice?.versions.length,
-		firstSeenVersion: point?.firstSeenVersion,
-		seenInVersions: point?.seenInVersions,
-		movedFrom: point?.movedFrom,
-		line: point?.line,
-		anchor: [thread?.anchor?.original, thread?.anchor?.line, thread?.anchor?.path === point?.path],
-		anchorSha: thread?.anchor?.sha === practice?.versions[1]?.sha,
-		second: selectItem(world, picks.mondaySecondPullRequest).practice,
+		commits: commits.map((commit) => commit.message.length > 10),
+		versions: practice?.versions,
+		firstSeen: point?.firstSeenSha === commits[1]?.sha,
+		stillIn: point?.stillInSha === commits[2]?.sha,
+		head: detail?.github?.headSha === commits[2]?.sha,
+		movedFrom: point?.movedFrom?.line,
+		movedIn: point?.movedFrom?.sha === commits[1]?.sha,
+		code: lineAt(detail?.github?.changes?.files, point?.path, point?.line),
+		codeBefore: lineAt(before, point?.path, point?.movedFrom?.line),
 	};
 };
+/** The thread of the tool on that line, and the files of the change. */
+const mondayCode = (world: World) => {
+	const { practice, commits, detail } = selectItem(world, world.picks.mondayPullRequest);
+	const changes = detail?.github;
+	const thread = changes?.discussions.threads.find(
+		(entry) => entry.id === practice?.points[0]?.threadId,
+	);
+	return {
+		anchor: [
+			thread?.anchor?.original,
+			thread?.anchor?.line,
+			thread?.anchor?.sha === commits[1]?.sha,
+		],
+		asked: thread?.comments[0]?.body.includes("twice in one batch"),
+		files: changes?.changes?.files.map((file) => file.path),
+		sums: changes?.additions === sumOf(changes?.changes?.files),
+		side: [
+			changes?.work.reviewers?.some((reviewer) => reviewer.state === "REQUESTED"),
+			changes?.labels.length,
+			changes?.checkRuns?.runs.length,
+			changes?.checkRuns?.sha === commits[2]?.sha,
+			detail?.relations.map((relation) => relation.kind),
+		],
+		second: selectItem(world, world.picks.mondaySecondPullRequest).practice,
+	};
+};
+const sumOf = (files: WorkFile[] | undefined) => {
+	let sum = 0;
+	for (const file of files ?? []) {
+		sum += file.additions ?? 0;
+	}
+	return sum;
+};
+/** The threads, of any tool, in which one text comes twice. */
+const repeats = (texts: string[]) => new Set(texts).size < texts.length;
+const repeatingThreads = (world: World) =>
+	world.items
+		.filter((item) => item.readable)
+		.map((item) => workDetail(world, item))
+		.filter(
+			(detail) =>
+				repeats(detail.discussion?.messages.map((message) => message.text) ?? []) ||
+				repeats(detail.outline?.comments.map((comment) => comment.body) ?? []) ||
+				(detail.github ?? detail.gitlab)?.discussions.threads.some((thread) =>
+					repeats(thread.comments.map((comment) => comment.body)),
+				) === true,
+		).length;
+const faces = (world: World) => {
+	const urls = world.people.map((person) => personReference(person).avatarUrl);
+	const drawn = urls.filter((url) => url?.startsWith("data:image/svg+xml,") === true);
+	return {
+		without: count(urls, (url) => url === undefined),
+		drawn: drawn.length,
+		different: new Set(drawn).size,
+	};
+};
+const withFiles = (world: World) =>
+	count(
+		world.items,
+		(item) => item.readable && (workDetail(world, item).github?.changes?.files.length ?? 0) > 0,
+	);
 const mondayRequests = (world: World) =>
 	waitingForReview(world, { personId: world.cast.mondayReader }).map((request) => ({
 		id: request.item.reference.availability === "UNAVAILABLE" ? "" : String(request.item.id),
@@ -214,6 +285,17 @@ const pageOf = (world: World) => {
 		goodFirstIssues: page.goodFirstIssues.length,
 		reviewed: count(world.items, (item) => practiceReview(world, item) !== undefined),
 		members: count(selectPeople(world).people, (person) => person.member !== undefined),
+		otherAccountTools: [
+			...new Set(
+				selectPeople(world).people.flatMap((person) =>
+					person.accounts.map((account) => account.reference.origin.provider),
+				),
+			),
+		].filter((tool) => tool !== "GITHUB" && tool !== "GITLAB"),
+		grants: count(
+			selectPeople(world).people.flatMap((person) => person.accounts),
+			(account) => account.places.length > 0,
+		),
 		privatePlaces: count(world.places, (place) => place.isPrivate || place.kind === "scm.team"),
 	};
 };
@@ -361,15 +443,25 @@ describe("the story world", () => {
 		expect(chain.message).toBe(chain.named);
 		expect(mondayPoint(normal)).toStrictEqual({
 			points: 1,
-			versions: 3,
-			firstSeenVersion: 2,
-			seenInVersions: [2, 3],
-			movedFrom: { version: 2, line: 44 },
-			line: 58,
+			commits: [true, true, true],
+			versions: undefined,
+			firstSeen: true,
+			stillIn: true,
+			head: true,
+			movedFrom: 44,
+			movedIn: true,
+			code: "if key in seen:",
+			codeBefore: "if key in seen:",
+		});
+		expect(mondayCode(normal)).toStrictEqual({
 			anchor: [true, 44, true],
-			anchorSha: true,
+			asked: true,
+			files: ["src/ingest/batch_writer.py", "tests/ingest/test_batch_writer.py", "CHANGELOG.md"],
+			sums: true,
+			side: [true, 2, 6, true, ["CLOSES"]],
 			second: undefined,
 		});
+		expect(chain.decided).toBe(true);
 		// The same work with and without the result that only its author reads.
 		expect(personalFor(normal, picks.mondayPullRequest)).toBe(0);
 		expect(
@@ -378,6 +470,15 @@ describe("the story world", () => {
 		expect(personalFor(normal, picks.feedbackPullRequest)).toBe(1);
 		expect(personalFor(normal, picks.feedbackPullRequest, normal.cast.maintainer)).toBe(0);
 		expect(mondayChain(small).kinds).toStrictEqual(["CLOSES", "DISCUSSED_IN", "DESCRIBED_IN"]);
+	});
+
+	it("reads like real work: code, talk and faces", () => {
+		expect(repeatingThreads(normal)).toBe(0);
+		expect(withFiles(normal)).toBeGreaterThan(400);
+		const seen = faces(normal);
+		expect(seen.without).toBe(30);
+		expect(seen.drawn).toBe(normal.people.length - 30);
+		expect(seen.different).toBeGreaterThan(40);
 	});
 
 	it("gives the lead a team before the weekly meeting", () => {
@@ -408,7 +509,11 @@ describe("the story world", () => {
 			reviewed: 0,
 			members: 0,
 			privatePlaces: 0,
+			grants: 0,
 		});
+		expect(guest.otherAccountTools).toStrictEqual([]);
+		expect(member.otherAccountTools).toHaveLength(3);
+		expect(member.grants).toBeGreaterThan(50);
 		expect(guest.people).toBeLessThan(member.people / 2);
 		expect(guest.rows).toBeLessThanOrEqual(guest.people);
 		expect(guest.releases).toBeGreaterThan(5);

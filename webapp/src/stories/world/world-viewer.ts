@@ -1,11 +1,12 @@
-import type {
-	World,
-	WorldItem,
-	WorldLinkTo,
-	WorldPerson,
-	WorldPlace,
-	WorldSpot,
-	WorldViewer,
+import {
+	TOOLS,
+	type World,
+	type WorldItem,
+	type WorldLinkTo,
+	type WorldPerson,
+	type WorldPlace,
+	type WorldSpot,
+	type WorldViewer,
 } from "./world-types";
 
 /**
@@ -58,10 +59,26 @@ function publicItem(shown: Shown, item: WorldItem, links: WorldLinkTo[]): WorldI
 	};
 }
 
+/** A person with only the accounts in tools that have a public place. */
+function publicPerson(entry: WorldPerson, tools: Set<string>): WorldPerson {
+	const handles: WorldPerson["handles"] = {};
+	for (const tool of TOOLS.filter((name) => tools.has(name) && entry.handles[name] !== undefined)) {
+		handles[tool] = entry.handles[tool];
+	}
+	return { ...entry, handles, teamPlaceId: undefined };
+}
+
 function visitorWorld(world: World): World {
+	const open = world.places.filter(isPublicPlace);
+	const tools = new Set<string>(open.map((place) => place.tool));
+	// Somebody who chose to be shown and has no account in a public tool is not there for a visitor.
+	const people = world.people
+		.filter((entry) => entry.shown === "YES")
+		.map((entry) => publicPerson(entry, tools))
+		.filter((entry) => Object.keys(entry.handles).length > 0);
 	const shown: Shown = {
-		places: new Set(world.places.filter(isPublicPlace).map((place) => place.id)),
-		people: new Set(world.people.filter((entry) => entry.shown === "YES").map((entry) => entry.id)),
+		places: new Set(open.map((place) => place.id)),
+		people: new Set(people.map((entry) => entry.id)),
 	};
 	const kept = world.items.filter((item) => item.readable && shown.places.has(item.placeId));
 	const ids = new Set(kept.map((item) => item.id));
@@ -72,7 +89,7 @@ function visitorWorld(world: World): World {
 		places: world.places
 			.filter((place) => shown.places.has(place.id))
 			.map((place) => ({ ...place, memberIds: [], repositoryIds: [] })),
-		people: world.people.filter((entry: WorldPerson) => shown.people.has(entry.id)),
+		people,
 		items: kept.map((item) =>
 			publicItem(
 				shown,

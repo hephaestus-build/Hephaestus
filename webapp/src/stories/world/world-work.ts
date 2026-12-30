@@ -85,11 +85,12 @@ export function emit(
 	kind: string,
 	at: number,
 	actorId?: number,
+	text?: string,
 ): void {
 	if (at > draft.now) {
 		return;
 	}
-	draft.events.push({ itemId: item.id, actorId, kind, at: new Date(at) });
+	draft.events.push({ itemId: item.id, actorId, kind, at: new Date(at), text });
 	if (at > item.updatedAt.getTime()) {
 		item.updatedAt = new Date(at);
 	}

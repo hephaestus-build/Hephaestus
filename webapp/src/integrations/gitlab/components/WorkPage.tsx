@@ -306,7 +306,7 @@ function lineNotes(
 
 /** A GitLab merge request or issue in GitLab's own order: header, tabs, description, widgets, activity. */
 export function WorkPage({ detail, ...parts }: WorkPageProps) {
-	const { level, review, history, reference, density } = parts;
+	const { level, review, history, reference } = parts;
 	const [view, setView] = useState<View>("overview");
 	const uid = useId();
 	const { work } = detail;
@@ -375,7 +375,7 @@ export function WorkPage({ detail, ...parts }: WorkPageProps) {
 	const side = <Side detail={detail} parts={parts} />;
 	const noun = capitalise(reference.noun.one);
 	return (
-		<article className={cn(css.base, page.page)} data-density={density}>
+		<article className={cn(css.base, page.page)}>
 			<Header detail={detail} parts={parts} />
 			{tabs ? (
 				<Tabs

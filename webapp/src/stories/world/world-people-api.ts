@@ -392,7 +392,8 @@ export function selectPeople(world: World): { places: Places; people: Person[] }
 		const accounts = TOOLS.filter((tool) => person.handles[tool] !== undefined).map((tool) => ({
 			key: `${tool}:${person.handles[tool] ?? ""}`,
 			automated: person.kind !== "PERSON",
-			places: placesOf(world, person, tool),
+			// The tools do not say in public who is in a place.
+			places: world.viewer.kind === "VISITOR" ? [] : placesOf(world, person, tool),
 			reference: personReference(person, tool),
 		}));
 		return {

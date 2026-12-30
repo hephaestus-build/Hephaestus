@@ -1,3 +1,4 @@
+import { MONDAY_PUSHES, sizeOf } from "./world-code";
 import { addSharedDocument, link, type Scene } from "./world-story";
 import { DAY, HOUR, need, type WorldItem, type WorldPerson, type WorldSpot } from "./world-types";
 import { addChange, addIssue, emit, newItem, placesOf } from "./world-work";
@@ -61,9 +62,81 @@ const spot = (
 	person: WorldPerson,
 ): WorldSpot => ({ part, id, text, at: new Date(at), authorId: person.id });
 
-/** The thread where the team decided it, with the two messages that name the issue and the document. */
-function addThread(scene: Scene, asker: WorldPerson, at: number): WorldItem {
-	const { draft, voices } = scene;
+/** Who speaks in the thread: the person who noticed it, who fixes it, the maintainer, and one more of the core. */
+type Voice = "asker" | "author" | "maintainer" | "other";
+
+/** The thread as it was written, in minutes after its first message. Two more messages name the issue and the document. */
+const THREAD: readonly (readonly [number, Voice, string])[] = [
+	[
+		4,
+		"author",
+		"Twice in the table or twice in the chart? The chart had a rounding bug last week.",
+	],
+	[
+		9,
+		"asker",
+		"In the table. Same gauge, same time, same value, two rows. Pier 3 and Pier 5, both since 02:14.",
+	],
+	[
+		15,
+		"other",
+		"02:14 is when the gateway restarted. My guess is the retry in the gateway: it sends again when the ack is slow.",
+	],
+	[
+		31,
+		"author",
+		"I read the gateway log. No retry. The gauges sent their last batch again after the reconnect, with a new sequence number.",
+	],
+	[
+		38,
+		"other",
+		"Ok, so not the gateway. Then the unique index does not help either, it includes the sequence.",
+	],
+	[52, "maintainer", "How many rows are we talking about?"],
+	[
+		61,
+		"asker",
+		"412 doubled readings on the two piers. Nothing on the inland stations, they did not reconnect.",
+	],
+	[
+		70,
+		"author",
+		"We could filter in the query with DISTINCT ON (gauge_id, measured_at). Cheap to ship.",
+	],
+	[
+		84,
+		"maintainer",
+		"Then every reader has to remember it: export, alerts, the API. I would rather not store the second row at all.",
+	],
+	[
+		97,
+		"other",
+		"Agreed. And the alert for Pier 3 fired twice last night, so it is not only a display problem.",
+	],
+	[
+		112,
+		"maintainer",
+		"Decision then: gauge and time identify a reading, and the batch writer drops the second one. The query stays as it is.",
+	],
+	[163, "author", "I take it. Pull request by Friday."],
+	[171, "asker", "Thanks. I will delete the 412 rows by hand once it is merged."],
+	[
+		1210,
+		"author",
+		"Read it. One question for the pull request: do we also drop across two batches, or only inside one?",
+	],
+	[
+		1228,
+		"maintainer",
+		"Only inside one batch for now. Across batches needs the index, and that is its own change.",
+	],
+];
+const ISSUE_NAMED = 150;
+const WRITTEN_DOWN = 1195;
+
+/** The thread where the team decided it. */
+function addThread(scene: Scene, speakers: Record<Voice, WorldPerson>, at: number): WorldItem {
+	const { draft } = scene;
 	const channel = draft.places.byId.has("sl:dev-core")
 		? "sl:dev-core"
 		: need(placesOf(draft, "SLACK", "chat.channel")[0], "channel").id;
@@ -72,25 +145,22 @@ function addThread(scene: Scene, asker: WorldPerson, at: number): WorldItem {
 		kind: "chat.thread",
 		placeId: channel,
 		title:
-			"The pier gauges show every reading twice since the reconnect last night. Do we drop the second one in the writer or in the query?",
+			"The pier gauges show every reading twice since the reconnect last night. Is that us or the gateway?",
 		at,
-		authorId: asker.id,
+		authorId: speakers.asker.id,
 		state: "ACTIVE",
 		hasBody: false,
 	});
-	emit(draft, thread, "CREATED", at, asker.id);
-	thread.commentCount = 13;
-	for (let reply = 1; reply <= 11; reply += 1) {
-		emit(
-			draft,
-			thread,
-			"REPLIED",
-			at + reply * 11 * MINUTE,
-			need(voices[reply % voices.length], "voice").id,
-		);
+	emit(draft, thread, "CREATED", at, speakers.asker.id);
+	for (const [minutes, voice, text] of THREAD) {
+		emit(draft, thread, "REPLIED", at + minutes * MINUTE, speakers[voice].id, text);
 	}
+	thread.commentCount = THREAD.length + 2;
 	return thread;
 }
+
+/** The id of a comment in the detail of an issue or a pull request. */
+export const commentId = (item: WorldItem, at: number) => `${item.id}-n${at}`;
 
 export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 	const { draft, random, cast, maintainer, voices } = scene;
@@ -99,14 +169,15 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 	);
 	const author = others.find((person) => person.role === "core") ?? maintainer;
 	const second = others.find((person) => person.id !== author.id) ?? maintainer;
-	const asker = voices.find((person) => person.id !== author.id) ?? maintainer;
+	const asker =
+		voices.find((person) => person.id !== author.id && person.id !== maintainer.id) ?? maintainer;
+	const other =
+		voices.find((person) => ![author.id, maintainer.id, asker.id].includes(person.id)) ?? asker;
 
 	const threadAt = draft.now - 4 * DAY - 18 * HOUR;
-	const issueNamedAt = threadAt + 150 * MINUTE;
-	const writtenDownAt = threadAt + 19 * HOUR + 55 * MINUTE;
-	const thread = addThread(scene, asker, threadAt);
-	emit(draft, thread, "REPLIED", issueNamedAt, asker.id);
-	emit(draft, thread, "REPLIED", writtenDownAt, maintainer.id);
+	const issueNamedAt = threadAt + ISSUE_NAMED * MINUTE;
+	const writtenDownAt = threadAt + WRITTEN_DOWN * MINUTE;
+	const thread = addThread(scene, { asker, author, maintainer, other }, threadAt);
 
 	const issue = addIssue(draft, random, {
 		tool: "GITHUB",
@@ -114,10 +185,30 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 		title: "Ingest stores a reading twice after a gauge reconnects",
 		at: threadAt + 140 * MINUTE,
 		author: asker,
-		pool: cast.reviewers,
+		pool: [],
 		staysOpen: true,
 	});
 	issue.hasBody = true;
+	issue.labels = ["bug", "ingest"];
+	issue.assigneeIds = [author.id];
+	const issueAt = issue.createdAt.getTime();
+	emit(
+		draft,
+		issue,
+		"COMMENTED",
+		issueAt + 20 * MINUTE,
+		maintainer.id,
+		"For the record: the unique index on readings includes the sequence of the gateway, so the database takes both rows. Changing the index is a migration on a large table. Not in this fix.",
+	);
+	emit(
+		draft,
+		issue,
+		"COMMENTED",
+		issueAt + 21 * HOUR,
+		other.id,
+		"The alert for Pier 3 fired twice in the night of the reconnect. I will check whether the alert log needs cleaning too.",
+	);
+	issue.commentCount = 3;
 
 	const document = addSharedDocument(
 		scene,
@@ -135,21 +226,52 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 		"fix(ingest): drop a reading that the batch already holds",
 		2 * DAY + 17 * HOUR + 10 * MINUTE,
 	);
-	change.commits = 3;
+	Object.assign(change, sizeOf("monday"));
+	change.commits = MONDAY_PUSHES.length;
+	change.labels = ["bug", "ingest"];
+	change.assigneeIds = [author.id];
+	change.milestone = "3.1";
+	change.checks = "SUCCESS";
+	change.checkRunCount = 6;
 	const openedAt = change.createdAt.getTime();
-	emit(draft, change, "CODE_COMMENTED", openedAt + 100 * MINUTE, maintainer.id);
-	emit(draft, change, "CODE_COMMENTED", openedAt + 125 * MINUTE, author.id);
-	emit(draft, issue, "COMMENTED", openedAt + 2 * MINUTE, author.id);
-	const other = request(
+	emit(
+		draft,
+		change,
+		"CODE_COMMENTED",
+		openedAt + 100 * MINUTE,
+		maintainer.id,
+		"What happens when the same reading comes twice in one batch? That is the case from the pier, and I see no test for it.",
+	);
+	emit(
+		draft,
+		change,
+		"CODE_COMMENTED",
+		openedAt + 125 * MINUTE,
+		author.id,
+		"The new test sends the batch again as a second batch. You are right, that is not the same thing. I will add one for a single batch.",
+	);
+	// The tools have no event for a push: the last commit is the newest thing on the change.
+	change.updatedAt = new Date(openedAt + (MONDAY_PUSHES.at(-1) ?? 0) * MINUTE);
+	const second2 = request(
 		scene,
 		reader,
 		second,
 		"Show the time of the last reading in the station list",
 		10 * HOUR + 20 * MINUTE,
 	);
+	Object.assign(second2, sizeOf("second"));
+	second2.labels = ["enhancement", "ui"];
+	second2.checks = "PENDING";
+	second2.checkRunCount = 6;
 
 	const issueNumber = String(issue.number);
 	const changeNumber = String(change.number);
+	const fixIn = `Fix in #${changeNumber}: the writer drops the second reading. The query stays as it is.`;
+	const opened = `Then the writer it is. I opened tidewater#${issueNumber} for it.`;
+	const written = "Written down in “Ingest: how batches are written”, section Duplicates.";
+	emit(draft, issue, "COMMENTED", openedAt + 2 * MINUTE, author.id, fixIn);
+	emit(draft, thread, "REPLIED", issueNamedAt, asker.id, opened);
+	emit(draft, thread, "REPLIED", writtenDownAt, maintainer.id, written);
 	link(change, "CLOSES", issue, {
 		from: spot(
 			"DESCRIPTION",
@@ -160,8 +282,8 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 		),
 		to: spot(
 			"COMMENT",
-			`${issue.id}-mention`,
-			`Fix in #${changeNumber}: the writer drops the second reading. The query stays as it is.`,
+			commentId(issue, openedAt + 2 * MINUTE),
+			fixIn,
 			openedAt + 2 * MINUTE,
 			author,
 		),
@@ -174,22 +296,10 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 			issue.createdAt.getTime(),
 			asker,
 		),
-		to: spot(
-			"MESSAGE",
-			slackId(issueNamedAt),
-			`Then the writer it is. I opened tidewater#${issueNumber} for it.`,
-			issueNamedAt,
-			asker,
-		),
+		to: spot("MESSAGE", slackId(issueNamedAt), opened, issueNamedAt, asker),
 	});
 	link(thread, "DESCRIBED_IN", document, {
-		from: spot(
-			"MESSAGE",
-			slackId(writtenDownAt),
-			"Written down in “Ingest: how batches are written”, section Duplicates.",
-			writtenDownAt,
-			maintainer,
-		),
+		from: spot("MESSAGE", slackId(writtenDownAt), written, writtenDownAt, maintainer),
 		to: spot(
 			"PASSAGE",
 			"duplicates",
@@ -200,7 +310,7 @@ export function addMonday(scene: Scene, reader: WorldPerson): Monday {
 	});
 	return {
 		mondayPullRequest: change.id,
-		mondaySecondPullRequest: other.id,
+		mondaySecondPullRequest: second2.id,
 		mondayIssue: issue.id,
 		mondayThread: thread.id,
 		mondayPassage: document.id,
