@@ -76,6 +76,8 @@ class PinnedReadTest {
                 """, """
                 {"op":"range","path":"src/A0.java","from":3,"to":2}
                 """, """
+                {"op":"range","path":"src/A0.java","from":1,"to":99}
+                """, """
                 {"op":"source","scope":"record","base":"extra"}
                 """, """
                 {"op":"search","scope":"tests","mode":"regex","pattern":"(a+)+$"}
@@ -95,6 +97,62 @@ class PinnedReadTest {
                 .isEqualTo("s" + first.path("pages").size());
         assertThatThrownBy(() -> work.read(search().put("cursor", cursor).put("pattern", "other")))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void shouldRequireTheOriginalReadBeforeAcceptingAContinuation() {
+        var work = fixture(65, "complete");
+        var first = work.read(search()).path("receipt");
+        String cursor = first.path("cursor").asString();
+        var last = work.read(search().put("cursor", cursor)).path("receipt");
+        var step = JSON.createObjectNode().put("step", "check");
+        step.putArray("read");
+        step.putArray("presented");
+        step.set("omitted", first.path("omitted"));
+        step.putArray("receipts").add(last);
+        var closure = JSON.createObjectNode().put("kind", "partial");
+        closure.set("pin", PIN);
+        closure.putArray("coverage").add(step);
+        assertThat(work.verifies(closure)).isFalse();
+        assertThat(cursor).doesNotContain(last.path("id").asString());
+        step.putArray("receipts").add(first).add(last);
+        assertThat(work.verifies(closure)).isTrue();
+    }
+
+    @Test
+    void shouldRequireACompleteUnfilteredLiteralMissForTheExactClaim() {
+        var work = fixture(1, "complete");
+        var step = JSON.createObjectNode().put("step", "check");
+        var page = work.read(search());
+        var quote = JSON.createObjectNode()
+                .put("source", "s0")
+                .put("revision", "rev")
+                .put("from", 2)
+                .put("to", 2);
+        step.putArray("read").add(quote.deepCopy());
+        step.putArray("presented").add(quote.deepCopy());
+        step.putArray("omitted");
+        var closure = JSON.createObjectNode().put("kind", "checked");
+        closure.set("pin", PIN);
+        closure.putArray("coverage").add(step);
+        var claim = closure.putArray("evidence")
+                .addObject()
+                .put("kind", "missing")
+                .put("scope", "repository")
+                .put("expected", "absent")
+                .put("statement", "The repository has no literal match.");
+        claim.putArray("quotes").add(quote.put("quote", "a.repeat(2);"));
+        for (var query : List.of(
+                search().put("pattern", "absent"),
+                search().put("pattern", "absent").put("glob", "**/*.java"),
+                search().put("pattern", "absent").put("mode", "regex"),
+                search().put("pattern", "different"),
+                search())) {
+            var receipt = work.read(query).path("receipt");
+            step.putArray("receipts").add(page.path("receipt")).add(receipt);
+            claim.set("search", receipt);
+            assertThat(work.verifies(closure)).isEqualTo(query.equals(search().put("pattern", "absent")));
+        }
     }
 
     @Test

@@ -25,8 +25,11 @@ record PinnedRead(JsonNode pin, String binding, SourceOperations.Snapshot snapsh
         var result = JsonNodeFactory.instance.objectNode();
         var receipt = result.putObject("receipt");
         var pages = result.putArray("pages");
-        String id =
-                new CanonicalDigest().add(request.key()).addInt(request.start()).hex();
+        String id = new CanonicalDigest()
+                .add("receipt")
+                .add(request.key())
+                .addInt(request.start())
+                .hex();
         receipt.put("id", id);
         receipt.set("pin", pin);
         receipt.put("scope", request.scope());
