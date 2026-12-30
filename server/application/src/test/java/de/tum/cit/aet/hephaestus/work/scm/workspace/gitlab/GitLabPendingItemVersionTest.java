@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventService;
 import de.tum.cit.aet.hephaestus.work.api.ItemEventVersionRequested;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
-import de.tum.cit.aet.hephaestus.work.scm.common.ScmReadTarget;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestR
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestReadinessReader;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.sync.WorkReadTarget;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,12 +76,12 @@ class GitLabPendingItemVersionTest extends BaseUnitTest {
         when(admission.capture(1L, repository)).thenReturn(Optional.of(project));
         var outage = new TransientDataAccessResourceException("unavailable");
         when(reader.readForDiffBase(1L, "group/project", 7)).thenAnswer(invocation -> {
-            assertThat(ScmReadTarget.connectionId(1L)).isEqualTo(5L);
+            assertThat(WorkReadTarget.connectionId(1L)).isEqualTo(5L);
             throw outage;
         });
 
         assertThatThrownBy(() -> listener.on(request)).isSameAs(outage);
-        assertThat(ScmReadTarget.connectionId(1L)).isNull();
+        assertThat(WorkReadTarget.connectionId(1L)).isNull();
         verifyNoInteractions(readiness);
     }
 }
