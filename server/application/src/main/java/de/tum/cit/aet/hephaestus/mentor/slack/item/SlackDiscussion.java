@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeam;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
@@ -18,16 +19,16 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.SourceOperationManifest;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.Function;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionOperations;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 @Component
 @ConditionalOnServerRole
@@ -44,7 +45,11 @@ class SlackDiscussion implements ThreadDiscussion {
     private final Clock clock;
     private final TransactionOperations transactions;
 
-    private record Grant(MessageTeam team, SlackThreadRepository.SettledCandidateRow thread, String dependency) {}
+    private record Grant(
+            MessageTeam team,
+            SlackThreadRepository.SettledCandidateRow thread,
+            String dependency,
+            ObjectNode payload) {}
 
     private <T> Optional<T> admitted(
             SourceOperations.Access access, ItemRef item, String revision, Function<Grant, Optional<T>> read) {
@@ -100,7 +105,12 @@ class SlackDiscussion implements ThreadDiscussion {
                     .add(revision)
                     .add(Long.toString(reader))
                     .hex();
-            var result = read.apply(new Grant(team, thread, key));
+            var payload =
+                    projector.threadPayload(ws, team.teamId(), thread.getSlackChannelId(), thread.getSlackThreadTs());
+            if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
+                    .value()
+                    .equals(revision)) return null;
+            var result = read.apply(new Grant(team, thread, key, payload));
             return live.permits(reader, team, thread.getSlackChannelId()) ? result.orElse(null) : null;
         }));
     }
@@ -109,21 +119,32 @@ class SlackDiscussion implements ThreadDiscussion {
     public Optional<SourceOperationManifest.Proof> authorize(
             SourceOperations.Access access, ItemRef item, String revision) {
         var expires = clock.instant().plusSeconds(60);
-        return admitted(
-                        access,
-                        item,
-                        revision,
-                        grant -> Optional.of(new SourceOperationManifest.Proof(
-                                expires,
-                                List.of(grant.dependency()),
-                                Stream.concat(
-                                                Stream.of(access.accountId()),
-                                                Arrays.stream(grant.thread().getParticipantAccountIds())
-                                                        .boxed())
-                                        .distinct()
-                                        .sorted()
-                                        .toList())))
-                .filter(proof -> clock.instant().isBefore(expires));
+        return admitted(access, item, revision, grant -> {
+            var dependencies = new TreeSet<String>();
+            var accounts = new TreeSet<Long>();
+            accounts.add(access.accountId());
+            dependencies.add(grant.dependency());
+            var team = grant.team().teamId();
+            long workspaceId = item.workspaceId();
+            for (var turn : grant.payload().path("messages")) {
+                var ts = turn.path("ts").asString("");
+                var author = turn.path("author").asString("");
+                if (ts.isBlank()
+                        || author.isBlank()
+                        || turn.path("text").asString("").isBlank()) continue;
+                dependencies.add(SlackDependencies.message(
+                        workspaceId, team, grant.thread().getSlackChannelId(), ts));
+                dependencies.add(SlackDependencies.author(workspaceId, team, author));
+                long account = turn.path("accountId").asLong(0);
+                if (account > 0) {
+                    accounts.add(account);
+                    dependencies.add(SlackDependencies.account(workspaceId, team, account));
+                }
+            }
+            if (dependencies.size() == 1 || !clock.instant().isBefore(expires)) return Optional.empty();
+            return Optional.of(
+                    new SourceOperationManifest.Proof(expires, List.copyOf(dependencies), List.copyOf(accounts)));
+        });
     }
 
     @Override
@@ -132,14 +153,10 @@ class SlackDiscussion implements ThreadDiscussion {
     }
 
     private Optional<Discussion> discussion(ItemSnapshot pinned, Grant grant) {
-        var item = pinned.item();
         if (!grant.team().ref().equals(pinned.integration())) return Optional.empty();
         var thread = grant.thread();
         String root = thread.getSlackThreadTs();
-        var payload =
-                projector.threadPayload(item.workspaceId(), grant.team().teamId(), thread.getSlackChannelId(), root);
-        if (!ThreadEvents.version(json.writeValueAsBytes(payload), thread.getLastTs())
-                .equals(pinned.version())) return Optional.empty();
+        var payload = grant.payload();
         var admitted = new ArrayList<Message>();
         boolean partial = payload.path("truncated").asBoolean(true);
         for (var turn : payload.path("messages")) {

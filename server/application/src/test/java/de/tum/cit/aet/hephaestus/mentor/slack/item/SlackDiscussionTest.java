@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ActiveConnections.MessageTeams;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.thread.SlackThreadProjector;
@@ -125,15 +126,31 @@ class SlackDiscussionTest extends BaseUnitTest {
     @Test
     void shouldChangeProofAfterResumeAndRefuseAReaderWhoLeft() {
         allow();
-        when(thread.getParticipantAccountIds()).thenReturn(new long[] {55, 56});
-        var first = discussion.authorize(access, item, "v").orElseThrow();
+        when(thread.getLastTs()).thenReturn(REPLY);
+        var payload = json.createObjectNode().put("truncated", false);
+        var message = payload.putArray("messages")
+                .addObject()
+                .put("ts", REPLY)
+                .put("author", "U1")
+                .put("accountId", "56")
+                .put("text", "reply");
+        when(projector.threadPayload(7, "T1", "C1", ROOT)).thenReturn(payload);
+        var version =
+                ThreadEvents.version(json.writeValueAsBytes(payload), REPLY).value();
+        var first = discussion.authorize(access, item, version).orElseThrow();
+        assertThat(first.dependencies())
+                .contains(
+                        SlackDependencies.message(7, "T1", "C1", REPLY),
+                        SlackDependencies.author(7, "T1", "U1"),
+                        SlackDependencies.account(7, "T1", 56));
         assertThat(first.accounts()).containsExactly(55L, 56L);
         when(thread.getIngestAfter()).thenReturn(Instant.ofEpochSecond(2));
-        assertThat(discussion.authorize(access, item, "v").orElseThrow().dependencies())
+        assertThat(discussion.authorize(access, item, version).orElseThrow().dependencies())
                 .isNotEqualTo(first.dependencies());
+        message.put("text", "changed");
+        assertThat(discussion.authorize(access, item, version)).isEmpty();
         when(live.check(7, 55, 19)).thenReturn(Optional.empty());
-        assertThat(discussion.authorize(access, item, "v")).isEmpty();
-        verifyNoInteractions(projector);
+        assertThat(discussion.authorize(access, item, version)).isEmpty();
     }
 
     @Test

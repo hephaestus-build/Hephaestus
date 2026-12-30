@@ -8,16 +8,19 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredSlackParticipants;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackParticipantConsentRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelEvents;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
     private final SlackParticipantConsentRepository consents;
     private final SlackChannelEvents channelEvents;
+    private final ApplicationEventPublisher events;
     private final SlackMessageRepository messages;
     private final SlackThreadRepository threads;
     private final ConversationFeedbackErasure feedback;
@@ -53,7 +57,11 @@ class SlackParticipantRecoveryAdapter implements RestoredSlackParticipants {
         contextFence.exclude(List.of(workspaceId));
         messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorSlackUserId(workspaceId, slackTeamId, slackUserId);
         Optional<Long> account = provider.flatMap(id -> accounts.resolveHolderAccountId(id, slackUserId, slackTeamId));
+        events.publishEvent(
+                new SourceErased(workspaceId, SlackDependencies.author(workspaceId, slackTeamId, slackUserId)));
         account.ifPresent(accountId -> {
+            events.publishEvent(
+                    new SourceErased(workspaceId, SlackDependencies.account(workspaceId, slackTeamId, accountId)));
             messages.deleteByWorkspaceIdAndSlackTeamIdAndAuthorAccountId(workspaceId, slackTeamId, accountId);
             threads.pruneParticipant(workspaceId, slackTeamId, accountId);
         });

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
@@ -35,6 +36,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.RecordingPrivacyJournal.Fact;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
@@ -88,6 +90,8 @@ class SlackIngestServiceTest extends BaseUnitTest {
      */
     private static final Instant INGEST_AFTER = Instant.ofEpochSecond(1);
 
+    private final java.util.List<Object> events = new java.util.ArrayList<>();
+
     private final RecordingPrivacyJournal journal = new RecordingPrivacyJournal();
 
     private SlackIngestService service;
@@ -113,7 +117,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                         messageRepository,
                         mock(ConversationEntryService.class),
                         mock(ConversationContextFence.class),
-                        event -> {},
+                        events::add,
                         journal),
                 conversationIngestEnabled,
                 new TransactionTemplate(mock(PlatformTransactionManager.class)),
@@ -385,6 +389,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
         // A message that was never stored has no words to erase again.
         service.tombstoneMessage("T1", "C1", "100.2", EventSteps.untracked());
 
+        assertThat(events).containsExactly(new SourceErased(7, SlackDependencies.message(7, "T1", "C1", "100.1")));
         assertThat(journal.facts())
                 .containsExactly(new Fact(
                         PrivacyJournalKind.SLACK_MESSAGE_CHANGED,

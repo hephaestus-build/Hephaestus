@@ -257,6 +257,7 @@ public class SlackIngestService {
                         .lockForMessage(workspaceId, id)
                         .ifPresent(thread -> threadRepository.recount(workspaceId, thread));
             }
+            channelErasure.invalidateMessage(workspaceId, teamId, channelId, ts);
             journal.record(
                     PrivacyJournalKind.SLACK_MESSAGE_CHANGED,
                     Map.of("workspaceId", workspaceId, "messageId", id, "change", change));

@@ -6,11 +6,13 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationContextFence;
 import de.tum.cit.aet.hephaestus.mentor.slack.conversation.SlackConversationIdentityResolver;
+import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackDependencies;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.platform.events.ContentFree;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceErased;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -98,6 +100,12 @@ public class SlackPersonErasureService {
                         workspaceId, slackTeamId, accountId);
         int threadsPruned =
                 accountId == null ? 0 : threadRepository.pruneParticipant(workspaceId, slackTeamId, accountId);
+        if (slackUserId != null && !slackUserId.isBlank())
+            events.publishEvent(
+                    new SourceErased(workspaceId, SlackDependencies.author(workspaceId, slackTeamId, slackUserId)));
+        if (accountId != null)
+            events.publishEvent(
+                    new SourceErased(workspaceId, SlackDependencies.account(workspaceId, slackTeamId, accountId)));
         // The person waits for this transaction, so another eraser's hold of the context fence must not roll it back:
         // the results go now if the fence is free, and after the commit otherwise.
         int derived = 0;

@@ -218,6 +218,18 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
     List<Long> findPresentInThread(
             @Param("workspaceId") long workspaceId, @Param("threadId") long threadId, @Param("ids") Set<Long> ids);
 
+    interface Address {
+        String getSlackTeamId();
+
+        String getSlackChannelId();
+
+        String getSlackTs();
+    }
+
+    @Query("SELECT m.slackTeamId AS slackTeamId,m.slackChannelId AS slackChannelId,m.slackTs AS slackTs FROM"
+            + " SlackMessage m WHERE m.workspaceId=:workspaceId AND m.id=:messageId")
+    Optional<Address> address(long workspaceId, long messageId);
+
     /** The stored row of a Slack message, for the log of an edit or a deletion that erasure recovery reapplies. */
     @Query("SELECT m.id FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackTeamId = :teamId AND"
             + " m.slackChannelId = :slackChannelId AND m.slackTs = :slackTs")
