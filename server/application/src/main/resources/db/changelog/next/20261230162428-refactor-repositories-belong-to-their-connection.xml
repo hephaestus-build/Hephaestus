@@ -1354,11 +1354,6 @@ ALTER TABLE public.issue ENABLE ALWAYS TRIGGER trg_issue_keeps_authored_text_era
             <column name="requested_by_id" type="BIGINT"/>
         </addColumn>
     </changeSet>
-    <changeSet id="1798636966132-18" author="hephaestus">
-        <addColumn tableName="membership">
-            <column name="work_visited_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
-        </addColumn>
-    </changeSet>
     <changeSet id="1798636966132-19" author="hephaestus">
         <createIndex indexName="idx_issue_closed_by_id" tableName="issue">
             <column name="closed_by_id"/>
