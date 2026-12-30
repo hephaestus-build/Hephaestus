@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.JobFolderIndex;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
+import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryReadAccess;
@@ -43,6 +44,7 @@ public class WorkReadAccess {
     private final ObjectMapper mapper;
 
     /** A missing review ID gives no proof of which sources a result used. */
+    @NamedInterface(name = "review", propagate = false)
     public record Reviewed(@Nullable UUID reviewId, long itemId) {}
 
     /** Check the work again when an external client opens a finding, including each source of feedback. */
@@ -145,9 +147,9 @@ public class WorkReadAccess {
         if (connection == null || !connection.equals(root.connectionId()) || repository == null) return;
         var granted = grants.getOrDefault(new Source(connection, repository), Set.of());
         var descriptor = descriptors.descriptorFor(work.kind()).orElse(null);
-        if (descriptor == null
-                || descriptor.repositoryFeatures().isEmpty()
-                || !granted.containsAll(descriptor.repositoryFeatures())) return;
+        if (!(descriptor instanceof ItemDescriptor.RepositoryWork repositoryWork)) return;
+        var required = repositoryWork.repositoryFeatures();
+        if (required.isEmpty() || !granted.containsAll(required)) return;
         if (includesEvidence
                 && !granted.contains(Feature.ISSUES)
                 && !descriptor.evidence().linkedIssueSources().isEmpty()) {

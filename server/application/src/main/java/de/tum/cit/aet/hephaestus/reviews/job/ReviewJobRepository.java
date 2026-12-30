@@ -147,8 +147,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                      AND i.evidence_copy_id IS DISTINCT FROM j.evidence_copy_id
                ) THEN CAST(j.capture->'sourceSummary' AS text) END AS summary
         FROM review v JOIN review_job j ON j.workspace_id=v.workspace_id AND j.review_id=v.id
-        WHERE v.workspace_id=:workspaceId AND v.id IN (:ids)
-        """, nativeQuery = true)
+        WHERE v.workspace_id=:workspaceId AND v.id IN (:ids) AND\s""" + BoardAudience.REVIEW_V, nativeQuery = true)
     List<ReviewSources> findReviewSources(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
     interface ReviewSources {
