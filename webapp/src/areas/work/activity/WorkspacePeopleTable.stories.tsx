@@ -1,14 +1,23 @@
 import { expect, screen, within } from "storybook/test";
 import preview, { isolatedDocs } from "#.storybook/preview";
 import type { VisibleReference } from "@/api/types.gen";
+import type { LibraryAdapter } from "@/integrations/define-integration";
+import { adapters } from "@/integrations/registry";
 import { ITEM_KIND } from "@/lib/item-kinds";
-import { board, issue, merge, notes, pull, thread } from "@/stories/integrations/examples";
+import {
+	board,
+	issue,
+	merge,
+	notes,
+	pull,
+	thread,
+	quillroom,
+} from "@/stories/integrations/examples";
 import { exampleReference } from "@/stories/integrations/test-data";
 import { settledDrawerPanel } from "@/stories/overlay";
 import { storyAvatar } from "@/stories/people-story-data";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, minutesBefore } from "@/stories/story-clock";
-import { weekStarts } from "./activity-tally";
 import { WorkspacePeopleTable, type WorkspacePeople } from "./WorkspacePeopleTable";
 
 const names = [
@@ -26,47 +35,148 @@ const names = [
 	"Leo Silva",
 	"Jo Kim",
 	"Alexandra Papadopoulou",
+	"Luis Rios",
+	"Tara Singh",
+	"Nora Albers",
+	"Yuki Mori",
+	"Clara Kent",
+	"Theo Meyer",
 ];
-const titles = [
+const changes = [
 	"Save offline routes",
 	"Keep the last stop",
-	"Which tiles should we cache?",
-	"Offline maps guide",
-	"Journey map",
+	"Retry interrupted downloads",
+	"Skip duplicate waypoints",
+	"Cache the elevation profile",
 	"Restore saved places",
 	"Show a detour",
-	"Ferry timetable",
-	"Route preview",
+	"Import ferry timetables",
+	"Preview the route",
 	"Handle missing coordinates",
 	"Simplify the map legend",
 	"Add cycle routes",
 	"Improve stop search",
-	"Show distance in miles",
+	"Display distance in miles",
+	"Validate survey entries",
+	"Export GPS tracks",
+	"Read cached landmarks",
+	"Test the map projection",
+	"Reduce tile size",
+	"Repair broken route links",
+	"Load contours in parallel",
+	"Flag missing consent",
+	"Add accessible station labels",
+	"Support overnight journeys",
+	"Handle circular routes",
+];
+const threads = [
+	"Which tiles should we cache?",
+	"Who can test the ferry route?",
+	"Can we share the GPS tracks?",
+	"Where should we run the pilot?",
+	"Which phones support offline maps?",
+];
+const documents = [
+	"Offline maps guide",
+	"Field study protocol",
+	"Interview notes",
+	"Participant consent",
+	"Map data dictionary",
+];
+const boards = [
+	"Journey map",
+	"Study planning",
+	"Workshop sketches",
+	"Survey flow",
+	"Map legend variants",
+];
+const issues = [
+	"Route disappears after a restart",
+	"Ferry times use UTC",
+	"Map labels overlap",
+	"Missing cycle paths",
+	"Zoom resets on rotation",
 ];
 const from = daysBefore(49);
 const to = minutesBefore(0);
-const starts = weekStarts(from, to);
 const tools = [pull, merge, thread, notes, board];
+const article = exampleReference({
+	provider: quillroom.provider,
+	id: "article-1",
+	kind: "docs.article",
+	title: "A field guide to offline navigation",
+	path: "Research bulletin",
+	url: "https://quill.example.org/articles/1",
+});
+const quill: LibraryAdapter = {
+	...quillroom,
+	activityMeasures: [
+		{
+			kind: article.kind,
+			label: "Articles",
+			icon: quillroom.mark,
+			eventLabels: { PUBLISHED: "Published" },
+		},
+	],
+};
+const repositories = ["atlas-lab/maps", "field-research/surveys", "open-mobility/routing"];
+const projects = ["geo-lab/tiles", "transit-models/routes"];
+function codeItem(source: VisibleReference, index: number, problem = false): VisibleReference {
+	const paths = source === merge ? projects : repositories;
+	const path = paths[index % paths.length] ?? "atlas-lab/maps";
+	const id = String((problem ? 41 : 124) + index);
+	const original = problem ? issue : source;
+	const { origin } = source;
+	const gitLabPath = problem ? "-/issues" : "-/merge_requests";
+	const gitHubPath = problem ? "issues" : "pull";
+	const titleList = problem ? issues : changes;
+	return {
+		...original,
+		id,
+		origin,
+		place: exampleReference({
+			...origin,
+			kind: source === merge ? "scm.project" : "scm.repository",
+			id: path,
+			nativeLabel: path,
+		}),
+		title: titleList[index % titleList.length],
+		nativeLabel: original.nativeLabel?.replace(/\d+$/u, id),
+		state: { code: "OPEN", name: "Open" },
+		url: `https://${origin.host ?? "git.example.org"}/${path}/${source === merge ? gitLabPath : gitHubPath}/${id}`,
+	};
+}
+function nativeItem(base: VisibleReference, index: number): VisibleReference {
+	const titles =
+		new Map([
+			[thread, threads],
+			[notes, documents],
+			[board, boards],
+			[
+				article,
+				[
+					"A field guide to offline navigation",
+					"Publishing map data",
+					"Anonymizing field notes",
+					"Using the field kit",
+				],
+			],
+		]).get(base) ?? documents;
+	return {
+		...base,
+		id: String(index),
+		title: titles[index % titles.length],
+		url: `${base.url ?? "https://work.example.org"}/${index}`,
+	};
+}
 function sample(sources: VisibleReference[], size = names.length): WorkspacePeople {
-	function person(index: number, name: string) {
+	const connectedTools = [...adapters, quill].filter((tool) =>
+		sources.some((source) => source.origin.provider === tool.provider),
+	);
+	function person(index: number, name: string): WorkspacePeople["people"][number] {
 		const base = sources[index % sources.length] ?? pull;
 		const { provider } = base.origin;
 		const code = base.kind === ITEM_KIND.pullRequest;
-		const number = 124 + index;
-		function work(reference: VisibleReference, offset: number) {
-			const id = String(number + offset);
-			return {
-				...reference,
-				id,
-				title: titles[(index + offset) % titles.length],
-				nativeLabel: reference.nativeLabel?.replace(/\d+$/u, id),
-				state:
-					reference.kind === ITEM_KIND.pullRequest
-						? { code: "OPEN", name: "Open" }
-						: reference.state,
-				url: reference.url?.replace(/\d+$/u, id),
-			};
-		}
 		const account = (ref: VisibleReference, handle: string) =>
 			exampleReference({
 				...ref.origin,
@@ -81,49 +191,104 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 		if (linked) {
 			accounts.push(account(merge, "mchen"));
 		}
-		const occurredAt = minutesBefore(5 + index * index * 9);
-		const native = new Map([
-			[thread.origin.provider, "REPLIED"],
-			[board.origin.provider, "SUBMITTED"],
-			[notes.origin.provider, "REVISED"],
-		]);
-		const kind =
-			native.get(provider) ??
-			["PULL_REQUEST_OPENED", "REVIEW_APPROVED", "PULL_REQUEST_MERGED", "CODE_COMMENTED"][
-				index % 4
-			] ??
-			"COMMENTED";
-		const openCount =
-			new Map([
-				[6, 5],
-				[3, 2],
-			]).get(index) ?? 1;
-		const reference = work(base, 0);
-		const lastWork = { provider, kind, occurredAt, reference };
+		const occurredAt = minutesBefore(5 + index * index * 8);
+		const reviewOnly = code && index === 1;
+		const changesNow =
+			code && !reviewOnly
+				? Array.from({ length: index === 6 ? 5 : 1 }, (_, i) => codeItem(base, index + i))
+				: [];
+		const reference = changesNow[0] ?? nativeItem(base, Math.floor(index / sources.length));
 		const cells = [
 			{
 				provider,
 				kind: base.kind,
-				items: Array.from({ length: 1 + (index % 4) }, (_, i) => work(base, i)),
+				items: code
+					? changesNow
+					: Array.from({ length: 1 + (index % 4) }, (_, offset) =>
+							nativeItem(base, Math.floor(index / sources.length) + offset),
+						),
 			},
 		];
+		const reviewItems = Array.from(
+			{ length: [3, 1, 2, 4, 5, 7, 14][index] ?? 1 + (index % 5) },
+			(_, i) => codeItem(base, index + i + 7),
+		);
 		if (code) {
-			cells.push({
-				provider,
-				kind: ITEM_KIND.pullRequestReview,
-				items: Array.from({ length: 3 + (index % 5) }, (_, i) => work(base, i + 1)),
-			});
-			if (index % 3 !== 1) {
-				cells.push({
-					provider,
-					kind: ITEM_KIND.issue,
-					items: [{ ...work(issue, 7), origin: base.origin, place: base.place }],
-				});
+			cells.push({ provider, kind: ITEM_KIND.pullRequestReview, items: reviewItems });
+			if (index % 3 !== 1 && !reviewOnly) {
+				cells.push({ provider, kind: ITEM_KIND.issue, items: [codeItem(base, index, true)] });
 			}
 		}
 		if (linked) {
-			cells.push({ provider: merge.origin.provider, kind: merge.kind, items: [work(merge, 3)] });
+			cells.push({
+				provider: merge.origin.provider,
+				kind: merge.kind,
+				items: [codeItem(merge, 4)],
+			});
 		}
+		if (sources.includes(thread) && sources.includes(notes) && (index === 3 || index === 5)) {
+			accounts.push(account(thread, `atlas-${index}`));
+			cells.push({
+				provider: thread.origin.provider,
+				kind: thread.kind,
+				items: [nativeItem(thread, 1), nativeItem(thread, 3)],
+			});
+		}
+		if (index === 19) {
+			return { key: String(index), name, own: false, accounts, cells: [], current: [], events: [] };
+		}
+		const lastReview = code && index % 2 === 1 ? reviewItems[0] : undefined;
+		const native = new Map([
+			[thread, "REPLIED"],
+			[board, "SUBMITTED"],
+			[notes, "REVISED"],
+			[article, "PUBLISHED"],
+		]);
+		const opened = index % 5 === 0 ? "CODE_COMMENTED" : "PULL_REQUEST_OPENED";
+		const lastKind = lastReview ? "REVIEW_APPROVED" : opened;
+		const lastWork = {
+			provider,
+			kind: native.get(base) ?? lastKind,
+			occurredAt,
+			reference: lastReview ?? reference,
+		};
+		const history = cells.flatMap((cell, position) =>
+			cell.items.map((item, offset) => {
+				const days = 2 + ((index * 3 + position * 13 + offset * 7) % 41);
+				const action = cell.kind === ITEM_KIND.issue ? "ISSUE_OPENED" : "PULL_REQUEST_OPENED";
+				const review =
+					cell.provider === merge.origin.provider ? "REVIEW_APPROVED" : "REVIEW_COMMENTED";
+				return {
+					provider: cell.provider,
+					kind: cell.kind === ITEM_KIND.pullRequestReview ? review : action,
+					occurredAt: daysBefore(days),
+					reference: item,
+				};
+			}),
+		);
+		const previous = code
+			? history
+			: [
+					{
+						...lastWork,
+						kind: base === thread ? "CREATED" : lastWork.kind,
+						occurredAt: daysBefore(4 + (index % 36)),
+					},
+				];
+		const events = [
+			lastWork,
+			...previous
+				.filter(
+					(event) =>
+						(event.reference !== lastWork.reference || !code || lastKind === "CODE_COMMENTED") &&
+						event.occurredAt < occurredAt,
+				)
+				.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime()),
+		];
+		const current = changesNow.map((item, i) => ({
+			reference: item,
+			waitingSince: index % 5 === 0 && i === 0 && index < 20 ? daysBefore(2) : undefined,
+		}));
 		return {
 			key: String(index),
 			name,
@@ -131,26 +296,9 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 			linkAccount: index === 1 && sources.includes(thread) ? "Slack" : undefined,
 			accounts,
 			lastWork,
-			cells,
-			current:
-				index % 6 === 5
-					? []
-					: Array.from({ length: openCount }, (_, i) => ({
-							reference: work(base, i),
-							waitingSince: code && index % 5 === 0 && i === 0 ? daysBefore(2) : undefined,
-						})),
-			weeks: starts.flatMap((start, i) =>
-				(i + index) % 3 === 0
-					? []
-					: [
-							{
-								start,
-								occurredAt: start,
-								provider,
-								kind: code && i % 2 === 0 ? "ISSUE_OPENED" : kind,
-							},
-						],
-			),
+			cells: cells.filter((cell) => cell.items.length > 0),
+			current,
+			events,
 		};
 	}
 	const people = Array.from({ length: size }, (_, index) =>
@@ -159,21 +307,29 @@ function sample(sources: VisibleReference[], size = names.length): WorkspacePeop
 			(names[index % names.length] ?? "Ari") + (index >= names.length ? ` ${index}` : ""),
 		),
 	);
+	const linked = people.slice(0, 4);
 	return {
 		from,
 		to,
+		tools: connectedTools,
+		showPlaces: true,
 		people,
 		connected:
-			people.length > 0
+			linked.length > 0
 				? [
 						{
-							items: [...people.slice(0, 4).map((row) => row.lastWork.reference), issue],
-							participants: people.slice(0, 4).map((row) => row.name),
+							items: [
+								...linked.flatMap((row) => (row.lastWork ? [row.lastWork.reference] : [])),
+								codeItem(sources[0] ?? pull, 0, true),
+							],
+							participants: linked.map((row) => row.name),
 						},
 					]
 				: [],
-		automation: size > 0 ? [person(15, "Atlas CI")] : [],
-		latest: people.slice(0, 3).map((row) => ({ ...row.lastWork, name: row.name })),
+		automation: size > 0 ? [person(25, "Atlas CI")] : [],
+		latest: people
+			.slice(0, 3)
+			.flatMap((row) => (row.lastWork ? [{ ...row.lastWork, name: row.name }] : [])),
 	};
 }
 const data = { ...sample(tools), since: minutesBefore(60) };
@@ -181,7 +337,45 @@ const github = sample([pull]);
 const meta = preview.meta({ component: WorkspacePeopleTable, args: { data } });
 export const AllFiveTools = meta.story({
 	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("table", { name: "People" })).toBeVisible();
+		const table = canvas.getByRole("table", { name: "People" });
+		await expect(table).toBeVisible();
+		await expect(within(table).getAllByRole("row")).toHaveLength(21);
+		await expect(within(table).getByRole("columnheader", { name: "FigJam" })).toBeVisible();
+		await expect(
+			within(canvas.getByRole("table", { name: "Automation" })).getByRole("columnheader", {
+				name: "Account",
+			}),
+		).toBeVisible();
+	},
+});
+export const ActivityColumn = meta.story({
+	args: { compact: true },
+	play: async ({ canvas }) => {
+		const table = within(canvas.getByRole("table", { name: "People" }));
+		await expect(table.getByRole("columnheader", { name: "Activity" })).toBeVisible();
+		await expect(table.getAllByRole("columnheader")).toHaveLength(5);
+	},
+});
+export const MoreOpenWork = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		const more = canvas.getByRole("button", { name: "2 more" });
+		await userEvent.click(more);
+		await expect(more).toHaveAttribute("aria-expanded", "true");
+		await userEvent.click(more);
+		await expect(more).toHaveAttribute("aria-expanded", "false");
+	},
+});
+export const WeekDetails = meta.story({
+	parameters: { docs: isolatedDocs },
+	play: async ({ canvas, userEvent }) => {
+		const week = canvas.getAllByRole("button", { name: /Maya Chen, week of/u }).at(-1);
+		if (!week) {
+			throw new Error("Missing week");
+		}
+		await userEvent.hover(week);
+		await expect(await screen.findByRole("tooltip")).toHaveTextContent(
+			/Commented on code · Save offline routes/u,
+		);
 	},
 });
 export const ConnectedWork = meta.story({
@@ -203,11 +397,12 @@ export const WaitingForReview = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const filter = canvas.getByRole("button", { name: "Waiting for a review" });
 		await userEvent.click(filter);
-		await expect(canvas.getByRole("status")).toHaveTextContent("2 of 14 people");
+		await expect(canvas.getByRole("status")).toHaveTextContent("4 of 20 people");
 		await userEvent.click(filter);
-		await expect(canvas.getByRole("status")).toHaveTextContent("14 people");
+		await expect(canvas.getByRole("status")).toHaveTextContent("20 people");
 	},
 });
+export const Quillroom = meta.story({ args: { data: sample([...tools, article]) } });
 export const GitHubOnly = meta.story({ args: { data: github } });
 export const Phone = meta.story({
 	globals: { viewport: { value: "phone390" } },
@@ -218,10 +413,10 @@ export const TwoAccounts = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const field = canvas.getByLabelText("Search people");
 		await userEvent.type(field, "mchen");
-		await expect(canvas.getByRole("status")).toHaveTextContent("1 of 14 people");
+		await expect(canvas.getByRole("status")).toHaveTextContent("1 of 20 people");
 		await userEvent.clear(field);
 		await userEvent.type(field, "Jo Kim");
-		await expect(canvas.getByRole("status")).toHaveTextContent("2 of 14 people");
+		await expect(canvas.getByRole("status")).toHaveTextContent("2 of 20 people");
 	},
 });
 export const NobodyActive = meta.story({ args: { data: sample(tools, 0) } });

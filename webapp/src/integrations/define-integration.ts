@@ -52,7 +52,16 @@ export function nativeViews(load: () => Promise<NativeViews>) {
 	};
 }
 
+export interface ActivityMeasure {
+	eventLabels?: Readonly<Record<string, string>>;
+	icon?: Glyph;
+	kind: string;
+	label: string;
+	state?: string;
+}
+
 export interface LibraryAdapter {
+	activityMeasures?: readonly ActivityMeasure[];
 	order?: number;
 	/** Public pages have no workspace options. These labels confer no capabilities. */
 	nouns?: ReadonlyMap<string, WorkNoun>;

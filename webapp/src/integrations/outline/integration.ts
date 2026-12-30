@@ -2,6 +2,7 @@ import type { LibraryAdapter, Artwork } from "@/integrations/define-integration"
 import { Mark as OutlineIcon } from "@/integrations/outline/components/Mark";
 
 export const adapter = {
+	activityMeasures: [{ kind: "docs.document", label: "Documents" }],
 	provider: "OUTLINE",
 	hideState: (kind, code) => kind === "docs.document" && code === "ACTIVE",
 	scopeKind: "docs.collection",
