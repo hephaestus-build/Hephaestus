@@ -21,6 +21,9 @@ beforeAll(async () => loadRouteCode(pathname), ROUTE_RENDER_WAIT.timeout);
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
 	server.use(
+		http.get("*/workspaces/acme/conversation", () =>
+			HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 }),
+		),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),
