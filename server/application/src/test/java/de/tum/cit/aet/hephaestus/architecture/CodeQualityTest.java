@@ -455,8 +455,6 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // early.
                     "AccountPurger", // PersonDataService's registry includes CoreAccountPersonDataCatalog, which
                     // depends on this purger; resolve the erasure coordinator after initialization.
-                    "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
-                    // no provider call occurs when its proxy gateway is absent.
                     "ProviderMembershipService", // Sync callers exist on every role; PeopleRegistryService is
                     // server-only.
                     "MembershipDecisions", // Reads exist on every role; the recent sign-in check is server-only.

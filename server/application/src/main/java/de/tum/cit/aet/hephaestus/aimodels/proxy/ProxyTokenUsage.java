@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.proxy;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 
@@ -17,6 +18,11 @@ public record ProxyTokenUsage(
     /** The prompt total: the billable input and the cache reads and writes that it excludes. */
     public long promptTokens() {
         return (long) billableInputTokens + cacheReadTokens + cacheWriteTokens;
+    }
+
+    LlmUsageRecorder.CallUsage toCallUsage() {
+        return new LlmUsageRecorder.CallUsage(
+                billableInputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, reasoningTokens, 0);
     }
 
     /**

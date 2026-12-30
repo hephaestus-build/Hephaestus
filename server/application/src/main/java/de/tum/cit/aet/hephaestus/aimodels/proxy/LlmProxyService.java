@@ -356,7 +356,7 @@ class LlmProxyService {
 
         /** A served answer, with the usage it reported or {@code null} when it reported none. */
         void measured(@Nullable ProxyTokenUsage usage) {
-            unmeasured = usage == null ? null : ProxyCallLedger.usage(usage);
+            unmeasured = usage == null ? null : usage.toCallUsage();
         }
 
         void end() {

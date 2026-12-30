@@ -10,28 +10,33 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.sun.management.ThreadMXBean;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.LlmProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxGatewayConnector;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunArgumentResolver;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.proxy.ProxyAttempt;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.PracticeSession;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.AttemptCallBilling.StepRefused;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
+import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
-import de.tum.cit.aet.hephaestus.agentruns.usage.LlmBudgetBlockReason;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.EgressPolicy;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPermitRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPool;
@@ -57,7 +62,9 @@ import de.tum.cit.aet.hephaestus.aimodels.config.FrozenModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
-import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDraftCalls;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.DraftReportRunFixture;
+import de.tum.cit.aet.hephaestus.aimodels.productfeedback.drafting.ProductFeedbackDrafts;
+import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.BudgetFixtures;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHeadroom;
@@ -66,6 +73,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
@@ -73,6 +81,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
+import de.tum.cit.aet.hephaestus.operations.productfeedback.adapter.ReportDeletion;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.practice.Practice;
 import de.tum.cit.aet.hephaestus.practices.version.DefinitionTestFixtures;
@@ -123,6 +132,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -161,7 +171,6 @@ import reactor.core.publisher.Mono;
 import reactor.netty.DisposableServer;
 import reactor.netty.http.server.HttpServer;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
@@ -184,6 +193,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private LlmUsageEventRepository usageEvents;
+
+    @Autowired
+    private LlmUsageRepricingSweeper repricing;
+
+    @Autowired
+    private InstanceLlmSettingsRepository egressSettings;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceConnections;
@@ -256,6 +271,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private LlmModelPriceRepository modelPrices;
 
+    @Autowired
+    private AccountRepository accounts;
+
     private JobTokenAuthenticationFilter filter;
     private Workspace workspace;
     private SimpleMeterRegistry meterRegistry;
@@ -295,177 +313,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         SecurityContextHolder.clearContext();
     }
 
-    @ParameterizedTest
-    @CsvSource({
-        "OPENAI_COMPLETIONS,false",
-        "ANTHROPIC_MESSAGES,false",
-        "OPENAI_RESPONSES,false",
-        "OPENAI_COMPLETIONS,true",
-        "ANTHROPIC_MESSAGES,true",
-        "OPENAI_RESPONSES,true"
-    })
-    void shouldProbeDisabledModelsThroughTheProxyWithTheirRealScopeAndLedger(LlmApiProtocol protocol, boolean byo)
-            throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            String answer = switch (protocol) {
-                case ANTHROPIC_MESSAGES -> "{\"content\":[],\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}";
-                case OPENAI_COMPLETIONS -> "{\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}";
-                case OPENAI_RESPONSES -> "{\"output\":[],\"usage\":{\"input_tokens\":12,\"output_tokens\":3}}";
-            };
-            upstream.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body(answer)
-                    .build());
-            upstream.enqueue(new MockResponse.Builder()
-                    .code(422)
-                    .addHeader("Content-Type", "application/json")
-                    .body("{}")
-                    .build());
-            ConnectionRef ref = probeModel(upstream, protocol, byo);
-            var capacity = LlmCallPermitsTestFixtures.admitting();
-            var policy = probePolicy();
-            var proxy = proxyService(
-                    guardedClient(),
-                    liveBudgetService,
-                    capacity,
-                    new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
-                    policy);
-            var gateway = new LlmModelProbeGateway(proxy, objectMapper);
-            UUID probe = UUID.randomUUID();
-            var body = objectMapper.createObjectNode().put("model", "stale-probe-alias");
-            body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
-            String outputField = switch (protocol) {
-                case ANTHROPIC_MESSAGES -> "max_tokens";
-                case OPENAI_COMPLETIONS -> "max_completion_tokens";
-                case OPENAI_RESPONSES -> "max_output_tokens";
-            };
-            body.put(outputField, Integer.MAX_VALUE);
-            assertThat(gateway.call(probe, ref, protocol, body).status()).isEqualTo(200);
-            assertThat(gateway.call(probe, ref, protocol, body).status()).isEqualTo(422);
-            var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
-            assertThat(sent.getUrl().encodedPath()).isEqualTo(protocol.upstreamPath());
-            assertThat(sent.getHeaders().get("Authorization"))
-                    .isEqualTo(
-                            byo || protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? null : "Bearer synthetic-probe-key");
-            assertThat(sent.getHeaders().get("x-api-key"))
-                    .isEqualTo(!byo && protocol == LlmApiProtocol.ANTHROPIC_MESSAGES ? "synthetic-probe-key" : null);
-            var actualBody =
-                    objectMapper.readTree(Objects.requireNonNull(sent.getBody()).utf8());
-            assertThat(actualBody.path("model").asString()).isEqualTo("live-probe-model");
-            assertThat(actualBody.path(outputField).asInt()).isEqualTo(LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
-            var rows = jdbc.queryForList(
-                    "SELECT * FROM llm_usage_event WHERE source_type='PROBE' AND source_id=? ORDER BY id", probe);
-            assertThat(rows).hasSize(2);
-            for (var row : rows) {
-                assertThat(row.get("workspace_id")).isEqualTo(byo ? workspace.getId() : null);
-                assertThat(row.get("funding_source")).isEqualTo(byo ? "WORKSPACE" : "INSTANCE");
-                assertThat(row.get("run_id")).isNull();
-                assertThat(row.get("lease_epoch")).isNull();
-                assertThat(row.get("action_id")).isNull();
-                assertThat(row.get("applied_instance_model_id")).isEqualTo(byo ? null : ref.modelId());
-                assertThat(row.get("settle_after")).isNotNull();
-                assertThat(row.get("call_state")).isEqualTo("ENDED");
-            }
-            assertThat(rows.getFirst().get("input_tokens")).isEqualTo(12L);
-            assertThat(rows.getFirst().get("output_tokens")).isEqualTo(3L);
-            assertThat(rows.getFirst().get("measurement_verification")).isEqualTo("VERIFIED");
-            assertThat(rows.getFirst().get("pricing_state")).isEqualTo("UNPRICED");
-            assertThat(rows.getFirst().get("call_failure")).isNull();
-            assertThat(rows.getFirst().get("failed_at")).isNull();
-            assertThat(rows.getLast().get("input_tokens")).isEqualTo(0L);
-            assertThat(rows.getLast().get("pricing_state")).isEqualTo("NO_CHARGE");
-            assertThat((BigDecimal) rows.getLast().get("cost_usd")).isZero();
-            var failed = objectMapper.readTree(
-                    Objects.requireNonNull(rows.getLast().get("call_failure")).toString());
-            assertThat(failed.path("kind").asString()).isEqualTo("upstream_status");
-            assertThat(failed.path("status").asInt()).isEqualTo(422);
-            assertThat(rows.getLast().get("failed_at")).isNotNull();
-            if (byo) {
-                assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
-                        .isEqualTo(LlmBudgetBlockReason.NONE);
-                var aggregate = usageEvents
-                        .aggregateByJobType(
-                                workspace.getId(),
-                                Instant.now().minusSeconds(60),
-                                Instant.now().plusSeconds(60))
-                        .stream()
-                        .filter(row -> row.getJobType().equals("MODEL_CAPABILITY_PROBE"))
-                        .findFirst()
-                        .orElseThrow();
-                assertThat(aggregate.getTotalCalls()).isEqualTo(2);
-                assertThat(aggregate.getInputTokens()).isEqualTo(12);
-                assertThat(aggregate.getEvents()).isZero();
-                assertThat(aggregate.getUnpricedEventCount()).isEqualTo(1);
-                jdbc.update(
-                        "UPDATE workspace_llm_model SET pricing_mode='PRICED',per_1m_input_usd=2,per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
-                        ref.modelId(),
-                        workspace.getId());
-                repricing.repriceNow();
-                assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
-                        .isEqualTo(LlmBudgetBlockReason.NONE);
-            }
-            if (!byo) {
-                var otherConnection = connectionRepository.saveAndFlush(
-                        LlmCatalogTestFixtures.connection("same-alias-" + UUID.randomUUID()));
-                modelRepository.saveAndFlush(LlmCatalogTestFixtures.model(
-                        otherConnection, "same-alias-" + UUID.randomUUID(), "live-probe-model"));
-                var price = new LlmModelPrice();
-                price.setModel(modelRepository
-                        .findById(Objects.requireNonNull(ref.modelId()))
-                        .orElseThrow());
-                price.setPricingMode(PricingMode.PRICED);
-                price.setPer1mInputUsd(new BigDecimal("2"));
-                price.setPer1mOutputUsd(new BigDecimal("8"));
-                price.setEffectiveFrom(Instant.now());
-                modelPrices.saveAndFlush(price);
-                repricing.repriceNow();
-                assertThat(jdbc.queryForObject(
-                                "SELECT cost_usd FROM llm_usage_event WHERE id=?",
-                                BigDecimal.class,
-                                rows.getFirst().get("id")))
-                        .isEqualByComparingTo("0.000048");
-            }
-            Mockito.verify(capacity, Mockito.times(2))
-                    .acquire(anyLong(), Mockito.eq(AgentRunBand.BACKGROUND), any(), any(), any());
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 1})
-    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget(int cap) throws Exception {
-        BudgetFixtures.installation(jdbc, BigDecimal.valueOf(cap));
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            upstream.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("{\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3}}")
-                    .build());
-            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, false);
-            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
-            UUID probe = UUID.randomUUID();
-            var blocked = gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody());
-            assertThat(blocked.refusal()).isEqualTo("BUDGET");
-            assertThat(blocked.body())
-                    .isEqualTo("The installation budget blocked this test. Check AI models → Usage and budget.");
-            assertThat(upstream.getRequestCount()).isZero();
-            String sql = "SELECT pricing_state FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?";
-            assertThat(jdbc.queryForList(sql, String.class, probe)).isEmpty();
-            var price = new LlmModelPrice();
-            price.setModel(modelRepository
-                    .findById(Objects.requireNonNull(ref.modelId()))
-                    .orElseThrow());
-            price.setPricingMode(PricingMode.NO_CHARGE);
-            price.setNote("Self-hosted");
-            price.setEffectiveFrom(Instant.now());
-            modelPrices.saveAndFlush(price);
-            assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(200);
-            assertThat(jdbc.queryForList(sql, String.class, probe)).containsExactly("NO_CHARGE");
-        }
-    }
-
     private ConnectionRef probeModel(MockWebServer upstream, LlmApiProtocol protocol, boolean byo) {
         ConnectionRef ref;
         if (byo) {
@@ -498,169 +345,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             ref = new ConnectionRef(UsageFundingSource.INSTANCE, connection.getId(), model.getId(), null);
         }
         return ref;
-    }
-
-    private ProxyRequestPolicy probePolicy() {
-        return new ProxyRequestPolicy(
-                draftCalls,
-                modelResolver,
-                new EgressPolicy(
-                        egressSettings,
-                        new LlmProperties(
-                                "",
-                                new LlmProperties.Egress(true, List.of(), false),
-                                new LlmProperties.Fx(LlmProperties.ECB_DAILY_URL))),
-                // A probe has no attempt, so it asks no owner.
-                CallOwnerFixtures.owners());
-    }
-
-    private LlmModelProbeGateway probeGateway(LlmConnectionHealth health) {
-        var policy = probePolicy();
-        return new LlmModelProbeGateway(
-                proxyService(
-                        guardedClient(),
-                        liveBudgetService,
-                        LlmCallPermitsTestFixtures.admitting(),
-                        new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
-                        policy,
-                        health),
-                objectMapper);
-    }
-
-    private ObjectNode probeBody() {
-        var body = objectMapper
-                .createObjectNode()
-                .put("model", "test-alias")
-                .put("max_completion_tokens", LlmModelProbeGateway.MAX_OUTPUT_TOKENS);
-        body.putArray("messages").addObject().put("role", "user").put("content", "Call probe.");
-        return body;
-    }
-
-    /** Only a 401 is about the key. The first one stays, so the page can say since when. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldKeepSinceWhenTheProviderRefusesTheKeyUntilACallSucceeds(boolean byo) throws Exception {
-        BudgetFixtures.installation(jdbc, null);
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            for (int status : List.of(200, 403, 500, 401, 401, 500, 200))
-                upstream.enqueue(new MockResponse.Builder()
-                        .code(status)
-                        .addHeader("Content-Type", "application/json")
-                        .body("{}")
-                        .build());
-            var ref = keyedProbeModel(upstream, byo);
-            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
-            Timestamp changedByAnAdmin = connectionTime(ref, "updated_at");
-
-            for (int status : List.of(200, 403, 500)) {
-                assertThat(probe(gateway, ref)).isEqualTo(status);
-                assertThat(connectionTime(ref, "key_refused_at")).isNull();
-            }
-            assertThat(probe(gateway, ref)).isEqualTo(401);
-            Timestamp first = connectionTime(ref, "key_refused_at");
-            assertThat(first).isNotNull();
-            for (int status : List.of(401, 500)) {
-                assertThat(probe(gateway, ref)).isEqualTo(status);
-                assertThat(connectionTime(ref, "key_refused_at")).isEqualTo(first);
-            }
-            assertThat(probe(gateway, ref)).isEqualTo(200);
-            assertThat(connectionTime(ref, "key_refused_at")).isNull();
-            assertThat(connectionTime(ref, "updated_at")).isEqualTo(changedByAnAdmin);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldNotBlameTheNewKeyWhenTheRefusedCallUsedTheEarlierOne(boolean byo) throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            var ref = keyedProbeModel(upstream, byo);
-            var earlier = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
-            replaceKey(ref, "synthetic-replacement-key");
-
-            modelResolver.answered(ref, earlier, 401);
-            assertThat(connectionTime(ref, "key_refused_at")).isNull();
-
-            modelResolver.answered(ref, Objects.requireNonNull(modelResolver.resolveProbeCredential(ref)), 401);
-            assertThat(connectionTime(ref, "key_refused_at")).isNotNull();
-        }
-    }
-
-    /** A call can wait for a free place while another call with the same credential gets its answer. */
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldCompareAnAnswerWithWhatOtherCallsStoredSinceTheCallBegan(boolean byo) throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            var ref = keyedProbeModel(upstream, byo);
-            var waiting = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
-
-            modelResolver.answered(ref, Objects.requireNonNull(modelResolver.resolveProbeCredential(ref)), 401);
-            var waitingSinceTheRefusal = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
-            modelResolver.answered(ref, waiting, 200);
-            assertThat(connectionTime(ref, "key_refused_at")).isNull();
-
-            modelResolver.answered(ref, waitingSinceTheRefusal, 401);
-            assertThat(connectionTime(ref, "key_refused_at")).isNotNull();
-        }
-    }
-
-    private ConnectionRef keyedProbeModel(MockWebServer upstream, boolean byo) {
-        var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, byo);
-        replaceKey(ref, "synthetic-stored-key");
-        return ref;
-    }
-
-    private void replaceKey(ConnectionRef ref, String key) {
-        long id = Objects.requireNonNull(ref.connectionId());
-        if (ref.scope() == UsageFundingSource.WORKSPACE) {
-            var connection = workspaceConnections.findById(id).orElseThrow();
-            connection.replaceApiKey(key, systemSecrets);
-            workspaceConnections.saveAndFlush(connection);
-        } else {
-            var connection = connectionRepository.findById(id).orElseThrow();
-            connection.replaceApiKey(key, systemSecrets);
-            connectionRepository.saveAndFlush(connection);
-        }
-    }
-
-    private int probe(LlmModelProbeGateway gateway, ConnectionRef ref) throws Exception {
-        return gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                .status();
-    }
-
-    private @Nullable Timestamp connectionTime(ConnectionRef ref, String column) {
-        String table = ref.scope() == UsageFundingSource.WORKSPACE ? "workspace_llm_connection" : "llm_connection";
-        return jdbc.queryForObject(
-                "SELECT " + column + " FROM " + table + " WHERE id = ?", Timestamp.class, ref.connectionId());
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 20})
-    void shouldRefuseAnUnpricedCappedProbeBeforeEgressWithoutAddingUnknownSpend(int cap) throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
-            WorkspaceTestFixtures.inWorkspace(
-                    jdbc,
-                    workspace.getId(),
-                    boundJdbc -> boundJdbc.update(
-                            "UPDATE llm_budget SET monthly_usd = ?, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
-                            cap,
-                            workspace.getId()));
-            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
-            UUID probe = UUID.randomUUID();
-            assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(429);
-            assertThat(upstream.getRequestCount()).isZero();
-            assertThat(jdbc.queryForList(
-                            "SELECT id FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?", probe))
-                    .isEmpty();
-            assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
-                    .isEqualTo(cap == 0 ? LlmBudgetBlockReason.EXHAUSTED : LlmBudgetBlockReason.NONE);
-        }
     }
 
     /**
@@ -766,89 +450,201 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @Test
-    void shouldKeepACappedWorkspaceUsableWhenAPricedProbeReportsNoUsage() throws Exception {
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            upstream.enqueue(new MockResponse.Builder()
-                    .addHeader("Content-Type", "application/json")
-                    .body("{}")
-                    .build());
-            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, true);
-            WorkspaceTestFixtures.inWorkspace(
-                    jdbc,
-                    workspace.getId(),
-                    boundJdbc -> boundJdbc.update(
-                            "UPDATE llm_budget SET monthly_usd = 20, origin = NULL WHERE workspace_id = ? AND purse = 'WORKSPACE'",
-                            workspace.getId()));
-            jdbc.update(
-                    "UPDATE workspace_llm_model SET pricing_mode='PRICED',per_1m_input_usd=2,per_1m_output_usd=8 WHERE id=? AND workspace_id=?",
-                    ref.modelId(),
-                    workspace.getId());
-            UUID probe = UUID.randomUUID();
-            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
-            assertThat(gateway.call(probe, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(200);
-            var row =
-                    jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE source_type='PROBE' AND source_id=?", probe);
-            assertThat(row.get("measurement_verification")).isEqualTo("UNVERIFIABLE");
-            assertThat(row.get("pricing_state")).isEqualTo("UNPRICED");
-            assertThat((BigDecimal) row.get("cost_bound_usd")).isPositive();
-            assertThat(liveBudgetService.decide(workspace.getId()).workspaceFunded())
-                    .isEqualTo(LlmBudgetBlockReason.NONE);
-        }
-    }
-
-    @Test
-    void shouldRespectConnectionHealthWithoutSamplingDiagnosticSuccessesAndFailures() throws Exception {
-        BudgetFixtures.installation(jdbc, null);
-        try (var upstream = new MockWebServer()) {
-            upstream.start();
-            for (int status : List.of(200, 500, 200, 500))
-                upstream.enqueue(new MockResponse.Builder()
-                        .code(status)
-                        .addHeader("Content-Type", "application/json")
-                        .body("{}")
-                        .build());
-            var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, false);
-            var registry = CircuitBreakerRegistry.ofDefaults();
-            var health = new LlmConnectionHealth(registry);
-            var gateway = probeGateway(health);
-            UUID first = UUID.randomUUID();
-            UUID second = UUID.randomUUID();
-            assertThat(gateway.call(first, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(200);
-            assertThat(gateway.call(first, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(500);
-            assertThat(gateway.call(second, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(200);
-            assertThat(gateway.call(second, ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(500);
-            assertThat(health.isOpen(ref.scope(), ref.connectionId())).isFalse();
-            assertThat(registry.getAllCircuitBreakers())
-                    .allSatisfy(breaker -> assertThat(breaker.getMetrics().getNumberOfBufferedCalls())
-                            .isZero());
-            for (int failure = 0; failure < 3; failure++)
-                Objects.requireNonNull(health.acquire(ref.scope(), ref.connectionId()))
-                        .failed(new IllegalStateException("Synthetic production failure"));
-            assertThat(health.isOpen(ref.scope(), ref.connectionId())).isTrue();
-            assertThat(gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
-                            .status())
-                    .isEqualTo(503);
-            assertThat(upstream.getRequestCount()).isEqualTo(4);
-        }
-    }
-
     /**
      * The model's output limit is 100 tokens in each case: an admin's value; a quarter of the context window that the
      * provider reported, when no one set a maximum output; and an admin's value over a larger one the provider reported.
      * The proxy writes it into the call and holds the call's bound with it.
      */
+    @ParameterizedTest
+    @CsvSource({
+        "200,100,ADMIN,false",
+        "429,100,ADMIN,false",
+        "200,0,ADMIN,false",
+        "200,100,DISCOVERED,false",
+        "200,100,OVERRIDE,false",
+        "200,100,ADMIN,true"
+    })
+    void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
+            int providerStatus, int dailyLimit, String limits, boolean budgetPaused) throws Exception {
+        if (budgetPaused) BudgetFixtures.installation(jdbc, BigDecimal.ZERO);
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            upstream.enqueue(new MockResponse.Builder()
+                    .code(providerStatus)
+                    .addHeader("Content-Type", "application/json")
+                    .addHeader("Retry-After", "5")
+                    .body(
+                            providerStatus == 200
+                                    ? "{\"choices\":[{\"message\":{\"content\":\"{}\"}}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}"
+                                    : "{\"error\":{\"message\":\"rate limit\"}}")
+                    .build());
+            var connection = LlmCatalogTestFixtures.connection("draft-live-" + UUID.randomUUID());
+            connection.setBaseUrl(upstream.url("/v1").toString());
+            connection = connectionRepository.saveAndFlush(connection);
+            var model = modelRepository.saveAndFlush(LlmCatalogTestFixtures.model(
+                    connection, "draft-live-" + UUID.randomUUID(), "draft-live", ModelVisibility.GRANTED, true));
+            if (!limits.equals("DISCOVERED")) {
+                model.setMaxOutputTokens(100);
+                model = modelRepository.saveAndFlush(model);
+            }
+            if (!limits.equals("ADMIN")) {
+                long connectionId = connection.getId();
+                String upstreamId = model.getUpstreamModelId();
+                Integer discoveredOutput = limits.equals("OVERRIDE") ? 5_000 : null;
+                transactionTemplate.executeWithoutResult(
+                        tx -> modelRepository.recordDiscoveredLimits(connectionId, upstreamId, 400, discoveredOutput));
+                var stored = modelRepository.findById(model.getId()).orElseThrow();
+                assertThat(stored.getDiscoveredContextWindow()).isEqualTo(400);
+                assertThat(stored.getMaxOutputTokens()).isEqualTo(limits.equals("OVERRIDE") ? 100 : null);
+            }
+            var price = new LlmModelPrice();
+            price.setModel(model);
+            price.setPricingMode(PricingMode.PRICED);
+            price.setPer1mInputUsd(new BigDecimal("2"));
+            price.setPer1mOutputUsd(new BigDecimal("8"));
+            price.setEffectiveFrom(Instant.now());
+            modelPrices.saveAndFlush(price);
+            var account = new Account();
+            account.setDisplayName("Draft reporter");
+            account = accounts.saveAndFlush(account);
+            UUID report = UUID.randomUUID();
+            jdbc.update("""
+                INSERT INTO product_feedback(id,account_id,kind,message,submission_minute,created_at)
+                VALUES (?,?,'BUG','Synthetic report',clock_timestamp(),clock_timestamp())
+                """, report, account.getId());
+            jdbc.update("""
+                INSERT INTO product_feedback_filing(feedback_id,state,attempt,allow_public,risk_latch,input_tokens,output_tokens,file_disclosed,prompt_input,
+                    created_at,updated_at,next_attempt_at)
+                VALUES (?,'DRAFT_QUEUED',1,false,false,0,0,true,'Synthetic report',clock_timestamp(),clock_timestamp(),clock_timestamp())
+                """, report);
+            var oldDestination = jdbc.queryForList(
+                    "SELECT llm_model_id,daily_draft_limit FROM product_feedback_destination WHERE id=1");
+            jdbc.update("""
+                INSERT INTO product_feedback_destination(id,llm_model_id,daily_draft_limit,paused,notice_version,updated_at)
+                VALUES (1,?,?,false,1,clock_timestamp()) ON CONFLICT(id) DO UPDATE
+                    SET llm_model_id=excluded.llm_model_id,daily_draft_limit=excluded.daily_draft_limit
+                """, model.getId(), dailyLimit);
+            try {
+                var subject = new ProductFeedbackDrafts.Subject(report, 1);
+                var lease = Objects.requireNonNull(transactionTemplate.execute(tx -> {
+                    agentRuns.enqueueReportDraft(subject.key(), Duration.ofMinutes(10));
+                    return agentRuns
+                            .claimSubject(AgentRunRef.INSTANCE_SCOPE, subject.key(), Set.of(AgentRunKind.DRAFT_REPORT))
+                            .orElseThrow();
+                }));
+                var proxy = proxyService(guardedClient(), uncapped(), LlmCallPermitsTestFixtures.admitting());
+                var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
+                request.setRemoteAddr("127.0.0.1");
+                request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
+                var response = new MockHttpServletResponse();
+                var sandboxOwner = SandboxOwnerFixtures.owner(beans, jwtIssuer);
+                var sandbox =
+                        sandboxOwner.ensure(AgentRunRef.INSTANCE_SCOPE, subject.key(), AgentSandboxKind.DRAFT_REPORT);
+                var authFilter = new JobTokenAuthenticationFilter(
+                        ReviewCallFixtures.attempts(jobRepository, agentRuns),
+                        agentRuns,
+                        jwtVerifier,
+                        sandboxOwner,
+                        Map.of(AgentRunKind.DRAFT_REPORT, DraftReportRunFixture.kind(beans)),
+                        mock(ProxyAccounting.class));
+                request.addHeader(
+                        HttpHeaders.AUTHORIZATION,
+                        "Bearer "
+                                + jwtIssuer.issueForSandbox(
+                                        sandbox.id(),
+                                        sandbox.workspaceId(),
+                                        sandbox.subjectKey(),
+                                        Instant.now().plusSeconds(120)));
+                request.addHeader(
+                        SandboxRunArgumentResolver.RUN_HEADER, lease.runId().toString());
+                request.addHeader(SandboxRunArgumentResolver.EPOCH_HEADER, Integer.toString(lease.epoch()));
+                var headers = new HttpHeaders();
+                headers.set(ProxyRouting.DRAFT_MODEL_HEADER, Long.toString(model.getId()));
+                byte[] body = """
+                        {"model":"draft-live","stream":true,"max_completion_tokens":1500,
+                         "messages":[{"role":"user","content":"Draft"}]}
+                        """.getBytes(StandardCharsets.UTF_8);
+                AtomicReference<@Nullable ResponseEntity<?>> result = new AtomicReference<>();
+                authFilter.doFilter(
+                        request,
+                        response,
+                        (incoming, outgoing) -> result.set(proxy.proxy(request, response, headers, body)));
+                if (budgetPaused) {
+                    assertThat(Objects.requireNonNull(result.get()).getBody())
+                            .asString()
+                            .contains("draft_budget:");
+                    assertThat(upstream.getRequestCount()).isZero();
+                    assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE run_id=?", lease.runId()))
+                            .isEmpty();
+                    assertThat(jdbc.queryForMap(
+                                    "SELECT draft_admitted_at FROM product_feedback_filing WHERE feedback_id=?",
+                                    report))
+                            .containsEntry("draft_admitted_at", null);
+                    assertThat(meterRegistry
+                                    .get(AgentMetrics.LLM_BUDGET_BLOCKED)
+                                    .tags("surface", "model_call", "cap", "installation")
+                                    .counter()
+                                    .count())
+                            .isEqualTo(1);
+                    return;
+                }
+                if (dailyLimit == 0) {
+                    var refused = Objects.requireNonNull(result.get());
+                    assertThat(refused.getStatusCode().value()).isEqualTo(429);
+                    assertThat(refused.getHeaders().getFirst(LlmProxyService.REFUSAL_HEADER))
+                            .isEqualTo("DRAFT_QUOTA");
+                    assertThat(refused.getBody()).asString().contains("draft_quota:");
+                    assertThat(upstream.getRequestCount()).isZero();
+                    assertThat(meterRegistry
+                                    .find(AgentMetrics.LLM_BUDGET_BLOCKED)
+                                    .counter())
+                            .isNull();
+                    assertThat(jdbc.queryForObject(
+                                    "SELECT count(*) FROM llm_usage_event WHERE run_id=?", Long.class, lease.runId()))
+                            .isZero();
+                    return;
+                }
+                if (providerStatus == 429) {
+                    assertThat(Objects.requireNonNull(result.get()).getBody())
+                            .asString()
+                            .contains("draft_unavailable:");
+                }
+                assertThat(upstream.getRequestCount())
+                        .as("proxy response: %s, authentication status: %s", result.get(), response.getStatus())
+                        .isEqualTo(1);
+                var sent = Objects.requireNonNull(upstream.takeRequest(5, TimeUnit.SECONDS));
+                var forwarded = objectMapper.readTree(
+                        Objects.requireNonNull(sent.getBody()).utf8());
+                long output = forwarded.has("max_completion_tokens")
+                        ? forwarded.path("max_completion_tokens").asLong()
+                        : forwarded.path("max_tokens").asLong();
+                assertThat(output).isEqualTo(100);
+                var row = jdbc.queryForMap("SELECT * FROM llm_usage_event WHERE run_id=?", lease.runId());
+                assertThat(row)
+                        .containsEntry("workspace_id", null)
+                        .containsEntry("practice_id", null)
+                        .containsEntry("review_step_id", null)
+                        .containsEntry("run_id", lease.runId())
+                        .containsEntry("lease_epoch", lease.epoch())
+                        .containsEntry("call_state", "ENDED");
+                if (providerStatus == 200) {
+                    assertThat(row).containsEntry("input_tokens", 10L).containsEntry("output_tokens", 2L);
+                    assertThat((BigDecimal) row.get("cost_usd")).isEqualByComparingTo("0.000036");
+                }
+            } finally {
+                SecurityContextHolder.clearContext();
+                transactionTemplate.executeWithoutResult(
+                        status -> beans.getBean(ReportDeletion.class).selected(List.of(report)));
+                if (oldDestination.isEmpty()) jdbc.update("DELETE FROM product_feedback_destination WHERE id=1");
+                else
+                    jdbc.update(
+                            "UPDATE product_feedback_destination SET llm_model_id=?,daily_draft_limit=? WHERE id=1",
+                            oldDestination.getFirst().get("llm_model_id"),
+                            oldDestination.getFirst().get("daily_draft_limit"));
+            }
+        }
+    }
+
     @Test
     void shouldAuthenticateRunningJobTokenAgainstPersistedRouting() throws Exception {
         ReviewJob job = runningJob(true);

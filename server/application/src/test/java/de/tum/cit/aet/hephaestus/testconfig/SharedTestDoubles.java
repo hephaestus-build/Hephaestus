@@ -51,8 +51,8 @@ public class SharedTestDoubles {
     }
 
     /**
-     * Every save tests the model it saved, so an unstubbed probe answers as one without an agent runtime: the test does
-     * not finish and stores nothing. A reset keeps this answer, so a test stubs only the result it needs.
+     * Every save tests the model it saved, so an unstubbed probe answers that the test did not finish, and nothing is
+     * stored. A reset keeps this answer, so a test stubs only the result it needs.
      */
     @Bean
     @Primary

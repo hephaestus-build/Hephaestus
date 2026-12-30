@@ -11,7 +11,6 @@ import com.tngtech.archunit.core.domain.JavaMethodReference;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
-import de.tum.cit.aet.hephaestus.aimodels.proxy.LlmModelProbeGateway;
 import java.util.function.Function;
 import okhttp3.OkHttpClient;
 import org.jspecify.annotations.Nullable;
@@ -49,10 +48,8 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     private static final String MENTOR_REVIEW_CALLS = "de.tum.cit.aet.hephaestus.aimodels.proxy.RunModelCallsAdapter";
 
     /** No other JVM caller can make a model call on its own routing, including report drafting. */
-    static final ArchRule ONLY_PROBES_ENTER_WITHOUT_A_RUN = noClasses()
+    static final ArchRule ONLY_MENTOR_ATTEMPTS_ENTER_WITHOUT_A_RUN = noClasses()
             .that()
-            .doNotHaveFullyQualifiedName(LlmModelProbeGateway.class.getName())
-            .and()
             .doNotHaveFullyQualifiedName(PROXY_SERVICE)
             .and()
             .doNotHaveFullyQualifiedName(MENTOR_REVIEW_CALLS)
@@ -102,9 +99,9 @@ class ModelCallBoundaryArchTest extends HephaestusArchitectureTest {
     }
 
     @Test
-    @DisplayName("only capability probes and mentor attempts can enter the model proxy without a run")
-    void onlyProbesEnterWithoutARun() {
-        ONLY_PROBES_ENTER_WITHOUT_A_RUN.check(classes);
+    @DisplayName("only mentor attempts can enter the model proxy without a run")
+    void onlyMentorAttemptsEnterWithoutARun() {
+        ONLY_MENTOR_ATTEMPTS_ENTER_WITHOUT_A_RUN.check(classes);
     }
 
     @Test

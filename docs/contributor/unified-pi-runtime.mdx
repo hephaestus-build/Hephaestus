@@ -360,9 +360,9 @@ The factory adds nothing that the descriptor does not name:
 
 A report draft opens no Pi session. [Product feedback architecture](./product-feedback.mdx#the-draft-run) describes its text run.
 
-The server's capability probes enter the model proxy directly.
-`ModelCallBoundaryArchTest` refuses any other caller of that in-process route.
-`ModelEgressConfig` refuses a model request on every client built from the application's Spring builders, unless the proxy sent it.
+The server's capability probes send their own requests from `LlmModelProbeGateway`, in the package of the model proxy.
+`ModelCallBoundaryArchTest` lets only the mentor's calls enter the model proxy without a run.
+`ModelEgressConfig` refuses a model request on every client built from the application's Spring builders, unless that package sent it.
 A model request is told by its shape, not by its address: a POST whose body parses as JSON, whatever content type it declares.
 The body, or an object nested at most six levels below its root, asks a model when it has one of these:
 

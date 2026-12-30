@@ -173,7 +173,6 @@ class ProxyCallLedger {
     UUID open(ProxyRouting routing, Bound bound, String upstreamModel, @Nullable PracticeSession session) {
         var billed = routing.attempt();
         if (billed.sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) return draftCall(routing, bound);
-        if (billed.sourceType() == UsageSourceType.PROBE) return probeCall(routing, bound, upstreamModel);
         var credential = billed.personal();
         if (credential != null) return personalCall(credential, bound);
         var attempt = Objects.requireNonNull(routing.ownedAttempt(), "a billed call has an owner");
@@ -377,41 +376,6 @@ class ProxyCallLedger {
                 .orElseThrow(() -> new BudgetHeld(ProxyRefusal.BUDGET, UsageFundingSource.INSTANCE));
     }
 
-    private UUID probeCall(ProxyRouting routing, Bound bound, String upstreamModel) {
-        UUID call = Objects.requireNonNull(ownTransaction.execute(status -> {
-            var attempt = routing.attempt();
-            if (attempt.runId() != null || attempt.number() != 0)
-                throw new IllegalArgumentException("A capability probe has no run or action");
-            var choice = routing.workspaceId() == null ? recorder.lockInstallationBudget() : null;
-            var charge = admission.admitProbe(new LlmModelResolver.ConnectionRef(
-                    routing.connectionScope(), routing.connectionId(), routing.modelId(), routing.workspaceId()));
-            if (!charge.model().equals(upstreamModel))
-                throw new LlmModelUnavailableException("The probe model changed before the call started");
-            var open = new OpenCall(
-                    routing.workspaceId(),
-                    null,
-                    null,
-                    "MODEL_CAPABILITY_PROBE",
-                    UsageSourceType.PROBE,
-                    attempt.sourceId(),
-                    0,
-                    null,
-                    ModelKind.CHAT,
-                    null,
-                    charge.model(),
-                    charge.price(),
-                    costBound(charge.price(), bound),
-                    null,
-                    recorder.recoveryDeadline(LlmModelProbeGateway.CALL_TIMEOUT),
-                    routing.connectionScope() == UsageFundingSource.INSTANCE ? routing.modelId() : null);
-            if (choice != null) return openInstallation(choice, open);
-            hold(routing, open);
-            return recorder.open(open);
-        }));
-        if (routing.workspaceId() != null) budgetGate.spent(routing.workspaceId());
-        return call;
-    }
-
     /**
      * A mentor attempt has no run to settle its call. The row uses the call's work deadline for recovery.
      * If the replica stops, the ledger settles the row as unverifiable at its bound. The workspace must permit
@@ -530,15 +494,5 @@ class ProxyCallLedger {
                     .counter(AgentMetrics.LLM_PROXY_USAGE_ACCUMULATE_FAILURE)
                     .increment();
         }
-    }
-
-    static CallUsage usage(ProxyTokenUsage usage) {
-        return new CallUsage(
-                usage.billableInputTokens(),
-                usage.outputTokens(),
-                usage.cacheReadTokens(),
-                usage.cacheWriteTokens(),
-                usage.reasoningTokens(),
-                0);
     }
 }
