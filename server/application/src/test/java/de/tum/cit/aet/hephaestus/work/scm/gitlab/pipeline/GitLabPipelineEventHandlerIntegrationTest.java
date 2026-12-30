@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pipeline.dto.GitLabPipelineEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestHead;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -50,7 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -70,10 +70,10 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private static final String PIPELINE_SHA = "bcbb5ec396a2c0f828686f14fac9b80b780504f2";
 
-    @MockitoBean
-    private GitLabCalls gitlab;
-
     @Autowired
+    private GitLabWebhookContextResolver contextResolver;
+
+    private final GitLabCalls gitlab = mock(GitLabCalls.class);
     private GitLabPipelineEventHandler handler;
 
     @Autowired
@@ -109,6 +109,7 @@ class GitLabPipelineEventHandlerIntegrationTest extends BaseIntegrationTest {
     @BeforeEach
     void setUp() {
         databaseTestUtils.cleanDatabase();
+        handler = new GitLabPipelineEventHandler(gitlab, contextResolver, pullRequestRepository, transactionTemplate);
         provider = gitProviderRepository
                 .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
                 .orElseGet(() -> gitProviderRepository.save(
