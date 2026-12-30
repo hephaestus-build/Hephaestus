@@ -56,6 +56,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -233,6 +234,22 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+    }
+
+    @Test
+    @WithAdminUser
+    void shouldChooseNoneOfTwoConnectionsForAnAddressThatNamesNone() {
+        ensureAdminMembership(workspace);
+        connectionId = seedActiveOutlineConnection(workspace, "team-2");
+
+        listRequest().expectStatus().isEqualTo(HttpStatus.CONFLICT).expectBody(Void.class);
+        registerRequest(COLLECTION_ID)
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody(Void.class);
+
+        assertThat(collectionRepository.findByWorkspaceIdOrderByCreatedAtAsc(workspace.getId()))
+                .isEmpty();
     }
 
     @Test
@@ -588,8 +605,12 @@ class OutlineCollectionAdminControllerIntegrationTest extends AbstractWorkspaceI
     }
 
     private long seedActiveOutlineConnection(Workspace ws) {
+        return seedActiveOutlineConnection(ws, "team-1");
+    }
+
+    private long seedActiveOutlineConnection(Workspace ws, String team) {
         Connection connection =
-                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, "team-1"));
+                new Connection(ws.getId(), IntegrationKind.OUTLINE, new OutlineConfig(SERVER_URL, team));
 
         connection.setCredentials(new BearerToken("outline-token", null), credentialConverter);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);

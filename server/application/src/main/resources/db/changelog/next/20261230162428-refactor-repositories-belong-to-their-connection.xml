@@ -1497,4 +1497,12 @@ WHERE ip.id = p.provider_id AND ip.type = 'GITHUB'
             <stop>Restore the verified database backup from before the repository connection migration.</stop>
         </rollback>
     </changeSet>
+    <changeSet id="1798560698824-38" author="hephaestus">
+        <comment>A workspace can hold several Outline connections. uq_connection_workspace_provider_team still refuses the same Outline workspace twice. The rollback stops while a workspace holds two.</comment>
+        <sql>DROP INDEX public.uq_connection_one_outline_per_workspace;</sql>
+        <rollback><sql>
+CREATE UNIQUE INDEX uq_connection_one_outline_per_workspace ON public.connection (workspace_id)
+    WHERE kind = 'OUTLINE' AND state &lt;&gt; 'DISCONNECTED';
+        </sql></rollback>
+    </changeSet>
 </databaseChangeLog>
