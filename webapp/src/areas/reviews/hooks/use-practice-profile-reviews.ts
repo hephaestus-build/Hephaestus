@@ -100,6 +100,7 @@ export function usePracticeProfileReviews({
 			return feedbackPending(data?.review.feedbackAfterReview) ? BACKGROUND_POLL_MS : false;
 		},
 	});
+	useQueryReadRefusal(reviewOptions.queryKey, reviewQuery.isError, reviewQuery.error);
 	const active = isActive(reviewQuery.data?.review);
 
 	const pausedNextPage = usePausedNextPage(listOptions.queryKey, reviewsQuery.fetchStatus);
