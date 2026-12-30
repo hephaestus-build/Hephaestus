@@ -122,7 +122,8 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 			/>
 		);
 	const sourceItems = state.period ? (state.sourceItems ?? []) : [];
-	if (state.items.length === 0 && sourceItems.length === 0) {
+	const empty = state.items.length === 0 && sourceItems.length === 0;
+	if (empty && !state.hasMore) {
 		return (
 			<div className="space-y-6">
 				{refreshAlert}
@@ -132,7 +133,7 @@ export function ActivityWorkLog({ state, subject }: ActivityWorkLogProps) {
 	}
 	const today = new Date(nowMs);
 	const timeline =
-		state.period && !state.stale
+		!empty && state.period && !state.stale
 			? {
 					...memberActivity(state.items, state.period, today, sourceItems),
 					workspaceSlug: state.workspaceSlug,

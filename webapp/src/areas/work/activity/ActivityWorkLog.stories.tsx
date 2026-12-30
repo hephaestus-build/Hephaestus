@@ -445,6 +445,18 @@ export const RestrictedMember = meta.story({
 	},
 });
 
+/** A page can lose its final visible row while an earlier page is still available. */
+export const EmptyPageWithCursor = meta.story({
+	args: {
+		state: { ...memberState, items: [], hasMore: true, onLoadMore: fn() },
+		subject: { people: "several" },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.queryByText("No activity in this range")).toBeNull();
+		await expect(canvas.getByRole("button", { name: "Show earlier activity" })).toBeEnabled();
+	},
+});
+
 /** Until the final page loads, every place count describes only the loaded items. */
 export const PartialPlaces = meta.story({
 	args: {
