@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -108,8 +109,8 @@ class ScmContextLoaderTest extends BaseUnitTest {
         workspace(List.of(zeta, api, web));
         when(work.actors(WS, ACCOUNT))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
+        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
                 .thenReturn(List.of(
                         pullRequest(web, 12, Issue.State.OPEN),
                         pullRequest(api, 3, Issue.State.CLOSED),
@@ -202,10 +203,10 @@ class ScmContextLoaderTest extends BaseUnitTest {
         workspace(List.of(only));
         when(work.actors(WS, ACCOUNT))
                 .thenReturn(
-                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
+                        List.of(new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Map.of())));
         List<PullRequest> open = new ArrayList<>();
         for (int number = 100_000; number < 100_020; number++) open.add(pullRequest(only, number, Issue.State.OPEN));
-        when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
+        when(authored.findRecentAuthoredPullRequests(eq(WS), any(ScmConversationWorkQuery.Actors.class), any()))
                 .thenReturn(open);
 
         assertThat(loader.situation(WS, ACCOUNT))

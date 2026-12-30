@@ -85,16 +85,25 @@ class ChangeEvidence implements EvidenceReader.Local {
                                 || PullRequestContentSource.CHECKS.equals(
                                         request.citation().source()))
                 .orElse(null);
-        var required = item.kind().equals(ScmItemEvents.ISSUE)
-                ? Set.of(Feature.ISSUES)
-                : request.citation() == null
-                                || PullRequestContentSource.CHECKS.equals(
-                                        request.citation().source())
-                        ? Set.of(Feature.CHANGES)
-                        : Set.of(Feature.CHANGES, Feature.FILES);
-        if (work == null
-                || access.proof(ws, connection, work.repositoryId(), request.reader(), required)
-                        .isEmpty()) return UNAVAILABLE;
+        if (work == null) return UNAVAILABLE;
+        boolean issue = item.kind().equals(ScmItemEvents.ISSUE);
+        boolean code = !issue
+                && access.proof(
+                                ws,
+                                connection,
+                                work.repositoryId(),
+                                request.reader(),
+                                Set.of(Feature.CHANGES, Feature.FILES))
+                        .isPresent();
+        if (!code
+                && (request.citation() != null
+                        || access.proof(
+                                        ws,
+                                        connection,
+                                        work.repositoryId(),
+                                        request.reader(),
+                                        Set.of(issue ? Feature.ISSUES : Feature.CHANGES))
+                                .isEmpty())) return UNAVAILABLE;
         var page = references.page(ws).onConnection(connection);
         var place =
                 page.repository(work.providerId(), work.repositoryId(), plain(work.repositoryPath()), work.repoUrl());
@@ -114,7 +123,7 @@ class ChangeEvidence implements EvidenceReader.Local {
                                     work.draft(),
                                     place)
                             instanceof Visible source)) return UNAVAILABLE;
-            return header(source, work);
+            return header(source, work, code);
         }
         if (kind.equals(ScmItemEvents.ISSUE)) return UNAVAILABLE;
         if (!(page.work(work.providerId(), work.id(), kind, work.number(), null, work.url(), false, place)
@@ -216,10 +225,13 @@ class ChangeEvidence implements EvidenceReader.Local {
                 source.asPlace());
     }
 
-    private EvidencePiece.Header header(Visible source, ScmEvidenceStore.Work work) {
+    private EvidencePiece.Header header(Visible source, ScmEvidenceStore.Work work, boolean code) {
         var omissions = new ArrayList<String>();
         omissions.add("The stored header can differ from the version reviewed.");
         omissions.add("The current state isn’t available.");
+        if (!code)
+            return new EvidencePiece.Header(
+                    "HEADER", source, null, work.observedAt(), omissions, null, null, List.of());
         var checks = new ArrayList<ProviderReference>();
         String sha = work.sha();
         if (sha != null && !sha.matches("[0-9a-f]{40}|[0-9a-f]{64}")) sha = null;

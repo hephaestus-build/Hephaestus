@@ -31,7 +31,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -187,15 +186,15 @@ class WorkspaceContentSourceTest extends BaseUnitTest {
                 .thenReturn(losesAssignedIssues ? unlinked : linked)
                 .thenReturn(losesAssignedIssues ? linked : unlinked);
         when(repositorySources.providerIds(1L)).thenReturn(Map.of(7L, 3L));
-        var confirmed = Set.of(5L);
-        when(access.confirmedByConnection(1L, 2L)).thenReturn(Map.of(7L, confirmed));
+        when(access.features(1L, 2L))
+                .thenReturn(Map.of(new RepositoryReadAccess.Source(7, 5), RepositoryReadAccess.Feature.ALL));
 
         if (losesAssignedIssues) {
-            when(queries.findPendingReviewRequestPrs(1L, 3L, false, List.of(4L), confirmed))
+            when(queries.findPendingReviewRequestPrs(eq(1L), any(), eq(false)))
                     .thenReturn(List.of(new ConversationWorkQuery.RequestedReview(
                             7, 42, "Fix login", "https://github.com/acme/app/pull/42", "mona", "acme/app", null)));
         } else {
-            when(queries.findAssignedOpenIssues(1L, 3L, List.of(4L), confirmed)).thenReturn(List.of());
+            when(queries.findAssignedOpenIssues(eq(1L), any())).thenReturn(List.of());
         }
 
         provider = new WorkspaceContentSource(

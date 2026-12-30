@@ -31,7 +31,7 @@ import { formatNumber } from "@/lib/numbers";
 import type { GroupCount, WorkTableGroup, WorkTableState } from "./work-table";
 import { WorkList, type WorkListProps } from "./WorkList";
 
-type GroupKey = "person" | "kind" | "place";
+type GroupKey = "person" | "type" | "place";
 type Links = Pick<WorkListProps, "itemLink" | "personLink" | "placeLink">;
 export interface WorkTableProps extends Links {
 	groupBy: GroupKey;

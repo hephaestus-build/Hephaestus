@@ -114,8 +114,11 @@ public class GitHubPullRequestReviewCommentProcessor {
             return null;
         }
 
-        if (commentRepository.existsByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))) {
-            log.debug("Skipped comment creation: reason=alreadyExists, commentId={}", dto.id());
+        var existing = commentRepository
+                .findForUpdateByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
+                .orElse(null);
+        if (existing != null) {
+            linkReview(existing, dto.reviewId(), prDto.getDatabaseId());
             return null;
         }
 
@@ -166,8 +169,12 @@ public class GitHubPullRequestReviewCommentProcessor {
             PullRequestReviewThread thread,
             ProcessingContext context) {
         return commentRepository
-                .findByNativeIdAndProviderId(
+                .findForUpdateByNativeIdAndProviderId(
                         Objects.requireNonNull(dto.id()), Objects.requireNonNull(context.providerId()))
+                .map(comment -> {
+                    linkReview(comment, dto.reviewId(), pr.getNativeId());
+                    return comment;
+                })
                 .orElseGet(() -> processCreatedInternal(dto, pr, thread, context));
     }
 
@@ -202,6 +209,7 @@ public class GitHubPullRequestReviewCommentProcessor {
         return commentRepository
                 .findForUpdateByNativeIdAndProviderId(dto.id(), Objects.requireNonNull(context.providerId()))
                 .map(comment -> {
+                    linkReview(comment, dto.reviewId(), prId);
                     // An older edit would restore older words (sync-lifecycle.mdx).
                     if (comment.getUpdatedAt() != null
                             && dto.updatedAt() != null
@@ -248,6 +256,18 @@ public class GitHubPullRequestReviewCommentProcessor {
                     new ScmDomainEvent.ReviewCommentDeleted(commentId, prId, nodeId, EventContext.from(context)));
             log.debug("Deleted review comment: commentId={}", commentId);
         }
+    }
+
+    /** A comment can arrive before the review. A later delivery can supply the link without replacing the text. */
+    private void linkReview(PullRequestReviewComment comment, @Nullable Long reviewId, @Nullable Long pullId) {
+        if (reviewId == null || pullId == null || comment.getReview() != null || comment.isAuthoredTextErased()) return;
+        var pull = comment.getPullRequest();
+        if (pull == null || pull.getId() == null || !pullId.equals(pull.getNativeId())) return;
+        reviewRepository
+                .findByNativeIdAndProviderId(reviewId, comment.getProviderId())
+                .filter(review -> review.getPullRequest() != null
+                        && Objects.equals(review.getPullRequest().getId(), pull.getId()))
+                .ifPresent(comment::setReview);
     }
 
     private PullRequestReviewComment createComment(
@@ -303,13 +323,7 @@ public class GitHubPullRequestReviewCommentProcessor {
             comment.setStartSide(mapSide(dto.startSide()));
         }
 
-        // Link to review if present (reviewId is the provider's native ID, not the JPA PK)
-        if (dto.reviewId() != null) {
-            reviewRepository
-                    .findByNativeIdAndProviderId(
-                            dto.reviewId(), pr.requireRepository().getProviderId())
-                    .ifPresent(comment::setReview);
-        }
+        linkReview(comment, dto.reviewId(), pr.getNativeId());
 
         // Link author if present - ensure user exists (create if needed)
         if (dto.author() != null) {

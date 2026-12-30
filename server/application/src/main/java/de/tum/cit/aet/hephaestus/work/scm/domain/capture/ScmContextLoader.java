@@ -171,10 +171,7 @@ public class ScmContextLoader implements ContextLoader {
                         work.actors(workspaceId, accountId),
                         SITUATION_AUTHORED,
                         actors -> authoredWork.findRecentAuthoredPullRequests(
-                                workspaceId,
-                                actors.providerId(),
-                                actors.userIds(),
-                                PageRequest.of(0, SITUATION_AUTHORED)),
+                                workspaceId, actors, PageRequest.of(0, SITUATION_AUTHORED)),
                         ScmConversationWorkQuery::lastUpdated)
                 .forEach(pullRequest -> {
                     var repository = pullRequest.getRepository();
