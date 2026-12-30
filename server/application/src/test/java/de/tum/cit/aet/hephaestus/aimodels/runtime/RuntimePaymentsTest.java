@@ -179,6 +179,9 @@ class RuntimePaymentsTest {
     @Test
     void shouldShortenAnAnswerOnlyToTheAdminLimitsOfThePool() {
         var pool = mock(LlmCallPoolRepository.Admission.class);
+        when(pool.getTokensPerCall()).thenReturn(null);
+        when(pool.getOutputTokensPerMinute()).thenReturn(null);
+        when(pool.getTokensPerMinute()).thenReturn(null);
         assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(32000);
         when(pool.getTokensPerCall()).thenReturn(20000L);
         assertThat(RuntimePayments.withinPool(32000, 1000, pool)).isEqualTo(19000);
@@ -259,7 +262,7 @@ class RuntimePaymentsTest {
     }
 
     @Test
-    void shouldNotAuthorizeAnExtraAttemptWhenTheFirstReceiptLacksUsage() {
+    void shouldAuthorizeTheNextAttemptAfterALostAnswerAndKeepItsChargeOpen() {
         var row = grant();
         row.setDispatchedAt(Instant.EPOCH);
         var body = mapper.createObjectNode()
@@ -268,6 +271,19 @@ class RuntimePaymentsTest {
                 .put("reason", "PROVIDER_FAILED");
         payments.settle(attempt, body, "failed");
         verifyNoInteractions(usage);
+        assertThat(row.getCallState()).isEqualTo(UsageCallState.OPEN);
+        var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
+        // The order check passed. This test binds no model.
+        assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
+                .hasMessage("unbound");
+        var other = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "other");
+        assertThatThrownBy(() -> payments.reserve(other, route, "1", "judge", 50, true, true))
+                .hasMessage("conflict");
+    }
+
+    @Test
+    void shouldRefuseTheNextAttemptWhileTheFirstIsNotSettled() {
+        grant();
         var next = new RuntimePayments.Attempt(4, attempt.review(), attempt.run(), "call", 2, "digest");
         assertThatThrownBy(() -> payments.reserve(next, route, "1", "judge", 50, true, true))
                 .hasMessage("outOfOrder");

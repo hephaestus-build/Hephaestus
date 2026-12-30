@@ -98,11 +98,15 @@ public class RuntimePayments {
         }
         if (attempt.attempt() > 1) {
             var previous = existing(attempt, attempt.attempt() - 1);
-            if (previous == null || previous.getCallState() != UsageCallState.ENDED)
-                throw new IllegalArgumentException("outOfOrder");
+            if (previous == null) throw new IllegalArgumentException("outOfOrder");
             var settled = Objects.requireNonNull(previous.getRuntimeAttempt());
+            String end = settled.path("end").asString("");
+            // A call whose answer was lost stays open with its charge, and the same call may ask again.
+            boolean lost = previous.getCallState() == UsageCallState.OPEN && end.equals("uncertain");
+            if (!lost && previous.getCallState() != UsageCallState.ENDED)
+                throw new IllegalArgumentException("outOfOrder");
             check(
-                    "failed".equals(settled.path("end").asString(""))
+                    (lost || end.equals("failed"))
                             && settled.path("role").asString().equals(role)
                             && settled.path("inputDigest").asString().equals(attempt.inputDigest()),
                     "conflict");

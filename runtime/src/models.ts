@@ -180,6 +180,7 @@ export async function model(
 	}
 	let number = 1;
 	let failed = false;
+	let lost = 0;
 	const maxInput = inputBound(messages, tool);
 
 	for (let i = 0; ; i += 1) {
@@ -250,6 +251,14 @@ export async function model(
 			// The same input failed twice with a measurement. A third request cannot differ.
 			if (!failed && end === "failed" && reason === "PROVIDER_FAILED") {
 				failed = true;
+				number += 1;
+				continue;
+			}
+			// A lost connection says nothing about the next request. After three in a row the
+			// provider is down, and the check ends with that reason.
+			if (end === "uncertain" && lost < 2) {
+				lost += 1;
+				await host.step.sleep(`lost-${call}-${number}`, lost === 1 ? 1000 : 60_000);
 				number += 1;
 				continue;
 			}

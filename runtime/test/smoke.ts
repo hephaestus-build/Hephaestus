@@ -884,9 +884,9 @@ function assertModelCalls() {
 		"dispatch",
 		...(fault === "after-dispatch" ? [] : ["model"]),
 		uncertain ? "uncertain" : "usable",
-		...(fault === "reject"
-			? ["rejected", "a=INVALID_ANSWER"]
-			: [uncertain ? "a=UNCERTAIN" : "a=MET"]),
+		// A call whose answer was lost asks again, with a new reservation.
+		...(uncertain ? ["reserve", "dispatch", "model", "usable"] : []),
+		...(fault === "reject" ? ["rejected", "a=INVALID_ANSWER"] : ["a=MET"]),
 	]);
 }
 
