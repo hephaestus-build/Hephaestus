@@ -12,13 +12,11 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventProof;
 import de.tum.cit.aet.hephaestus.connections.inbox.UnprovenDeliveryException;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedJson;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
-import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.connection.GitLabServers;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.Objects;
-import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -38,11 +36,11 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
     private final ActiveConnections sources;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceEventScope scope;
-    private final GitLabCalls instance;
+    private final GitLabServers servers;
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
 
-    private record Reference(long workspaceId, long connectionId, long groupId, long lifecycle) {}
+    private record Reference(long workspaceId, long connectionId, String serverUrl, long groupId, long lifecycle) {}
 
     private record Verified(Reference reference, String content, JsonNode payload) implements VerifiedJson {
         @Override
@@ -62,9 +60,9 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
             throw new UnprovenDeliveryException();
         }
         if (!Objects.equals(workspaceId, sender.workspaceId())
-                || !ScmOrigin.of(instance.defaultServerUrl()).equals(Optional.of(sender.serverUrl()))) return null;
-        var reference =
-                new Reference(sender.workspaceId(), sender.connectionId(), sender.groupId(), sender.lifecycle());
+                || servers.find(sender.serverUrl()).isEmpty()) return null;
+        var reference = new Reference(
+                sender.workspaceId(), sender.connectionId(), sender.serverUrl(), sender.groupId(), sender.lifecycle());
         if (!Boolean.TRUE.equals(transactions.execute(status -> stillActive(reference)))) return null;
         var route = new GitLabWebhookRoute(
                 sender.connectionId(),
@@ -103,7 +101,7 @@ class GitLabDeliveryProof implements ProviderEventProof, EventConnections {
                 && scope.admitted(workspaceId).isPresent()
                 && held.get().fencingToken().lifecycleGeneration() == sender.lifecycle()
                 && sources.findActive(workspaceId, sender.connectionId())
-                        .filter(source -> source.isAt(instance.defaultServerUrl()))
+                        .filter(source -> source.isAt(sender.serverUrl()))
                         .flatMap(GroupFacts::groupOf)
                         .filter(group -> group == sender.groupId())
                         .isPresent();

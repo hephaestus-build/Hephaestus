@@ -1556,7 +1556,7 @@
 				"gitlab": {
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["enabled", "oauthClientId", "oauthBaseUrl", "oauthDisplayName"],
+					"required": ["enabled", "oauthClientId", "oauthBaseUrl", "oauthDisplayName", "servers"],
 					"properties": {
 						"enabled": {
 							"type": "boolean"
@@ -1570,6 +1570,39 @@
 						},
 						"oauthDisplayName": {
 							"$ref": "#/definitions/text"
+						},
+						"servers": {
+							"type": "object",
+							"description": "Further GitLab servers for sign-in and for workspaces, keyed by registration ID. The Secret holds GITLAB_<ID>_CLIENT_SECRET.",
+							"propertyNames": {
+								"pattern": "^[a-z][a-z0-9]{1,30}$",
+								"not": {
+									"enum": ["github", "gitlab", "figma", "slack", "outline", "oauth"]
+								}
+							},
+							"additionalProperties": {
+								"type": "object",
+								"additionalProperties": false,
+								"required": ["baseUrl", "oauthClientId", "displayName"],
+								"properties": {
+									"baseUrl": {
+										"type": "string",
+										"pattern": "^https://[^/?#@\\s]+/?$",
+										"maxLength": 512,
+										"description": "The address of the GitLab server, without a path. Each server has one entry."
+									},
+									"oauthClientId": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 512
+									},
+									"displayName": {
+										"type": "string",
+										"minLength": 1,
+										"maxLength": 255
+									}
+								}
+							}
 						}
 					}
 				},

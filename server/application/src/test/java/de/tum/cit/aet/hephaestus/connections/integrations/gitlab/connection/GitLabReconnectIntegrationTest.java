@@ -175,7 +175,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
 
     /** What the check of the token at GitLab gives. */
     private CheckedConnect checked(Workspace workspace, long groupOfTheToken) {
-        var instance = mock(ConfiguredGitLabInstance.class);
+        var instance = mock(GitLabServers.class);
         when(instance.require(null)).thenReturn(SERVER);
         var reached = new GitLabConnectionStrategy(storedConnections, instance)
                         .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))

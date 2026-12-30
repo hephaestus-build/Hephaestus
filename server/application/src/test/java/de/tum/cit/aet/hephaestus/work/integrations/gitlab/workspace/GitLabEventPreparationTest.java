@@ -36,7 +36,6 @@ import de.tum.cit.aet.hephaestus.connections.contract.Event;
 import de.tum.cit.aet.hephaestus.connections.contract.EventHandler.Answer;
 import de.tum.cit.aet.hephaestus.connections.contract.EventSteps;
 import de.tum.cit.aet.hephaestus.connections.integrations.VerifiedJson;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture;
 import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.webhook.GitLabProofFixture.Sender;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabUserLookup;
@@ -145,8 +144,6 @@ class GitLabEventPreparationTest {
                 .when(projectAdmission.beginRepositoryReads(any()))
                 .thenReturn(new RepositoryReads(WORKSPACE_ID, PROVIDER_ID, Instant.EPOCH, Map.of()));
         lenient().when(projectAdmission.held(any())).thenReturn(true);
-        GitLabCalls instance = mock(GitLabCalls.class);
-        when(instance.defaultServerUrl()).thenReturn(ORIGIN + "/");
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         var routeHold = new GitLabRouteHold(workspaces, sources, scopeFilter);
         var states = mock(WorkspaceSummaryQuery.class);
@@ -167,7 +164,7 @@ class GitLabEventPreparationTest {
                 sources,
                 states,
                 scope,
-                instance,
+                ORIGIN + "/",
                 new ObjectMapper(),
                 new TransactionTemplate(transactionManager));
         routeWrites = new GitLabRouteWrites(
@@ -380,7 +377,7 @@ class GitLabEventPreparationTest {
 
             assertProjectNotAdmitted(projectEvent("project_rename", PROJECT_B, GROUP + "/a"));
             assertProjectNotAdmitted(projectEvent("project_transfer", PROJECT_B, GROUP + "/a"));
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
             verify(syncTargets, never()).reconcileSyncTargetIdentity(anyLong(), any(), any());
             verify(syncTargets, never()).removeSyncTarget(anyLong());
         }
@@ -393,7 +390,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(reported(PROJECT_A, GROUP + "/a")));
 
             assertProjectNotAdmitted(workEvent(PROJECT_B, GROUP + "/a"));
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
         }
 
         @Test
@@ -475,7 +472,7 @@ class GitLabEventPreparationTest {
 
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
             assertProjectNotAdmitted(workEvent(PROJECT_A, GROUP + "/a"));
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
             verify(repositoryMonitors, never()).monitorAllowed(any(), anyLong(), any());
         }
 
@@ -484,7 +481,7 @@ class GitLabEventPreparationTest {
             GitLabProjectResponse nested = reported(PROJECT_A, GROUP + "/sub/new");
             Repository stored = repository(PROJECT_A, GROUP + "/sub/new");
             when(projectSync.fetchProject(WORKSPACE_ID, GROUP + "/sub/new")).thenReturn(Optional.of(nested));
-            when(projectSync.persistProject(eq(nested), any())).thenReturn(Optional.of(stored));
+            when(projectSync.persistProject(eq(nested), anyLong(), any())).thenReturn(Optional.of(stored));
             when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
                     .thenReturn(Optional.of(stored));
 
@@ -516,7 +513,7 @@ class GitLabEventPreparationTest {
             Repository stored = repository(PROJECT_A, GROUP + "/sub/current");
             when(repositoryRepository.findByNativeIdAndProviderId(PROJECT_A, PROVIDER_ID))
                     .thenReturn(Optional.of(stored));
-            when(projectSync.persistProject(eq(current), any())).thenReturn(Optional.of(stored));
+            when(projectSync.persistProject(eq(current), anyLong(), any())).thenReturn(Optional.of(stored));
 
             assertProjectAdmitted(projectEvent("project_rename", PROJECT_A, GROUP + "/stale"));
             verify(repositoryMonitors).monitorAllowed(workspace, CONNECTION_ID, List.of(stored));
@@ -531,7 +528,7 @@ class GitLabEventPreparationTest {
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             assertProjectNotAdmitted(projectEvent("project_update", PROJECT_A, GROUP + "/a"));
             verify(syncTargets).recordRepositoryLoss(any());
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
         }
 
         @ParameterizedTest
@@ -562,7 +559,7 @@ class GitLabEventPreparationTest {
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A))
                     .thenThrow(new RepositoryNotFoundOnGitProviderException("course/project"));
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
-            when(projectSync.isPublicProjectMissing(PROJECT_A)).thenAnswer(invocation -> {
+            when(projectSync.isPublicProjectMissing(ORIGIN + "/", PROJECT_A)).thenAnswer(invocation -> {
                 if (result.equals("retry")) throw new IllegalStateException("Public project check unavailable");
                 return !result.equals("public");
             });
@@ -689,8 +686,8 @@ class GitLabEventPreparationTest {
             assertProjectNotAdmitted(projectEvent("project_destroy", PROJECT_A, GROUP + "/a"));
             assertProjectNotAdmitted(projectEvent("project_destroy", PROJECT_A, GROUP + "/a"));
             verify(syncTargets, times(2)).removeSyncTarget(56L);
-            verify(projectSync, never()).isPublicProjectMissing(anyLong());
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).isPublicProjectMissing(any(), anyLong());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
             verify(repositoryRepository, never()).delete(any());
         }
 
@@ -711,7 +708,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.of(project));
             when(projectSync.fetchProjectById(WORKSPACE_ID, PROJECT_A)).thenReturn(Optional.empty());
             when(observations.databaseTime()).thenReturn(Instant.EPOCH);
-            when(projectSync.isPublicProjectMissing(PROJECT_A)).thenReturn(true);
+            when(projectSync.isPublicProjectMissing(ORIGIN + "/", PROJECT_A)).thenReturn(true);
 
             assertProjectNotAdmitted(projectEvent("project_destroy", PROJECT_A, path));
 
@@ -753,7 +750,7 @@ class GitLabEventPreparationTest {
                     .thenReturn(Optional.empty());
 
             assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
         }
 
         @Test
@@ -770,7 +767,7 @@ class GitLabEventPreparationTest {
                             new ConnectionFencingToken(CONNECTION_ID, IntegrationKind.GITLAB, GENERATION + 1, 0), 0)));
 
             assertProjectNotAdmitted(projectEvent("project_create", PROJECT_A, GROUP + "/a"));
-            verify(projectSync, never()).persistProject(any(), any());
+            verify(projectSync, never()).persistProject(any(), anyLong(), any());
         }
     }
 
@@ -814,10 +811,9 @@ class GitLabEventPreparationTest {
             when(userService.fetchCanonicalUsers(WORKSPACE_ID, List.of(9L))).thenReturn(Map.of(9L, canonical));
             UserRepository users = mock(UserRepository.class);
             when(users.tryAcquireLoginLock("alice", PROVIDER_ID)).thenReturn(true);
-            GitLabCalls instance = mock(GitLabCalls.class);
-            when(instance.defaultServerUrl()).thenReturn(ORIGIN);
-            GitLabUserService realUsers =
-                    new GitLabUserService(users, mock(ErasedScmPeople.class), instance, mock(), mock(), mock());
+            var identityProviders = mock(IdentityProviderLookup.class);
+            GitLabUserService realUsers = new GitLabUserService(
+                    users, mock(ErasedScmPeople.class), identityProviders, mock(), mock(), mock());
             GitLabWebhookUser forged = new GitLabWebhookUser(9L, "bob", "Bob", "https://evil/avatar", "bob@evil");
 
             assertThat(admit(

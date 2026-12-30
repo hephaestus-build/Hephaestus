@@ -17,8 +17,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.connections.integrations.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.integrations.gitlab.common.GitLabItemWrite;
@@ -114,7 +114,7 @@ class GitLabIssueProcessorTest extends BaseUnitTest {
                         gitLabUserService,
                         userRepository,
                         labelRepository,
-                        GitLabCallsFixture.at("https://gitlab.example.com"),
+                        mock(IdentityProviderLookup.class),
                         milestoneRepository,
                         issueRepository,
                         eventPublisher),

@@ -103,7 +103,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     protected JdbcTemplate jdbc;
 
     @Autowired
-    private TransactionTemplate transactions;
+    protected TransactionTemplate transactions;
 
     @Autowired
     private ProviderEventConsumer consumer;
@@ -410,6 +410,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 .isEqualTo(change.expected(olderStateReturnsBecause() == null ? 2 : 1));
     }
 
+    /** Sends {@code delivery} and handles the event that it stored. */
+    protected final void apply(Connection connection, Delivery delivery) {
+        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
+        handle(events(connection).getLast().id());
+    }
+
     /** Lets the consumer claim and handle the one due event. */
     private void handle(long event) {
         assertThat(consumer.claimAndHandle()).isTrue();
@@ -456,7 +462,10 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
             ConnectionState state, Function<Workspace, Connection> connecting, WebhookSet hooks) {
         var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("inbound-" + UUID.randomUUID()));
         workspace.setAccountLogin("inbound-" + workspace.getId());
-        var connection = connecting.apply(workspaces.save(workspace));
+        return connect(state, connecting.apply(workspaces.save(workspace)), hooks);
+    }
+
+    protected final Connection connect(ConnectionState state, Connection connection, WebhookSet hooks) {
         ConnectionFixtures.reachState(connection, state);
         var saved = connections.saveAndFlush(connection);
         ConnectionWebhookFixtures.store(

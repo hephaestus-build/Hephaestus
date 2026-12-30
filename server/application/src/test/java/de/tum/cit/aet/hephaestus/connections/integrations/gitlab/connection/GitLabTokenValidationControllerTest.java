@@ -70,7 +70,7 @@ class GitLabTokenValidationControllerTest {
         var limited = new GitLabTokenValidationController(
                 new GitLabTokenValidationService(
                         gitLab,
-                        new ConfiguredGitLabInstance(new GitLabInstanceProperties("https://gitlab.lrz.de"), true)),
+                        new GitLabServers(new GitLabInstanceProperties("https://gitlab.lrz.de", List.of()), true)),
                 new WorkspaceProperties(WorkspaceProperties.CreationPolicy.SELF_SERVICE));
 
         var beans = new DefaultListableBeanFactory();
