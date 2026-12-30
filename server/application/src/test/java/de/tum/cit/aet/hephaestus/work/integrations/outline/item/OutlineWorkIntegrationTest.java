@@ -23,6 +23,8 @@ import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.WorkRelations.Root;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentProjection.ProjectedDocument;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceOperations;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineActivityService;
 import de.tum.cit.aet.hephaestus.work.integrations.outline.domain.OutlineCollection;
@@ -160,10 +162,11 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         account.setAiChoice(AiChoice.CLOUD);
         account.setAiChoiceAt(Instant.now());
         accountRepository.saveAndFlush(account);
+        var origin = Objects.requireNonNull(connection.getOrigin());
         var provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com")));
+                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, origin)
+                .orElseGet(
+                        () -> gitProviderRepository.save(new IdentityProvider(IdentityProviderType.OUTLINE, origin)));
         var identity = new Identity();
         identity.setAccount(account);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -187,6 +190,9 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private OutlineActivityService activity;
+
+    @Autowired
+    private DocumentProjection projection;
 
     @Autowired
     private SqlReadMeasurement reads;
@@ -330,6 +336,52 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(reader.detail(item, mine, visible, "3")).isEmpty();
     }
 
+    /** Both servers use the same numbers for a person, a collection and a document. */
+    @Test
+    void shouldShowEachReaderOnlyWhatTheyMayOpenInEachOfTwoConnections() {
+        var user = persistUser("testuser");
+        var workspace = createWorkspace("outline-work", "Outline work", "outline-work", AccountType.ORG, user);
+        var peer = persistUser("mentor");
+        ensureMembership(workspace, peer, Membership.WorkspaceRole.MEMBER);
+        long space = workspace.getId();
+        long mine = accountId(user);
+        long theirs = accountId(peer);
+        var wiki = OutlineTestFixtures.connection(connections, workspace, "https://wiki.example.com");
+        var docs = OutlineTestFixtures.connection(connections, workspace, "https://docs.example.com");
+        link(wiki, mine, "writer");
+        link(docs, theirs, "writer");
+        link(docs, mine, "lead");
+        var now = collections.databaseNow();
+        var inWiki = publish(wiki, collection(wiki), "export", null, now, List.of());
+        var inDocs = publish(docs, collection(docs), "export", null, now, List.of());
+        var forLead = publish(docs, collection(docs, "handbook", "lead"), "handover", null, now, List.of());
+
+        var range = new TimeRange(now.minusSeconds(200000), now);
+        var everything = new Query(space, mine, range, false, null, null, 20);
+        assertThat(reader.activity(everything))
+                .extracting(entry -> entry.item())
+                .containsExactlyInAnyOrder(inWiki, forLead);
+        assertThat(reader.activity(new Query(space, mine, range, false, null, null, 1)))
+                .singleElement()
+                .isEqualTo(reader.activity(everything).getFirst());
+        assertThat(reader.activity(new Query(space, theirs, range, false, null, null, 20)))
+                .extracting(entry -> entry.item())
+                .containsExactly(inDocs);
+        assertThat(reader.places(space, mine))
+                .filteredOn(place -> "COLLECTION".equals(place.kind()))
+                .extracting(place -> place.reference().origin().sourceKey())
+                .containsExactlyInAnyOrder(wiki.getId().toString(), docs.getId().toString());
+        assertThat(reader.forMember(space, mine)).hasSize(2);
+        assertThat(reader.forMember(space, theirs)).hasSize(1);
+
+        assertThat(projection.searchDocuments(space, mine, "export", 10))
+                .extracting(ProjectedDocument::mirrorId)
+                .containsExactlyInAnyOrder(inWiki.sourceId(), forLead.sourceId());
+        assertThat(projection.searchDocuments(space, theirs, "export", 10))
+                .extracting(ProjectedDocument::mirrorId)
+                .containsExactly(inDocs.sourceId());
+    }
+
     private ProviderReference.Visible visible(ItemRef item, long account) {
         return (ProviderReference.Visible) Objects.requireNonNull(references
                 .references(item.workspaceId(), account, List.of(item))
@@ -343,18 +395,22 @@ class OutlineWorkIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private OutlineCollection collection(Connection connection) {
+        return collection(connection, "runbooks", "writer");
+    }
+
+    private OutlineCollection collection(Connection connection, String nativeId, String reader) {
         long workspace = connection.getWorkspaceId();
         var place = new OutlineCollection();
         place.setWorkspaceId(workspace);
         place.setConnectionId(connection.getId());
-        place.setCollectionId("runbooks");
+        place.setCollectionId(nativeId);
         place.setName("Runbooks");
         collections.saveAndFlush(place);
         var now = collections.databaseNow();
         place.recordTeamAccess(place.selection(), now.minusSeconds(30), "read");
         var listing = place.selection();
         assertThat(place.confirmReader(
-                        listing, "writer", connection.getLifecycleGeneration(), connection.getCredentialsGeneration()))
+                        listing, reader, connection.getLifecycleGeneration(), connection.getCredentialsGeneration()))
                 .isTrue();
         collections.saveAndFlush(place);
         return place;
