@@ -24,6 +24,7 @@ import { type CopiedList, itemCount } from "./work-log-markdown";
 export type WorkCopyState = PanelState<{ copy: CopiedList }> | { status: "tooLong" };
 
 export interface CopyWorkActionProps {
+	codeOnly?: boolean;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	state: WorkCopyState;
@@ -34,18 +35,27 @@ export interface CopyWorkActionProps {
  * A work log's section action: the whole range as text for a standup note or a report. The dialog
  * shows exactly what will be pasted, with its range and what is missing, before anything is copied.
  */
-export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkActionProps) {
+export function CopyWorkAction({
+	codeOnly = false,
+	open,
+	onOpenChange,
+	state,
+	onCopy,
+}: CopyWorkActionProps) {
+	const title = codeOnly ? "Copy code activity" : "Copy as text";
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			<DialogTrigger render={<Button variant="outline" size="sm" />}>
 				<CopyIcon data-icon="inline-start" />
-				Copy as text
+				{title}
 			</DialogTrigger>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
-					<DialogTitle>Copy as text</DialogTitle>
+					<DialogTitle>{title}</DialogTitle>
 					<DialogDescription>
-						Preview the activity you’ll copy for the selected dates.
+						{codeOnly
+							? "You’ll copy only activity from source control for the selected dates."
+							: "Preview the activity you’ll copy for the selected dates."}
 					</DialogDescription>
 				</DialogHeader>
 				<DialogBody>

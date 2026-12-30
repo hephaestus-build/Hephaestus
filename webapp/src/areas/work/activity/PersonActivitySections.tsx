@@ -130,7 +130,10 @@ export function ActivityItemsSection({
 			title={title}
 			actions={
 				workLog.status === "ready" && workLog.items.length > 0 && workLog.copy !== undefined ? (
-					<CopyWorkAction {...workLog.copy} />
+					<CopyWorkAction
+						{...workLog.copy}
+						codeOnly={workLog.period !== undefined && workLog.sourceItems !== undefined}
+					/>
 				) : undefined
 			}
 		>

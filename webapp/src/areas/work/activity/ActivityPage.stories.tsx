@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { buttonVariants } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import {
 	WORK_LOG,
 	YEAR_OVERVIEW,
 } from "@/stories/activity-story-data";
+import { atlasReaderId, atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
@@ -24,7 +25,9 @@ import { ActivityProvider } from "./activity-grammar";
 import { periodLabel } from "./activity-period";
 import { activitySources } from "./activity-source";
 import { ActivityPage } from "./ActivityPage";
+import { ActivitySourcePicker } from "./ActivitySourcePicker";
 import type { CopyWorkActionProps } from "./CopyWorkAction";
+import { workLogMarkdown } from "./work-log-markdown";
 
 const onRetry = fn();
 const copy: CopyWorkActionProps = {
@@ -304,5 +307,76 @@ export const WithoutSourceControl = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("No code activity to show")).toBeVisible();
 		await expect(canvas.queryByText(/Connect/u)).not.toBeInTheDocument();
+	},
+});
+
+const sources = activitySources([
+	...atlasWeek.items.map(({ work }) => work.reference),
+	...atlasWeek.sourceItems.map(({ reference }) => reference),
+]);
+
+/** Maya sees all five sources. The copy includes the five code items. */
+export const AllSources = meta.story({
+	args: {
+		itemsOnly: true,
+		period: atlasWeek.period,
+		sourcePicker: <ActivitySourcePicker choices={sources} onChange={fn()} onSelectAll={fn()} />,
+		overview: { status: "loading" },
+		openWork: { status: "ready", openWork: { ...NOTHING_OPEN, viewerId: atlasReaderId } },
+		timeline: {
+			...readyTimeline(),
+			...atlasWeek,
+			workspaceSlug: "atlas",
+			copy: {
+				...copy,
+				state: {
+					status: "ready",
+					copy: workLogMarkdown(atlasWeek.items, {
+						title: `Activity, ${periodLabel(atlasWeek.period)}`,
+						people: false,
+						timeZone: "UTC",
+						coverage: { completeRepositories: 2, totalRepositories: 2 },
+					}),
+				},
+			},
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
+			"All sources",
+		);
+		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		await expect(canvas.getAllByRole("list")).toHaveLength(5);
+		await userEvent.click(canvas.getByRole("button", { name: "Copy code activity" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		const dialog = await screen.findByRole("dialog", { name: "Copy code activity" });
+		await expect(dialog).toHaveTextContent("Copy 5 items");
+		await expect(dialog).toHaveTextContent("Keep routes offline");
+		await expect(dialog).not.toHaveTextContent("Trail planning");
+		await userEvent.keyboard("{Escape}");
+		await expect(copy.onOpenChange).toHaveBeenLastCalledWith(false);
+		await expectNoPageOverflow();
+	},
+});
+
+export const WithoutCodeAccount = meta.story({
+	args: {
+		itemsOnly: true,
+		account: { status: "none" },
+		period: atlasWeek.period,
+		overview: { status: "loading" },
+		openWork: { status: "loading" },
+		timeline: {
+			...readyTimeline([]),
+			period: atlasWeek.period,
+			workspaceSlug: "atlas",
+			sourceItems: atlasWeek.sourceItems,
+		},
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("list", { name: /#field-tests/u })).toBeVisible();
+		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.queryByRole("tablist")).toBeNull();
 	},
 });

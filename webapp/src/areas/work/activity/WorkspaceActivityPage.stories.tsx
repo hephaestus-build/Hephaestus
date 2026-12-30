@@ -13,6 +13,7 @@ import {
 	TEAMS,
 	WORKSPACE_WORK_LOG,
 } from "@/stories/activity-story-data";
+import { atlasWeek } from "@/stories/atlas-activity";
 import { withStandardPage } from "@/stories/decorators";
 import { settledPopup } from "@/stories/overlay";
 import { expectNoPageOverflow } from "@/stories/reflow";
@@ -448,5 +449,58 @@ export const TimelineFailed = meta.story({
 	args: {
 		view: "timeline",
 		timeline: { status: "error", pending: false, error: new Error("Network down"), onRetry: retry },
+	},
+});
+
+const atlasSources = activitySources([
+	...atlasWeek.items.map(({ work }) => work.reference),
+	...atlasWeek.sourceItems.map(({ reference }) => reference),
+]);
+
+/** Cached code filters and coverage do not apply to a Slack channel. */
+export const Slack = meta.story({
+	args: {
+		view: "timeline",
+		itemsOnly: true,
+		period: atlasWeek.period,
+		sourcePicker: (
+			<ActivitySourcePicker
+				choices={atlasSources}
+				selected={atlasSources.find(({ provider }) => provider === "SLACK")}
+				onChange={fn()}
+				onSelectAll={fn()}
+			/>
+		),
+		timeline: {
+			status: "ready",
+			stale: false,
+			period: atlasWeek.period,
+			workspaceSlug: "atlas",
+			items: [],
+			sourceItems: atlasWeek.sourceItems.filter(
+				({ reference }) => reference.origin.provider === "SLACK",
+			),
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("tablist")).toBeNull();
+		await expect(canvas.queryByRole("combobox", { name: "Team" })).toBeNull();
+		await expect(canvas.queryByRole("combobox", { name: "Repository" })).toBeNull();
+		await expect(canvas.queryByText(/History since/u)).toBeNull();
+		await expect(canvas.queryByRole("button", { name: /^Copy/u })).toBeNull();
+		await expect(canvas.getByRole("combobox", { name: "Activity source" })).toHaveTextContent(
+			"Slack",
+		);
+		await expect(canvas.getByRole("button", { name: /custom range/u })).toBeVisible();
+		const replies = await canvas.findByRole("button", {
+			name: /Which map should we cache offline.*Replied/u,
+		});
+		await userEvent.click(replies);
+		await expect(replies).toHaveAttribute("aria-expanded", "true");
+		await expectNoPageOverflow();
 	},
 });

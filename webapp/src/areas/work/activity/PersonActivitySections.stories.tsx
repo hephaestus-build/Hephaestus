@@ -139,3 +139,25 @@ export const RepositoriesFailed = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
 	},
 });
+
+/** The other sources have no items in the range. The export still covers code alone. */
+export const NoOtherItems = meta.story({
+	args: {
+		workLog: {
+			status: "ready",
+			stale: false,
+			period: { kind: "preset", preset: "90d" },
+			workspaceSlug: "acme",
+			items: WORK_LOG,
+			sourceItems: [],
+			hasMore: false,
+			isLoadingMore: false,
+			onLoadMore: fn(),
+			copy,
+		},
+	},
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Copy code activity" }));
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
+	},
+});

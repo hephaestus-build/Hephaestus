@@ -36,6 +36,7 @@ export type ActivityFacets = Pick<ActivityPeople, "teams" | "repositories">;
 
 export interface WorkspaceActivityPageProps {
 	sourcePicker?: ReactNode;
+	itemsOnly?: boolean;
 	/** The title's id. The title takes focus when the row whose link had it leaves the people table. */
 	headingId: string;
 	/** A sync is running, so an empty table may not stay empty. */
@@ -62,9 +63,10 @@ export interface WorkspaceActivityPageProps {
 
 export function WorkspaceActivityPage({
 	sourcePicker,
+	itemsOnly = false,
 	headingId,
 	syncing,
-	view,
+	view: requestedView,
 	onViewChange,
 	period,
 	onPeriodChange,
@@ -85,30 +87,43 @@ export function WorkspaceActivityPage({
 	const repositories = facets?.repositories ?? [];
 	const noun = repositoryNoun(repositories);
 	const options = repositoryOptions(repositories, repo);
+	const view = itemsOnly ? "timeline" : requestedView;
+	const items = (
+		<ActivityItemsSection
+			level={2}
+			title={periodLabel(period)}
+			workLog={timeline}
+			subject={{ people: "several" }}
+		/>
+	);
 	return (
 		<PageLayout>
 			<PageHeader
 				headingId={headingId}
 				title={PAGE_LABELS["workspace-activity"]}
-				description={ready && coverageNote(ready.coverage, noun)}
+				description={!itemsOnly && ready && coverageNote(ready.coverage, noun)}
 			/>
-			{facetsError && (
+			{!itemsOnly && facetsError && (
 				<QueryErrorAlert title="We could not load activity filters" {...facetsError} />
 			)}
 			<div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 				<div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
 					{sourcePicker}
-					<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
-					<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
-						{(options.length > 1 || repo.length > 0) && (
-							<FacetMultiSelect
-								title={capitalise(noun.one)}
-								options={options}
-								selected={repo}
-								onChange={(repos) => onRepoChange(repos)}
-							/>
-						)}
-					</FilterToolbar>
+					{!itemsOnly && (
+						<>
+							<ActivityTeamPicker teams={facets?.teams} value={team} onChange={onTeamChange} />
+							<FilterToolbar hasFilter={repo.length > 0} onReset={() => onRepoChange([])}>
+								{(options.length > 1 || repo.length > 0) && (
+									<FacetMultiSelect
+										title={capitalise(noun.one)}
+										options={options}
+										selected={repo}
+										onChange={(repos) => onRepoChange(repos)}
+									/>
+								)}
+							</FilterToolbar>
+						</>
+					)}
 				</div>
 				<ActivityPeriodPicker
 					period={period}
@@ -119,70 +134,67 @@ export function WorkspaceActivityPage({
 					}
 				/>
 			</div>
-			<Tabs<WorkspaceActivityView>
-				value={view}
-				onValueChange={(next) => {
-					if (next !== null) {
-						onViewChange(next);
-					}
-				}}
-			>
-				<TabsList variant="line" aria-label="Work of the workspace">
-					<TabsTrigger value="timeline">By item</TabsTrigger>
-					<TabsTrigger value="trends">Trends</TabsTrigger>
-					<TabsTrigger value="people">People</TabsTrigger>
-				</TabsList>
-				<TabsContent value="timeline">
-					<ActivityItemsSection
-						level={2}
-						title={periodLabel(period)}
-						workLog={timeline}
-						subject={{ people: "several" }}
-					/>
-				</TabsContent>
-				<TabsContent value="trends">
-					<Section
-						size="lg"
-						title={periodLabel(period)}
-						description={contributionsNote(requestNoun(grammar))}
-					>
-						<WorkspaceTrends people={people} period={period} />
-					</Section>
-				</TabsContent>
-				<TabsContent value="people" keepMounted={people.status === "ready"}>
-					<div className="space-y-8">
+			{itemsOnly ? (
+				items
+			) : (
+				<Tabs<WorkspaceActivityView>
+					value={view}
+					onValueChange={(next) => {
+						if (next !== null) {
+							onViewChange(next);
+						}
+					}}
+				>
+					<TabsList variant="line" aria-label="Work of the workspace">
+						<TabsTrigger value="timeline">By item</TabsTrigger>
+						<TabsTrigger value="trends">Trends</TabsTrigger>
+						<TabsTrigger value="people">People</TabsTrigger>
+					</TabsList>
+					<TabsContent value="timeline">{items}</TabsContent>
+					<TabsContent value="trends">
 						<Section
 							size="lg"
-							title="Activity by person"
+							title={periodLabel(period)}
 							description={contributionsNote(requestNoun(grammar))}
 						>
-							<ActivityPeopleTable
-								state={people}
-								audience="members"
-								order={order}
-								onOrderChange={onOrderChange}
-								repo={repo}
-								personLink={personLevelLink}
-								removedFocusId={headingId}
-								syncing={syncing}
-							/>
+							<WorkspaceTrends people={people} period={period} />
 						</Section>
-						{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
-						{view === "people" && <LatestActivity state={timeline} />}
-						{ready && ready.automation.length > 0 && (
+					</TabsContent>
+					<TabsContent value="people" keepMounted={people.status === "ready"}>
+						<div className="space-y-8">
 							<Section
 								size="lg"
-								title="Automation"
-								description="Bots and accounts treated as automation, counted apart from people."
+								title="Activity by person"
+								description={contributionsNote(requestNoun(grammar))}
 							>
-								<div aria-busy={stale || undefined} data-stale={stale}>
-									<ActivityAutomationList automation={ready.automation} people={ready.people} />
-								</div>
+								<ActivityPeopleTable
+									state={people}
+									audience="members"
+									order={order}
+									onOrderChange={onOrderChange}
+									repo={repo}
+									personLink={personLevelLink}
+									removedFocusId={headingId}
+									syncing={syncing}
+								/>
 							</Section>
-						)}
-					</div>
-				</TabsContent>
-			</Tabs>
+							{/* The panel stays mounted for its search; its rows would repeat the timeline's. */}
+							{view === "people" && <LatestActivity state={timeline} />}
+							{ready && ready.automation.length > 0 && (
+								<Section
+									size="lg"
+									title="Automation"
+									description="Bots and accounts treated as automation, counted apart from people."
+								>
+									<div aria-busy={stale || undefined} data-stale={stale}>
+										<ActivityAutomationList automation={ready.automation} people={ready.people} />
+									</div>
+								</Section>
+							)}
+						</div>
+					</TabsContent>
+				</Tabs>
+			)}
 		</PageLayout>
 	);
 }

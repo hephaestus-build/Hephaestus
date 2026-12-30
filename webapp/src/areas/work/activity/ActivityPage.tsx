@@ -33,6 +33,7 @@ export interface ActivityPageProps {
 	view: PersonalActivityView;
 	onViewChange: (view: PersonalActivityView) => void;
 	sourcePicker?: ReactNode;
+	itemsOnly?: boolean;
 	account: ActivityAccount;
 	period: ActivityPeriod;
 	onPeriodChange: (period: ActivityPeriod) => void;
@@ -46,9 +47,10 @@ export interface ActivityPageProps {
 }
 
 export function ActivityPage({
-	view,
+	view: requestedView,
 	onViewChange,
 	sourcePicker,
+	itemsOnly = false,
 	account,
 	period,
 	onPeriodChange,
@@ -72,7 +74,7 @@ export function ActivityPage({
 			</PageLayout>
 		);
 	}
-	if (account.status === "none") {
+	if (!itemsOnly && account.status === "none") {
 		const { settingsLink } = account;
 		return (
 			<PageLayout>
@@ -93,6 +95,15 @@ export function ActivityPage({
 	}
 	const viewer = openWork.status === "ready" ? openWork.openWork.viewerId : undefined;
 	const userId = overview.status === "ready" ? overview.overview.userId : viewer;
+	const view = itemsOnly ? "timeline" : requestedView;
+	const items = (
+		<ActivityItemsSection
+			level={2}
+			title={periodLabel(period)}
+			workLog={timeline}
+			subject={{ people: "one", userId }}
+		/>
+	);
 	return (
 		<PageLayout>
 			{header}
@@ -111,43 +122,40 @@ export function ActivityPage({
 					/>
 				)}
 			</div>
-			<Tabs<PersonalActivityView>
-				value={view}
-				onValueChange={(next) => {
-					if (next !== null) {
-						onViewChange(next);
-					}
-				}}
-			>
-				<TabsList variant="line" aria-label="Your work">
-					<TabsTrigger value="timeline">By item</TabsTrigger>
-					<TabsTrigger value="trends">Trends</TabsTrigger>
-					<TabsTrigger value="open">Open work</TabsTrigger>
-				</TabsList>
-				<TabsContent value="timeline">
-					<ActivityItemsSection
-						level={2}
-						title={periodLabel(period)}
-						workLog={timeline}
-						subject={{ people: "one", userId }}
-					/>
-				</TabsContent>
-				<TabsContent value="trends">
-					<div className="space-y-8">
-						<PersonActivityTrends
-							level={2}
-							period={period}
-							summary={<ActivityTiles state={overview} />}
-							repositories={memberRepositoryState(overview)}
-						/>
-					</div>
-				</TabsContent>
-				<TabsContent value="open">
-					<div className="space-y-8">
-						<OpenWorkSections state={openWork} reviewNow={reviewNow} />
-					</div>
-				</TabsContent>
-			</Tabs>
+			{itemsOnly ? (
+				items
+			) : (
+				<Tabs<PersonalActivityView>
+					value={view}
+					onValueChange={(next) => {
+						if (next !== null) {
+							onViewChange(next);
+						}
+					}}
+				>
+					<TabsList variant="line" aria-label="Your work">
+						<TabsTrigger value="timeline">By item</TabsTrigger>
+						<TabsTrigger value="trends">Trends</TabsTrigger>
+						<TabsTrigger value="open">Open work</TabsTrigger>
+					</TabsList>
+					<TabsContent value="timeline">{items}</TabsContent>
+					<TabsContent value="trends">
+						<div className="space-y-8">
+							<PersonActivityTrends
+								level={2}
+								period={period}
+								summary={<ActivityTiles state={overview} />}
+								repositories={memberRepositoryState(overview)}
+							/>
+						</div>
+					</TabsContent>
+					<TabsContent value="open">
+						<div className="space-y-8">
+							<OpenWorkSections state={openWork} reviewNow={reviewNow} />
+						</div>
+					</TabsContent>
+				</Tabs>
+			)}
 		</PageLayout>
 	);
 }
