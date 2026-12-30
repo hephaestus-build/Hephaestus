@@ -1,5 +1,5 @@
 import { Suspense, type ReactNode } from "react";
-import type { WorkItem } from "@/api/types.gen";
+import type { WorkItem, SourceActivity, VisibleReference } from "@/api/types.gen";
 import { InlineLink } from "@/components/ui/inline-link";
 import type { ItemLinks, NativeWorkProps } from "@/integrations/define-integration";
 import { ItemReference } from "@/integrations/items/ItemReference";
@@ -10,33 +10,44 @@ import { isAvailableReference } from "@/lib/item-reference";
 import { hasText } from "@/lib/text";
 
 export interface WorkRowProps extends Pick<ItemLinks, "itemLink" | "personLink" | "placeLink"> {
-	item: WorkItem;
+	item: WorkItem | SourceActivity | VisibleReference;
 	viewer: WorkViewer;
 	hidePlace?: boolean;
 	aside?: ReactNode;
 }
 
 function Summary({ item, itemLink, size, ...props }: WorkRowProps & Pick<NativeWorkProps, "size">) {
-	const reference = useWorkReference(item);
-	const View = useArtwork(
+	const activity = "occurrences" in item ? item : undefined;
+	const work = "isDraft" in item ? item : activity?.scm?.work;
+	const original = "reference" in item ? item.reference : item;
+	const reference = useWorkReference(
+		work ? { ...work, reference: original } : { reference: original },
+	);
+	const artwork = useArtwork(
 		isAvailableReference(reference) ? reference.origin.provider : undefined,
-	)?.workSummary;
+	);
+	const View = artwork?.workSummary;
+	const Source = artwork?.sourceSummary;
 	if (!isAvailableReference(reference)) {
 		return <ItemReference to={reference} interactive={false} />;
 	}
-	const link = hasText(reference.itemId) ? itemLink?.(reference.itemId) : undefined;
+	const id = activity?.itemId ?? reference.itemId;
+	const link = hasText(id) ? itemLink?.(id) : undefined;
 	const fallback = (
 		<InlineLink render={link} tone="inherit">
 			<ItemReference to={reference} level="named" interactive={false} />
 		</InlineLink>
 	);
-	return View ? (
-		<Suspense fallback={fallback}>
-			<View {...props} item={item} reference={reference} link={link} size={size} />
-		</Suspense>
-	) : (
-		fallback
-	);
+	const shared = { ...props, reference, link, size };
+	const summary =
+		work && View ? (
+			<View {...shared} item={work} />
+		) : Source ? (
+			<Source {...shared} activity={activity} />
+		) : (
+			fallback
+		);
+	return <Suspense fallback={fallback}>{summary}</Suspense>;
 }
 
 export function WorkRow(props: WorkRowProps) {
