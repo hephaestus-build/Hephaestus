@@ -383,7 +383,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
         // Only a connected source can own the project. Fail its transaction after both writes.
         var failBeforeCommit = ApplicationListener.forPayload(payload -> {
             if (payload instanceof ConnectionLifecycleEvent.Activated activated
-                    && activated.kind() == IntegrationKind.GITLAB) {
+                    && activated.kind().equals(IntegrationKind.GITLAB)) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override
                     public void beforeCommit(boolean readOnly) {
