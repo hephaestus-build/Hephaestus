@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getRouteApi, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import {
 	getActivityBySourceOptions,
 	getSourceActivitySummaryOptions,
@@ -8,15 +8,17 @@ import {
 	updateActivityAutomationMutation,
 } from "@/api/@tanstack/react-query.gen";
 import {
+	periodLabel,
 	periodQuery,
 	type ActivityPeriod,
 	periodFromSearch,
 	periodSearch,
+	previousPeriodName,
 } from "@/areas/work/activity/activity-period";
 
 import { ActivityProvider } from "@/areas/work/activity/activity-grammar";
 
-import { panelState } from "@/lib/panel-state";
+import { combineReadFailures, panelState } from "@/lib/panel-state";
 
 import { activityPersonName } from "@/areas/work/activity/activity-people-rows";
 import { useActivityFilters } from "./-use-activity-filters";
@@ -44,7 +46,6 @@ import {
 import { HidePersonAction } from "@/areas/work/activity/HidePersonAction";
 import { teamPaths } from "@/areas/work/activity/team-paths";
 import { workLogTitle } from "@/areas/work/activity/work-log-markdown";
-import { WorkspaceActivityPage } from "@/areas/work/activity/WorkspaceActivityPage";
 import {
 	type ActivityScope,
 	useActivityFacets,
@@ -54,13 +55,20 @@ import {
 	useActivityWork,
 	useWorkspaceSyncing,
 } from "@/areas/work/hooks/use-activity";
+import { overviewFromReads } from "@/areas/work/overview/overview-reads";
+import { WorkspaceActivityPage } from "@/areas/work/overview/WorkspaceActivityPage";
+import { groupLink } from "@/areas/work/work-pages";
 import { stackInSearch } from "@/components/patterns/details/drawer/detail-stack";
 import { useDetailStack } from "@/components/patterns/details/drawer/use-detail-stack";
 import { Button } from "@/components/ui/button";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { filedUnder, pathNumber, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
+import { itemLevel, listLevel, personLevel, placeLevel } from "@/integrations/levels/level-kinds";
+import { WorkLevelLink } from "@/integrations/levels/WorkLevelLink";
+import { useArtworks } from "@/integrations/registry";
 import { problemDetailOf } from "@/lib/problem-detail";
 import { nonEmpty, useSearchState } from "@/lib/search-params";
+import { capitalise } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
 import {
@@ -94,7 +102,25 @@ interface VisibilityChange {
 
 const HEADING_ID = "workspace-activity-heading";
 
+/** What the Overview links to: each opens its level over the page. */
+const OVERVIEW_LINKS = {
+	listLink: (query: string) => <WorkLevelLink level={listLevel(query)} />,
+	placeLink: (key: string) => <WorkLevelLink level={placeLevel(key)} />,
+	personLink: (key: string) => <WorkLevelLink level={personLevel(key)} />,
+	itemLink: (id: string, at?: string) => (
+		<WorkLevelLink level={itemLevel(id)} levelSearch={{ at }} />
+	),
+};
+
 const Route = getRouteApi("/_authenticated/w/$workspaceSlug/work");
+
+/** The sections are where the page starts. The address names what "Show all" of a section opened. */
+function pageView(list: WorkSearch["list"]) {
+	if (list === "people") {
+		return "people";
+	}
+	return list === "timeline" || list === "open" ? "all-work" : "overview";
+}
 
 function workspaceList(search: WorkSearch) {
 	const detailStack = workStack(search.detail, WORKSPACE_WORK_LEVEL_KINDS);
@@ -117,21 +143,27 @@ export function WorkspaceActivity() {
 	const router = useRouter();
 	const { workspaces } = useActiveWorkspaceSlug();
 	const workspace = workspaces.find((candidate) => candidate.workspaceSlug === workspaceSlug);
-	const { detailStack, login, category, view, peopleEnabled } = workspaceList(search);
+	const { detailStack, login, category, peopleEnabled } = workspaceList(search);
 	const { selection, grammar, provider, toolFilter } = useActivityFilters(workspace, search);
 	const membership = useQuery(workspaceMembershipQueryOptions(workspaceSlug));
 	const isAdmin = hasMinimumWorkspaceRole(membership.data?.role, "ADMIN");
 
 	const period = periodFromSearch(search);
 	const scope = { workspaceSlug, period, team: search.team, repo: selection.repo };
-	const { people, facets, ready, syncing, groups, summary, timeline } = useWorkspaceActivityReads(
-		scope,
-		selection,
-		search,
-		peopleEnabled,
-		view,
-		workspace?.displayName,
-	);
+	const { people, facets, ready, syncing, groups, timeline, overviewReads } =
+		useWorkspaceActivityReads(scope, selection, search, peopleEnabled, workspace?.displayName);
+	// Each tool names its own counts, so the overview takes the words from the tools.
+	const artwork = useArtworks(selection.choices.map((source) => source.provider));
+	const workOverview = overviewFromReads({
+		period: { label: periodLabel(period), previous: capitalise(previousPeriodName(period) ?? "") },
+		people: ready,
+		summary: overviewReads.summary.data,
+		year: overviewReads.year.data,
+		activityLabel: (tool, kind) => {
+			const noun = artwork.get(tool)?.activity?.(kind)?.noun.many;
+			return noun === undefined ? undefined : capitalise(noun);
+		},
+	});
 	const stackControls = useDetailStack();
 	const candidates = ready ? [...ready.people, ...ready.automation] : [];
 	// A login in a shared address can name people on different servers.
@@ -309,12 +341,27 @@ export function WorkspaceActivity() {
 			<WorkspaceActivityPage
 				toolFilter={toolFilter}
 				groups={groups}
-				summary={summary}
+				overview={workOverview}
+				overviewError={combineReadFailures([overviewReads.summary, overviewReads.year])}
+				{...OVERVIEW_LINKS}
 				itemsOnly={!selection.readCode}
 				headingId={HEADING_ID}
 				syncing={syncing}
-				view={view}
-				onViewChange={(list) => setView({ list })}
+				view={pageView(search.list)}
+				groupings={[
+					{
+						key: "person",
+						label: "Person",
+						link: <Link {...groupLink(workspaceSlug, search, "person")} />,
+					},
+				]}
+				rowPersonLink={(row) => (
+					<WorkLevelLink
+						level={personLevel(row.account.person.login)}
+						levelSearch={row.sourceKey === undefined ? undefined : { source: row.sourceKey }}
+					/>
+				)}
+				rowItemLink={(id) => <WorkLevelLink level={itemLevel(id)} />}
 				period={period}
 				onPeriodChange={(next: ActivityPeriod) => setView(periodSearch(next))}
 				team={search.team}
@@ -392,10 +439,10 @@ function useWorkspaceActivityReads(
 	selection: ReturnType<typeof useActivityFilters>["selection"],
 	search: WorkSearch,
 	peopleEnabled: boolean,
-	view: WorkSearch["list"],
 	workspaceName?: string,
 ) {
 	const { workspaceSlug, period } = scope;
+	const onOverview = pageView(search.list) === "overview";
 	const people = useActivityPeople({
 		...scope,
 		enabled: peopleEnabled && !selection.hideCodeFilters,
@@ -422,14 +469,23 @@ function useWorkspaceActivityReads(
 			path: { workspaceSlug },
 			query: { ...groupParams, own: false, source: selection.sourceKey },
 		}),
-		enabled: selection.readOther && view === "trends",
+		enabled: selection.readOther && onOverview,
+		gcTime: 0,
+	});
+	// The calendar of each tool counts the last year, whatever period the page counts.
+	const yearRead = useQuery({
+		...getSourceActivitySummaryOptions({
+			path: { workspaceSlug },
+			query: { range: "1y", team: search.team, own: false, source: selection.sourceKey },
+		}),
+		enabled: selection.readOther && onOverview,
 		gcTime: 0,
 	});
 	const timelineRequest = {
 		...scope,
 		repo: selection.timelineRepo,
 		workspace: true,
-		enabled: selection.readCode && view !== "trends",
+		enabled: selection.readCode,
 		copy: {
 			title: workspaceWorkTitle(search.team, selection.narrow(facets.data)?.teams, workspaceName),
 			people: true,
@@ -439,7 +495,7 @@ function useWorkspaceActivityReads(
 		timelineRequest,
 		selection.readOther,
 		selection.sourceKey,
-		view !== "trends",
+		true,
 	);
 	return {
 		people,
@@ -450,9 +506,6 @@ function useWorkspaceActivityReads(
 		groups: grouped
 			? panelState(groupedRead, (groups) => ({ status: "ready" as const, groups }))
 			: undefined,
-		summary:
-			selection.readOther && view === "trends"
-				? panelState(summaryRead, (summary) => ({ status: "ready" as const, summary }))
-				: undefined,
+		overviewReads: { summary: summaryRead, year: yearRead },
 	};
 }

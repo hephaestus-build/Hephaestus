@@ -191,7 +191,7 @@ export const recipes = [
 			{ label: "Query error", href: patternDocs("status", "QueryErrorAlert") },
 			{
 				label: "Work",
-				href: "./?path=/docs/product-work-activity-workspaceactivitypage--docs",
+				href: "./?path=/docs/product-work-overview-workspaceactivitypage--docs",
 			},
 		],
 	},
