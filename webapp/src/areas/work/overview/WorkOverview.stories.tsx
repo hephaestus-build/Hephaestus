@@ -25,6 +25,7 @@ const links = {
 	placeLink: (key: string) => link(`place:${key}`),
 	personLink: (key: string) => link(`person:${key}`),
 	itemLink: (id: string, at?: string) => link(at === undefined ? `item:${id}` : `item:${id}@${at}`),
+	chartLink: (chart: string) => link(`chart:${chart}`),
 };
 
 // The story world with the amounts and the extremes of real work, on the story clock.
@@ -86,6 +87,9 @@ export const Workspace = meta.story({
 		);
 		await userEvent.click(canvas.getByRole("button", { name: "Show all pull requests" }));
 		await expect(opened).toHaveBeenLastCalledWith("list:kind=github.pull_request&state=open");
+		// The heading of a chart opens its detail.
+		await userEvent.click(canvas.getByRole("button", { name: "Activity" }));
+		await expect(opened).toHaveBeenLastCalledWith("chart:measures");
 	},
 });
 
