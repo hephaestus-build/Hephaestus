@@ -87,7 +87,7 @@ export interface Together {
 	 */
 	send: Pair<
 		{ key: string; from: Address; conversation: Source; message: Draft },
-		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"circle" | "invalid">
+		Done<{ id: Id; deliveries: Delivery[]; pictures: Picture[] }> | Refused<"loop" | "invalid">
 	>;
 	/** Decline a message with a reason. "Answered" is a sent message that names it in `answers`. */
 	end: Pair<
@@ -142,7 +142,7 @@ export interface Together {
 	>;
 	open: Pair<
 		{ by: Address; members: JointConversation["members"]; question: string; matters: Ref[] },
-		Done<{ conversation: JointConversation }> | Refused<"circle">
+		Done<{ conversation: JointConversation }> | Refused<"readers">
 	>;
 	close: Pair<{ by: Address | { person: Id }; conversation: Id; text: string }, { ok: true }>;
 

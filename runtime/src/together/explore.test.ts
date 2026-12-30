@@ -99,7 +99,7 @@ await test("a busy thread delays a comment by one reading, however many replies 
 });
 
 await test("the same news a second time changes nothing", () => {
-	const item = protocol.newItem("work:pr-7", "A");
+	const item = protocol.newItem("team", "work:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);
@@ -114,7 +114,7 @@ await test("the same news a second time changes nothing", () => {
 });
 
 await test("what is for one person only has no entry on the work", () => {
-	const item = protocol.newItem("work:pr-7", "A");
+	const item = protocol.newItem("team", "work:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P9", people: ["jonas"], state: "open", personal: true },
 	]);
@@ -131,7 +131,7 @@ await test("what is for one person only has no entry on the work", () => {
 });
 
 await test("news elsewhere on the item stops nothing, and a refusal carries all news", () => {
-	const item = protocol.newItem("work:pr-7", "A");
+	const item = protocol.newItem("team", "work:pr-7", "A");
 	protocol.reviewCompleted(item, "review-1", "A", [
 		{ problem: "P1", people: ["maya"], state: "open" },
 	]);

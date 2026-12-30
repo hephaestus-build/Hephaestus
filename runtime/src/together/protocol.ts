@@ -60,7 +60,9 @@ export interface Advice {
 export interface Item {
 	n: number;
 	revision: string;
-	/** The one session that writes on the work. The Mentor of a person is `mentor:<person>`. */
+	/** A person has one Mentor in each workspace: `mentor:<workspace>/<person>`. */
+	workspace: string;
+	/** The one session that writes on the work. */
 	writer: string;
 	news: News[];
 	arrived: Record<string, number>;
@@ -83,11 +85,13 @@ type Ok<T> = { ok: true; n: number } & T;
 
 export const entryKey = (problem: string, person: string, place: Place) =>
 	`${problem}|${person}|${place}`;
-export const mentorOf = (person: string) => `mentor:${person}`;
-export function newItem(writer: string, revision: string): Item {
+export const mentorOf = (item: Pick<Item, "workspace">, person: string) =>
+	`mentor:${item.workspace}/${person}`;
+export function newItem(workspace: string, writer: string, revision: string): Item {
 	return {
 		n: 0,
 		revision,
+		workspace,
 		writer,
 		news: [],
 		arrived: {},
@@ -101,7 +105,7 @@ export function newItem(writer: string, revision: string): Item {
 }
 
 const writerOf = (item: Item, entry: Entry) =>
-	entry.place === "work" ? item.writer : mentorOf(entry.person);
+	entry.place === "work" ? item.writer : mentorOf(item, entry.person);
 const refuse = (item: Item, reason: Refusal["reason"], news: News[] = []): Refusal => ({
 	ok: false,
 	reason,
@@ -202,7 +206,7 @@ function plan(item: Item, problem: Problem) {
 			: (["work", "private"] as const)) {
 			const key = entryKey(problem.id, person, place);
 			item.entries[key] ??=
-				place === "private" && item.gone[mentorOf(person)] === true
+				place === "private" && item.gone[mentorOf(item, person)] === true
 					? { problem: problem.id, person, place, state: "closed", reason: "the Mentor ended" }
 					: { problem: problem.id, person, place, state: "planned" };
 		}
@@ -289,7 +293,7 @@ export function briefingChanged(item: Item, id: string, person: string) {
 		what: "briefing",
 		touches: [`briefing:${person}`],
 		stops: "always",
-		by: mentorOf(person),
+		by: mentorOf(item, person),
 	});
 }
 
@@ -303,7 +307,7 @@ export function advise(
 	advice: Omit<Advice, "n">,
 	released: boolean,
 ): Ok<object> | Refusal {
-	if (advice.mentor !== mentorOf(advice.person)) {
+	if (advice.mentor !== mentorOf(item, advice.person)) {
 		return refuse(item, "notYours");
 	}
 	if (!released && advice.kind !== "nothing") {
@@ -479,7 +483,7 @@ export function receipt(item: Item, key: string, native: string) {
 			id: `receipt:${key}`,
 			what: "sent after all",
 			touches: intent.covers.map((entryId) => `entry:${entryId}`),
-			stops: "never",
+			stops: "always",
 		});
 	}
 	for (const entryId of intent.covers) {

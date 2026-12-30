@@ -90,7 +90,8 @@ interface Step {
 }
 
 const person = "maya";
-const mentor = protocol.mentorOf(person);
+const workspace = "team";
+const mentor = protocol.mentorOf({ workspace }, person);
 const writer = "work:pr-7";
 const thread = "thread:t1";
 const none: Budget = {
@@ -110,7 +111,7 @@ const none: Budget = {
 };
 
 function start(scenario: Scenario): World {
-	const db = protocol.newItem(writer, "A");
+	const db = protocol.newItem(workspace, writer, "A");
 	protocol.reviewStarted(db, "review-1:started");
 	protocol.reviewCompleted(
 		db,
