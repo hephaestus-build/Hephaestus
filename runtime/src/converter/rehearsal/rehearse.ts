@@ -586,7 +586,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				const send = "before:9872:00000000-0000-4000-8000-0000000097f5";
 				assert.deepEqual(
 					await run.query(`SELECT right(problem_id::text, 2) AS problem, place, state, held, receipt, owes, unsure, elsewhere, reason
-						FROM feedback_plan WHERE person = '9812' ORDER BY problem_id, place DESC`),
+						FROM feedback_plan WHERE item_id IN (9871, 9872) AND (person, account_id) = ('9812', 9812) ORDER BY problem_id, place DESC`),
 					[
 						{ problem: "b1", ...entry, place: "WORK", state: "SAID", receipt: "native-f2" },
 						{ problem: "b1", ...there },
@@ -622,7 +622,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 				);
 				assert.deepEqual(
 					await run.query(`SELECT right(problem_id::text, 2) AS problem, state, revision, serious, personal, places
-						FROM feedback_plan_problem ORDER BY problem_id`),
+						FROM feedback_plan_problem WHERE item_id IN (9871, 9872) ORDER BY problem_id`),
 					[
 						{
 							problem: "b1",
@@ -666,6 +666,44 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 						},
 					],
 				);
+				// Only an active account has a Mentor, a deleted one is told nothing, and only the author is told on the work.
+				assert.deepEqual(
+					await run.query(
+						"SELECT person, account_id::text AS account, place, state, receipt, reason FROM feedback_plan WHERE item_id = 9873 ORDER BY problem_id",
+					),
+					[
+						{
+							person: "tool:9815",
+							account: null,
+							place: "WORK",
+							state: "SAID",
+							receipt: "native-fa",
+							reason: null,
+						},
+						{
+							person: "tool:9816",
+							account: null,
+							place: "WORK",
+							state: "CLOSED",
+							receipt: null,
+							reason: "told in private",
+						},
+						{
+							person: "9812",
+							account: "9812",
+							place: "PRIVATE",
+							state: "CLOSED",
+							receipt: null,
+							reason: "told on the work",
+						},
+					],
+				);
+				assert.deepEqual(
+					await run.query(
+						"SELECT records::int AS n FROM conversion_receipt WHERE kind = 'plan:comment-about-another-role'",
+					),
+					[{ n: 1 }],
+				);
 				// A person who looks at the work can settle the send that nobody could prove.
 				assert.deepEqual(
 					await run.query("SELECT intent_key, by_session, state, covers FROM send_intent"),
@@ -685,6 +723,7 @@ await test("conversion", { concurrency: 4 }, async (t) => {
 					[
 						{ item: "9871", n: "0", revision: "" },
 						{ item: "9872", n: "0", revision: "r2" },
+						{ item: "9873", n: "0", revision: "r1" },
 					],
 				);
 				const plan = "SELECT * FROM feedback_plan ORDER BY item_id, problem_id, person, place";

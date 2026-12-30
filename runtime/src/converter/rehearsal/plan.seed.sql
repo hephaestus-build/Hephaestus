@@ -42,4 +42,31 @@ SELECT 9801, c.id, c.feedback_id, 'PRESENT', p.seen, p.state, CASE p.state WHEN 
     CASE WHEN p.state <> 'PLANNED' THEN timestamptz '2026-12-17T10:00:00Z' END, CASE p.state WHEN 'POSTED' THEN timestamptz '2026-12-17T10:00:00Z' END
 FROM (VALUES ('f2', 'PRESENT', 'POSTED'), ('f4', 'NOTHING', 'PLANNED'), ('f5', 'UNKNOWN', 'WRITE_STARTED'), ('f6', 'PRESENT', 'POSTED'), ('f7', 'PRESENT', 'POSTED')) p(copy, seen, state)
 JOIN feedback_copy c ON c.id = ('00000000-0000-4000-8000-0000000097' || p.copy)::uuid;
+-- Four comments or answers on one more item: to an account that nobody claimed, a blocked one and a deleted one, and one
+-- about a person whose role nothing records (practice version 9862, and no row of review_practice).
+INSERT INTO account (id, display_name, status) VALUES (9815, 'Invented Eli', 'UNCLAIMED'), (9816, 'Invented Fay', 'BLOCKED'), (9817, 'Invented Gus', 'DELETED');
+INSERT INTO item (id, workspace_id, kind, source_id) VALUES (9873, 9801, 'scm.pull_request', 73);
+CREATE TEMPORARY TABLE more AS SELECT c.*, '00000000-0000-4000-8000-0000000097' AS start FROM (VALUES ('a', 9815, 'ON_WORK', 9861), ('b', 9816, 'CONVERSATION', 9861),
+    ('c', 9817, 'ON_WORK', 9861), ('d', 9812, 'ON_WORK', 9862)) c(id, person, destination, version);
+INSERT INTO review (id, workspace_id, item_id, item_kind, item_version, origin, audience, version_kind, status, ordered_at, completed_at)
+SELECT (start || 'e' || id)::uuid, 9801, 9873, 'scm.pull_request', 'r1', 'EVENT', 'OPERATIONAL', 'ITEM_REVISION', 'COMPLETE', '2026-12-18T10:00:00Z', '2026-12-18T10:01:00Z' FROM more;
+INSERT INTO review_practice (review_id, practice_id, workspace_id, status, about, practice_version_id)
+SELECT (start || 'e' || id)::uuid, 9851, 9801, 'DONE', 'AUTHOR', version FROM more WHERE version = 9861;
+INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version, person_account_id, outcome, summary,
+    explanation, evidence, evidence_version, recorded_at, source_kinds, item_kind)
+SELECT (start || 'a' || id)::uuid, 9801, (start || 'e' || id)::uuid, 9851, version, 9873, 'r1', person, 'NOT_MET', 'One problem.', 'A look.',
+    '{"citations": []}', 1, '2026-12-18T10:01:00Z', '{scm.pull-request.core}', 'scm.pull_request' FROM more;
+INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, identity)
+SELECT (start || 'b' || id)::uuid, 9801, (start || 'a' || id)::uuid, 0, 'MINOR', 'Invented.', 'Invented.',
+    '[{"sourceKind": "scm.pull-request.core", "sourcePath": "pull_request.json", "quote": "eight"}]', 'more-' || id FROM more;
+INSERT INTO feedback (id, workspace_id, review_id, person_account_id, destination, state, audience, reviewed_item_id, item_id, item_kind, delivered_at)
+SELECT (start || 'd' || id)::uuid, 9801, (start || 'e' || id)::uuid, person, destination, 'DELIVERED', CASE destination WHEN 'ON_WORK' THEN 'OPEN' ELSE 'PRIVATE' END,
+    9873, CASE destination WHEN 'ON_WORK' THEN 9873 END, CASE destination WHEN 'ON_WORK' THEN 'scm.pull_request' END, '2026-12-18T10:02:00Z' FROM more;
+INSERT INTO text_source (workspace_id, feedback_id, result_id, problem_id, person_account_id, ordinal, practice_id, review_id, review_audience)
+SELECT 9801, (start || 'd' || id)::uuid, (start || 'a' || id)::uuid, (start || 'b' || id)::uuid, person, 0, 9851, (start || 'e' || id)::uuid, 'OPERATIONAL' FROM more;
+INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, chat_state, chat_write_started_at, chat_posted_at)
+SELECT (start || 'f' || id)::uuid, 9801, (start || 'd' || id)::uuid, CASE destination WHEN 'ON_WORK' THEN 'SUMMARY' ELSE 'CHAT_TURN' END, 0,
+    CASE destination WHEN 'CONVERSATION' THEN 'POSTED' END, CASE destination WHEN 'CONVERSATION' THEN now() END, CASE destination WHEN 'CONVERSATION' THEN now() END FROM more;
+INSERT INTO comment_placement (workspace_id, copy_id, owner_id, wanted, seen, state, external_ref, write_started_at, posted_at)
+SELECT 9801, (start || 'f' || id)::uuid, (start || 'd' || id)::uuid, 'PRESENT', 'PRESENT', 'POSTED', 'native-f' || id, now(), now() FROM more WHERE destination = 'ON_WORK';
 RESET session_replication_role;
