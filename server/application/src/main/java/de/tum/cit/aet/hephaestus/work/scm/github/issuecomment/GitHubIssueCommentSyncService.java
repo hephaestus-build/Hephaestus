@@ -135,9 +135,7 @@ public class GitHubIssueCommentSyncService {
                 safeNameWithOwner,
                 issue.getNumber(),
                 totalSynced);
-        boolean missingId =
-                result.nodes().stream().anyMatch(comment -> comment.node().getFullDatabaseId() == null);
-        return SyncResult.ofListRead(!result.complete() || missingId, result.rateLimited(), totalSynced);
+        return SyncResult.ofListRead(!result.complete(), result.rateLimited(), totalSynced);
     }
 
     private record FetchedComment(GHIssueComment node, CommentRead read) {}
