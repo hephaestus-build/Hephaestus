@@ -160,6 +160,7 @@ public class MentorCallbacks implements SessionCallbacks {
         }
         return json.createObjectNode()
                 .put("review", review.toString())
+                .put("run", receipt.runId().toString())
                 .put("result", id.toString())
                 .put("work", work)
                 .put("revision", row.getItemVersion())

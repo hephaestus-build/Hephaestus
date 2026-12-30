@@ -31,6 +31,7 @@ const profile = z.strictObject({
 });
 const result = z.strictObject({
 	review: id,
+	run: z.uuid().optional(),
 	result: id,
 	work: id,
 	revision: id,
@@ -94,8 +95,10 @@ export class Access {
 			return { thread };
 		}
 		const info = turn.result
-			? await this.call("context", { op: "result", id: turn.result, review: turn.run }, result)
+			? await this.call("context", { op: "result", id: turn.result, review: turn.review }, result)
 			: undefined;
+		if (info && (info.review !== turn.review || info.result !== turn.result))
+			throw new Error("Mismatched result");
 		if (turn.board) return { result: info };
 		return { profile: await this.call("profile", {}, profile), result: info };
 	}
@@ -216,7 +219,12 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 					replay: "safe",
 					execute: async (a, api) => {
 						const turn = await placed(api);
-						const text = z.string().trim().min(1).max(12000).parse(a.text);
+						const text = z
+							.string()
+							.trim()
+							.min(1)
+							.max(turn.result ? 8000 : 12000)
+							.parse(a.text);
 						const discussion = storage.kv.get<z.infer<typeof pin>>(
 							"pi:discussion:" + turn.position,
 						);
@@ -229,14 +237,14 @@ export function capabilities(storage: DurableObjectStorage, journal: Journal, ac
 							replyTo: turn.replyTo,
 							threadDigest: storage.kv.get<string>("pi:thread:" + turn.position),
 							text,
-							review: turn.run,
+							review: turn.review,
 							result: turn.result,
 							...(a.workComment ? { workComment: a.workComment, discussion } : {}),
 						};
 						let status;
 						try {
 							status = await access
-								.forBoard(turn.board ? turn.run : undefined, turn.result)
+								.forBoard(turn.board ? turn.review : undefined, turn.result)
 								.call("deliver", { action }, delivery);
 						} catch {
 							status = { state: "uncertain", reason: "No delivery receipt" } as const;

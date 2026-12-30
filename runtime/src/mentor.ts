@@ -146,7 +146,7 @@ export class Mentor extends DurableObject<Env> {
 							cause,
 							{ kind: "app", id: "board:" + event.review },
 							"Review this board result.",
-							{ run: event.review, result: event.result, board: true },
+							{ review: event.review, result: event.result, board: true },
 						);
 					} else journal.apply(entry.body);
 					storage.kv.put(index, { digest, position });
@@ -258,9 +258,9 @@ export class Mentor extends DurableObject<Env> {
 		});
 		return { harness, task };
 	}
-	private async room(harness: Harness, id: string) {
+	private async room(harness: Harness, id: string, contextRevision?: string) {
 		const { kv } = this.ctx.storage;
-		const key = "pi:room:" + id;
+		const key = "pi:room:" + JSON.stringify([id, contextRevision]);
 		const room = await conversation(
 			harness,
 			kv.get<ConversationId>(key),
@@ -280,13 +280,15 @@ export class Mentor extends DurableObject<Env> {
 				return;
 			}
 			const context = await access
-				.forBoard(turn.board ? turn.run : undefined, turn.result)
+				.forBoard(turn.board ? turn.review : undefined, turn.result)
 				.context(turn);
+			if (context.result?.run) journal.link(turn, context.result.run);
 			if (context.thread)
 				this.ctx.storage.kv.put("pi:thread:" + turn.position, context.thread.digest);
 			const room = await this.room(
 				harness,
-				turn.room.kind === "shared" ? turn.room.id + ":" + context.thread?.digest : turn.room.id,
+				turn.room.id,
+				context.thread?.digest ?? context.profile?.revision,
 			);
 			if (!journal.current(turn)) return;
 			const notes =

@@ -98,6 +98,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "mentor_profile",
                         "calibration_capture",
                         "calibration_session",
                         "calibration_file",
@@ -110,7 +111,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         .flatMap(type -> Arrays.stream(
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
-                .doesNotContain(PERSONAL_GOAL_TABLE);
+                .doesNotContain(PERSONAL_GOAL_TABLE, "mentor_profile");
     }
 
     @Test
@@ -196,6 +197,24 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .anyMatch(call -> call.getName().equals("admitWrite"));
         assertThat(goals.getMethod("forget", PersonAct.class, long.class).getMethodCallsFromSelf())
                 .anyMatch(call -> call.getName().equals("admitWrite"));
+    }
+
+    @Test
+    void shouldAdmitProfileWritesUnderTheAccountLifecycleFence() {
+        var profiles = classes.get("de.tum.cit.aet.hephaestus.mentor.memory.MentorProfiles");
+        var lock = profiles.getMethod("lock", String.class);
+        assertThat(lock.getMethodCallsFromSelf())
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                        && call.getName().equals("fromPrincipal"));
+        holdsAccountFor(Removals.AccountWrite.RECORD, Stream.of(lock));
+        for (var name : List.of("save", "clear")) {
+            assertThat(profiles.getMethods().stream()
+                            .filter(method -> method.getName().equals(name)))
+                    .singleElement()
+                    .satisfies(method -> assertThat(method.getMethodCallsFromSelf())
+                            .anyMatch(call -> call.getTargetOwner().equals(profiles)
+                                    && call.getName().equals("lock")));
+        }
     }
 
     @Test

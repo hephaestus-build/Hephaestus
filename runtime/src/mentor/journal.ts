@@ -30,6 +30,7 @@ export type Turn = {
 	cause: Cause;
 	room: Conversation;
 	run?: string;
+	review?: string;
 	result?: string;
 	board?: boolean;
 	replyTo?: string;
@@ -98,13 +99,18 @@ export class Journal {
 		cause: Cause,
 		room: Conversation,
 		input: string,
-		extra: Partial<Pick<Turn, "run" | "result" | "rule" | "task" | "board" | "replyTo">> = {},
+		extra: Partial<Pick<Turn, "review" | "result" | "rule" | "task" | "board" | "replyTo">> = {},
 	) {
 		if (!extra.board) this.ensure(room);
 		const position = this.next();
 		const turn: Turn = { position, cause, room, input, ...extra };
 		this.kv.put(key("pending:", position), turn);
 		return turn;
+	}
+	link(turn: Turn, run: string) {
+		if (!this.current(turn)) throw new Error("Superseded");
+		turn.run = run;
+		this.kv.put(key("pending:", turn.position), turn);
 	}
 	turn(position: number) {
 		return this.kv.get<Turn>(key("pending:", position));
@@ -495,7 +501,7 @@ export class Journal {
 			case "result":
 				this.enqueue(cause, main, "Compare the Review with your earlier answers.", {
 					result: event.result,
-					run: event.review,
+					review: event.review,
 				});
 				break;
 			case "revision":
