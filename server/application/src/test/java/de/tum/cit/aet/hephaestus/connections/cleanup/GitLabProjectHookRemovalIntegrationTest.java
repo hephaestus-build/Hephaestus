@@ -650,7 +650,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                     long project = call.getArgument(2);
                     WebhookConfig hook = call.getArgument(3);
                     if (project == 8L)
-                        monitorService.removeRepositoryFromMonitor(workspace.getWorkspaceSlug(), "group/stopped");
+                        monitorService.removeRepositoryFromMonitor(
+                                workspace.getWorkspaceSlug(), owner.getId(), "group/stopped");
                     gitlab.computeIfAbsent(project, ignored -> new ConcurrentHashMap<>())
                             .put(project + 33, hook.url());
                     return new WebhookInfo(project + 33, hook.url());
