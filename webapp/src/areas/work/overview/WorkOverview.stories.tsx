@@ -1,16 +1,16 @@
 import { expect, fn } from "storybook/test";
 import preview from "#.storybook/preview";
 
-import { WorkspacePeopleList, workspaceLinks } from "@/areas/work/activity/WorkspacePeopleTable";
+import { workspacePeopleState } from "@/areas/work/activity/workspace-people";
+import { WorkspacePeopleList } from "@/areas/work/activity/WorkspacePeopleTable";
 import { PageHeader } from "@/components/patterns/page/PageHeader";
 import { PageLayout } from "@/components/patterns/page/PageLayout";
 import { InlineLink } from "@/components/ui/inline-link";
+import { PEOPLE, peopleOf, readyPeople } from "@/stories/activity-story-data";
 import { withStandardPage } from "@/stories/decorators";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { daysBefore, STORY_NOW } from "@/stories/story-clock";
-import { worldPeople } from "@/stories/work-people";
 import { overviewWorld, worldOverview } from "@/stories/world-overview";
-import type { World } from "@/stories/world/world-model";
 
 import { WorkOverview } from "./WorkOverview";
 
@@ -35,11 +35,10 @@ const WORLD = overviewWorld();
 /** The busiest repository: most of the open pull requests, the huge one, six releases. */
 const REPOSITORY = "gh:a/tidewater";
 
-/** The people table of the Work page, for the workspace or for one repository or team. */
-const peopleOf = (world: World, placeId?: string) => (
+/** The people list of the Work page, as the page puts it into the overview. */
+const people = (
 	<WorkspacePeopleList
-		{...workspaceLinks}
-		state={{ status: "ready", ...worldPeople(world, placeId) }}
+		state={workspacePeopleState(readyPeople(peopleOf(PEOPLE)))}
 		allPeopleLink={<a href="#people" />}
 	/>
 );
@@ -72,7 +71,7 @@ const meta = preview.meta({
 
 /** The whole workspace: two tools with requests, so two blocks of open work and two times to merge. */
 export const Workspace = meta.story({
-	args: { people: peopleOf(WORLD) },
+	args: { people },
 	play: async ({ canvas, userEvent }) => {
 		await expect(canvas.getByRole("heading", { name: /^Open pull requests/u })).toBeVisible();
 		await expect(canvas.getByRole("heading", { name: /^Open merge requests/u })).toBeVisible();
@@ -86,7 +85,7 @@ export const Workspace = meta.story({
 });
 
 export const WorkspacePhone = meta.story({
-	args: { people: peopleOf(WORLD) },
+	args: { people },
 	globals: { viewport: { value: "reflow" } },
 	play: async () => {
 		await expectNoPageOverflow();
@@ -94,7 +93,7 @@ export const WorkspacePhone = meta.story({
 });
 
 export const WorkspaceDark = meta.story({
-	args: { people: peopleOf(WORLD) },
+	args: { people },
 	globals: { theme: "dark" },
 });
 
@@ -102,7 +101,7 @@ export const WorkspaceDark = meta.story({
 export const Repository = meta.story({
 	args: {
 		state: { status: "ready", overview: worldOverview(WORLD, { placeId: REPOSITORY }) },
-		people: peopleOf(WORLD, REPOSITORY),
+		people,
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("heading", { name: /^Open merge requests/u })).toBeNull();
@@ -117,7 +116,7 @@ export const WeeklyTeam = meta.story({
 			status: "ready",
 			overview: worldOverview(WORLD, { placeId: WORLD.picks.weeklyTeam }),
 		},
-		people: peopleOf(WORLD, WORLD.picks.weeklyTeam),
+		people,
 	},
 	play: async ({ canvas, userEvent }) => {
 		opened.mockClear();
@@ -162,7 +161,7 @@ export const LargeWorkspace = meta.story({
 			<WorkOverview
 				{...args}
 				state={{ status: "ready", overview: worldOverview(world) }}
-				people={peopleOf(world)}
+				people={people}
 			/>
 		);
 	},

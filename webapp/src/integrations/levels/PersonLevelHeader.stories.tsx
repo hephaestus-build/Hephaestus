@@ -98,7 +98,7 @@ export const Default = meta.story({
 		await userEvent.click(panel.getByRole("button", { name: "2 more accounts" }));
 		const rest = within(await screen.findByRole("dialog", { name: "2 more accounts" }));
 		await expect(rest.getAllByRole("listitem")).toHaveLength(2);
-		await expect(rest.getByText("Figma")).toBeInTheDocument();
+		rest.getByText("Figma");
 		await userEvent.keyboard("{Escape}");
 		// The name and the facts are about a person, so the page tools do not read them.
 		await expect(name).toHaveAttribute("data-agent-hidden");
