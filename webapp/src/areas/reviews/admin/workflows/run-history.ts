@@ -212,24 +212,6 @@ export function runHistory(
 			id: target.target,
 			parts: parts?.ids.length,
 			unanswered: answered?.counts?.failed,
-			stages: [
-				...new Set(
-					list.flatMap((event) => {
-						if (
-							event.kind !== "progress" ||
-							event.node === undefined ||
-							event.state === "notTaken"
-						) {
-							return [];
-						}
-						const step = findStep(nodes, event.node);
-						const name = step && namedStep(step);
-						return name !== undefined && step?.kind !== "each" && step?.kind !== "log"
-							? [name]
-							: [];
-					}),
-				),
-			],
 			name: target.practiceName ?? names.get(String(target.practiceVersionId)) ?? "Practice",
 			outcome: verdict,
 			state,

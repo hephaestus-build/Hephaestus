@@ -10,8 +10,9 @@ import { ROW_LINK_CLASS, RowLinkArrow } from "@/areas/reviews/vocabulary/Practic
 import { useDetailLink } from "@/components/patterns/details/DetailBoundary";
 import { InlineLink } from "@/components/ui/inline-link";
 
+import { LiveReviewContent } from "./-LiveReviewContent";
 import { OwnObservationDetail } from "./-OwnObservationDetail";
-import { RunReview } from "./-RunReview";
+import type { ReviewPlace } from "./-review-search";
 import { ReviewLevelRead } from "./admin/practices/reviews/-PracticeReviewDrawer";
 
 interface ReviewTarget {
@@ -20,19 +21,36 @@ interface ReviewTarget {
 	view?: "workspace";
 }
 
-export function ReviewDetailContent({ workspaceSlug, reviewId, view }: ReviewTarget) {
+interface ReviewDetailContentProps extends ReviewTarget {
+	/** The place that the address of a page names. A drawer keeps the place itself. */
+	place?: ReviewPlace;
+	onPlaceChange?: (place: ReviewPlace) => void;
+}
+
+export function ReviewDetailContent({
+	workspaceSlug,
+	reviewId,
+	view,
+	place,
+	onPlaceChange,
+}: ReviewDetailContentProps) {
 	return (
-		<RunReview
+		<LiveReviewContent
 			key={reviewId + view}
 			workspaceSlug={workspaceSlug}
 			reviewId={reviewId}
 			own={view !== "workspace"}
+			place={place}
+			onPlaceChange={onPlaceChange}
 			fallback={
-				view === "workspace" ? (
-					<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
-				) : (
-					<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
-				)
+				// A review without workflow runs is a reading column, also on a wide page.
+				<div className="max-w-3xl">
+					{view === "workspace" ? (
+						<ReviewLevelRead key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+					) : (
+						<OwnReview key={reviewId} workspaceSlug={workspaceSlug} reviewId={reviewId} />
+					)}
+				</div>
 			}
 		/>
 	);

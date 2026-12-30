@@ -115,9 +115,12 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(route);
-	const link = await screen.findByRole("link", { name: "Default · Version 7" }, ROUTE_RENDER_WAIT);
+	const link = await screen.findByRole("link", { name: "Default" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toContain("version=%22420%22");
-	await userEvent.click(screen.getByRole("button", { name: "Read sources" }));
+	within(screen.getByRole("table", { name: "Workflow runs" })).getByText("7");
+	// The step that holds other steps is closed after its end. Its details list them.
+	await userEvent.click(await screen.findByRole("rowheader", { name: /Check practices/u }));
+	await userEvent.click(await screen.findByRole("button", { name: "Read sources" }));
 	await screen.findByText("Read README.md, lines 3–9.");
 	const stream = [...FakeEventSource.instances]
 		.reverse()
@@ -131,10 +134,45 @@ it("loads every page of steps and opens the stored detail from the recorded vers
 		}),
 	);
 	stream?.fail();
-	await screen.findByText("We could not load this run", {}, ROUTE_RENDER_WAIT);
+	await screen.findByText("Couldn’t load this review", {}, ROUTE_RENDER_WAIT);
 	expect(after).toBe("3");
 	expect(screen.queryByText("Read README.md, lines 3–9.")).toBeNull();
 	await waitFor(() => expect(stream?.closed).toBe(true));
+});
+
+it("sends the question of Run again with the request for a new review", async () => {
+	let asked: unknown;
+	server.use(
+		http.get("*/workspaces/acme/practices/reviews/:id", () =>
+			HttpResponse.json({ ...review, runs: [summary], outcomes: [] }),
+		),
+		http.post("*/workspaces/acme/calibration/workflow", () =>
+			HttpResponse.json({ ...view, graph, version: "420" }),
+		),
+		http.get("*/workspaces/acme/runs/:run/events", () => HttpResponse.json({ content: [] })),
+		http.post("*/workspaces/acme/practices/review-requests", async ({ request }) => {
+			asked = await request.json();
+			return HttpResponse.json({ status: "REFUSED", reason: "CONCURRENT_DUPLICATE" });
+		}),
+		...reviewHandlers(),
+	);
+	renderRouteAtWithRouter(route);
+	await userEvent.click(
+		await screen.findByRole("button", { name: "Run again with a question" }, ROUTE_RENDER_WAIT),
+	);
+	const dialog = within(await screen.findByRole("dialog", { name: "Run again with a question" }));
+	// Blank space around the question is not part of it.
+	await userEvent.type(dialog.getByRole("textbox"), " Is the arrival date tested? ");
+	await userEvent.click(dialog.getByRole("button", { name: "Run again" }));
+	await waitFor(() =>
+		expect(asked).toStrictEqual({
+			itemId: review.item.id,
+			question: "Is the arrival date tested?",
+		}),
+	);
+	// One press of Run again asks without a question.
+	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	await waitFor(() => expect(asked).toStrictEqual({ itemId: review.item.id }));
 });
 
 const view = {
@@ -390,7 +428,7 @@ it("reads personal steps from the member route without an admin request", async 
 	const trace = {
 		review,
 		item: review.item,
-		live: review.live,
+		live: { ...review.live, status: "RUNNING" },
 		events: [],
 		results: [],
 		runs: [summary],
@@ -494,21 +532,27 @@ it("reads personal steps from the member route without an admin request", async 
 	const link = await screen.findByRole("link", { name: "Open Run" }, ROUTE_RENDER_WAIT);
 	expect(link.getAttribute("href")).toBe(memberRun);
 	await userEvent.click(link);
-	await screen.findByText("Without a result", {}, ROUTE_RENDER_WAIT);
-	screen.getByRole("button", { name: "Add a regression test" });
+	const check = await screen.findByRole(
+		"button",
+		{ name: "Add a regression test · Test workflow · Not reviewed" },
+		ROUTE_RENDER_WAIT,
+	);
 	await userEvent.click(
-		await screen.findByRole("button", { name: "Read changes" }, ROUTE_RENDER_WAIT),
+		await screen.findByRole("rowheader", { name: /Read changes/u }, ROUTE_RENDER_WAIT),
 	);
 	await screen.findByText("Read the personal record.");
 	const live = FakeEventSource.instances.find((source) => source.url.endsWith(`/runs/${run}/live`));
 	expect(live).toBeDefined();
 	live?.emit("changed", "refresh");
 	await waitFor(() => expect(cursors).toStrictEqual([null, "1", "2", "4"]));
-	await userEvent.click(screen.getByRole("button", { name: "Back to review" }));
-	screen.getByText("Without a result");
-	await userEvent.click(screen.getByRole("button", { name: "Stop review" }));
+	await userEvent.click(screen.getByRole("button", { name: "Close details" }));
+	expect(screen.queryByText("Read the personal record.")).toBeNull();
+	await userEvent.click(screen.getByRole("button", { name: "Cancel review" }));
+	const confirm = within(await screen.findByRole("alertdialog", { name: "Cancel review?" }));
+	await userEvent.click(confirm.getByRole("button", { name: "Cancel review" }));
 	await waitFor(() => expect(stopped).toBe(true));
-	await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+	await userEvent.click(check);
+	await userEvent.click(await screen.findByRole("button", { name: "Run again" }));
 	const next = await screen.findByRole("link", { name: "Open new review" });
 	expect(next.getAttribute("href")).toBe(`/w/acme/reviews/${repeated}`);
 });
@@ -690,10 +734,14 @@ it("keeps a sibling result when the model returned an invalid answer and lists a
 		...reviewHandlers(),
 	);
 	renderRouteAtWithRouter(route);
-	await screen.findByText("Without a result", {}, ROUTE_RENDER_WAIT);
-	screen.getByText("Met");
-	screen.getByText("Check the practice · The answer did not meet the requirements.");
-	await userEvent.click(screen.getByRole("button", { name: "Include tests" }));
+	const results = within(
+		await screen.findByRole("table", { name: "Review results" }, ROUTE_RENDER_WAIT),
+	);
+	results.getByRole("button", { name: "Check access · Default · Met" });
+	await results.findByText("Check the practice · The answer did not meet the requirements.");
+	await userEvent.click(
+		results.getByRole("button", { name: "Include tests · Default · Not reviewed" }),
+	);
 	await screen.findByText(/Example model · Failed/u);
 	screen.getByText(/Example model · Response received/u);
 });

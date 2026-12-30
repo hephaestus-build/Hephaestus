@@ -174,7 +174,7 @@ describe("the review's step", () => {
 		expect(stepOf("timed-out").note).toBe("It ran past the time it is allowed and was stopped.");
 	});
 
-	it("gives an empty complete review, a failed one and a cancelled one distinct labels", () => {
+	it("gives an empty complete review, a failed one and a canceled one distinct labels", () => {
 		const labels = ["empty", "failed", "cancelled"].map((key) => stepOf(key).def.label);
 		expect(new Set(labels).size).toBe(labels.length);
 		expect(stepOf("empty").assessedNothing).toBe(

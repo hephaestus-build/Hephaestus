@@ -452,7 +452,7 @@ function resultVerdict(records: LineageRecords, result: LineageResult): TraceVer
 
 const STOPPED = {
 	FAILED: "failed",
-	CANCELLED: "was cancelled",
+	CANCELLED: "was canceled",
 } satisfies Partial<Record<string, string>>;
 
 function reviewVerdict(records: LineageRecords): TraceVerdict {

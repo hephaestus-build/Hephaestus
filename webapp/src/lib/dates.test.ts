@@ -4,6 +4,7 @@ import {
 	asDate,
 	durationBetween,
 	durationText,
+	exactDurationText,
 	formatCalendarDate,
 	formatDayRange,
 	formatDayTime,
@@ -153,6 +154,17 @@ describe("formatCalendarDate", () => {
 		expect(wireDate.getDate()).toBe(8);
 
 		expect(formatCalendarDate(wireDate)).toBe("9 September 2026");
+	});
+});
+
+describe("exactDurationText", () => {
+	it("keeps the seconds that durationText rounds away", () => {
+		expect(exactDurationText(0)).toBe("0 s");
+		expect(exactDurationText(41.6)).toBe("42 s");
+		expect(exactDurationText(120)).toBe("2 min");
+		expect(exactDurationText(125)).toBe("2 min 5 s");
+		expect(exactDurationText(3800)).toBe("1 h 3 min 20 s");
+		expect(exactDurationText(7200)).toBe("2 h");
 	});
 });
 
