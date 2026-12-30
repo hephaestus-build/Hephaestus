@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspac
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import jakarta.validation.Validator;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -47,19 +47,19 @@ class CalibrationTools {
     }
 
     private <T> T input(Map<String, Object> args, Class<T> type) {
-        var fields = new HashMap<>(args);
+        var fields = new LinkedHashMap<>(args);
         fields.remove("cursor");
         return McpTools.input(McpTools.withNulls(json), validator, fields, type);
     }
 
     private McpSchema.CallToolResult read(Map<String, Object> args, Object value, String... keys) {
-        var fields = new HashMap<>(McpTools.fields(json, value));
+        var fields = new LinkedHashMap<>(McpTools.fields(json, value));
         if (keys.length > 0) fields.keySet().retainAll(Set.of(keys));
         return McpTools.detail(json, fields, args);
     }
 
     private McpSchema.CallToolResult receipt(Object value, String... keys) {
-        var fields = new HashMap<>(McpTools.fields(json, value));
+        var fields = new LinkedHashMap<>(McpTools.fields(json, value));
         fields.keySet().retainAll(Set.of(keys));
         return McpTools.result(fields);
     }

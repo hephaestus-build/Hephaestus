@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewLivePracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
+import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.step.PrivateFeedbackCalls;
 import de.tum.cit.aet.hephaestus.reviews.step.ReviewStepContent;
@@ -59,6 +60,7 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewStepsService {
+    private final RunHistory history;
     private final ReviewSummaryQueryService reviews;
     private final ReviewStepQuery steps;
     private final ReviewItemRepository people;
@@ -75,6 +77,10 @@ public class ReviewStepsService {
         if (state != ReviewContentState.SHOWN) return new ReviewCallsDTO(reviewId, state, List.of(), List.of());
         var found = ReviewRunDetails.of(review, () -> steps.ofReview(workspaceId, reviewId));
         if (found == null) return new ReviewCallsDTO(reviewId, ReviewContentState.HIDDEN, List.of(), List.of());
+        if (found.isEmpty()) {
+            var calls = history.calls(new RunHistory.Reader(workspaceId, readerAccountId, null, () -> true), reviewId);
+            if (!calls.isEmpty()) return new ReviewCallsDTO(reviewId, state, calls, List.of());
+        }
         var workflows = steps.workflows(workspaceId, reviewId, null);
         var open = mayOpen(workspaceId, review, found);
         return new ReviewCallsDTO(
@@ -168,7 +174,14 @@ public class ReviewStepsService {
         if (ReviewContentStates.of(review) != ReviewContentState.SHOWN) throw unknown(stepId);
         var step = ReviewRunDetails.of(
                 review, () -> steps.one(workspaceId, reviewId, stepId).orElse(null));
-        if (step == null) throw unknown(stepId);
+        if (step == null) {
+            var call = ReviewRunDetails.of(
+                    review,
+                    () -> history.call(
+                            new RunHistory.Reader(workspaceId, readerAccountId, null, () -> true), reviewId, stepId));
+            if (call == null) throw unknown(stepId);
+            return call.orElseThrow(() -> unknown(stepId));
+        }
         return detail(workspaceId, step, contents(step, mayOpen(workspaceId, review, List.of(step))));
     }
 

@@ -26,7 +26,7 @@ final class ReviewRunFixture {
             UUID review,
             UUID run)
             throws IOException {
-        var reader = new RunHistory.Reader(workspace, author, null, true);
+        var reader = new RunHistory.Reader(workspace, author, null, () -> true);
         var detail = details.detailForRequester(workspace, review, author);
         var runs = history.list(workspace, author, review, 0, 10);
         assertThat(runs.content()).containsExactlyElementsOf(detail.runs()).hasSize(1);

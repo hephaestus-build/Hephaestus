@@ -179,7 +179,7 @@ public class TrialHistory {
             if (!ref.equals(event.getEvent().at("/progress/detail"))) throw unknown();
             return locked.binding();
         });
-        var result = history.step(new RunHistory.Reader(ws, account, null, true), run, id);
+        var result = history.step(new RunHistory.Reader(ws, account, null, () -> true), run, id);
         var value = result.value();
         if (value == null) throw unknown();
         authority.held(ws, run, locked -> check(locked, account));

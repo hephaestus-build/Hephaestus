@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -43,13 +44,44 @@ class ReviewRuntimeQueryAdapterTest extends BaseUnitTest {
     private final ReviewTimingFactsQuery facts = mock(ReviewTimingFactsQuery.class);
     private final AgentRuns runs = mock(AgentRuns.class);
     private final Map<UUID, AgentRunFacts> runFacts = new HashMap<>();
+    private final RunStatistics statistics = mock(RunStatistics.class);
     private final ReviewRuntimeQueryAdapter adapter = new ReviewRuntimeQueryAdapter(
-            mock(RunStatistics.class),
-            mock(ReviewJobRepository.class),
-            runtime,
-            runs,
-            mock(RunModelUsage.class),
-            facts);
+            statistics, mock(ReviewJobRepository.class), runtime, runs, mock(RunModelUsage.class), facts);
+
+    @Test
+    void shouldCountScheduledWaitsWithoutReportingThemAsStallsOrShowingHiddenWork() {
+        var visible = UUID.randomUUID();
+        var run = UUID.randomUUID();
+        when(statistics.activeRuns(WORKSPACE))
+                .thenReturn(List.of(
+                        new RunStatistics.Active(run, visible, 1, true, CREATED, TO),
+                        new RunStatistics.Active(UUID.randomUUID(), UUID.randomUUID(), 2, true, FROM, null)));
+        when(runtime.queueCounts(eq(WORKSPACE), eq(CREATED), any()))
+                .thenReturn(new ReviewRuntimeRepository.QueueCounts(2, 0, 0, 0, 0));
+        var queue = adapter.queue(WORKSPACE, CREATED, 5, Set.of(visible));
+        assertThat(queue.running()).isEqualTo(2);
+        assertThat(queue.waiting()).isEqualTo(2);
+        assertThat(queue.oldestWaitingSince()).isNull();
+        assertThat(queue.head())
+                .singleElement()
+                .satisfies(job -> assertThat(job.jobId()).isEqualTo(run));
+    }
+
+    @Test
+    void shouldCountTheSumOfPaidAttemptsSeparatelyFromOverlappingElapsedTime() {
+        var review = UUID.randomUUID();
+        when(statistics.runTimes(WORKSPACE, List.of(review)))
+                .thenReturn(List.of(new RunStatistics.Timing(
+                        review, CREATED, CREATED.plusSeconds(5), CREATED.plusSeconds(20), null, 24500L)));
+        var result = timing(
+                List.of(finished(review)),
+                List.of(),
+                new ReviewTimingFacts(2, Set.of(review), 2, Set.of(review), Set.of(), Set.of(), 0, 0));
+        assertThat(result.stages())
+                .containsEntry("QUEUE", new ReviewTimingStage(1, 1, 0, 5.0, 5.0))
+                .containsEntry("MODEL", new ReviewTimingStage(1, 1, 0, 24.5, 24.5));
+        assertThat(result.finished()).isEqualTo(new ReviewTimingSums(2, 5, 0, 0, 15, 2.0, 1));
+    }
 
     @Test
     void shouldExcludeUnknownIntervalsWhenPublicCompletionPredatesTheRunningContinuation() {

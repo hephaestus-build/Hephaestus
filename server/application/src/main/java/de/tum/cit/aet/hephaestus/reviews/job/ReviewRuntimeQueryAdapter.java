@@ -253,7 +253,8 @@ public class ReviewRuntimeQueryAdapter implements ReviewRuntimeQuery {
                 .toList();
         var oldest = visible.stream()
                 .filter(RunStatistics.Active::waiting)
-                .map(RunStatistics.Active::since)
+                .map(RunStatistics.Active::due)
+                .filter(due -> !due.isAfter(asOf))
                 .min(Comparator.naturalOrder())
                 .orElse(null);
         var other = readable.length == 0 ? null : oldestWait(workspaceId, readable, held);

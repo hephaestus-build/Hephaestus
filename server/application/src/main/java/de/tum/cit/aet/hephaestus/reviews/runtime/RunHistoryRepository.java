@@ -21,6 +21,25 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         """, nativeQuery = true)
     List<RunAttemptDTO> attempts(long workspaceId, UUID run, List<String> calls);
 
+    @Query(value = """
+        SELECT u.id,a.run_id,u.runtime_call,cast(u.source_attempt as int),u.started_at,u.dispatched_at,u.ended_at,
+            u.runtime_attempt->>'end',u.model,CASE WHEN u.pricing_state<>'UNPRICED' THEN u.cost_usd END,
+            cast(u.input_tokens as bigint),cast(u.cache_read_tokens as bigint),cast(u.output_tokens as bigint),
+            step.node,step.detail
+        FROM llm_usage_event u JOIN review_assignment a ON a.workspace_id=u.workspace_id
+            AND a.review_id=u.review_id AND a.run_id=u.source_id
+        LEFT JOIN LATERAL (
+          SELECT e.event->'progress'->>'node' AS node,e.event->'progress'->'detail'->>'id' AS detail
+          FROM run_event e WHERE e.workspace_id=a.workspace_id AND e.run_id=a.run_id
+            AND jsonb_exists(e.event->'progress'->'calls',u.runtime_call)
+          ORDER BY e.position DESC LIMIT 1
+        ) step ON true
+        WHERE u.workspace_id=:workspaceId AND u.review_id=:review AND u.runtime_call IS NOT NULL
+            AND (cast(:call as uuid) IS NULL OR u.id=:call)
+        ORDER BY u.started_at,u.id
+        """, nativeQuery = true)
+    List<RunCall> calls(long workspaceId, UUID review, @Nullable UUID call);
+
     String LAST = """
         FROM review_assignment a LEFT JOIN run_event e ON e.workspace_id=a.workspace_id
             AND e.run_id=a.run_id AND e.position=a.last_position
@@ -33,7 +52,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
             cast(e.event->'progress'->>'until' as timestamptz)
         """ + LAST + """
         JOIN review r ON r.workspace_id=a.workspace_id AND r.id=a.review_id
-        WHERE a.workspace_id=:workspaceId AND a.ended_at IS NULL
+        WHERE a.workspace_id=:workspaceId AND a.ended_at IS NULL AND a.job_id IS NULL
         """, nativeQuery = true)
     List<RunStatistics.Active> active(long workspaceId);
 
@@ -62,7 +81,8 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
     @Query(value = """
         SELECT a.review_id,a.queued_at,a.start_ack_at,a.ended_at,
             CASE WHEN a.ended_at IS NULL THEN CASE WHEN a.start_ack_at IS NULL THEN a.queued_at
-              WHEN e.event->'progress'->>'state'='waiting' THEN cast(e.event->'progress'->>'at' as timestamptz) END END,
+              WHEN e.event->'progress'->>'state'='waiting' THEN greatest(
+                cast(e.event->'progress'->>'at' as timestamptz),cast(e.event->'progress'->>'until' as timestamptz)) END END,
             (SELECT cast(sum(greatest(0,extract(epoch from u.ended_at-u.dispatched_at)*1000)) as bigint)
                 FROM llm_usage_event u WHERE u.workspace_id=a.workspace_id AND u.review_id=a.review_id
                 AND u.source_id=a.run_id AND u.runtime_call IS NOT NULL
@@ -101,7 +121,7 @@ interface RunHistoryRepository extends Repository<ReviewRun, UUID> {
         """ + VISIBLE + """
         UNION ALL
         SELECT u.source_id,NULL::uuid,u.runtime_attempt->>'role',min(u.started_at),min(u.dispatched_at),
-          CASE WHEN bool_and(u.call_state='ENDED') THEN max(u.ended_at) END,
+          CASE WHEN bool_and(u.call_state<>'OPEN') THEN max(u.ended_at) END,
           NULL::bigint,NULL::jsonb,false,NULL::text,count(*),
           CASE WHEN count(u.cost_usd)=count(*) AND bool_and(u.pricing_state<>'UNPRICED') THEN sum(u.cost_usd) END
         """ + SESSIONS + """

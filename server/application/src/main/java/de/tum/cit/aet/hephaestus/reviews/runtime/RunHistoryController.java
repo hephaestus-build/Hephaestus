@@ -26,7 +26,7 @@ public class RunHistoryController {
 
     private static RunHistory.Reader reader(WorkspaceContext ws, @Nullable UUID review) {
         return new RunHistory.Reader(
-                ws.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), review, true);
+                ws.id(), SecurityUtils.getCurrentAccountId().orElseThrow(), review, () -> true);
     }
 
     @GetMapping("/runs")

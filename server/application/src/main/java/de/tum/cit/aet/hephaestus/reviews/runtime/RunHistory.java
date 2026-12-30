@@ -15,13 +15,18 @@ import de.tum.cit.aet.hephaestus.reviews.review.SavedTrialInputs;
 import de.tum.cit.aet.hephaestus.reviews.review.WorkReadAccess;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDTO;
+import de.tum.cit.aet.hephaestus.reviews.trace.dto.ReviewCallDetailDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.PinnedEvidence;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.StandingWorkspaceAccess;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
@@ -47,7 +52,7 @@ public class RunHistory {
     private final ObjectProvider<RuntimeClient> clients;
 
     public record Reader(
-            long workspace, long account, @Nullable UUID ownReview, boolean trialAccess) {}
+            long workspace, long account, @Nullable UUID ownReview, BooleanSupplier trialAccess) {}
 
     public record Summary(List<RunOutcomeDTO> outcomes, List<RunSummaryDTO> runs) {}
 
@@ -65,7 +70,8 @@ public class RunHistory {
         long workspace = review.getWorkspaceId();
         if (review.getAudience() != ReviewAudience.OPERATIONAL
                 || !memberships.hasAdminMembership(account, workspace)
-                || (review.getKind() == ReviewKind.TRIAL && !Objects.equals(review.getRequestedById(), account)))
+                || (review.getKind() == ReviewKind.TRIAL
+                        && (!Objects.equals(review.getRequestedById(), account) || !trials.available(review))))
             return new Summary(List.of(), List.of());
         return transactions.readOfWorkspace(workspace, () -> {
             var id = review.getId();
@@ -103,6 +109,47 @@ public class RunHistory {
         });
     }
 
+    public List<ReviewCallDTO> calls(Reader reader, UUID review) {
+        return transactions.writeOfWorkspace(reader.workspace(), () -> {
+            var rows = history.calls(reader.workspace(), review, null);
+            var available = new HashMap<UUID, Boolean>();
+            return rows.stream()
+                    .map(row -> {
+                        boolean kept = available.computeIfAbsent(
+                                row.run(),
+                                run -> availability(reader, run, require(reader, run))
+                                        .equals("available"));
+                        return row.row(content(row, kept));
+                    })
+                    .toList();
+        });
+    }
+
+    private static ReviewCallDTO.ContentState content(RunCall row, boolean available) {
+        if (!available) return ReviewCallDTO.ContentState.HIDDEN;
+        return row.detail() == null ? ReviewCallDTO.ContentState.DELETED : ReviewCallDTO.ContentState.KEPT;
+    }
+
+    /** The step can span many attempts. Open its trace separately, under the step's own access check. */
+    public Optional<ReviewCallDetailDTO> call(Reader reader, UUID review, UUID id) {
+        return transactions.writeOfWorkspace(
+                reader.workspace(),
+                () -> history.calls(reader.workspace(), review, id).stream()
+                        .findFirst()
+                        .map(row -> {
+                            var owner = require(reader, row.run());
+                            var state = content(
+                                    row, availability(reader, row.run(), owner).equals("available"));
+                            var link = state == ReviewCallDTO.ContentState.KEPT
+                                    ? RuntimeProtocol.object()
+                                            .put("run", row.run().toString())
+                                            .put("detailId", row.detail())
+                                    : null;
+                            return new ReviewCallDetailDTO(
+                                    row.row(state), null, List.of(), link, List.of(), List.of(), null, List.of(), null);
+                        }));
+    }
+
     private Review require(Reader reader, UUID run) {
         long ws = reader.workspace();
         long account = reader.account();
@@ -126,7 +173,7 @@ public class RunHistory {
             if (review.getAudience() != ReviewAudience.OPERATIONAL || !memberships.hasAdminMembership(account, ws))
                 throw missing();
             if (review.getKind() == ReviewKind.TRIAL
-                    && (!reader.trialAccess()
+                    && (!reader.trialAccess().getAsBoolean()
                             || !Objects.equals(review.getRequestedById(), account)
                             || !trials.available(review))) throw missing();
         }

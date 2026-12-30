@@ -22,7 +22,11 @@ public class RunStatistics {
             long item,
             boolean waiting,
             Instant since,
-            @Nullable Instant until) {}
+            @Nullable Instant until) {
+        public Instant due() {
+            return until != null && until.isAfter(since) ? until : since;
+        }
+    }
 
     public record Count(UUID review, String status, long total) {}
 
@@ -44,8 +48,7 @@ public class RunStatistics {
     }
 
     static long ageSeconds(Active row, Instant now) {
-        Instant until = row.until();
-        return Math.max(0, now.getEpochSecond() - (until == null ? row.since() : until).getEpochSecond());
+        return Math.max(0, now.getEpochSecond() - row.due().getEpochSecond());
     }
 
     public List<Active> activeRuns(long workspaceId) {

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
-import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
@@ -9,7 +8,6 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistory;
 import de.tum.cit.aet.hephaestus.reviews.runtime.RunHistoryController;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireWorkspaceAdminMembership;
-import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 class ListRunEventsTool implements McpTool {
     private final RunHistory history;
+    private final RunToolAccess access;
     private final JsonMapper json;
 
     @Override
@@ -42,11 +41,7 @@ class ListRunEventsTool implements McpTool {
     @Override
     @RequireWorkspaceAdminMembership
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-        var reader = new RunHistory.Reader(
-                WorkspaceContextHolder.getContext().id(),
-                SecurityUtils.getCurrentAccountId().orElseThrow(),
-                null,
-                McpTools.callerHolds(McpScope.PRACTICES_WRITE));
+        var reader = access.reader();
         var run = McpTools.requiredId(arguments, "run");
         var result = history.events(
                 reader,

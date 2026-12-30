@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewDetailQueryService;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewContentState;
@@ -67,7 +68,7 @@ class ReviewToolsContentStateTest {
                         .subject(Long.toString(ACCOUNT))
                         .build()));
         when(reviews.detailForRequester(WORKSPACE, hidden.id(), ACCOUNT)).thenReturn(hidden);
-        var tool = new GetReviewTool(reviews, JSON);
+        var tool = new GetReviewTool(reviews, JSON, mock(McpWriteAccess.class));
 
         var result = (Map<?, ?>) Objects.requireNonNull(
                 tool.call(Map.of("reviewId", hidden.id().toString())).structuredContent());
