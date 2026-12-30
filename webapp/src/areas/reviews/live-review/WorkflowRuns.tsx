@@ -74,10 +74,17 @@ function stepSpans(
 	);
 }
 
-/** The rows that open by themselves: every run, and each step that works or failed. */
+function needsLook(step: RunStep): boolean {
+	return isOpen(step.state) || step.state === "failed" || (step.steps ?? []).some(needsLook);
+}
+
+/**
+ * The rows that open by themselves: every run, and each step that works or failed or holds such a step.
+ * The step that holds the checks ends as finished when one check failed, so its own state does not say it.
+ */
 function opened(run: WorkflowRun, steps: readonly RunStep[]): string[] {
 	return steps.flatMap((step) =>
-		(step.steps?.length ?? 0) > 0 && (isOpen(step.state) || step.state === "failed")
+		(step.steps?.length ?? 0) > 0 && needsLook(step)
 			? [`${run.id}/${step.id}`, ...opened(run, step.steps ?? [])]
 			: [],
 	);
