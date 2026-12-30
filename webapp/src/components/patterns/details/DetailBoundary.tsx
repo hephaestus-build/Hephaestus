@@ -3,11 +3,12 @@ import {
 	type LinkOptions,
 	type RegisteredRouter,
 	Navigate,
+	useElementScrollRestoration,
 	useLocation,
 	useRouter,
 } from "@tanstack/react-router";
 import { ArrowLeft, Expand, X } from "lucide-react";
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useLayoutEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -161,10 +162,48 @@ function DetailPanel({
 						<X aria-hidden />
 					</DrawerClose>
 				</DrawerHeader>
-				<DrawerBody key={entry} data-scroll-restoration-id={`detail-${entry}`}>
+				<DetailBody key={entry} id={`detail-${entry}`}>
 					{view.content}
-				</DrawerBody>
+				</DetailBody>
 			</DrawerContent>
 		</Drawer>
+	);
+}
+
+function DetailBody({ id, children }: { id: string; children: ReactNode }) {
+	const content = useRef<HTMLDivElement>(null);
+	const saved = useElementScrollRestoration({ id });
+	// The router restores on navigation, when the new body's loading state can still be shorter
+	// than the saved offset. Give the read a chance to fill the drawer before restoring it.
+	useLayoutEffect(() => {
+		const element = content.current;
+		const body = element?.parentElement;
+		if (!body || !element || !saved || saved.scrollY === 0) {
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			body.scrollTop = saved.scrollY;
+			if (body.scrollTop >= saved.scrollY - 1) {
+				observer.disconnect();
+			}
+		});
+		const stop = () => observer.disconnect();
+		observer.observe(element);
+		body.addEventListener("wheel", stop);
+		body.addEventListener("pointerdown", stop);
+		body.addEventListener("keydown", stop);
+		return () => {
+			stop();
+			body.removeEventListener("wheel", stop);
+			body.removeEventListener("pointerdown", stop);
+			body.removeEventListener("keydown", stop);
+		};
+	}, [saved]);
+	return (
+		<DrawerBody data-scroll-restoration-id={id}>
+			<div ref={content} className="flow-root">
+				{children}
+			</div>
+		</DrawerBody>
 	);
 }

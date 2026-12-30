@@ -77,14 +77,27 @@ export const Open = meta.story({
 	},
 });
 export const History = meta.story({
+	args: {
+		resolve: (address) => {
+			const view = resolve(address);
+			return view && address.pathname === first
+				? { ...view, content: <div className="pt-[150vh]">{view.content}</div> }
+				: view;
+		},
+	},
 	play: async ({ canvas }) => {
 		const item = await openItem();
+		const region = item.getByRole("region");
+		region.scrollTop = region.scrollHeight;
+		const position = region.scrollTop;
+		await expect(position).toBeGreaterThan(0);
 		await userEvent.click(item.getByRole("link", { name: "Update the tests" }));
 		const next = await screen.findByRole("dialog", { name: "Update the tests" });
 		await expect(screen.getAllByRole("dialog")).toHaveLength(1);
 		canvas.getByText(second);
 		await userEvent.click(within(next).getByRole("button", { name: "Back" }));
 		const previous = await screen.findByRole("dialog", { name: "Fix the login form" });
+		await waitFor(async () => expect(within(previous).getByRole("region").scrollTop).toBe(position));
 		await userEvent.click(within(previous).getByRole("link", { name: "Update the tests" }));
 		await screen.findByRole("dialog", { name: "Update the tests" });
 		await userEvent.keyboard("{Escape}");
