@@ -88,6 +88,8 @@ const replacements = [
 	"asks-answerable-questions",
 	"closed-issue-outcome-recorded",
 	"published-decisions-name-the-alternatives",
+	"merges-only-after-approval",
+	"merged-past-unresolved-review-threads",
 	"default",
 	"commit-subjects-explain-each-change",
 	"engaging-with-inline-review-comments",
