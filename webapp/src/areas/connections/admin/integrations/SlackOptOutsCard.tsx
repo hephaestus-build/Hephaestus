@@ -18,22 +18,22 @@ export interface SlackOptOutsCardProps {
 	state: RetainedReadState;
 }
 
-/** The people whose Slack messages Hephaestus does not read, because they opted out. */
+/** The people whose Slack messages Hephaestus does not read. */
 export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
 	return (
 		<Card>
 			<CardHeader>
-				<CardTitle render={<h2>People who opted out</h2>} />
+				<CardTitle render={<h2>Excluded Slack senders</h2>} />
 				<CardDescription>
-					Hephaestus does not read the messages of these people in any channel. Each person can opt
-					in again from the app’s Home tab in Slack.
+					Hephaestus skips messages from these people in all monitored channels. Each person can
+					allow future messages from the app’s Home tab in Slack.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-4">
 				{state.status === "error" && (
 					<QueryErrorAlert
 						error={state.error}
-						title="We could not load who opted out"
+						title="We could not load the list of excluded senders"
 						pending={state.pending}
 						onRetry={state.onRetry}
 					/>
@@ -42,14 +42,14 @@ export function SlackOptOutsCard({ optOuts, state }: SlackOptOutsCardProps) {
 					<QueryErrorAlert title="This list may be out of date" {...state.refreshFailure} />
 				)}
 				{state.status === "ready" && optOuts.length === 0 && (
-					<p className="text-sm text-muted-foreground">Nobody opted out.</p>
+					<p className="text-sm text-muted-foreground">No one is on this list.</p>
 				)}
 				{(state.status === "loading" || (state.status === "ready" && optOuts.length > 0)) && (
-					<Table aria-label="People who opted out" aria-busy={state.status === "loading"}>
+					<Table aria-label="Excluded Slack senders" aria-busy={state.status === "loading"}>
 						<TableHeader>
 							<TableRow>
 								<TableHead>Person</TableHead>
-								<TableHead>Opted out</TableHead>
+								<TableHead>Excluded since</TableHead>
 							</TableRow>
 						</TableHeader>
 						{state.status === "loading" ? (
