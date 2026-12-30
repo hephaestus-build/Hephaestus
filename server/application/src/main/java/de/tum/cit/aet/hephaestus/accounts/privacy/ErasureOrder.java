@@ -40,7 +40,6 @@ final class ErasureOrder {
             new Step(REVIEWS, "calibration_file"),
             // Remove captures while the reviews still identify the copies of the person.
             new Step(REVIEWS, "calibration_capture"),
-            new Step(WORK, "artifact"),
             new Step(REVIEWS, "person_evidence_copy"),
             // After person_evidence_copy, whose step cancels the jobs and deletes the inputs of most attempts.
             new Step(REVIEWS, "review_attempt_input"),
@@ -48,6 +47,7 @@ final class ErasureOrder {
             new Step(REVIEWS, "review_step"),
             // Delete personal targets before Work retires a capture and its shared traces.
             new Step(REVIEWS, "review_target"),
+            new Step(WORK, "artifact"),
             new Step(ACCOUNTS, "event_publication"),
             new Step(MENTOR, "conversation_entry_feedback_copy"),
             // Before the reviews and the results: a review that still runs finds its version gone and writes no result.
