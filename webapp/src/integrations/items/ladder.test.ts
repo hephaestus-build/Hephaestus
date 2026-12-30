@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { ProviderReference } from "@/lib/item-reference";
+import { thread } from "@/stories/integrations/examples";
 import {
 	describeRef,
 	emptyScope,
@@ -29,6 +30,12 @@ const pullLabel = (host: string) =>
 
 describe("reference levels", () => {
 	it("keeps a self-hosted site and omits the public host only for its own tool", () => {
+		expect(
+			refText({ ...thread, origin: { ...thread.origin, host: "slack.com" } }, "placed"),
+		).not.toContain("slack.com");
+		expect(
+			refText({ ...thread, origin: { ...thread.origin, host: "atlas.slack.com" } }, "placed"),
+		).toContain("atlas.slack.com");
 		expect(pullLabel("github.com")).toBe("Save the last stop #18 · atlas/web · GitHub");
 		expect(pullLabel("gitlab.com")).toContain("GitHub · gitlab.com");
 		expect(pullLabel("git.example.org")).toContain("GitHub · git.example.org");
