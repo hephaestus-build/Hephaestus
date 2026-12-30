@@ -26,7 +26,6 @@ class TrialComparisonsService implements TrialComparisons {
     private final OwnerScope owners;
     private final CaseHold hold;
     private final AvailableCases cases;
-    private final CaseRows rows;
     private final ComparisonPlanner planner;
     private final ReviewRequestAdmission admission;
     private final ReviewRecorder recorder;
@@ -95,7 +94,7 @@ class TrialComparisonsService implements TrialComparisons {
         var capture = cases.require(ws, owner, Objects.requireNonNull(first.getSavedCaseId()));
         var ids = ids(trials);
         return new Report(
-                rows.saved(capture).orElseThrow(AvailableCases::unknown),
+                cases.saved(capture).orElseThrow(AvailableCases::unknown),
                 first.getCreatedAt(),
                 ids,
                 runtime.usageByReview(ws, Set.copyOf(ids)),

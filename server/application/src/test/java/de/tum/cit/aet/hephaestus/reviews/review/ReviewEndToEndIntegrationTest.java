@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.ProviderReference;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
@@ -2269,6 +2270,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var practice = wholeDiscussion(work, "discussion");
         var saved = saved(work, work.item(), practice, owner);
+        assertThat(saved.reference()).isInstanceOfSatisfying(ProviderReference.Visible.class, reference -> {
+            assertThat(reference.id()).isEqualTo(work.pull().getId().toString());
+            assertThat(reference.origin().sourceKey()).isEqualTo(Long.toString(WorkspaceTestFixtures.sourceId(ws)));
+        });
         var act = PersonActFixture.self(owner);
         assertThat(cases.list(act, ws, null, 10).content())
                 .extracting(SavedCaseDTO::caseRef)
