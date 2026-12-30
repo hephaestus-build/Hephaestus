@@ -2027,22 +2027,6 @@ export type CopyWords = {
 	summary?: string;
 };
 
-export type Coverage = {
-	/**
-	 * Whether everything the tool has here was read once
-	 */
-	complete: boolean;
-	/**
-	 * Work up to this time can be missing
-	 */
-	gapFrom?: Date;
-	lastReadAt?: Date;
-	/**
-	 * Start of what was read; absent if it is not known
-	 */
-	since?: Date;
-};
-
 export type CreateConnectionRequest =
 	| ({
 			kind: "GITHUB";
@@ -2488,8 +2472,30 @@ export type CursorPageDtoFailedEvent = {
 /**
  * One page of a list that a client reads forward with a cursor
  */
+export type CursorPageDtoGitHubMember = {
+	content: Array<GitHubMember>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
 export type CursorPageDtoGitLabGroup = {
 	content: Array<GitLabGroup>;
+	/**
+	 * Pass as cursor to read the next page; absent on the last page
+	 */
+	nextCursor?: string;
+};
+
+/**
+ * One page of a list that a client reads forward with a cursor
+ */
+export type CursorPageDtoGitLabMember = {
+	content: Array<GitLabMember>;
 	/**
 	 * Pass as cursor to read the next page; absent on the last page
 	 */
@@ -3643,6 +3649,14 @@ export type GetStartedRequest = {
 	hidden: boolean;
 };
 
+export type GitHubAccountRole = {
+	accountKey: string;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 export type GitHubDetail = {
@@ -3732,6 +3746,35 @@ export type GitHubInstallationStatus = "PENDING" | "DECLINED" | "ADOPTED";
 
 export type GitHubInstallationWait = "APPROVAL" | "CONNECTION" | "DELETION";
 
+export type GitHubMember = {
+	/**
+	 * One for each account of the person in this organization or team
+	 */
+	memberships: Array<GitHubAccountRole>;
+	person: Person;
+};
+
+export type GitHubMembership = {
+	/**
+	 * The organization or the team
+	 */
+	id: string;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
+/**
+ * Where one account of a person is on GitHub, as far as you can see
+ */
+export type GitHubMemberships = {
+	accountKey: string;
+	organizations: Array<GitHubMembership>;
+	personKey: string;
+	teams: Array<GitHubMembership>;
+};
+
 /**
  * What GitHub says about merging a pull request. Each null value is not known.
  */
@@ -3748,6 +3791,97 @@ export type GitHubMerge = {
 	mergeable?: boolean;
 	mergedAt?: Date;
 	mergedBy?: UserInfo;
+};
+
+export type GitHubOrganization = {
+	avatarUrl?: string;
+	id: string;
+	/**
+	 * The name in GitHub addresses
+	 */
+	login: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type GitHubRepository = {
+	/**
+	 * Whether Hephaestus read all work of it once
+	 */
+	complete: boolean;
+	id: string;
+	name: string;
+	/**
+	 * Absent if you cannot see the organization
+	 */
+	organizationId?: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	/**
+	 * The teams that have this repository, only those that you can see
+	 */
+	teamIds: Array<string>;
+	/**
+	 * When Hephaestus last read its work; absent if it did not yet
+	 */
+	updatedAt?: Date;
+	url?: string;
+};
+
+export type GitHubTeam = {
+	/**
+	 * Whether an admin hid the team from the members. Only workspace admins get it
+	 */
+	hidden?: boolean;
+	id: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * Absent if you cannot see the organization
+	 */
+	organizationId?: string;
+	/**
+	 * The team that contains this one, if you can see it
+	 */
+	parentTeamId?: string;
+	/**
+	 * The host of the GitHub server, such as github.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type GitLabAccountRole = {
+	accountKey: string;
+	/**
+	 * When GitLab ends the membership
+	 */
+	expiresAt?: Date;
+	/**
+	 * The group that gives the membership; absent if you cannot see it
+	 */
+	fromGroupId?: string;
+	/**
+	 * How the account came to be in the group; absent if GitLab did not say it
+	 */
+	origin?: PlaceReaderMembershipOrigin;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
 };
 
 export type GitLabDetail = {
@@ -3812,6 +3946,46 @@ export type GitLabGroup = {
 	 * Group web URL
 	 */
 	webUrl?: string;
+};
+
+export type GitLabMember = {
+	/**
+	 * One for each account of the person in this group
+	 */
+	memberships: Array<GitLabAccountRole>;
+	person: Person;
+};
+
+export type GitLabMembership = {
+	/**
+	 * When GitLab ends the membership
+	 */
+	expiresAt?: Date;
+	/**
+	 * The group that gives the membership; absent if you cannot see it
+	 */
+	fromGroupId?: string;
+	/**
+	 * The group
+	 */
+	id: string;
+	/**
+	 * How the account came to be in the group; absent if GitLab did not say it
+	 */
+	origin?: PlaceReaderMembershipOrigin;
+	/**
+	 * Absent if it is not known
+	 */
+	role?: ToolRole;
+};
+
+/**
+ * Where one account of a person is on GitLab, as far as you can see. A group that the account is in only because it is in a group above is left out
+ */
+export type GitLabMemberships = {
+	accountKey: string;
+	groups: Array<GitLabMembership>;
+	personKey: string;
 };
 
 /**
@@ -6294,10 +6468,6 @@ export type PersonAccount = {
 	 */
 	automatedBy?: PersonAutomatedBy;
 	key: string;
-	/**
-	 * Memberships that you can see. An empty list does not say that there are none
-	 */
-	places: Array<PersonPlace>;
 	reference: VisibleReference;
 };
 
@@ -6398,20 +6568,6 @@ export type PersonMembership = {
 	 * PROVIDER while the connected tool decides the role at each sync, PERSON after somebody set it here. An owner role is always PERSON
 	 */
 	roleSource: MembershipRoleSource;
-};
-
-export type PersonPlace = {
-	expiresAt?: Date;
-	/**
-	 * Key of the place that gives the membership; absent if it is not known
-	 */
-	grantedBy?: string;
-	origin?: PlaceReaderMembershipOrigin;
-	placeKey: string;
-	/**
-	 * A role code of the place's kind; absent if it is not known
-	 */
-	role?: string;
 };
 
 /**
@@ -10809,67 +10965,6 @@ export type SyncResourceState = {
 
 export type SyncResourceStateType = "REPOSITORY" | "CHANNEL" | "COLLECTION";
 
-/**
- * Detailed information about a team including members and repositories
- */
-export type TeamInfo = {
-	connectionId: number;
-	/**
-	 * Description of the team
-	 */
-	description?: string;
-	/**
-	 * Whether the team is hidden from workspace activity
-	 */
-	hidden: boolean;
-	host: string;
-	/**
-	 * Unique identifier of the team
-	 */
-	id: number;
-	kind: string;
-	lastSyncAt?: Date;
-	/**
-	 * Members of the team (excluding bots)
-	 */
-	members: Array<UserInfo>;
-	/**
-	 * Members listed in `members`. Hidden members and bots are neither listed nor counted, so the count gives no unnamed person back by subtraction
-	 */
-	membershipCount: number;
-	membershipUrl?: string;
-	nativeId: number;
-	/**
-	 * Organization the team belongs to
-	 */
-	organization?: string;
-	/**
-	 * ID of the parent team, if this is a sub-team
-	 */
-	parentId?: number;
-	path: string;
-	/**
-	 * Privacy level of the team (SECRET or VISIBLE)
-	 */
-	privacy?: TeamPrivacy;
-	providerId: number;
-	reference: ProviderReference;
-	/**
-	 * Count of repository permissions
-	 */
-	repoPermissionCount: number;
-	/**
-	 * Repositories the team has access to
-	 */
-	repositories: Array<RepositoryInfo>;
-	roster: Array<TeamRosterMember>;
-	/**
-	 * Stable team key for URL filters
-	 */
-	slug: string;
-	webUrl?: string;
-};
-
 export type TeamPrivacy = "SECRET" | "VISIBLE";
 
 /**
@@ -10883,13 +10978,6 @@ export type TeamRef = {
 	reference: ProviderReference;
 	requestedAt?: Date;
 	requestedBy?: UserInfo;
-};
-
-export type TeamRosterMember = {
-	nativeId: number;
-	nativeRole?: string;
-	origin?: string;
-	user: UserInfo;
 };
 
 /**
@@ -10954,6 +11042,17 @@ export type ToolCall = {
  * Extensible enum: a client accepts a value that the examples do not name.
  */
 export type ToolChoiceTestError = string;
+
+/**
+ * A role that a person has in a tool. It is never a role in the workspace
+ */
+export type ToolRole = {
+	code: string;
+	/**
+	 * What the tool calls the role
+	 */
+	name: string;
+};
 
 /**
  * How many rows match
@@ -11692,16 +11791,9 @@ export type VersionWorkflow = {
 };
 
 /**
- * Whether the members of the workspace see a person or a place.
+ * Whether the members of the workspace see something, such as a person or a team.
  */
 export type Visibility = {
-	hidden: boolean;
-};
-
-/**
- * Whether a team is hidden from workspace activity.
- */
-export type VisibilityUpdate = {
 	hidden: boolean;
 };
 
@@ -12316,35 +12408,6 @@ export type WorkPerson = {
 };
 
 /**
- * A place of a connected tool that you can see
- */
-export type WorkPlace = {
-	connections: Array<ProviderOrigin>;
-	/**
-	 * How far work was read; absent if this kind of place holds none
-	 */
-	coverage?: Coverage;
-	/**
-	 * Stable for one place, however many connections reach it
-	 */
-	key: string;
-	/**
-	 * A code of the tool's place kinds; absent if the connection is the place
-	 */
-	kind?: string;
-	/**
-	 * Whether you can see who is in this place
-	 */
-	membersVisible: boolean;
-	/**
-	 * The place that contains this one, if you can see it
-	 */
-	parentKey?: string;
-	reference: VisibleReference;
-	tool: IntegrationKind;
-};
-
-/**
  * The lower and upper quartile in seconds
  */
 export type WorkQuartiles = {
@@ -12578,6 +12641,59 @@ export type WorkspaceAiOption = {
 	conversationReady: boolean;
 	models: Array<WorkspaceAiModel>;
 	practiceReviewsReady: boolean;
+};
+
+export type WorkspaceGitLabGroup = {
+	avatarUrl?: string;
+	/**
+	 * Whether an admin hid the group from the members. Only workspace admins get it
+	 */
+	hidden?: boolean;
+	id: string;
+	/**
+	 * Whether you can see who is in it
+	 */
+	membersVisible: boolean;
+	name: string;
+	/**
+	 * The group that contains this subgroup, if you can see it
+	 */
+	parentGroupId?: string;
+	/**
+	 * The full path on the server
+	 */
+	path: string;
+	/**
+	 * The host of the GitLab server, such as gitlab.com
+	 */
+	server: string;
+	url?: string;
+};
+
+export type WorkspaceGitLabProject = {
+	/**
+	 * Whether Hephaestus read all work of it once
+	 */
+	complete: boolean;
+	/**
+	 * Absent if you cannot see the group
+	 */
+	groupId?: string;
+	id: string;
+	name: string;
+	/**
+	 * The full path on the server
+	 */
+	path: string;
+	/**
+	 * The host of the GitLab server, such as gitlab.com
+	 */
+	server: string;
+	/**
+	 * When Hephaestus last read its work; absent if it did not yet
+	 */
+	updatedAt?: Date;
+	url?: string;
 };
 
 /**
@@ -25977,7 +26093,6 @@ export type ListPeopleData = {
 		workspaceSlug: string;
 	};
 	query?: {
-		place?: Array<string>;
 		tool?: Array<string>;
 		q?: string;
 		member?: boolean;
@@ -26273,81 +26388,6 @@ export type ResetPersonRoleResponses = {
 };
 
 export type ResetPersonRoleResponse = ResetPersonRoleResponses[keyof ResetPersonRoleResponses];
-
-export type ListPlacesData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: {
-		tool?: string;
-		kind?: string;
-		parent?: string;
-		q?: string;
-		followed?: string;
-	};
-	url: "/workspaces/{workspaceSlug}/places";
-};
-
-export type ListPlacesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListPlacesError = ListPlacesErrors[keyof ListPlacesErrors];
-
-export type ListPlacesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<WorkPlace>;
-};
-
-export type ListPlacesResponse = ListPlacesResponses[keyof ListPlacesResponses];
-
-export type GetPlaceData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		placeKey: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/places/{placeKey}";
-};
-
-export type GetPlaceErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetPlaceError = GetPlaceErrors[keyof GetPlaceErrors];
-
-export type GetPlaceResponses = {
-	/**
-	 * OK
-	 */
-	200: WorkPlace;
-};
-
-export type GetPlaceResponse = GetPlaceResponses[keyof GetPlaceResponses];
 
 export type ListAdoptablePracticesData = {
 	body?: never;
@@ -32384,74 +32424,6 @@ export type GetWorkspaceSyncProgressResponses = {
 export type GetWorkspaceSyncProgressResponse =
 	GetWorkspaceSyncProgressResponses[keyof GetWorkspaceSyncProgressResponses];
 
-export type GetAllTeamsData = {
-	body?: never;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams";
-};
-
-export type GetAllTeamsErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type GetAllTeamsError = GetAllTeamsErrors[keyof GetAllTeamsErrors];
-
-export type GetAllTeamsResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<TeamInfo>;
-};
-
-export type GetAllTeamsResponse = GetAllTeamsResponses[keyof GetAllTeamsResponses];
-
-export type UpdateTeamVisibilityData = {
-	body: VisibilityUpdate;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		id: number;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/teams/{id}/visibility";
-};
-
-export type UpdateTeamVisibilityErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type UpdateTeamVisibilityError =
-	UpdateTeamVisibilityErrors[keyof UpdateTeamVisibilityErrors];
-
-export type UpdateTeamVisibilityResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type ListToolsData = {
 	body?: never;
 	path: {
@@ -32788,6 +32760,457 @@ export type GetWorkDurationsResponses = {
 };
 
 export type GetWorkDurationsResponse = GetWorkDurationsResponses[keyof GetWorkDurationsResponses];
+
+export type ListGitHubMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/memberships";
+};
+
+export type ListGitHubMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubMembershipsError =
+	ListGitHubMembershipsErrors[keyof ListGitHubMembershipsErrors];
+
+export type ListGitHubMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubMemberships>;
+};
+
+export type ListGitHubMembershipsResponse =
+	ListGitHubMembershipsResponses[keyof ListGitHubMembershipsResponses];
+
+export type ListGitHubOrganizationsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/organizations";
+};
+
+export type ListGitHubOrganizationsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubOrganizationsError =
+	ListGitHubOrganizationsErrors[keyof ListGitHubOrganizationsErrors];
+
+export type ListGitHubOrganizationsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubOrganization>;
+};
+
+export type ListGitHubOrganizationsResponse =
+	ListGitHubOrganizationsResponses[keyof ListGitHubOrganizationsResponses];
+
+export type ListGitHubOrganizationMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/organizations/{id}/members";
+};
+
+export type ListGitHubOrganizationMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubOrganizationMembersError =
+	ListGitHubOrganizationMembersErrors[keyof ListGitHubOrganizationMembersErrors];
+
+export type ListGitHubOrganizationMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubMember;
+};
+
+export type ListGitHubOrganizationMembersResponse =
+	ListGitHubOrganizationMembersResponses[keyof ListGitHubOrganizationMembersResponses];
+
+export type ListGitHubRepositoriesData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/repositories";
+};
+
+export type ListGitHubRepositoriesErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubRepositoriesError =
+	ListGitHubRepositoriesErrors[keyof ListGitHubRepositoriesErrors];
+
+export type ListGitHubRepositoriesResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubRepository>;
+};
+
+export type ListGitHubRepositoriesResponse =
+	ListGitHubRepositoriesResponses[keyof ListGitHubRepositoriesResponses];
+
+export type ListGitHubTeamsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/teams";
+};
+
+export type ListGitHubTeamsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubTeamsError = ListGitHubTeamsErrors[keyof ListGitHubTeamsErrors];
+
+export type ListGitHubTeamsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitHubTeam>;
+};
+
+export type ListGitHubTeamsResponse = ListGitHubTeamsResponses[keyof ListGitHubTeamsResponses];
+
+export type UpdateGitHubTeamData = {
+	body: Visibility;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/github/teams/{id}";
+};
+
+export type UpdateGitHubTeamErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGitHubTeamError = UpdateGitHubTeamErrors[keyof UpdateGitHubTeamErrors];
+
+export type UpdateGitHubTeamResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdateGitHubTeamResponse = UpdateGitHubTeamResponses[keyof UpdateGitHubTeamResponses];
+
+export type ListGitHubTeamMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/github/teams/{id}/members";
+};
+
+export type ListGitHubTeamMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitHubTeamMembersError =
+	ListGitHubTeamMembersErrors[keyof ListGitHubTeamMembersErrors];
+
+export type ListGitHubTeamMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitHubMember;
+};
+
+export type ListGitHubTeamMembersResponse =
+	ListGitHubTeamMembersResponses[keyof ListGitHubTeamMembersResponses];
+
+export type ListWorkspaceGitLabGroupsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups";
+};
+
+export type ListWorkspaceGitLabGroupsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceGitLabGroupsError =
+	ListWorkspaceGitLabGroupsErrors[keyof ListWorkspaceGitLabGroupsErrors];
+
+export type ListWorkspaceGitLabGroupsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkspaceGitLabGroup>;
+};
+
+export type ListWorkspaceGitLabGroupsResponse =
+	ListWorkspaceGitLabGroupsResponses[keyof ListWorkspaceGitLabGroupsResponses];
+
+export type UpdateGitLabGroupData = {
+	body: Visibility;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}";
+};
+
+export type UpdateGitLabGroupErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGitLabGroupError = UpdateGitLabGroupErrors[keyof UpdateGitLabGroupErrors];
+
+export type UpdateGitLabGroupResponses = {
+	/**
+	 * No Content
+	 */
+	204: void;
+};
+
+export type UpdateGitLabGroupResponse =
+	UpdateGitLabGroupResponses[keyof UpdateGitLabGroupResponses];
+
+export type ListGitLabGroupMembersData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		id: string;
+	};
+	query?: {
+		q?: string;
+		automated?: boolean;
+		cursor?: string;
+		size?: number;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/groups/{id}/members";
+};
+
+export type ListGitLabGroupMembersErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabGroupMembersError =
+	ListGitLabGroupMembersErrors[keyof ListGitLabGroupMembersErrors];
+
+export type ListGitLabGroupMembersResponses = {
+	/**
+	 * OK
+	 */
+	200: CursorPageDtoGitLabMember;
+};
+
+export type ListGitLabGroupMembersResponse =
+	ListGitLabGroupMembersResponses[keyof ListGitLabGroupMembersResponses];
+
+export type ListGitLabMembershipsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query: {
+		person: Array<string>;
+	};
+	url: "/workspaces/{workspaceSlug}/work/gitlab/memberships";
+};
+
+export type ListGitLabMembershipsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListGitLabMembershipsError =
+	ListGitLabMembershipsErrors[keyof ListGitLabMembershipsErrors];
+
+export type ListGitLabMembershipsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<GitLabMemberships>;
+};
+
+export type ListGitLabMembershipsResponse =
+	ListGitLabMembershipsResponses[keyof ListGitLabMembershipsResponses];
+
+export type ListWorkspaceGitLabProjectsData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/work/gitlab/projects";
+};
+
+export type ListWorkspaceGitLabProjectsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListWorkspaceGitLabProjectsError =
+	ListWorkspaceGitLabProjectsErrors[keyof ListWorkspaceGitLabProjectsErrors];
+
+export type ListWorkspaceGitLabProjectsResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<WorkspaceGitLabProject>;
+};
+
+export type ListWorkspaceGitLabProjectsResponse =
+	ListWorkspaceGitLabProjectsResponses[keyof ListWorkspaceGitLabProjectsResponses];
 
 export type ListWorkItemsData = {
 	body?: never;
