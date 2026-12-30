@@ -187,8 +187,9 @@ class ConversationLiveHubTest extends BaseUnitTest {
         var id = UUID.randomUUID();
         when(timeline.liveEntry(WORKSPACE, ACCOUNT, id))
                 .thenReturn(Optional.of(entry(id, aboutItem(4210), aboutItem(4330))));
-        when(tools.open(WORKSPACE, ACCOUNT, Set.of(4210L, 4330L)))
-                .thenReturn(new OpenableItems.Opening(Set.of(4210L), Set::of));
+        var opening = mock(OpenableItems.Opening.class);
+        when(opening.items()).thenReturn(Set.of(4210L));
+        when(tools.open(WORKSPACE, ACCOUNT, Set.of(4210L, 4330L))).thenReturn(opening);
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         hub.entryChanged(new ConversationLedgerEvents.EntryChanged(WORKSPACE, UUID.randomUUID(), ACCOUNT, List.of(id)));
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot", "entry"));
