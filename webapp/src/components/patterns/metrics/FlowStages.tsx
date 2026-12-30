@@ -11,8 +11,8 @@ export interface FlowStage {
 	/** The stage in the tool's own words: "Opened", "First review", "Merged". */
 	label: string;
 	icon?: ReactNode;
-	/** How many stand in this stage now. Left out for a stage that nothing waits in. */
-	now?: number;
+	/** How many reached this stage in the period, and in the period before. */
+	reached?: { count: number; before?: number };
 }
 
 export interface FlowStep {
@@ -28,6 +28,8 @@ export interface FlowStep {
 	typical?: { q1: number; median: number; q3: number; before?: number };
 	/** A second fact about the step that must not be mixed into its time: "Automation answers after 1 min". */
 	note?: string;
+	/** How many stand in this step now: they reached the stage before it and not yet the next. */
+	waiting?: number;
 }
 
 export interface FlowStagesProps {
@@ -41,8 +43,10 @@ export interface FlowStagesProps {
 	label: string;
 	/** The period before, as a comparison ends: "the week before". */
 	previous?: string;
-	/** Where the count of a stage leads: the items standing in it now. */
+	/** Where the count of a stage leads: the items that reached it in the period. */
 	stageLink?: (stage: FlowStage) => ReactElement | undefined;
+	/** Where the count of waiting items leads: the items standing in that step now. */
+	waitingLink?: (step: FlowStep) => ReactElement | undefined;
 	/** Where the time of a step leads: the items of the period, longest first. */
 	stepLink?: (step: FlowStep) => ReactElement | undefined;
 	className?: string;
@@ -52,9 +56,10 @@ export interface FlowStagesProps {
 export const MIN_FOR_MEDIAN = 5;
 
 /**
- * How work moves through its stages, and which step takes the time. A stage says how many stand
- * in it now. Under it, the step to the next stage is a bar on one scale for all steps, from zero,
- * so the slow step is the long bar. On a narrow surface the stages stand under each other.
+ * How work moves through its stages, and where it is stuck. A stage says how many reached it in
+ * the period, beside the count of the period before. Under it, the step to the next stage is a
+ * bar on one scale for all steps, from zero, so the slow step is the long bar, and it says how
+ * many stand in that step now. On a narrow surface the stages stand under each other.
  *
  * A step shows the median and the middle half, never a mean: one item that stayed open for a
  * year moves a mean and leaves a median where it was.
@@ -67,6 +72,7 @@ export function FlowStages({
 	previous,
 	stageLink,
 	stepLink,
+	waitingLink,
 	className,
 }: FlowStagesProps) {
 	const medians = steps.map((step) => step.typical?.median);
@@ -87,16 +93,23 @@ export function FlowStages({
 							<div className="flex items-center gap-1.5 text-sm">
 								{stage.icon}
 								<span className="font-medium text-foreground">{stage.label}</span>
-								{stage.now !== undefined && (
-									<span className="tabular-nums">
-										<InlineLink
-											tone="count"
-											size="xs"
-											render={stage.now > 0 ? stageLink?.(stage) : undefined}
-										>
-											{formatNumber(stage.now)} now
-										</InlineLink>
-									</span>
+								{stage.reached !== undefined && (
+									<>
+										<span className="font-semibold text-foreground tabular-nums">
+											<InlineLink
+												tone="inherit"
+												render={stage.reached.count > 0 ? stageLink?.(stage) : undefined}
+											>
+												{formatNumber(stage.reached.count)}
+											</InlineLink>
+										</span>
+										{stage.reached.before !== undefined && previous !== undefined && (
+											<span className="text-xs text-muted-foreground tabular-nums">
+												{formatNumber(stage.reached.before)} before
+												<span className="sr-only">, in {previous}</span>
+											</span>
+										)}
+									</>
 								)}
 							</div>
 							{step !== undefined && (
@@ -148,6 +161,16 @@ export function FlowStages({
 											<span className="block">Too few for a typical time</span>
 										)}
 										{step.note !== undefined && <span className="block">{step.note}</span>}
+										{step.waiting !== undefined && step.waiting > 0 && (
+											<span className="mt-1 block">
+												<InlineLink tone="count" render={waitingLink?.(step)}>
+													<span className="font-semibold text-foreground tabular-nums">
+														{formatNumber(step.waiting)}
+													</span>{" "}
+													here now
+												</InlineLink>
+											</span>
+										)}
 									</p>
 								</div>
 							)}

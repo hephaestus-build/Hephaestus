@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 
 import { ActivityCalendar } from "@/components/patterns/metrics/ActivityCalendar";
-import { FlowStages } from "@/components/patterns/metrics/FlowStages";
 import { MilestoneTimeline } from "@/components/patterns/metrics/MilestoneTimeline";
 import { WaitingLanes } from "@/components/patterns/metrics/WaitingLanes";
 import { Section } from "@/components/patterns/page/Section";
@@ -12,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatNumber } from "@/lib/numbers";
 import type { PanelState } from "@/lib/panel-state";
 
+import { OverviewFlows } from "./OverviewFlows";
 import { OverviewNewcomers } from "./OverviewNewcomers";
 import { OverviewNow } from "./OverviewNow";
 import { OverviewPace } from "./OverviewPace";
@@ -63,21 +63,17 @@ export function WorkOverview({ state, density = "page", ...links }: WorkOverview
 	return (
 		<div className="@container space-y-8">
 			{overview.since && <OverviewSince since={overview.since} listLink={listLink} />}
-			{(overview.flow !== undefined ||
+			{(overview.flows !== undefined ||
 				overview.waiting !== undefined ||
 				overview.now !== undefined) && (
 				<div className={TWO_COLUMNS}>
 					<div className="space-y-8">
-						{overview.flow && (
+						{overview.flows && overview.flows.length > 0 && (
 							<Section size={size} title={`From opened to merged, ${overview.period.label}`}>
-								<FlowStages
-									label={`How ${overview.flow.noun.many} move from opened to merged`}
-									noun={overview.flow.noun}
-									stages={overview.flow.stages}
-									steps={overview.flow.steps}
+								<OverviewFlows
+									flows={overview.flows}
 									previous={overview.period.previous}
-									stageLink={(stage) => queryLink(listLink, overview.flow?.stages, stage.key)}
-									stepLink={(step) => queryLink(listLink, overview.flow?.steps, step.key)}
+									listLink={listLink}
 								/>
 							</Section>
 						)}
@@ -182,15 +178,6 @@ export function WorkOverview({ state, density = "page", ...links }: WorkOverview
 			)}
 		</div>
 	);
-}
-
-function queryLink(
-	listLink: OverviewLinks["listLink"],
-	entries: readonly { key: string; query?: string }[] | undefined,
-	key: string,
-) {
-	const query = entries?.find((entry) => entry.key === key)?.query;
-	return query === undefined ? undefined : listLink?.(query);
 }
 
 function Counted({ title, count }: { title: string; count: number }): ReactNode {
