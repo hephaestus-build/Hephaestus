@@ -196,9 +196,10 @@ void test("workspaces cannot see each other", async (t) => {
 				input,
 				// The developer submitted a board. This gives both the page and its native summary a positive
 				// control. The isolation probes above use the other workspace's actual connection id.
-				first: kind === "source" && operation.route.startsWith(`${HERE}/work/activity`)
-					? { ...theirs, source: "submission:FIGMA" }
-					: theirs,
+				first:
+					kind === "source" && operation.route.startsWith(`${HERE}/work/activity`)
+						? { ...theirs, source: "submission:FIGMA" }
+						: theirs,
 				second: { ...theirs, [kind]: unknown[kind] ?? "" },
 				valueOf,
 			}));

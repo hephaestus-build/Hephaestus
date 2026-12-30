@@ -166,7 +166,10 @@ export async function teamWorkspace(
 		"INSERT INTO workspace_organization (workspace_id, connection_id, organization_id) VALUES ($1, $2, $3)",
 		[id, connectionId, group],
 	);
-	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [id, connectionId]);
+	await query("UPDATE workspace SET membership_connection_id = $2 WHERE id = $1", [
+		id,
+		connectionId,
+	]);
 	const project = `${slug}/project`;
 	const mirrored = await insert(
 		`INSERT INTO repository (created_at, updated_at, html_url, is_archived, is_disabled, is_private, name,

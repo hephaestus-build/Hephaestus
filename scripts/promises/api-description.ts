@@ -103,7 +103,9 @@ const capture = { document: BOARD, kind: "design.board", normalizer: "figma-sele
 const files = { "none.md": "None" };
 const schedule = { itemKind: "scm.pull_request", cadence: "WEEKLY", lookbackDays: 7 };
 const CORRECTIONS: Readonly<Record<string, Schema>> = {
-	"POST /workspaces/{workspaceSlug}/connections body connectionId": { accessToken: "synthetic-token" },
+	"POST /workspaces/{workspaceSlug}/connections body connectionId": {
+		accessToken: "synthetic-token",
+	},
 	"PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status": {
 		status: "PUBLISHED",
 	},
